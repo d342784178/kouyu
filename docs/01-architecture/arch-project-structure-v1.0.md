@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v1.5  
-> 最后更新: 2026-03-07  
+> 版本: v1.6  
+> 最后更新: 2026-12-06  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -70,6 +70,9 @@ kouyu/
 | `api/guided-roleplay/` | 情景再现评测 API | `evaluate/route.ts` |
 | `api/audio/` | 音频代理 | `proxy/route.ts` |
 | `api/sub-scenes/` | 子场景 API | `[subSceneId]/route.ts`, `[subSceneId]/practice/`, `[subSceneId]/ai-dialogue/`, `[subSceneId]/review/` |
+| `api/utterance-analysis/` | 单句即时分析 API | `route.ts`（语义/表达纠错） |
+| `api/translate/` | 对话翻译 API | `route.ts`（英译中） |
+| `api/speech/` | 语音识别 / 发音评估 API | `recognition/`, `pronunciation-assessment/` |
 
 #### 页面路由
 
@@ -91,13 +94,16 @@ kouyu/
 | BottomNav | 底部导航栏 | `BottomNav.tsx` |
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
 | OpenTestDialog | 开放式测试弹窗 | `OpenTestDialog.tsx` |
+| GlobalAudioController | 全局音频互斥控制器（挂载于根布局） | `GlobalAudioController.tsx` |
+| UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
 
 ### src/hooks/ - 自定义 Hooks
 
 | Hook | 说明 | 文件 |
 |------|------|------|
 | useAudio | 音频播放管理 | `useAudio.ts` |
-| useSpeechRecognition | 语音识别管理，支持浏览器原生API和Azure服务端API | `useSpeechRecognition.ts` |
+| useSpeechRecognition | 语音识别管理，支持浏览器原生API和Azure服务端API（含 onAudioCaptured 回传 PCM） | `useSpeechRecognition.ts` |
+| useTeacherSpeech | 老师 TTS 语音播放（urlMap 缓存） | `lib/scene-learning/useTeacherSpeech.ts` |
 
 ### src/lib/ - 工具库
 
@@ -106,7 +112,10 @@ kouyu/
 | db/index.ts | 数据库连接 | `db/index.ts` |
 | db/schema.ts | 数据库表结构 | `db/schema.ts` |
 | db/scenes.ts | 场景数据获取 | `db/scenes.ts` |
-| llm.ts | LLM 调用封装 | `llm.ts` |
+| llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移） | `llm.ts` |
+| scene-learning/utterance.ts | 表达归一化 / 发音参考对齐 / JSON 提取 | `scene-learning/utterance.ts` |
+| scene-learning/utterance-analysis-client.ts | 单句分析 + 发音评估客户端 | `scene-learning/utterance-analysis-client.ts` |
+| scene-learning/tts-client.ts | 老师 TTS 客户端 | `scene-learning/tts-client.ts` |
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 
 ---

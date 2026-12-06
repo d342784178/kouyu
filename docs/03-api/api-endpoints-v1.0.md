@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v1.7
-> 最后更新: 2026-03-08
+> 版本: v1.8
+> 最后更新: 2026-12-06
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -21,6 +21,9 @@
 - [短语API](#短语api)
 - [开放式测试API](#开放式测试api)
 - [音频API](#音频api)
+- [发音评估API](#发音评估api)
+- [单句分析API](#单句分析api)
+- [翻译API](#翻译api)
 - [跟读评测API](#跟读评测api)
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
@@ -36,7 +39,9 @@
 | 短语 | `/api/phrases` | 短语列表、详情 |
 | 开放式测试 | `/api/open-test` | 对话初始化、交互、分析 |
 | 音频 | `/api/audio` | 音频代理、语音生成 |
-| 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK） |
+| 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK，含音素级反馈） |
+| 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
+| 翻译 | `/api/translate` | 英文对话气泡翻译成中文 |
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
@@ -527,6 +532,86 @@ interface SpeechRequest {
 
 ---
 
+## 单句分析API
+
+### POST /api/utterance-analysis
+
+自由 AI 练习中的单句即时分析：判断用户这一轮发言是否语义通过，并给出语法/地道度评价与更地道的表达建议。场景学习页的 AI 对话复用同一套分析规则。
+
+#### 请求体
+
+```typescript
+interface UtteranceAnalysisRequest {
+  userText: string                    // 用户本轮发言，必填
+  sceneContext?: string               // 场景上下文
+  aiMessage?: string                  // AI 上一轮发言
+  conversationHistory?: { role: string; content: string }[]  // 最近对话历史
+  pronunciation?: object              // 发音评估结果（可选，来自 /api/speech/pronunciation-assessment）
+  pronunciationBasis?: 'self' | 'target'  // 发音对齐基准
+  recordingUrl?: string               // 用户录音 URL
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "id": "utt_xxx",
+  "userText": "I want a taxi to the airport please.",
+  "semanticPass": true,
+  "expression": {
+    "correct": true,
+    "natural": false,
+    "issue": "I want 显得直接",
+    "betterExpression": "I'd like a taxi to the airport, please.",
+    "explanation": "I'd like 更礼貌地道",
+    "alternatives": [
+      { "expression": "Could you take me to the airport?", "scenario": "电话叫车" }
+    ]
+  }
+}
+```
+
+#### 错误响应
+
+```json
+{ "error": "userText is required" }   // 400 - 缺少 userText
+```
+
+---
+
+## 翻译API
+
+### POST /api/translate
+
+把 AI 对话气泡中的英文翻译成中文，供学习者对照理解。使用 question-evaluation 场景模型，提示词要求只返回中文译文。
+
+#### 请求体
+
+```typescript
+interface TranslateRequest {
+  text: string    // 待翻译英文，必填
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "translation": "下午好，感谢您致电城市出租车服务中心。"
+}
+```
+
+#### 错误响应
+
+```json
+{ "error": "text is required" }        // 400 - 缺少 text
+{ "error": "翻译结果为空" }            // 502 - 模型返回空
+{ "error": "..." }                     // 500 - 翻译服务异常
+```
+
+---
+
 ## 跟读评测API
 
 ### POST /api/shadowing/evaluate
@@ -617,10 +702,10 @@ interface SpeechRequest {
   "pronunciationScore": 84,
   "recognizedText": "Welcome to our restaurant",
   "wordFeedback": [
-    { "word": "Welcome", "accuracyScore": 90, "errorType": "None" },
-    { "word": "to", "accuracyScore": 95, "errorType": "None" },
-    { "word": "our", "accuracyScore": 45, "errorType": "Mispronunciation" },
-    { "word": "restaurant", "accuracyScore": 88, "errorType": "None" }
+    { "word": "Welcome", "accuracyScore": 90, "errorType": "None", "offset": 0, "duration": 520, "phonemes": [{ "phoneme": "w", "accuracyScore": 92, "duration": 80 }] },
+    { "word": "to", "accuracyScore": 95, "errorType": "None", "offset": 520, "duration": 180, "phonemes": [] },
+    { "word": "our", "accuracyScore": 45, "errorType": "Mispronunciation", "offset": 700, "duration": 300, "phonemes": [] },
+    { "word": "restaurant", "accuracyScore": 88, "errorType": "None", "offset": 1000, "duration": 700, "phonemes": [] }
   ]
 }
 ```
@@ -639,6 +724,9 @@ interface SpeechRequest {
 | wordFeedback[].word | string | 单词文本 |
 | wordFeedback[].accuracyScore | number | 该词得分（0-100） |
 | wordFeedback[].errorType | string | 错误类型：`None` | `Omission` | `Insertion` | `Mispronunciation` |
+| wordFeedback[].offset | number | 词在音频中的起始位置（毫秒，Azure 100ns tick ÷ 10000） |
+| wordFeedback[].duration | number | 词的时长（毫秒） |
+| wordFeedback[].phonemes | array | 音素级反馈列表（IPA 音素 + 准确度 + 时长），用于教练卡 |
 
 #### 错误响应
 
@@ -839,6 +927,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2026-12-06 | 新增单句分析(/api/utterance-analysis)与翻译(/api/translate)接口；发音评估补充音素级反馈；ai-dialogue 补充单句分析输出 | AI |
 | v1.7 | 2026-03-08 | 更新 QA_Pair 字段名：speakerText→triggerText, responses→followUps, qaType→learnRequirement；新增 dialogueMode, triggerSpeakerRole, scenarioHintCn 字段 | AI |
 | v1.6 | 2026-03-01 | 新增 /api/guided-roleplay/evaluate 接口；修正 /api/shadowing/evaluate 请求格式（PCM 原始数据）；补充场景测试新题型说明；更新接口概览表 | AI |
 | v1.5 | 2026-07-11 | 更新 /api/scenes/[id]/sub-scenes 响应格式，新增 scene 字段（含 name/description/category/difficulty），场景不存在时返回 404 | AI |

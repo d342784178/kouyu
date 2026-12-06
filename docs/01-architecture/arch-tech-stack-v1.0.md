@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.2
-> 最后更新: 2026-02-25
+> 版本: v1.3
+> 最后更新: 2026-12-06
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -45,7 +45,7 @@
                               │
 ┌─────────────────────────────────────────────────────────────┐
 │                        AI服务层                              │
-│  GLM-4-Flash (智谱AI) + Azure Speech SDK                   │
+│  GLM-4-Flash + NVIDIA 多场景模型 + Azure Speech SDK        │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -164,6 +164,7 @@ Vercel Blob:/audio/{generated_id}.mp3
 | 服务 | 用途 | 特点 |
 |------|------|------|
 | GLM-4-Flash | 对话生成、题目分析 | 智谱AI，免费额度充足 |
+| NVIDIA 多场景模型 | 单句分析、语义评测、翻译 | 按场景路由 quality/fast 模型，废弃模型自动迁移（glm-5.3-flash 为评测首选） |
 
 **API端点**: `https://open.bigmodel.cn/api/paas/v4/chat/completions`
 
@@ -177,7 +178,7 @@ Vercel Blob:/audio/{generated_id}.mp3
 
 | 服务 | 用途 | 特点 | 版本 |
 |------|------|------|------|
-| Azure Speech SDK | 语音合成(TTS) | 高质量，多音色 | ^1.48.0 |
+| Azure Speech SDK | 语音合成(TTS)、发音评估 | 高质量，多音色，音素级反馈 | ^1.48.0 |
 | Edge TTS | 备用语音合成 | 免费，无需密钥 | ^1.0.1 |
 | msedge-tts | 备用语音合成 | Edge浏览器TTS | ^2.0.4 |
 
@@ -308,6 +309,9 @@ GLM_API_KEY=your_glm_api_key
 GLM_API_URL=https://open.bigmodel.cn/api/paas/v4/chat/completions
 GLM_MODEL=glm-4-flash
 
+# NVIDIA AI（可选，单句分析/评测/翻译模型）
+NVIDIA_API_KEY=your_nvidia_api_key
+
 # 音频存储 - 腾讯云COS
 NEXT_PUBLIC_COS_BASE_URL=https://your-bucket.cos.ap-region.myqcloud.com
 COS_SECRET_ID=your_secret_id
@@ -327,6 +331,7 @@ AZURE_SPEECH_REGION=your_region
 |--------|----------|
 | DATABASE_URL | [Neon控制台](https://console.neon.tech) |
 | GLM_API_KEY | [智谱AI开放平台](https://open.bigmodel.cn) |
+| NVIDIA_API_KEY | [NVIDIA NIM](https://build.nvidia.com) |
 | COS_BASE_URL | [腾讯云COS控制台](https://console.cloud.tencent.com/cos) |
 | BLOB_READ_WRITE_TOKEN | [Vercel控制台](https://vercel.com/dashboard) |
 | AZURE_SPEECH_KEY | [Azure门户](https://portal.azure.com) |
@@ -353,6 +358,7 @@ AZURE_SPEECH_REGION=your_region
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.3 | 2026-12-06 | 补充 NVIDIA 多场景模型（EOL 自动迁移）；Azure Speech 增加发音评估/音素级反馈；新增 NVIDIA_API_KEY 配置 | AI |
 | v1.2 | 2026-02-25 | 明确Playwright作为端到端测试框架的说明 | AI |
 | v1.1 | 2026-02-24 | 更新依赖版本，补充Vercel Blob、Edge TTS等新依赖 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |

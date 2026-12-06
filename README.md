@@ -12,8 +12,10 @@
 - **短语库**: 100+高频英语短语，覆盖日常高频场景，支持按场景筛选
 - **AI对话练习**: 与AI进行开放式对话练习，支持多轮对话和实时评测
 - **智能测试**: 支持选择题、填空题、问答题、开放式对话等多种题型
-- **发音训练**: 支持语音输入，AI自动评测发音质量
-- **音频播放**: 每个短语和对话都配有标准发音音频
+- **发音训练**: 支持语音输入，AI自动评测发音质量（音素级反馈、逐词教练）
+- **单句即时纠错**: 每轮对话即时分析语义/语法/地道度，给出更地道表达与底部抽屉反馈
+- **对话翻译**: AI 回复一键翻译成中文，对照学习
+- **音频播放**: 每个短语和对话都配有标准发音音频；全局音频互斥，老师/自己录音不串音
 
 ## 🛠️ 技术栈
 
@@ -23,7 +25,8 @@
 - **动画**: Framer Motion
 - **数据库**: PostgreSQL (Neon) + Drizzle ORM
 - **存储**: 腾讯云 COS (音频文件)
-- **AI能力**: GLM-4-Flash (智谱AI)
+- **AI能力**: GLM-4-Flash (智谱AI) + NVIDIA 多场景模型（EOL 自动迁移）
+- **语音服务**: Azure Speech SDK（发音评估、TTS）
 - **部署**: Vercel
 
 ## 📁 项目结构
@@ -36,6 +39,8 @@ kouyu/
 │   │   │   ├── scenes/           # 场景相关API
 │   │   │   ├── phrases/          # 短语相关API
 │   │   │   ├── open-test/        # 开放式测试API
+│   │   │   ├── utterance-analysis/ # 单句分析API
+│   │   │   ├── translate/        # 翻译API
 │   │   │   └── fill-blank/       # 填空测试API
 │   │   ├── scene-list/           # 场景列表页
 │   │   ├── scene-detail/         # 场景详情页
@@ -80,6 +85,13 @@ GLM_API_KEY=...
 
 # 腾讯云COS
 NEXT_PUBLIC_COS_BASE_URL=https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com
+
+# NVIDIA AI（可选，场景评测模型）
+NVIDIA_API_KEY=...
+
+# Azure 语音服务（发音评估 / TTS）
+AZURE_SPEECH_KEY=...
+AZURE_SPEECH_REGION=eastasia
 ```
 
 ### 3. 启动开发服务器
