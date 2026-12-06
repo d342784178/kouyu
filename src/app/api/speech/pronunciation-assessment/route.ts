@@ -111,6 +111,18 @@ export async function POST(request: NextRequest) {
           word: word.Word || '',
           accuracyScore: word.PronunciationAssessment?.AccuracyScore || 0,
           errorType: word.PronunciationAssessment?.ErrorType || 'None',
+          // Azure 的 Offset/Duration 单位是 100ns tick，换算成毫秒
+          // Offset 是词在音频中的起始位置，为词级裁剪/定位提供数据基础
+          offset: word.Offset ? Math.round(word.Offset / 10000) : undefined,
+          duration: word.Duration ? Math.round(word.Duration / 10000) : undefined,
+          // 音素级反馈：TalkMe 式逐音素打分的基础。Azure 在 Word.Phonemes[] 返回 IPA 音素。
+          phonemeFeedback: Array.isArray(word.Phonemes)
+            ? word.Phonemes.map((ph: any) => ({
+                phoneme: ph.Phoneme || '',
+                score: ph.PronunciationAssessment?.AccuracyScore || 0,
+                duration: ph.Duration ? Math.round(ph.Duration / 10000) : undefined,
+              })).filter((ph: any) => ph.phoneme)
+            : undefined,
           feedback: word.PronunciationAssessment?.Feedback || undefined,
         }))
       } catch (parseError) {

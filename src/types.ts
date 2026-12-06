@@ -177,6 +177,8 @@ export interface WordFeedback {
   accuracyScore: number;
   /** 错误类型 */
   errorType?: 'None' | 'Omission' | 'Insertion' | 'Mispronunciation';
+  /** 词在音频中的起始位置（毫秒），用于词级定位 */
+  offset?: number;
   /** 单词时长（毫秒） */
   duration?: number;
   /** 音素级别的反馈 */
@@ -312,6 +314,64 @@ export interface AIDialogueResponse {
   hint?: string
   /** 判断用户回应是否通过的理由（中文） */
   reason?: string
+  /** 本轮表达分析结果（语义判定同一次调用产出，保证理由与修订句自洽） */
+  expression?: ExpressionAnalysis
+}
+
+/**
+ * 地道表达建议（一次 LLM 调用内产出，保证与理由/修订句自洽）
+ */
+export interface BetterExpression {
+  /** 地道替代表达 */
+  expression: string
+  /** 中文含义/适用场景说明 */
+  scenario: string
+}
+
+/**
+ * 表达分析结果（语法正确性与地道程度）
+ */
+export interface ExpressionAnalysis {
+  /** 语法是否正确 */
+  correct: boolean
+  /** 表达是否地道 */
+  natural: boolean
+  /** 语法/表达问题描述（中文，20字以内） */
+  issue?: string
+  /** 最推荐的一句更地道说法 */
+  betterExpression?: string
+  /** 修改理由说明（中文） */
+  explanation?: string
+  /** 学习更多地道表达：多个替代表达 + 适用场景 */
+  alternatives?: BetterExpression[]
+}
+
+/**
+ * 单句即时分析（对应一轮用户发言）
+ * 语义判定 + 表达分析由 ai-dialogue 一次调用产出；发音分析独立获取后组装。
+ */
+export interface UtteranceAnalysis {
+  id: string
+  /** 用户原话 */
+  userText: string
+  /** 对应的 QA_Pair id（超时提示等无 QA 时为空） */
+  qaId?: string
+  /** 语义是否通过 */
+  semanticPass: boolean
+  /** 判断理由（中文） */
+  reason?: string
+  /** 不通过时的提示（中文） */
+  hint?: string
+  /** 表达分析结果 */
+  expression: ExpressionAnalysis
+  /** 发音评估结果（打字输入/极短音频时为空） */
+  pronunciation?: PronunciationAssessmentResult
+  /** 发音对齐基准：self=基于用户自己识别的文本，target=基于目标句 */
+  pronunciationBasis?: 'self' | 'target'
+  /** 该句录音回放 URL（打字输入时为空） */
+  recordingUrl?: string
+  /** 单句状态：通过 / 需改进 */
+  status: 'pass' | 'warn'
 }
 
 /**

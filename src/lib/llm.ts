@@ -354,6 +354,24 @@ export type SceneType =
   | 'general'                // 通用
 
 /**
+ * NVIDIA NIM 废弃模型 → 当前可用模型迁移表。
+ * 废弃模型会返回 410 Gone，导致整条链路 500。命中即自动切换。
+ */
+const NVIDIA_EOL_MODEL_FALLBACK: Record<string, string> = {
+  'qwen/qwen3-next-80b-a3b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-8b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-70b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.3-70b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-405b-instruct': 'z-ai/glm-5.3-flash',
+}
+
+/** 解析 NVIDIA 模型：配置命中废弃名单时自动迁移，否则原样返回（保留自定义覆盖能力） */
+function resolveNvidiaModel(configured: string | undefined, fallback: string): string {
+  const candidate = configured || fallback
+  return NVIDIA_EOL_MODEL_FALLBACK[candidate] ?? candidate
+}
+
+/**
  * 获取场景对应的模型配置
  * @param sceneType 场景类型
  * @returns 模型配置
@@ -363,11 +381,10 @@ export function getModelForScene(sceneType: SceneType): {
   model: string
   quality: ModelQuality
 } {
-  // 从环境变量读取配置
-  // 测评类任务使用 qwen3-next-80b-a3b-instruct
-  const nvidiaEvaluationModel = process.env.NVIDIA_MODEL_EVALUATION || 'qwen/qwen3-next-80b-a3b-instruct'
-  // 对话生成任务使用 llama-3.1-8b-instruct
-  const nvidiaDialogueModel = process.env.NVIDIA_MODEL_DIALOGUE || 'meta/llama-3.1-8b-instruct'
+  // NVIDIA NIM 会定期让模型 EOL（HTTP 410 Gone）。硬编码具体模型名是单点故障：
+  // 配置命中废弃名单时自动迁移到当前可用的等价模型，新增废弃模型只需在此补一行。
+  const nvidiaEvaluationModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_EVALUATION, 'z-ai/glm-5.3-flash')
+  const nvidiaDialogueModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_DIALOGUE, 'z-ai/glm-5.3-flash')
 
   switch (sceneType) {
     // 问答题评测 - 使用测评模型

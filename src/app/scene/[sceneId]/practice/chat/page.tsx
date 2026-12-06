@@ -14,7 +14,7 @@ import {
   OpenDialogueContent
 } from '@/app/scene-test/components/open-test'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
-import type { PronunciationAssessmentResult } from '@/types'
+import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
 
 interface SceneInfo {
   id: string
@@ -72,8 +72,8 @@ export default function ChatPage() {
   const currentRoundRef = useRef<number>(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const isInitializedRef = useRef<boolean>(false)
-  // 存储待处理的发音评估结果
-  const pendingPronunciationRef = useRef<PronunciationAssessmentResult | null>(null)
+  // 语音捕获的 PCM 按识别文本缓存（发音评估异步，用文本对上 analysis）
+  const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string }>>(new Map())
 
   useEffect(() => {
     messagesRef.current = messages
@@ -89,20 +89,36 @@ export default function ChatPage() {
     const currentMessages = messagesRef.current
     const currentRoundValue = currentRoundRef.current
 
-    // 创建用户消息，包含发音评估结果
+    // 该句若有语音捕获，异步补做发音评估（自对齐），结果与文本分析合并。
+    // hook 在 onResult 之后同一个同步栈里才调用 onAudioCaptured，故延后一个微任务再取，避免竞态。
+    const pronunciationPromise = (async () => {
+      await Promise.resolve()
+      const audio = audioByTextRef.current.get(transcript)
+      if (!audio) return null
+      audioByTextRef.current.delete(transcript)
+      return assessPronunciationFromAudio({ ...audio, transcript })
+    })()
+
     const userMessage: Message = {
       role: 'user',
       content: transcript,
       timestamp: Date.now(),
-      // 将发音评估结果存储到消息中
-      pronunciationAssessment: pendingPronunciationRef.current || undefined,
+      isAnalyzing: true,
     }
-    
-    // 清空待处理的发音评估结果
-    pendingPronunciationRef.current = null
+    const userIndex = currentMessages.length
 
     const updatedMessages = [...currentMessages, userMessage]
     setMessages(updatedMessages)
+
+    // 单句文本分析并行发起，不阻塞 AI 回复生成
+    const analysisPromise = analyzeUtterance({
+      userText: transcript,
+      sceneContext: practiceContent
+        ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
+        : undefined,
+      aiMessage: currentMessages.length > 0 ? currentMessages[currentMessages.length - 1].content : undefined,
+      conversationHistory: currentMessages.map((m) => ({ role: m.role, content: m.content })),
+    })
 
     setIsGeneratingResponse(true)
 
@@ -118,6 +134,23 @@ export default function ChatPage() {
       setMessages(completeHistory)
       setCurrentRound(nextRound)
 
+      // 合并文本分析 + 发音评估到对应用户消息（函数式更新避免与 setMessages 竞态）
+      const [analysis, pronunciationResult] = await Promise.all([analysisPromise, pronunciationPromise])
+      const merged = analysis ? {
+        ...analysis,
+        pronunciation: pronunciationResult?.pronunciation ?? analysis.pronunciation,
+        pronunciationBasis: pronunciationResult?.pronunciationBasis ?? analysis.pronunciationBasis,
+        recordingUrl: pronunciationResult?.recordingUrl ?? analysis.recordingUrl,
+      } : null
+      setMessages((prev) => prev.map((m, i) => (
+        i === userIndex ? {
+          ...m,
+          pronunciationAssessment: pronunciationResult?.pronunciation ?? m.pronunciationAssessment,
+          utteranceAnalysis: merged || undefined,
+          isAnalyzing: false,
+        } : m
+      )))
+
       if (assistantMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
           playAudio(assistantMessage.audioUrl!, completeHistory.length - 1)
@@ -131,6 +164,7 @@ export default function ChatPage() {
       console.error('处理语音输入失败:', err)
       const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
       setError(errorMessage)
+      setMessages((prev) => prev.map((m, i) => i === userIndex ? { ...m, isAnalyzing: false } : m))
     } finally {
       setIsGeneratingResponse(false)
     }
@@ -140,11 +174,9 @@ export default function ChatPage() {
     setError(errorMsg)
   }, [])
 
-  // 处理发音评估结果
-  const handlePronunciationResult = useCallback((result: PronunciationAssessmentResult) => {
-    console.log('[PracticeChat] 发音评估结果:', result)
-    // 存储发音评估结果，等待 handleVoiceInput 时使用
-    pendingPronunciationRef.current = result
+  // 语音识别捕获到 PCM：按文本缓存，handleVoiceInput 里取用做发音评估
+  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string) => {
+    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl })
   }, [])
 
   const {
@@ -158,9 +190,11 @@ export default function ChatPage() {
   } = useSpeechRecognition({
     onResult: handleVoiceInput,
     onError: handleError,
-    // 启用发音评估模式
+    silenceTimeout: 800,
+    // 强制走服务端录音路径以拿到 PCM（无 referenceText 时 hook 走普通识别分支并回调 onAudioCaptured）；
+    // 页面自己用 PCM 做自对齐发音评估
     enablePronunciationAssessment: true,
-    onPronunciationResult: handlePronunciationResult,
+    onAudioCaptured: handleAudioCaptured,
   })
 
   useEffect(() => {

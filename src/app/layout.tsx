@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import '../styles/globals.css'
 import BottomNav from '../components/BottomNav'
 import { VConsoleInit } from '../components/VConsoleInit'
+import GlobalAudioController from '../components/GlobalAudioController'
 
 // 引入Font Awesome CSS
 import '@fortawesome/fontawesome-free/css/all.min.css'
@@ -20,6 +21,7 @@ export default function RootLayout({
     <html lang="zh-CN">
       <body className="bg-[#F5F6FA]">
         <VConsoleInit />
+        <GlobalAudioController />
         {/* 主要内容 */}
         <main className="pb-20">
           {children}

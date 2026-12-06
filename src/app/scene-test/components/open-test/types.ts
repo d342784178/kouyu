@@ -8,6 +8,10 @@ export interface Message {
   timestamp: number
   // 发音评估结果（仅用户语音消息有）
   pronunciationAssessment?: PronunciationAssessmentResult
+  // 单句即时分析（表达 / 语义 / 发音），由 utterance-analysis API 产出
+  utteranceAnalysis?: import('@/types').UtteranceAnalysis
+  // 该分析是否仍在生成中
+  isAnalyzing?: boolean
 }
 
 // 定义测试状态类型

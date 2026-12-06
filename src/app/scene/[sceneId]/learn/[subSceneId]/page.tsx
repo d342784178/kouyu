@@ -7,7 +7,7 @@ import LearningStage from './components/LearningStage'
 import PracticeStage from './components/PracticeStage'
 import AIDialogueStage from './components/AIDialogueStage'
 import ReviewStage from './components/ReviewStage'
-import type { SubSceneDetailResponse } from '@/types'
+import type { SubSceneDetailResponse, UtteranceAnalysis } from '@/types'
 
 // ============================================================
 // 常量：四阶段配置
@@ -313,6 +313,9 @@ export default function SceneLearningPage({
     { qaId: string; userText: string; passed: boolean }[]
   >([])
 
+  // ---- AI 对话阶段收集的单句即时分析（复盘可复用） ----
+  const [utteranceAnalyses, setUtteranceAnalyses] = useState<UtteranceAnalysis[]>([])
+
   // ---- 获取子场景详情 ----
   const fetchData = useCallback(async () => {
     try {
@@ -442,10 +445,11 @@ export default function SceneLearningPage({
                     <AIDialogueStage
                       subSceneId={subSceneId}
                       qaPairs={data.qaPairs}
-                      onProceed={(score, ids, history) => {
+                      onProceed={(score, ids, history, utterances) => {
                         setFluencyScore(score)
                         setFailedQaIds(ids)
                         if (history) setDialogueHistory(history)
+                        if (utterances) setUtteranceAnalyses(utterances)
                         setCurrentStage(4)
                       }}
                     />
@@ -460,6 +464,7 @@ export default function SceneLearningPage({
                     fluencyScore={fluencyScore}
                     failedQaIds={failedQaIds}
                     dialogueHistory={dialogueHistory}
+                    utteranceAnalyses={utteranceAnalyses}
                     onComplete={() => {/* router.push 在 ReviewStage 内部处理 */}}
                     onRetry={(ids) => {
                       setFailedQaIds(ids)

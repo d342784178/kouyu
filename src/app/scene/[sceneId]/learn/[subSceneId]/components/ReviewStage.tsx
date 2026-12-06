@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getReviewBranch } from '@/lib/scene-learning/scoring'
-import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse } from '@/types'
+import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
+import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse, UtteranceAnalysis } from '@/types'
 
 // ============================================================
 // Props 接口
@@ -22,6 +23,8 @@ export interface ReviewStageProps {
   failedQaIds: string[]
   /** 本次对话历史（用于回听对比） */
   dialogueHistory: { qaId: string; userText: string; passed: boolean }[]
+  /** AI 对话阶段收集的单句即时分析（复盘复用） */
+  utteranceAnalyses?: UtteranceAnalysis[]
   /** 完成回调（更新进度后跳转） */
   onComplete: () => void
   /** 定向重练回调（跳回 LearningStage 仅展示未通过项） */
@@ -90,6 +93,8 @@ interface ReplayFlowProps {
   dialogueHistory: { qaId: string; userText: string; passed: boolean }[]
   highlights: ReviewHighlight[]
   isLoadingHighlights: boolean
+  utteranceAnalyses: UtteranceAnalysis[]
+  onOpenAnalysis: (analysis: UtteranceAnalysis) => void
   onComplete: () => void
 }
 
@@ -98,9 +103,16 @@ function ReplayFlow({
   dialogueHistory,
   highlights,
   isLoadingHighlights,
+  utteranceAnalyses,
+  onOpenAnalysis,
   onComplete,
 }: ReplayFlowProps) {
   const [expandedQaId, setExpandedQaId] = useState<string | null>(null)
+
+  // 优先按 qaId + userText 精确匹配单句分析，回退按 userText
+  const findAnalysis = (qaId: string, userText: string): UtteranceAnalysis | undefined =>
+    utteranceAnalyses.find((a) => a.qaId === qaId && a.userText === userText) ||
+    utteranceAnalyses.find((a) => a.userText === userText)
 
   const qaPairMap = new Map(qaPairs.map((qa) => [qa.id, qa]))
   const highlightMap = new Map(highlights.map((h) => [h.qaId, h]))
@@ -166,6 +178,20 @@ function ReplayFlow({
                   <p className="text-sm text-gray-800 font-medium">
                     {entry.userText || <span className="text-gray-300 italic">（未作答）</span>}
                   </p>
+                  {/* 查看即时单句分析入口 */}
+                  {findAnalysis(entry.qaId, entry.userText) && (
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation()
+                        const a = findAnalysis(entry.qaId, entry.userText)
+                        if (a) onOpenAnalysis(a)
+                      }}
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] text-[#4F7CF0] bg-[#EEF2FF] px-2 py-0.5 rounded-full"
+                    >
+                      🔍 查看这句的语法/发音分析
+                    </button>
+                  )}
                   {/* 有问题时显示标签 */}
                   {hasIssue && (
                     <span className="inline-block mt-1 text-[10px] text-orange-500 bg-orange-50 px-2 py-0.5 rounded-full">
@@ -335,6 +361,7 @@ export default function ReviewStage({
   fluencyScore,
   failedQaIds,
   dialogueHistory,
+  utteranceAnalyses = [],
   onComplete,
   onRetry,
 }: ReviewStageProps) {
@@ -346,6 +373,7 @@ export default function ReviewStage({
   // 回听对比流程的高亮数据
   const [highlights, setHighlights] = useState<ReviewHighlight[]>([])
   const [isLoadingHighlights, setIsLoadingHighlights] = useState(false)
+  const [activeAnalysis, setActiveAnalysis] = useState<UtteranceAnalysis | null>(null)
 
   // ---- 进入 replay 分支时，调用 review API 获取高亮分析 ----
   useEffect(() => {
@@ -423,6 +451,8 @@ export default function ReviewStage({
           dialogueHistory={dialogueHistory}
           highlights={highlights}
           isLoadingHighlights={isLoadingHighlights}
+          utteranceAnalyses={utteranceAnalyses}
+          onOpenAnalysis={(a) => setActiveAnalysis(a)}
           onComplete={handleComplete}
         />
       ) : (
@@ -433,6 +463,16 @@ export default function ReviewStage({
           onComplete={handleComplete}
         />
       )}
+
+      {/* 复用单句全屏分析卡 */}
+      <AnimatePresence>
+        {activeAnalysis && (
+          <UtteranceAnalysisSheet
+            analysis={activeAnalysis}
+            onClose={() => setActiveAnalysis(null)}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   )
 }

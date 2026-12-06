@@ -15,6 +15,8 @@ export interface UseSpeechRecognitionOptions {
   referenceText?: string
   /** 发音评估结果回调 */
   onPronunciationResult?: (result: PronunciationAssessmentResult) => void
+  /** 捕获到的 16kHz Int16 PCM 音频回调（供外部做发音评估/分析） */
+  onAudioCaptured?: (pcmBlob: Blob, transcript: string, playableUrl?: string) => void
 }
 
 export interface BrowserCompatibility {
@@ -201,6 +203,7 @@ export function useSpeechRecognition({
   enablePronunciationAssessment = false,
   referenceText = '',
   onPronunciationResult,
+  onAudioCaptured,
 }: UseSpeechRecognitionOptions): UseSpeechRecognitionReturn {
   // 状态
   const [browserCompatibility, setBrowserCompatibility] = useState<BrowserCompatibility>({
@@ -235,6 +238,7 @@ export function useSpeechRecognition({
   const onResultRef = useRef(onResult)
   const onErrorRef = useRef(onError)
   const onPronunciationResultRef = useRef(onPronunciationResult)
+  const onAudioCapturedRef = useRef(onAudioCaptured)
   const audioLevelDetectorRef = useRef<AudioLevelDetector | null>(null)
   const mediaStreamRef = useRef<MediaStream | null>(null)
   const isRecordingRef = useRef<boolean>(false)
@@ -261,6 +265,10 @@ export function useSpeechRecognition({
   useEffect(() => {
     onPronunciationResultRef.current = onPronunciationResult
   }, [onPronunciationResult])
+
+  useEffect(() => {
+    onAudioCapturedRef.current = onAudioCaptured
+  }, [onAudioCaptured])
 
   useEffect(() => {
     enablePronunciationAssessmentRef.current = enablePronunciationAssessment
@@ -644,6 +652,11 @@ export function useSpeechRecognition({
                 finalTranscriptRef.current = result.recognizedText
                 hasResultRef.current = true
                 onResultRef.current(result.recognizedText)
+                onAudioCapturedRef.current?.(
+                  pcmBlob,
+                  result.recognizedText,
+                  originalAudioRef.current ? URL.createObjectURL(originalAudioRef.current) : undefined
+                )
               }
             }
             setIsAssessing(false)
@@ -678,6 +691,11 @@ export function useSpeechRecognition({
               finalTranscriptRef.current = result.transcript
               hasResultRef.current = true
               onResultRef.current(result.transcript)
+              onAudioCapturedRef.current?.(
+                pcmBlob,
+                result.transcript,
+                originalAudioRef.current ? URL.createObjectURL(originalAudioRef.current) : undefined
+              )
             }
             setIsRecognizing(false)
           }

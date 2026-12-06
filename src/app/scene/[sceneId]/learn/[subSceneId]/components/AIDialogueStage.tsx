@@ -5,7 +5,18 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { calculateFluencyScore } from '@/lib/scene-learning/scoring'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import AudioInputBar from '@/components/AudioInputBar'
-import type { QAPair, DialogueMode } from '@/types'
+import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
+import {
+  normalizeExpressionAnalysis,
+  pickPronunciationReference,
+  MIN_PCM_BYTES_FOR_ASSESSMENT,
+} from '@/lib/scene-learning/utterance'
+import type {
+  QAPair,
+  DialogueMode,
+  UtteranceAnalysis,
+  PronunciationAssessmentResult,
+} from '@/types'
 import type { QAPairResult, QAPairResultStatus } from '@/lib/scene-learning/scoring'
 
 interface AIDialogueStageProps {
@@ -14,7 +25,8 @@ interface AIDialogueStageProps {
   onProceed: (
     fluencyScore: number,
     failedQaIds: string[],
-    dialogueHistory: { qaId: string; userText: string; passed: boolean }[]
+    dialogueHistory: { qaId: string; userText: string; passed: boolean }[],
+    utteranceAnalyses?: UtteranceAnalysis[]
   ) => void
 }
 
@@ -24,6 +36,8 @@ interface ChatMessage {
   text: string
   isHint?: boolean
   isGoalHint?: boolean
+  /** 关联的单句分析 id（仅用户消息） */
+  analysisId?: string
 }
 
 type RecordingState = 'idle' | 'recording' | 'recognizing' | 'error'
@@ -34,13 +48,18 @@ interface RetryPrompt {
   userMsgId: string
 }
 
+interface CapturedAudio {
+  pcmBlob: Blob
+  playableUrl?: string
+}
+
 function genId() {
   return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
 }
 
 function TypingIndicator() {
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className="flex items-start gap-3"
@@ -71,10 +90,13 @@ function TypingIndicator() {
 
 interface MessageBubbleProps {
   message: ChatMessage
+  analysisStatus?: 'pass' | 'warn'
+  onOpenAnalysis?: () => void
 }
 
-function MessageBubble({ message }: MessageBubbleProps) {
+function MessageBubble({ message, analysisStatus, onOpenAnalysis }: MessageBubbleProps) {
   const isAI = message.role === 'ai'
+  const isUser = !isAI
 
   return (
     <motion.div
@@ -97,25 +119,45 @@ function MessageBubble({ message }: MessageBubbleProps) {
         <div className={`text-[10px] mb-1.5 ${isAI ? 'text-gray-500' : 'text-right text-gray-500'}`}>
           {isAI ? 'AI 助手' : '我'}
         </div>
-        
-        <div
-          className={`px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md ${
-            isAI
-              ? message.isGoalHint
-                ? 'bg-[#E8F5E9] border border-[#4CAF50]/20 text-[#1B5E20] rounded-tl-none'
-                : message.isHint
-                ? 'bg-[#FFF8EE] border border-[#F59E0B]/20 text-[#92400E] rounded-tl-none'
-                : 'bg-white border border-gray-100 text-[#1F2937] rounded-tl-none'
-              : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-tr-none'
-          }`}
-        >
-          {message.isGoalHint && (
-            <span className="text-xs text-[#4CAF50] font-medium block mb-1.5">🎯 对话目标</span>
+
+        <div className="flex items-center gap-1.5">
+          {/* 用户气泡旁的语义标记：绿勾通过 / 黄叹号需改进 */}
+          {isUser && analysisStatus && onOpenAnalysis && (
+            <motion.button
+              type="button"
+              onClick={onOpenAnalysis}
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              whileTap={{ scale: 0.85 }}
+              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-sm font-bold shadow-sm ${
+                analysisStatus === 'pass'
+                  ? 'bg-green-100 text-green-600 border border-green-200'
+                  : 'bg-amber-100 text-amber-600 border border-amber-200'
+              }`}
+              title={analysisStatus === 'pass' ? '查看这句的分析' : '这句需要改进，点开看看'}
+            >
+              {analysisStatus === 'pass' ? '✓' : '!'}
+            </motion.button>
           )}
-          {message.isHint && !message.isGoalHint && (
-            <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>
-          )}
-          <div className="leading-relaxed">{message.text}</div>
+          <div
+            className={`px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md ${
+              isAI
+                ? message.isGoalHint
+                  ? 'bg-[#E8F5E9] border border-[#4CAF50]/20 text-[#1B5E20] rounded-tl-none'
+                  : message.isHint
+                  ? 'bg-[#FFF8EE] border border-[#F59E0B]/20 text-[#92400E] rounded-tl-none'
+                  : 'bg-white border border-gray-100 text-[#1F2937] rounded-tl-none'
+                : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-tr-none'
+            }`}
+          >
+            {message.isGoalHint && (
+              <span className="text-xs text-[#4CAF50] font-medium block mb-1.5">🎯 对话目标</span>
+            )}
+            {message.isHint && !message.isGoalHint && (
+              <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>
+            )}
+            <div className="leading-relaxed">{message.text}</div>
+          </div>
         </div>
       </div>
     </motion.div>
@@ -170,6 +212,9 @@ function DialogueSummary({ fluencyScore, results, qaPairs, onProceed }: Dialogue
       </div>
 
       <div className="px-4 pb-4">
+        <p className="text-[10px] text-gray-400 text-center mb-2">
+          💡 点每句话旁的 ✓ / ! 可查看单句的语法、发音与地道表达分析
+        </p>
         <button
           type="button"
           onClick={onProceed}
@@ -190,7 +235,6 @@ export default function AIDialogueStage({
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isAITyping, setIsAITyping] = useState(false)
   const [currentQaIndex, setCurrentQaIndex] = useState(0)
-  const [recordingState, setRecordingState] = useState<RecordingState>('idle')
   const [isComplete, setIsComplete] = useState(false)
   const [qaResults, setQaResults] = useState<QAPairResult[]>([])
   const userTextMapRef = useRef<Map<string, string>>(new Map())
@@ -198,13 +242,21 @@ export default function AIDialogueStage({
   const [fluencyScore, setFluencyScore] = useState(0)
   const [retryPrompt, setRetryPrompt] = useState<RetryPrompt | null>(null)
 
+  // 单句分析：ref 为数据源，state 驱动渲染
+  const utteranceRef = useRef<Map<string, UtteranceAnalysis>>(new Map())
+  const [utteranceAnalyses, setUtteranceAnalyses] = useState<UtteranceAnalysis[]>([])
+  const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null)
+  // 语音输入捕获的音频，按识别文本索引（兼容回调时序）
+  const audioByTextRef = useRef<Map<string, CapturedAudio>>(new Map())
+
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const conversationHistoryRef = useRef<{ role: 'ai' | 'user'; text: string }[]>([])
   const currentQaHintedRef = useRef(false)
   const currentQaIndexRef = useRef(0)
   const isProcessingRef = useRef(false)
-  const handleUserSubmitRef = useRef((_: string) => {})
+  const handleUserSubmitRef = useRef((_: string, __?: string) => {})
+  const handleAudioCapturedRef = useRef((_: Blob, __: string, ___?: string) => {})
 
   useEffect(() => {
     currentQaHintedRef.current = currentQaHinted
@@ -236,8 +288,108 @@ export default function AIDialogueStage({
     }
   }, [])
 
+  // ---- 单句分析读写 ----
+  const addUtterance = useCallback((analysis: UtteranceAnalysis) => {
+    utteranceRef.current.set(analysis.id, analysis)
+    setUtteranceAnalyses(Array.from(utteranceRef.current.values()))
+  }, [])
+
+  const updateUtterance = useCallback((id: string, patch: Partial<UtteranceAnalysis>) => {
+    const cur = utteranceRef.current.get(id)
+    if (!cur) return
+    utteranceRef.current.set(id, { ...cur, ...patch })
+    setUtteranceAnalyses(Array.from(utteranceRef.current.values()))
+  }, [])
+
+  // ---- 发音评估：拿已捕获的 PCM 走 Azure 接口 ----
+  const collectTargets = useCallback((qaId?: string): string[] => {
+    const targets: string[] = []
+    const qa = qaPairs.find((q) => q.id === qaId)
+    if (qa) {
+      if (qa.triggerText) targets.push(qa.triggerText)
+      if (Array.isArray(qa.followUps)) {
+        for (const fu of qa.followUps as { text?: string }[]) {
+          if (fu?.text) targets.push(fu.text)
+        }
+      }
+    }
+    return targets
+  }, [qaPairs])
+
+  const assessPronunciation = useCallback(
+    async (
+      analysisId: string,
+      pcmBlob: Blob,
+      transcript: string,
+      playableUrl?: string
+    ) => {
+      const analysis = utteranceRef.current.get(analysisId)
+      if (!analysis || analysis.pronunciation) return
+
+      // 录音回放始终挂上（打字输入不会有音频回调）
+      updateUtterance(analysisId, { recordingUrl: playableUrl })
+
+      // 极短音频降级：只保留表达分析，不做发音评估
+      if (pcmBlob.size < MIN_PCM_BYTES_FOR_ASSESSMENT) {
+        console.log('[AIDialogueStage] 音频过短，跳过发音评估:', pcmBlob.size)
+        return
+      }
+
+      // 选择对齐基准：跟读型用目标句，自由回答用自对齐
+      const targets = collectTargets(analysis.qaId)
+      const { text: referenceText, basis } = pickPronunciationReference(transcript, targets)
+
+      try {
+        const formData = new FormData()
+        formData.append('audio', pcmBlob, 'recording.pcm')
+        formData.append('referenceText', referenceText)
+        formData.append('sampleRate', '16000')
+
+        const res = await fetch('/api/speech/pronunciation-assessment', {
+          method: 'POST',
+          body: formData,
+        })
+        if (!res.ok) return
+
+        const result = await res.json()
+        if (result.pronunciationScore === undefined) return
+
+        const pronunciation: PronunciationAssessmentResult = {
+          accuracyScore: result.accuracyScore,
+          fluencyScore: result.fluencyScore,
+          prosodyScore: result.prosodyScore || 0,
+          completenessScore: result.completenessScore,
+          pronunciationScore: result.pronunciationScore,
+          wordFeedback: result.wordFeedback || [],
+        }
+        updateUtterance(analysisId, { pronunciation, pronunciationBasis: basis })
+      } catch (err) {
+        console.warn('[AIDialogueStage] 发音评估失败，降级仅保留表达分析:', err)
+      }
+    },
+    [collectTargets, updateUtterance]
+  )
+
+  // 语音识别捕获到 PCM 时调用（无论先于/后于 LLM 返回都能对上）
+  const handleAudioCaptured = useCallback(
+    (pcmBlob: Blob, transcript: string, playableUrl?: string) => {
+      audioByTextRef.current.set(transcript, { pcmBlob, playableUrl })
+      // 若该句分析已创建，立即补做发音评估
+      const existing = Array.from(utteranceRef.current.values()).find(
+        (a) => a.userText === transcript && !a.pronunciation
+      )
+      if (existing) {
+        assessPronunciation(existing.id, pcmBlob, transcript, playableUrl)
+      }
+    },
+    [assessPronunciation]
+  )
+  useEffect(() => {
+    handleAudioCapturedRef.current = handleAudioCaptured
+  }, [handleAudioCaptured])
+
   const callAIDialogue = useCallback(
-    async (userMessage: string) => {
+    async (userMessage: string, userMsgId: string) => {
       if (isProcessingRef.current) return
       isProcessingRef.current = true
       clearTimeoutTimer()
@@ -264,7 +416,28 @@ export default function AIDialogueStage({
         if (!res.ok) throw new Error('API 请求失败')
 
         const data = await res.json()
-        const { pass, nextQaIndex, aiMessage, isComplete: done, hint, reason } = data
+        const { pass, nextQaIndex, aiMessage, isComplete: done, hint, reason, expression } = data
+
+        // 组装单句分析（语义判定 + 表达分析来自同一次 LLM 调用）
+        const expressionData = normalizeExpressionAnalysis(expression, pass)
+        const analysis: UtteranceAnalysis = {
+          id: userMsgId,
+          userText: userMessage,
+          qaId: currentQa?.id,
+          semanticPass: Boolean(pass),
+          reason,
+          hint,
+          expression: expressionData,
+          status: pass ? 'pass' : 'warn',
+        }
+        addUtterance(analysis)
+        setMessages((prev) => prev.map((m) => (m.id === userMsgId ? { ...m, analysisId: userMsgId } : m)))
+
+        // 若已有语音音频，补做发音评估
+        const captured = audioByTextRef.current.get(userMessage)
+        if (captured) {
+          assessPronunciation(userMsgId, captured.pcmBlob, userMessage, captured.playableUrl)
+        }
 
         if (pass && currentQa && (currentQa.learnRequirement === 'speak_followup' || currentQa.learnRequirement === 'speak_trigger')) {
           const status: QAPairResultStatus = currentQaHintedRef.current ? 'prompted' : 'fluent'
@@ -285,13 +458,7 @@ export default function AIDialogueStage({
 
         if (!pass) {
           const hintText = hint || '回答与场景不符，请重新尝试'
-          setMessages((prev) => {
-            const lastUserMsg = [...prev].reverse().find((m) => m.role === 'user')
-            if (lastUserMsg) {
-              setRetryPrompt({ hint: hintText, reason, userMsgId: lastUserMsg.id })
-            }
-            return prev
-          })
+          setRetryPrompt({ hint: hintText, reason, userMsgId })
           return
         }
 
@@ -323,7 +490,7 @@ export default function AIDialogueStage({
         isProcessingRef.current = false
       }
     },
-    [subSceneId, qaPairs, addMessage, clearTimeoutTimer]
+    [subSceneId, qaPairs, addMessage, clearTimeoutTimer, addUtterance, assessPronunciation]
   )
 
   const startTimeoutTimer = useCallback(() => {
@@ -369,8 +536,8 @@ export default function AIDialogueStage({
       if (!trimmed || isProcessingRef.current) return
 
       clearTimeoutTimer()
-      addMessage('user', trimmed)
-      callAIDialogue(trimmed)
+      const msg = addMessage('user', trimmed)
+      callAIDialogue(trimmed, msg.id)
     },
     [addMessage, callAIDialogue, clearTimeoutTimer]
   )
@@ -386,36 +553,20 @@ export default function AIDialogueStage({
   }, [])
 
   const {
-    isSupported,
     isRecording,
     isRecognizing,
     interimTranscript,
     startRecording: startVoiceRecording,
     stopRecording: stopVoiceRecording,
     audioLevel,
-    browserCompatibility,
   } = useSpeechRecognition({
     onResult: handleVoiceResult,
     onError: handleVoiceError,
+    onAudioCaptured: (blob, transcript, url) => handleAudioCapturedRef.current(blob, transcript, url),
     lang: 'en-US',
     silenceTimeout: 800,
     enablePronunciationAssessment: false,
   })
-
-  useEffect(() => {
-    if (isRecording) {
-      setRecordingState('recording')
-    } else if (isRecognizing) {
-      setRecordingState('recognizing')
-    } else {
-      setRecordingState('idle')
-    }
-  }, [isRecording, isRecognizing])
-
-  const getCurrentDialogueMode = useCallback((): DialogueMode => {
-    const currentQa = qaPairs[currentQaIndexRef.current]
-    return (currentQa?.dialogueMode as DialogueMode) || 'user_responds'
-  }, [qaPairs])
 
   useEffect(() => {
     if (qaPairs.length === 0) return
@@ -497,8 +648,12 @@ export default function AIDialogueStage({
       passed: r.status !== 'failed',
     }))
 
-    onProceed(fluencyScore, failedQaIds, dialogueHistory)
-  }, [qaResults, fluencyScore, onProceed])
+    onProceed(fluencyScore, failedQaIds, dialogueHistory, utteranceAnalyses)
+  }, [qaResults, fluencyScore, onProceed, utteranceAnalyses])
+
+  const activeAnalysis = activeAnalysisId
+    ? utteranceAnalyses.find((a) => a.id === activeAnalysisId)
+    : undefined
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }} className="bg-[#F9FAFB] relative">
@@ -510,9 +665,19 @@ export default function AIDialogueStage({
           </div>
         ) : (
           <>
-            {messages.map((msg) => (
-              <MessageBubble key={msg.id} message={msg} />
-            ))}
+            {messages.map((msg) => {
+              const analysis = msg.analysisId
+                ? utteranceAnalyses.find((a) => a.id === msg.analysisId)
+                : undefined
+              return (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  analysisStatus={analysis?.status}
+                  onOpenAnalysis={analysis ? () => setActiveAnalysisId(analysis.id) : undefined}
+                />
+              )
+            })}
             {isAITyping && <TypingIndicator />}
             {isComplete && (
               <DialogueSummary
@@ -566,6 +731,16 @@ export default function AIDialogueStage({
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 单句全屏分析卡 */}
+      <AnimatePresence>
+        {activeAnalysis && (
+          <UtteranceAnalysisSheet
+            analysis={activeAnalysis}
+            onClose={() => setActiveAnalysisId(null)}
+          />
         )}
       </AnimatePresence>
 

@@ -169,13 +169,13 @@ describe('callLLM', () => {
 
 describe('getModelForScene', () => {
   beforeEach(() => {
-    process.env.NVIDIA_MODEL_FAST = 'meta/llama-3.1-8b-instruct'
-    process.env.NVIDIA_MODEL_QUALITY = 'meta/llama-3.1-70b-instruct'
+    process.env.NVIDIA_MODEL_DIALOGUE = 'test/fast-model'
+    process.env.NVIDIA_MODEL_EVALUATION = 'test/quality-model'
   })
 
   afterEach(() => {
-    delete process.env.NVIDIA_MODEL_FAST
-    delete process.env.NVIDIA_MODEL_QUALITY
+    delete process.env.NVIDIA_MODEL_DIALOGUE
+    delete process.env.NVIDIA_MODEL_EVALUATION
   })
 
   const qualityScenes: SceneType[] = ['question-evaluation', 'open-ended-test']
@@ -183,26 +183,32 @@ describe('getModelForScene', () => {
 
   it.each(qualityScenes)('场景 %s 使用高质量模型', (scene) => {
     const config = getModelForScene(scene)
-    expect(config.model).toBe('meta/llama-3.1-70b-instruct')
+    expect(config.model).toBe('test/quality-model')
     expect(config.quality).toBe('quality')
   })
 
   it.each(fastScenes)('场景 %s 使用快速模型', (scene) => {
     const config = getModelForScene(scene)
-    expect(config.model).toBe('meta/llama-3.1-8b-instruct')
+    expect(config.model).toBe('test/fast-model')
     expect(config.quality).toBe('fast')
   })
 
-  it('scene-analysis 使用快速模型', () => {
+  it('scene-analysis 使用评测模型', () => {
     const config = getModelForScene('scene-analysis')
-    expect(config.model).toBe('meta/llama-3.1-8b-instruct')
+    expect(config.model).toBe('test/quality-model')
   })
 
   it('环境变量变更后，模型配置随之变更（换模型验证）', () => {
-    process.env.NVIDIA_MODEL_QUALITY = 'meta/llama-3.3-70b-instruct'
+    process.env.NVIDIA_MODEL_EVALUATION = 'test/new-quality-model'
 
     const config = getModelForScene('question-evaluation')
-    expect(config.model).toBe('meta/llama-3.3-70b-instruct')
+    expect(config.model).toBe('test/new-quality-model')
+  })
+
+  it('EOL 模型自动迁移到当前可用模型', () => {
+    process.env.NVIDIA_MODEL_EVALUATION = 'qwen/qwen3-next-80b-a3b-instruct'
+    const config = getModelForScene('question-evaluation')
+    expect(config.model).toBe('z-ai/glm-5.3-flash')
   })
 
   it('所有场景类型都返回 provider 字段', () => {
@@ -258,8 +264,8 @@ describe('getProviderConfig', () => {
 describe('callLLMForScene', () => {
   beforeEach(() => {
     process.env.NVIDIA_API_KEY = 'test-nvidia-key'
-    process.env.NVIDIA_MODEL_FAST = 'meta/llama-3.1-8b-instruct'
-    process.env.NVIDIA_MODEL_QUALITY = 'meta/llama-3.1-70b-instruct'
+    process.env.NVIDIA_MODEL_DIALOGUE = 'test/fast-model'
+    process.env.NVIDIA_MODEL_EVALUATION = 'test/quality-model'
     vi.stubGlobal('fetch', vi.fn())
   })
 
@@ -267,8 +273,8 @@ describe('callLLMForScene', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     delete process.env.NVIDIA_API_KEY
-    delete process.env.NVIDIA_MODEL_FAST
-    delete process.env.NVIDIA_MODEL_QUALITY
+    delete process.env.NVIDIA_MODEL_DIALOGUE
+    delete process.env.NVIDIA_MODEL_EVALUATION
   })
 
   it('question-evaluation 场景调用高质量模型', async () => {
@@ -278,7 +284,7 @@ describe('callLLMForScene', () => {
 
     const [, options] = vi.mocked(fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('meta/llama-3.1-70b-instruct')
+    expect(body.model).toBe('test/quality-model')
   })
 
   it('dialogue-generation 场景调用快速模型', async () => {
@@ -288,7 +294,7 @@ describe('callLLMForScene', () => {
 
     const [, options] = vi.mocked(fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('meta/llama-3.1-8b-instruct')
+    expect(body.model).toBe('test/fast-model')
   })
 
   it('返回结构与 callLLM 一致', async () => {
