@@ -1,0 +1,523 @@
+{
+  "sceneId": "social_080",
+  "sceneName": "节日问候",
+  "generatedAt": "2026-03-17T03:32:47.005Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "social_080_sub_1",
+      "sceneId": "social_080",
+      "name": "节日打招呼",
+      "description": "偶遇时用节日祝福开启对话，如'Merry Christmas!'",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_080_sub_1_qa_1",
+          "subSceneId": "social_080_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Happy holidays!",
+          "triggerTextCn": "节日快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友或同事在节日期间主动打招呼",
+          "followUps": [
+            {
+              "text": "Thanks! Hope you have a wonderful holiday too!",
+              "text_cn": "谢谢！也希望你度过一个美好的假期！",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "Same to you! Got any plans for the break?",
+              "text_cn": "你也是！假期有什么安排吗？",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "Thanks, I’m just relaxing this year.",
+              "text_cn": "谢谢，今年我就想好好休息一下。",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于朋友或同事间自然、轻松的节日问候互动，回应需体现真诚与社交温度",
+          "audioUrl": "COS:/qa/questions/social_080_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_080_sub_1_qa_2",
+          "subSceneId": "social_080_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Merry Christmas!",
+          "triggerTextCn": "圣诞快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事在办公室或社交场合提及圣诞节",
+          "followUps": [
+            {
+              "text": "Merry Christmas! I’m heading to my family’s place this weekend.",
+              "text_cn": "圣诞快乐！我这周末要回家人那里。",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "Thanks! I’m not celebrating Christmas, but happy holidays anyway!",
+              "text_cn": "谢谢！我不庆祝圣诞节，但也祝你节日愉快！",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "You too! Did you get that gift I sent?",
+              "text_cn": "你也是！收到我寄的礼物了吗？",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于多元文化环境，回应需兼顾节日语境与个人立场",
+          "audioUrl": "COS:/qa/questions/social_080_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_080_sub_1_qa_3",
+          "subSceneId": "social_080_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Happy New Year!",
+          "triggerTextCn": "新年快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "新年伊始，朋友或同事在见面时表达新年祝福",
+          "followUps": [
+            {
+              "text": "Happy New Year! Let’s catch up soon — I’ve missed our chats!",
+              "text_cn": "新年快乐！我们尽快聚一聚吧——我好想和你聊聊了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "Thanks! 2025 is going to be my year to finally start that project.",
+              "text_cn": "谢谢！2025年我终于要开始那个项目了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "Same to you! I’m still recovering from last night’s party…",
+              "text_cn": "你也是！我还在从昨晚的派对中缓过来呢……",
+              "audio_url": "COS:/qa/responses/social_080_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "新年问候常伴随个人状态或计划分享，回应宜自然带点个性，避免机械重复",
+          "audioUrl": "COS:/qa/questions/social_080_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_080_sub_2",
+      "sceneId": "social_080",
+      "name": "询问假期计划",
+      "description": "自然询问对方节日有何安排，如'Any plans for the holidays?'",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_080_sub_2_qa_1",
+          "subSceneId": "social_080_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you have any plans for the holiday?",
+          "triggerTextCn": "假期有什么计划吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友间询问假期安排",
+          "followUps": [
+            {
+              "text": "I'm heading to the mountains for a few days—just want to relax and get away from the city.",
+              "text_cn": "我要去山里待几天，只想放松一下，远离城市。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Actually, I'm staying home—I’ve got a ton of work to catch up on.",
+              "text_cn": "其实我待在家，有一堆工作要补。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m not sure yet—I’m waiting to hear back from my family about their plans.",
+              "text_cn": "我还不确定，正在等家人回复他们的安排。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友间自然询问假期安排，回应可体现个人偏好、现实限制或不确定性，符合真实社交语境。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_080_sub_2_qa_2",
+          "subSceneId": "social_080_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "What are you doing over the break?",
+          "triggerTextCn": "假期你打算做什么？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事间闲聊假期安排",
+          "followUps": [
+            {
+              "text": "I’m visiting my parents in the countryside—they’ve been asking me to come for ages!",
+              "text_cn": "我要回乡下看父母，他们盼我回去很久了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’m thinking of taking a short trip abroad—maybe Japan, if I can book flights in time.",
+              "text_cn": "我考虑出国短途旅行，如果能及时订到机票，可能去日本。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "Honestly? I’m just going to binge-watch shows and sleep in. No big plans.",
+              "text_cn": "说实话？我就宅着追剧、睡懒觉，没什么大计划。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应可展现积极计划、犹豫中的可能性或轻松随意的态度，符合职场/朋友间轻松对话风格。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_080_sub_2_qa_3",
+          "subSceneId": "social_080_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Any fun plans for the holidays?",
+          "triggerTextCn": "假期有什么有趣的安排吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友间轻松询问假期计划",
+          "followUps": [
+            {
+              "text": "Yeah! I’m going on a road trip with some friends—we’re driving along the coast.",
+              "text_cn": "有！我和几个朋友要自驾游，沿着海岸线开。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "Not really—I’m broke this month, so I’m just saving up for next year.",
+              "text_cn": "没有，这个月没钱了，只能攒着等明年再计划。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’m debating between volunteering locally or just chilling at home—still deciding.",
+              "text_cn": "我在纠结是本地做志愿者还是干脆在家放松，还没决定。",
+              "audio_url": "COS:/qa/responses/social_080_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "回应需体现真实生活中的多样性：社交、经济限制或决策犹豫，避免完美回答，增强真实感。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_080_sub_3",
+      "sceneId": "social_080",
+      "name": "分享个人计划",
+      "description": "简单分享自己的节日安排，如'I'll stay home and relax.'",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_080_sub_3_qa_1",
+          "subSceneId": "social_080_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "What are your plans for the holiday?",
+          "triggerTextCn": "你假期有什么计划？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友间在节日临近时询问个人安排，属于社交场景中的分享个人计划",
+          "followUps": [
+            {
+              "text": "I'm going to visit my parents in the countryside.",
+              "text_cn": "我要去乡下看望父母。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Not sure yet—I might just relax at home.",
+              "text_cn": "还不确定，可能就在家休息。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m thinking of traveling, but I haven’t booked anything yet.",
+              "text_cn": "我考虑去旅行，但还没订票。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友或同事间轻松询问节日安排，回应应自然、真实，避免过度正式",
+          "audioUrl": "COS:/qa/questions/social_080_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_080_sub_3_qa_2",
+          "subSceneId": "social_080_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you doing anything special for the holiday?",
+          "triggerTextCn": "你假期有什么特别安排吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事在节前闲聊中试探性询问个人计划，常见于办公室社交",
+          "followUps": [
+            {
+              "text": "Yeah, I’m having a small gathering with friends on New Year’s Eve.",
+              "text_cn": "有，我打算和朋友在除夕夜办个小聚会。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "Nah, I’m just catching up on sleep and shows.",
+              "text_cn": "没有，就补觉和追剧。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’d love to, but I have to work that week.",
+              "text_cn": "我很想，但我那周要上班。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应时可体现态度倾向（积极/消极/无奈），符合真实社交中的情绪表达",
+          "audioUrl": "COS:/qa/questions/social_080_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_080_sub_3_qa_3",
+          "subSceneId": "social_080_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Any fun plans for the break?",
+          "triggerTextCn": "假期有什么好玩的安排吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "轻松语境下朋友间发起的开放式节日计划询问，常见于校园或年轻职场群体",
+          "followUps": [
+            {
+              "text": "I’m finally going to try that new hot spring resort everyone’s talking about!",
+              "text_cn": "我终于要去试试大家都在说的那个温泉度假村了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "Not really—I’m broke this month.",
+              "text_cn": "没什么，这个月手头紧。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "Maybe—I’m waiting to hear if my sister can join me.",
+              "text_cn": "可能吧，我得等我妹妹能不能一起来。",
+              "audio_url": "COS:/qa/responses/social_080_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "回应可带情绪色彩（兴奋、无奈、犹豫），体现真实社交中的非完美表达",
+          "audioUrl": "COS:/qa/questions/social_080_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_080_sub_4",
+      "sceneId": "social_080",
+      "name": "表达美好祝愿",
+      "description": "再次祝福对方，强化积极社交氛围，如'Have a wonderful new year!'",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_080_sub_4_qa_1",
+          "subSceneId": "social_080_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Happy Holidays!",
+          "triggerTextCn": "节日快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在节日期间向你表达祝福",
+          "followUps": [
+            {
+              "text": "Thanks! Wishing you a wonderful holiday season too!",
+              "text_cn": "谢谢！也祝你度过一个美好的节日季！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Thanks, you too!",
+              "text_cn": "谢谢，你也是！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Haha, same to you—hope I don’t eat all the cookies before New Year!",
+              "text_cn": "哈哈，你也是！希望我在新年之前别把所有饼干都吃光了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于朋友、同事之间的节日问候互动，回应需自然、有温度，避免过于正式或机械。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_080_sub_4_qa_2",
+          "subSceneId": "social_080_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Merry Christmas!",
+          "triggerTextCn": "圣诞快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事在办公室里向你道圣诞祝福",
+          "followUps": [
+            {
+              "text": "Merry Christmas to you too! Hope you get some well-deserved rest!",
+              "text_cn": "你也圣诞快乐！希望你能好好休息一下！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Thanks! I’m actually off next week, so I’ll celebrate early!",
+              "text_cn": "谢谢！我下周休假，所以提前庆祝啦！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Same! And happy Hanukkah if you’re celebrating!",
+              "text_cn": "你也是！如果你在过光明节，也祝你光明节快乐！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于职场或熟人之间的节日问候，回应可适当加入个人生活细节，增强真实感。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_080_sub_4_qa_3",
+          "subSceneId": "social_080_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Happy New Year!",
+          "triggerTextCn": "新年快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在跨年时发来新年祝福",
+          "followUps": [
+            {
+              "text": "Happy New Year! Let’s plan a call or meet up soon—I’ve missed our chats!",
+              "text_cn": "新年快乐！我们尽快约个电话或见面吧——我好想和你聊聊了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "Thanks! Same to you—hope this year’s better than the last!",
+              "text_cn": "谢谢！你也是！希望今年比去年好！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Haha, same! And may my Wi-Fi never crash again this year!",
+              "text_cn": "哈哈，你也是！愿我今年的Wi-Fi再也不要断了！",
+              "audio_url": "COS:/qa/responses/social_080_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于亲密朋友或长期熟人之间的新年互动，回应可带情感或幽默，增强亲密度。",
+          "audioUrl": "COS:/qa/questions/social_080_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_080_sub_5",
+      "sceneId": "social_080",
+      "name": "礼貌告别",
+      "description": "用友好语句结束对话，如'Gotta go, see you soon!'",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_080_sub_5_qa_1",
+          "subSceneId": "social_080_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Well, I should head out — have a great evening!",
+          "triggerTextCn": "嗯，我该走了——祝你晚上愉快！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友或同事在节日聚会结束时礼貌告别",
+          "followUps": [
+            {
+              "text": "Thanks for coming! Have a safe trip home!",
+              "text_cn": "谢谢你来！路上小心！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Same to you! Let’s catch up before the next holiday!",
+              "text_cn": "你也是！咱们节前再约一次吧！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Yeah, me too — this was such a nice get-together!",
+              "text_cn": "是啊，我也这么觉得——这次聚会真开心！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于节日聚会或社交活动结束时，回应对方的告别，保持友好氛围",
+          "audioUrl": "COS:/qa/questions/social_080_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_080_sub_5_qa_2",
+          "subSceneId": "social_080_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "I’ve got to run — happy holidays!",
+          "triggerTextCn": "我得走了——节日快乐！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事在节前下班时匆忙告别",
+          "followUps": [
+            {
+              "text": "You too! Enjoy your time off!",
+              "text_cn": "你也是！好好享受假期！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Wait — can I give you a little gift? It’s just a small token!",
+              "text_cn": "等一下——我能送你个小礼物吗？只是心意！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Oh, really? I didn’t get you anything… but thanks so much!",
+              "text_cn": "啊？我都没准备礼物……但还是非常感谢！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于节前匆忙告别场景，回应需兼顾礼貌与情感温度",
+          "audioUrl": "COS:/qa/questions/social_080_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_080_sub_5_qa_3",
+          "subSceneId": "social_080_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "It’s been great catching up — I’ll let you get back to your night!",
+          "triggerTextCn": "和你聊得很开心——不打扰你了，你继续吧！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在节日聚会尾声主动为对方留出空间",
+          "followUps": [
+            {
+              "text": "Don’t be silly — stay a bit longer! We’re just getting started!",
+              "text_cn": "别这么说——再待一会儿吧！我们才刚聊嗨呢！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "Thanks for understanding — I really needed this chat!",
+              "text_cn": "谢谢你体谅——我真的很需要这次聊天！",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Same here — let’s do this again next month?",
+              "text_cn": "我也是——下个月我们再约一次？",
+              "audio_url": "COS:/qa/responses/social_080_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于深度社交互动后的温和告别，回应需体现情感共鸣与关系维护",
+          "audioUrl": "COS:/qa/questions/social_080_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

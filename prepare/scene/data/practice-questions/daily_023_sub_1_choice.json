@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_023_sub_1",
+  "subSceneName": "问候接待",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.549Z",
+  "questions": [
+    {
+      "id": "daily_023_sub_1_choice_1",
+      "subSceneId": "daily_023_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'd like a professional headshot for my job application, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Do you have any discounts today?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I'm not sure, maybe a family photo?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you take my picture later?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "顾客走进摄影工作室，摄影师主动打招呼并询问拍摄需求，顾客想拍一张用于求职的正式证件照。",
+        "explanation": "正确答案使用'I'd like'清晰表达具体需求，符合场景中询问拍摄目的的核心交际任务。干扰项1是答非所问（询问折扣），干扰项2是理解偏差（误以为对方在征求建议），干扰项3是表达不当（拖延需求，不符合即时接待场景）。",
+        "speakerText": "Hi! Welcome in. What type of photo are you looking for today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！欢迎光临。今天您想拍哪种照片？"
+      }
+    },
+    {
+      "id": "daily_023_sub_1_choice_2",
+      "subSceneId": "daily_023_sub_1",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Actually, it needs to be 3.5x4.5 cm for my visa.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't know, whatever is cheaper.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Yes, that's perfect.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you make it bigger?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "摄影师确认顾客要拍的是标准尺寸证件照，询问是否为2x2英寸，顾客知道本国要求是3.5x4.5厘米。",
+        "explanation": "正确答案准确纠正尺寸误解并说明用途，符合确认信息时提供具体数据的交际规范。干扰项1是理解偏差（误以为对方在问价格），干扰项2是答非所问（盲目同意，忽略实际需求），干扰项3是表达不当（未纠正错误信息，可能导致照片不合格）。",
+        "speakerText": "Standard size, right? 2x2 inches?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "标准尺寸，对吧？2x2英寸？"
+      }
+    }
+  ]
+}

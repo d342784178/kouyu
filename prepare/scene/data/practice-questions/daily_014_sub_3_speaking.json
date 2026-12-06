@@ -1,0 +1,58 @@
+{
+  "subSceneId": "daily_014_sub_3",
+  "subSceneName": "支付与确认",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.419Z",
+  "questions": [
+    {
+      "id": "daily_014_sub_3_speaking_1",
+      "subSceneId": "daily_014_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_014_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Total's $18.50. Card or cash?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "总共18.5刀，刷卡还是现金？",
+        "expectedAnswers": [
+          "Card, please. I'll tap it.",
+          "Cash. Here's twenty.",
+          "I'll pay with my phone.",
+          "Card. Just tap it, thanks."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应支付方式（刷卡或现金）",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：使用地道口语表达如'I'll tap it'或'Here's twenty'",
+          "关键词覆盖：包含'card', 'cash', 'tap', 'here's'等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_014_sub_3_speaking_2",
+      "subSceneId": "daily_014_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_014_sub_3_qa_2",
+        "type": "speaking",
+        "speakerText": "Alright, here's your ticket and change. Showtime's 7:30, row G, seats 12 and 13.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "好的，这是票和找零，7点半，G排，12和13号座。",
+        "expectedAnswers": [
+          "Perfect, thanks! See you at the movie!",
+          "Got it. Thanks!",
+          "Thanks, I’ve noted the time and seats.",
+          "All set! Appreciate it!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：确认收到并理解票务信息",
+          "语言准确性：使用恰当的感谢语和确认词",
+          "表达自然度：符合英语母语者日常对话习惯",
+          "关键词覆盖：使用'perfect', 'got it', 'thanks', 'see you'等场景关键词"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "subSceneId": "daily_002_sub_2",
+  "subSceneName": "确认计量单位",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.133Z",
+  "questions": [
+    {
+      "id": "daily_002_sub_2_qa_1_fill_blank_1",
+      "subSceneId": "daily_002_sub_2",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "当你不确定商品是按包装单位还是按重量计价时，常用这个句型询问",
+        "qaId": "daily_002_sub_2_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "container",
+            "options": [
+              "container",
+              "weight",
+              "piece",
+              "box"
+            ]
+          }
+        ],
+        "speakerText": "",
+        "dialogueMode": "user_asks",
+        "scenarioHint": "顾客在超市看到散装水果，想确认是按重量卖还是按每袋卖",
+        "speakerTextCn": "",
+        "knowledgePoint": "询问商品计价单位的常用表达",
+        "responseTemplate": "Is this fruit sold by the ___ or by the pound?"
+      }
+    },
+    {
+      "id": "daily_002_sub_2_fill_blank_1",
+      "subSceneId": "daily_002_sub_2",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "如果商品是固定包装销售，常用 'sold by the [container]' 表达。",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "by the bag",
+            "options": [
+              "by the kilo",
+              "by the bag",
+              "in bulk",
+              "by weight"
+            ]
+          }
+        ],
+        "situation": "在超市购买散装大米时，顾客不确定是按袋卖还是按重量卖，向店员确认计价方式。",
+        "speakerText": "Are these rice bags pre-packed, or do you weigh them out?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这些大米是预包装好的，还是称重卖的？",
+        "knowledgePoint": "确认商品计价单位：按包装 vs 按重量",
+        "responseTemplate": "They're sold ___ — each bag is 5 kilograms."
+      }
+    }
+  ]
+}

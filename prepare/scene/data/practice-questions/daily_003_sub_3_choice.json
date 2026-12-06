@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_003_sub_3",
+  "subSceneName": "询问价格",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.149Z",
+  "questions": [
+    {
+      "id": "daily_003_sub_3_choice_1",
+      "subSceneId": "daily_003_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll take it to go, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Can I get a discount?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "How long will it take?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Here you go.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在咖啡店点了一杯拿铁和一个牛角包，店员告诉你总价后，询问你是堂食还是外带。",
+        "explanation": "正确答案'I'll take it to go, please.'是回应'For here or to go?'的标准表达，明确表示外带需求。干扰项1是询问折扣，答非所问；干扰项2是询问制作时间，误解了问题意图；干扰项3是付款时的动作表达，与外带/堂食选择无关。",
+        "speakerText": "That'll be $7.50. For here or to go?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "一共7块5。在这里喝还是带走？"
+      }
+    },
+    {
+      "id": "daily_003_sub_3_choice_2",
+      "subSceneId": "daily_003_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Yes, please. I'll carry it out.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "No, thanks. I have my own bag.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I pay with card?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Is this the final price?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在便利店买了一瓶水和一包薯片，收银员报完总价后，问你是否需要袋子。",
+        "explanation": "正确答案'No, thanks. I have my own bag.'是对'Need a bag?'的自然回应，表达不需要袋子并给出合理理由。干扰项1误解了问题，'carry it out'不是对是否要袋子的直接回应；干扰项3是询问支付方式，与袋子无关；干扰项4是质疑价格，偏离了问题核心。",
+        "speakerText": "That's $3.80. Need a bag?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "一共3块8。需要袋子吗？"
+      }
+    }
+  ]
+}

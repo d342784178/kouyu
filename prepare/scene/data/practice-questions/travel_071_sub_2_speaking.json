@@ -1,0 +1,56 @@
+{
+  "subSceneId": "travel_071_sub_2",
+  "subSceneName": "核对设施",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.810Z",
+  "questions": [
+    {
+      "id": "travel_071_sub_2_speaking_1",
+      "subSceneId": "travel_071_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_071_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "Did you use the minibar or damage anything?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您用过迷你吧或弄坏东西了吗？",
+        "expectedAnswers": [
+          "No, I didn't touch anything.",
+          "I had a drink, but nothing was broken.",
+          "I used one bottle from the minibar, but I didn't break anything."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应是否使用或损坏物品",
+          "语言准确性：语法正确，无严重错误",
+          "表达自然度：使用口语化表达，如 'I had a drink' 而非 'I consumed a beverage'",
+          "关键词覆盖：使用 'touch', 'damage', 'minibar' 等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "travel_071_sub_2_speaking_2",
+      "subSceneId": "travel_071_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "travel_071_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "The TV remote's battery is dead, sorry.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "电视遥控器电池没电了，不好意思。",
+        "expectedAnswers": [
+          "No worries, I'll ask the front desk to replace it.",
+          "My bad! I didn't realize it was dead.",
+          "Just let me know if you need a new one."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：正确回应服务人员的道歉并提出解决方案或接受服务",
+          "语言准确性：使用 'My bad' 或 'No worries' 等口语表达，避免 'I am sorry' 过于正式",
+          "表达自然度：语调自然，符合酒店服务对话场景",
+          "关键词覆盖：使用 'replace', 'battery', 'remote', 'desk' 等场景词"
+        ]
+      }
+    }
+  ]
+}

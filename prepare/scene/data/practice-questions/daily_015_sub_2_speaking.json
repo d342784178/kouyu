@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_015_sub_2",
+  "subSceneName": "核对订单",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.428Z",
+  "questions": [
+    {
+      "id": "daily_015_sub_2_speaking_1",
+      "subSceneId": "daily_015_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_015_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "One cheeseburger, fries, and a Coke, right?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "一个芝士汉堡、薯条和可乐，对吧？",
+        "expectedAnswers": [
+          "Yep, that's it.",
+          "Correct. I ordered a diet Coke, though.",
+          "Actually, I’d like to change the Coke to sprite."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确确认或纠正订单",
+          "语言准确性：语法和词汇使用是否正确",
+          "表达自然度：是否符合日常口语习惯",
+          "关键词覆盖：是否使用了 'that's it', 'actually', 'correct' 等核心表达"
+        ]
+      }
+    },
+    {
+      "id": "daily_015_sub_2_speaking_2",
+      "subSceneId": "daily_015_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_015_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "No problem, I'll fix that right away.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "没问题，我马上改。",
+        "expectedAnswers": [
+          "Thanks, I really appreciate it!",
+          "No worries, take your time.",
+          "Cool, thanks for helping!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否对服务人员的纠正行为做出恰当回应",
+          "语言准确性：是否使用了正确的感谢或宽容表达",
+          "表达自然度：是否使用了口语化表达（如 'Cool', 'No worries'）",
+          "关键词覆盖：是否使用了 'appreciate', 'no worries', 'take your time' 等核心表达"
+        ]
+      }
+    }
+  ]
+}

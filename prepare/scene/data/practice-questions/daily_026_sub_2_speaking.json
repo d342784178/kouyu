@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_026_sub_2",
+  "subSceneName": "询问价格",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.597Z",
+  "questions": [
+    {
+      "id": "daily_026_sub_2_speaking_1",
+      "subSceneId": "daily_026_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_026_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "These tomatoes are $3 a pound. You want 'em?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这些西红柿三美元一磅，要吗？",
+        "expectedAnswers": [
+          "Can you lower it to $2.50? I'll take two pounds.",
+          "Hmm, that's a bit steep. Do you have any on sale?",
+          "Sure, two pounds please."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确回应了购买意向或尝试议价",
+          "语言准确性：语法正确，使用了恰当的动词（如 lower, take）",
+          "表达自然度：语气礼貌、符合日常口语习惯",
+          "关键词覆盖：使用了 price, pound, take, lower 等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_026_sub_2_speaking_2",
+      "subSceneId": "daily_026_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_026_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "The cucumbers are $2 a piece. They're super fresh!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "黄瓜两美元一根，特别新鲜！",
+        "expectedAnswers": [
+          "I'll take three, but can I get one free?",
+          "Okay, three please. I'll pay with cash.",
+          "I'll think about it—I'm comparing prices with the other stall."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰表达购买决定或犹豫/协商意图",
+          "语言准确性：使用了正确量词（a piece）和动词短语（take, get one free）",
+          "表达自然度：语气轻松，符合市场对话氛围",
+          "关键词覆盖：使用了 piece, take, free, compare 等场景关键词"
+        ]
+      }
+    }
+  ]
+}

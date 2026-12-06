@@ -1,0 +1,54 @@
+{
+  "subSceneId": "travel_072_sub_2",
+  "subSceneName": "确认等待时间",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.832Z",
+  "questions": [
+    {
+      "id": "travel_072_sub_2_speaking_1",
+      "subSceneId": "travel_072_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_072_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "The fare will be around $15. Do you want to pay by card or cash?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "车费大约15美元，您想刷卡还是付现金？",
+        "expectedAnswers": [
+          "I'll pay by card, please.",
+          "Cash is fine, thanks.",
+          "Do you accept Apple Pay? I'd prefer that if possible."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应了付款方式选择",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：使用了符合英语口语习惯的表达"
+        ]
+      }
+    },
+    {
+      "id": "travel_072_sub_2_speaking_2",
+      "subSceneId": "travel_072_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Your total is $24. We accept credit cards, cash, Google Pay, and Apple Pay. How would you like to pay?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您的总费用是24美元，我们接受信用卡、现金、谷歌支付和苹果支付。您想怎么支付？",
+        "expectedAnswers": [
+          "I'll use Apple Pay, please.",
+          "Can I pay with my debit card?",
+          "I have cash, but do you have change for a $50 bill?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：清晰说明所选支付方式或提出相关问题",
+          "语言准确性：使用了正确的支付方式术语和句型",
+          "表达自然度：语气礼貌，符合真实对话情境"
+        ]
+      }
+    }
+  ]
+}

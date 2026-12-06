@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_028_sub_1",
+  "subSceneName": "打招呼问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.633Z",
+  "questions": [
+    {
+      "id": "daily_028_sub_1_speaking_1",
+      "subSceneId": "daily_028_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_028_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！今天需要帮什么忙吗？",
+        "expectedAnswers": [
+          "Hi! I need a notebook and a pencil.",
+          "Hey, could you show me where the stationery is?",
+          "Hello! I'm looking for some writing supplies."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否回应了对方的服务意图，明确表达需求",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：使用了符合服务场景的礼貌和自然表达",
+          "关键词覆盖：使用了notebook, pen, stationery, writing supplies等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_028_sub_1_speaking_2",
+      "subSceneId": "daily_028_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_028_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Sure! We've got notebooks and pens right over here.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "当然！笔记本和笔在这边。",
+        "expectedAnswers": [
+          "Great, thanks!",
+          "Thanks a lot! I'll take a look.",
+          "That's awesome, I really appreciate it!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否对帮助表达了感谢和积极回应",
+          "语言准确性：语法正确，使用恰当的感叹词和语气",
+          "表达自然度：符合英语日常服务互动习惯，不生硬",
+          "关键词覆盖：使用了thanks, great, appreciate等礼貌回应词"
+        ]
+      }
+    }
+  ]
+}

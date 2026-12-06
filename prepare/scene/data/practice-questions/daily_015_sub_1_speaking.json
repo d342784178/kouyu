@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_015_sub_1",
+  "subSceneName": "报取餐名",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.423Z",
+  "questions": [
+    {
+      "id": "daily_015_sub_1_speaking_1",
+      "subSceneId": "daily_015_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_015_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi, I'm here to pick up an order.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，我来取餐。",
+        "expectedAnswers": [
+          "I'm Sam, order #1122.",
+          "My name is Sam with order number 1122, please.",
+          "Sam, 1122."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确报出姓名和订单号",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：符合口语习惯，不生硬",
+          "关键词覆盖：是否包含 'name' 和 'order number' 相关表达"
+        ]
+      }
+    },
+    {
+      "id": "daily_015_sub_1_speaking_2",
+      "subSceneId": "daily_015_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Hi, I'm picking up a food order.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，我来取餐。",
+        "expectedAnswers": [
+          "It's Rachel, order #3344.",
+          "I'm Rachel, and my order number is 3344.",
+          "Rachel, 3344."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰提供取餐人姓名和订单号",
+          "语言准确性：使用正确的人称和数字表达",
+          "表达自然度：语调自然，符合日常取餐节奏",
+          "关键词覆盖：是否包含姓名和订单号关键词"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,523 @@
+{
+  "sceneId": "social_076",
+  "sceneName": "自我介绍",
+  "generatedAt": "2026-03-17T03:29:17.179Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "social_076_sub_1",
+      "sceneId": "social_076",
+      "name": "开场寒暄",
+      "description": "在聚会中主动微笑打招呼，开启自然对话。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_076_sub_1_qa_1",
+          "subSceneId": "social_076_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "How did you end up here?",
+          "triggerTextCn": "你怎么会来这儿的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交开场寒暄：询问对方如何加入当前环境（如公司、活动、聚会）",
+          "followUps": [
+            {
+              "text": "I just moved here for a new job.",
+              "text_cn": "我刚搬来这儿工作。",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "I’ve been here for years—I’m one of the old-timers!",
+              "text_cn": "我在这儿好几年了，算是元老了！",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "A friend invited me tonight—I’m not even sure why I said yes!",
+              "text_cn": "一个朋友邀请我今晚来的——我都不知道自己为啥答应了！",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于社交场合中回应他人对你背景的好奇，回答需体现真实感与个性，避免机械回答如'I work here'.",
+          "audioUrl": "COS:/qa/questions/social_076_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_076_sub_1_qa_2",
+          "subSceneId": "social_076_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "What do you do?",
+          "triggerTextCn": "你是做什么的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交开场寒暄：询问职业，常见于非正式聚会或新认识的人之间",
+          "followUps": [
+            {
+              "text": "I’m a graphic designer—I work freelance.",
+              "text_cn": "我是平面设计师，做自由职业。",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’m still in school—I’m studying psychology.",
+              "text_cn": "我还在上学，学心理学。",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’m between jobs right now, but I’m volunteering at a community center.",
+              "text_cn": "我目前在换工作，但正在社区中心做志愿者。",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "避免只说'I work at a company'，应加入细节让对话更生动，体现真实生活状态。",
+          "audioUrl": "COS:/qa/questions/social_076_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_076_sub_1_qa_3",
+          "subSceneId": "social_076_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Have you been to one of these before?",
+          "triggerTextCn": "你以前来过这种活动吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交开场寒暄：确认对方是否熟悉当前环境（如聚会、社团、行业活动）",
+          "followUps": [
+            {
+              "text": "Yes, I come every year—it’s my favorite event!",
+              "text_cn": "来过，我每年都来，这是我最爱的活动！",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, this is my first time—I’m a bit nervous!",
+              "text_cn": "没来过，这是第一次，我有点紧张！",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "I was here last year, but I didn’t know anyone—I’m trying to make friends this time.",
+              "text_cn": "去年来过，但谁也不认识，这次我想多交朋友。",
+              "audio_url": "COS:/qa/responses/social_076_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "回应应体现个人态度与动机，避免简单回答'yes'或'no'，加入动机或情绪让对话自然延伸。",
+          "audioUrl": "COS:/qa/questions/social_076_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_076_sub_2",
+      "sceneId": "social_076",
+      "name": "自我介绍",
+      "description": "简洁介绍姓名、职业和家乡，语气友好自信。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_076_sub_2_qa_1",
+          "subSceneId": "social_076_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hi, I'm Alex. I just joined the marketing team.",
+          "triggerTextCn": "嗨，我是Alex，刚加入市场部。",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事在新团队中主动自我介绍，你需回应并介绍自己",
+          "followUps": [
+            {
+              "text": "Nice to meet you, Alex! I'm Jamie, I've been here for two years in design.",
+              "text_cn": "很高兴认识你，Alex！我是Jamie，我在设计部两年了。",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Hey Alex! I'm Taylor. I'm new too — just started last week!",
+              "text_cn": "嗨，Alex！我是Taylor，我也是新人，上周刚入职！",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Hi Alex! I'm Riley. I work in sales — maybe we can grab coffee sometime?",
+              "text_cn": "嗨，Alex！我是Riley，我在销售部，改天一起喝杯咖啡？",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于同事间初次见面时的自然自我介绍回应，体现友好与社交主动性",
+          "audioUrl": "COS:/qa/questions/social_076_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_076_sub_2_qa_2",
+          "subSceneId": "social_076_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "So, what do you do around here?",
+          "triggerTextCn": "那你在这儿是做什么的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友/同事好奇你的角色，你需简洁介绍工作或身份",
+          "followUps": [
+            {
+              "text": "I'm a software engineer at the tech division — I build apps for internal tools.",
+              "text_cn": "我是技术部的软件工程师，负责开发内部工具应用。",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "I'm a student at the university — majoring in psychology, interning part-time.",
+              "text_cn": "我是大学生，主修心理学，同时兼职实习。",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "I'm freelancing right now — doing graphic design for startups.",
+              "text_cn": "我现在是自由职业者，为初创公司做平面设计。",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应关于职业/身份的开放式提问，适合社交场合中自然展开话题",
+          "audioUrl": "COS:/qa/questions/social_076_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_076_sub_2_qa_3",
+          "subSceneId": "social_076_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Where are you from originally?",
+          "triggerTextCn": "你最初是哪里人？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "对方询问你的家乡或成长背景，你需回应并可选择是否延伸",
+          "followUps": [
+            {
+              "text": "I'm from Shanghai, but I moved to Vancouver five years ago.",
+              "text_cn": "我来自上海，五年前搬到了温哥华。",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "I grew up in a small town in the south — it's quiet, but I love the pace!",
+              "text_cn": "我在南方的一个小镇长大，很安静，但我喜欢那种节奏！",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "I'm originally from Brazil, but I've lived in five countries — it's a bit messy to explain!",
+              "text_cn": "我原本来自巴西，但住过五个国家，解释起来有点乱！",
+              "audio_url": "COS:/qa/responses/social_076_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "回应关于出身地的常见社交问题，体现文化多样性与个人风格",
+          "audioUrl": "COS:/qa/questions/social_076_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_076_sub_3",
+      "sceneId": "social_076",
+      "name": "询问对方",
+      "description": "礼貌询问对方姓名、工作和兴趣，展现倾听态度。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_076_sub_3_qa_1",
+          "subSceneId": "social_076_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Where are you from?",
+          "triggerTextCn": "你来自哪里？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场合中，同事或朋友询问你的家乡以开启自我介绍",
+          "followUps": [
+            {
+              "text": "I'm from Shanghai, but I moved to Beijing for work last year.",
+              "text_cn": "我来自上海，但去年为了工作搬到了北京。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "I'm from Canada, but I've been living here for five years now.",
+              "text_cn": "我来自加拿大，但已经在这里住了五年了。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "I'm from a small town in Guangdong—I'm still getting used to city life!",
+              "text_cn": "我来自广东的一个小镇——我还在适应城市生活呢！",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是社交场景中最常见的开场问题之一，回答时建议附带一点个人背景，让对话自然延续",
+          "audioUrl": "COS:/qa/questions/social_076_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_076_sub_3_qa_2",
+          "subSceneId": "social_076_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "What do you do?",
+          "triggerTextCn": "你是做什么工作的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事或新认识的人询问职业，用于建立共同话题",
+          "followUps": [
+            {
+              "text": "I'm a software engineer at a startup—I love the fast pace!",
+              "text_cn": "我在一家初创公司做软件工程师——我喜欢快节奏的工作！",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "I'm currently between jobs—I'm taking some time to travel and figure out my next step.",
+              "text_cn": "我目前在换工作间隙，正在旅行并思考下一步方向。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "I'm a teacher—high school English. I love working with teens.",
+              "text_cn": "我是一名老师，教高中英语，很喜欢和青少年打交道。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "询问职业是社交自我介绍的核心环节，回答应避免只说职位名称，加入态度或感受更自然",
+          "audioUrl": "COS:/qa/questions/social_076_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_076_sub_3_qa_3",
+          "subSceneId": "social_076_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "How did you get into this field?",
+          "triggerTextCn": "你是怎么进入这个领域的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "对方对你的职业或兴趣产生兴趣，进一步深入询问背景",
+          "followUps": [
+            {
+              "text": "I studied design in college, but I switched after an internship changed my perspective.",
+              "text_cn": "我大学学的是设计，但一次实习彻底改变了我的方向。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "Honestly? I just loved it—I started learning on my own and never looked back.",
+              "text_cn": "说实话？我只是太喜欢了，自己学起来就再也停不下了。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "My dad worked in this industry, so I grew up around it—I didn't really choose it, it chose me.",
+              "text_cn": "我爸爸干这行，我从小耳濡目染——不是我选了它，是它选了我。",
+              "audio_url": "COS:/qa/responses/social_076_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "这个问题常出现在初步介绍后，用于深化对话。回答应有故事性，但保持简洁，避免冗长",
+          "audioUrl": "COS:/qa/questions/social_076_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_076_sub_4",
+      "sceneId": "social_076",
+      "name": "寻找共鸣",
+      "description": "根据对方回答发现共同爱好，延伸话题加深互动。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_076_sub_4_qa_1",
+          "subSceneId": "social_076_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you also get overwhelmed with work on Mondays?",
+          "triggerTextCn": "你周一也会觉得工作压得喘不过气吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景：寻找共鸣 —— 通过共同经历建立连接",
+          "followUps": [
+            {
+              "text": "Absolutely! I usually start the week with three back-to-back meetings and zero coffee.",
+              "text_cn": "太有同感了！我周一总是连开三场会，咖啡都没时间喝。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Not really—I’m actually a Monday person. I love starting fresh.",
+              "text_cn": "我不太这样，我反而是周一型人，喜欢从头开始的感觉。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "I used to, but now I block out an hour just for coffee and music. It’s a game-changer.",
+              "text_cn": "以前是的，但现在我会留一小时只喝咖啡听音乐，真的改变很大。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友或同事间建立情感共鸣，回应时可选择认同、反对或分享转变，促进自然对话延伸",
+          "audioUrl": "COS:/qa/questions/social_076_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_076_sub_4_qa_2",
+          "subSceneId": "social_076_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Did you also move to this city for the job?",
+          "triggerTextCn": "你也是为了工作搬来这个城市的吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景：寻找共鸣 —— 通过生活选择建立联系",
+          "followUps": [
+            {
+              "text": "Yes! I moved from Chicago last year—miss the deep-dish pizza though.",
+              "text_cn": "是的！我去年从芝加哥搬来的，不过还挺想那里的深盘披萨的。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Actually, I moved for my partner—we’re both from here originally.",
+              "text_cn": "其实我是为了伴侣搬回来的，我们本来就是本地人。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Not yet—I’m still deciding. Are you happy here?",
+              "text_cn": "还没呢，我还在犹豫。你觉得这儿怎么样？",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于新同事或新邻居的破冰对话，回应可包含认同、差异或开放性反问，推动关系深化",
+          "audioUrl": "COS:/qa/questions/social_076_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_076_sub_4_qa_3",
+          "subSceneId": "social_076_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you ever just binge-watch shows on weekends?",
+          "triggerTextCn": "你周末会不会干脆一整天追剧？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景：寻找共鸣 —— 通过休闲习惯建立轻松连接",
+          "followUps": [
+            {
+              "text": "All the time—I just finished three seasons of that Korean drama everyone’s talking about.",
+              "text_cn": "经常啊！我刚追完那部大家都在聊的韩剧的三季。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "I try not to—I feel guilty if I don’t go outside.",
+              "text_cn": "我尽量不这样，总觉得不出门会内疚。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Only if I’m sick—otherwise I’d rather hike or meet friends.",
+              "text_cn": "只有生病时才会，不然我更喜欢徒步或见朋友。",
+              "audio_url": "COS:/qa/responses/social_076_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "用于轻松社交场合，回应可展现个人生活方式，避免评判，保持开放态度以维持友好氛围",
+          "audioUrl": "COS:/qa/questions/social_076_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_076_sub_5",
+      "sceneId": "social_076",
+      "name": "礼貌告别",
+      "description": "友好结束对话，表达期待再会，留下好印象。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_076_sub_5_qa_1",
+          "subSceneId": "social_076_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Well, I should head out now.",
+          "triggerTextCn": "嗯，我该走了。",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景中的礼貌告别：朋友或同事主动提出离开",
+          "followUps": [
+            {
+              "text": "Thanks for hanging out! Let’s catch up again soon.",
+              "text_cn": "谢谢陪你！我们尽快再聚吧。",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Got it—have a safe trip!",
+              "text_cn": "好的，一路平安！",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Same here—let me know if you’re free this weekend.",
+              "text_cn": "我也是！如果你这周末有空，告诉我一声。",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友或同事主动告别时的自然回应，体现礼貌与社交温度",
+          "audioUrl": "COS:/qa/questions/social_076_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_076_sub_5_qa_2",
+          "subSceneId": "social_076_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "It was great seeing you!",
+          "triggerTextCn": "见到你真开心！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景中的礼貌告别：对方表达见面的愉悦",
+          "followUps": [
+            {
+              "text": "Same here! I’ve really missed our chats.",
+              "text_cn": "我也是！我真的很想念我们的聊天。",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Yeah, we should do this more often.",
+              "text_cn": "对啊，我们该多这样聚聚。",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Absolutely! Take care!",
+              "text_cn": "当然！保重！",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于非正式社交场合中，对正面情绪表达的回应，避免冷淡或敷衍",
+          "audioUrl": "COS:/qa/questions/social_076_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_076_sub_5_qa_3",
+          "subSceneId": "social_076_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "I’ve got to run—thanks for the coffee!",
+          "triggerTextCn": "我得走了，谢谢你的咖啡！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "社交场景中的礼貌告别：对方因时间紧张而匆忙告别",
+          "followUps": [
+            {
+              "text": "No problem—let’s do it again next week!",
+              "text_cn": "没问题！下周再约！",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "You’re welcome—go safe!",
+              "text_cn": "不客气，路上小心！",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "I get it—work’s crazy right now. Talk soon!",
+              "text_cn": "我懂，最近工作太忙了。有空再聊！",
+              "audio_url": "COS:/qa/responses/social_076_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于对方因时间有限而快速告别的场景，回应需体现理解与体贴",
+          "audioUrl": "COS:/qa/questions/social_076_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

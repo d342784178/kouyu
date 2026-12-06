@@ -1,0 +1,62 @@
+{
+  "subSceneId": "daily_025_sub_3",
+  "subSceneName": "确认付款",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.589Z",
+  "questions": [
+    {
+      "id": "daily_025_sub_3_fill_blank_1",
+      "subSceneId": "daily_025_sub_3",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "对方给你找零时，最自然的回应是表达感谢的简短口语",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "Thanks",
+            "options": [
+              "Thank you very much",
+              "Thanks",
+              "You're welcome",
+              "I got it"
+            ]
+          }
+        ],
+        "situation": "顾客在市场买完水果后付完钱，摊主把零钱递过来并说'Here's your change.'",
+        "speakerText": "Here's your change.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这是你的找零。",
+        "knowledgePoint": "日常交易中的礼貌回应",
+        "responseTemplate": "___!"
+      }
+    },
+    {
+      "id": "daily_025_sub_3_pq_4",
+      "subSceneId": "daily_025_sub_3",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "找零金额通常用数字表示，后接单位'cents'",
+        "qaId": "daily_025_sub_3_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "50",
+            "options": [
+              "50",
+              "fifty",
+              "50th",
+              "fifty's"
+            ]
+          }
+        ],
+        "template": "Here's your change — ___ cents.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "数字+单位表达（找零场景核心表达）"
+      }
+    }
+  ]
+}

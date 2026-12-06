@@ -1,0 +1,62 @@
+{
+  "subSceneId": "daily_023_sub_4",
+  "subSceneName": "支付道别",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.563Z",
+  "questions": [
+    {
+      "id": "daily_023_sub_4_fill_blank_1",
+      "subSceneId": "daily_023_sub_4",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "直接用支付方式单词回答，无需完整句子",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "Card",
+            "options": [
+              "Card",
+              "I want card",
+              "Use card",
+              "Pay card"
+            ]
+          }
+        ],
+        "situation": "摄影师完成拍摄后告诉你费用，并询问支付方式，你需要明确选择支付方式并表达感谢。",
+        "speakerText": "That'll be $25. Cash or card?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "一共25美元，现金还是刷卡？",
+        "knowledgePoint": "支付方式的简洁回应",
+        "responseTemplate": "___, please."
+      }
+    },
+    {
+      "id": "daily_023_sub_4_pq_4",
+      "subSceneId": "daily_023_sub_4",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "支付方式的常见选项，与cash并列",
+        "qaId": "daily_023_sub_4_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "card",
+            "options": [
+              "card",
+              "cash",
+              "check",
+              "bank"
+            ]
+          }
+        ],
+        "template": "That'll be $15. Cash or ___?",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "支付方式核心词汇（cash/card）"
+      }
+    }
+  ]
+}

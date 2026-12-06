@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_015_sub_2",
+  "subSceneName": "核对订单",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.424Z",
+  "questions": [
+    {
+      "id": "daily_015_sub_2_choice_1",
+      "subSceneId": "daily_015_sub_2",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Actually, I asked for a Coke, not lemonade.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I'm not sure, I think I ordered fries.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "That sounds delicious!",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can I add a dessert?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在快餐店点餐后，店员正在核对你的订单内容，确认你点的是什么。",
+        "explanation": "正确答案是直接纠正错误项（lemonade → Coke），符合核对订单时发现错误立即纠正的核心任务。干扰项1是表达不确定，答非所问；干扰项2是赞美，完全偏离核对任务；干扰项3是额外请求，不属于确认环节。",
+        "speakerText": "So that's one chicken sandwich, onion rings, and a lemonade, correct?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "所以是一个鸡肉三明治、洋葱圈和柠檬水，对吗？"
+      }
+    },
+    {
+      "id": "daily_015_sub_2_choice_2",
+      "subSceneId": "daily_015_sub_2",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Yes, perfect! Thanks for fixing it.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I actually wanted a sprite, not Coke.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "How long will it take?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Do you have any coupons?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "店员发现你点的饮料有误并立即改正，现在向你确认修改是否正确。",
+        "explanation": "正确答案是表达感谢并确认无误，符合服务修正后的标准回应。干扰项1是再次更改订单，不合时宜；干扰项2是询问等待时间，与确认无关；干扰项3是询问优惠券，完全偏离主题。",
+        "speakerText": "I changed your drink to Coke as you requested. Is everything else okay now?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我已经把你的饮料改成了可乐，其他部分都对了吗？"
+      }
+    }
+  ]
+}

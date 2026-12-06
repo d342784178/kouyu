@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_065_sub_2",
+  "subSceneName": "确认信息",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.684Z",
+  "questions": [
+    {
+      "id": "travel_065_sub_2_choice_1",
+      "subSceneId": "travel_065_sub_2",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_065_sub_2_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "My name is Lisa Chen, and I was born on March 12, 1995.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I'm going to Beijing next week.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I don't remember my birthday.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you spell that for me?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案清晰提供了姓名和出生日期，符合对话要求。选项2是无关的旅行计划，选项3拒绝提供信息，不符合场景需求，选项4是请求对方拼写，而非回应问题。",
+        "speakerText": "Can you give me your full name and date of birth?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "能告诉我���的全名和出生日期吗？"
+      }
+    },
+    {
+      "id": "travel_065_sub_2_choice_2",
+      "subSceneId": "travel_065_sub_2",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": "travel_065_sub_2_qa_2",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Yes, I have my driver’s license and a photo of my passport on my phone.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I lost my passport last week.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can you help me find my passport?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I only have my credit card.",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案提供了可用的辅助证件，符合‘尽量提供辅助证件’的使用说明。选项2是陈述问题而非回应，选项3是请求帮助而非提供信息，选项4的信用卡不是官方身份证明，不符合要求。",
+        "speakerText": "Do you have any ID or copy of your passport?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你有其他身份证件或护照复印件吗？"
+      }
+    }
+  ]
+}

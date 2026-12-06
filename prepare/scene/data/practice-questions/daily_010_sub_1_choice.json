@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_010_sub_1",
+  "subSceneName": "问候取衣",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.246Z",
+  "questions": [
+    {
+      "id": "daily_010_sub_1_choice_1",
+      "subSceneId": "daily_010_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'm here to pick up my laundry. Here's my receipt.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I need to wash my clothes, when can you do it?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Do you have any discounts today?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "The weather is nice, isn't it?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "顾客走进洗衣店，店员主动微笑问候，顾客需要表达来意并出示取衣单",
+        "explanation": "正确答案直接回应了店员的问候并说明来意（取衣）+ 出示收据，符合场景核心任务。干扰项1误解为送洗服务，干扰项2偏离主题询问折扣，干扰项3完全答非所问，属于寒暄无关内容。",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您好！今天有什么可以帮您的？"
+      }
+    },
+    {
+      "id": "daily_010_sub_1_choice_2",
+      "subSceneId": "daily_010_sub_1",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Sorry, I lost it. Could you look it up with my name?",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't have it. Just give me my clothes anyway.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I think I left it at home. Can I come back tomorrow?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Receipt? What's that?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "店员要求查看取衣单，顾客发现自己忘记带单据，需要礼貌请求协助查找",
+        "explanation": "正确答案礼貌承认丢失并请求用姓名查询，符合服务场景的规范表达。干扰项1语气生硬且不合理，干扰项2回避问题并推迟处理，干扰项4表现出不合作态度，均不符合礼貌沟通原则。",
+        "speakerText": "Do you have your receipt?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您有取衣单吗？"
+      }
+    }
+  ]
+}

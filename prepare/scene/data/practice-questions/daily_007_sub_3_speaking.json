@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_007_sub_3",
+  "subSceneName": "确认时间",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.199Z",
+  "questions": [
+    {
+      "id": "daily_007_sub_3_speaking_1",
+      "subSceneId": "daily_007_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_007_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "We've got openings on Thursday at 3 PM or Friday at 11 AM.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我们周四下午3点或周五上午11点有空。",
+        "expectedAnswers": [
+          "Thursday at 3 works for me, thanks!",
+          "I'll take Friday at 11, please.",
+          "Could we do Thursday earlier, maybe 2:30?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确接受或请求调整其中一个时间点",
+          "语言准确性：语法正确，无严重错误",
+          "表达自然度：使用了场景高频表达如 'works for me', 'take', 'could we do' 等",
+          "关键词覆盖：包含时间（Thursday/Friday）和时间点（3 PM/11 AM）"
+        ]
+      }
+    },
+    {
+      "id": "daily_007_sub_3_speaking_2",
+      "subSceneId": "daily_007_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "How about Monday at 4 PM or Wednesday at 10 AM?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "周一下午4点或周三上午10点怎么样？",
+        "expectedAnswers": [
+          "Wednesday at 10 is good for me.",
+          "I'd prefer Monday, but can we do it at 3:30?",
+          "Let's go with Wednesday morning."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰选择或请求调整所提供时间之一",
+          "语言准确性：使用正确时态和代词，无主谓一致错误",
+          "表达自然度：使用口语化表达如 'is good for me', 'let's go with', 'can we do it' 等",
+          "关键词覆盖：包含星期和时间，使用礼貌请求结构"
+        ]
+      }
+    }
+  ]
+}

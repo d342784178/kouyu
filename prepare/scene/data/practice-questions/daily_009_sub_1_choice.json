@@ -1,0 +1,44 @@
+{
+  "subSceneId": "daily_009_sub_1",
+  "subSceneName": "打招呼请求加油",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.228Z",
+  "questions": [
+    {
+      "id": "daily_009_sub_1_choice_1",
+      "subSceneId": "daily_009_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Sure! Regular, mid-grade, or premium?",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Do you have a membership card?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I'm sorry, we're out of fuel.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "How much money do you want to spend?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "顾客走进加油站，向员工打招呼并说明需要加油，但未说明油品类型，员工需要确认需求",
+        "explanation": "正确答案直接回应了顾客的加油请求，并自然引导确认油品类型，符合加油站高频对话模式。干扰项1是答非所问（询问会员卡），干扰项2是错误信息（声称没油），干扰项3是误解意图（询问预算而非油品）",
+        "speakerText": "Hi, can you help me with gas?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨，你能帮我加点油吗？"
+      }
+    }
+  ]
+}

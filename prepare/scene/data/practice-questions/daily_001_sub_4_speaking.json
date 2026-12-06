@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_001_sub_4",
+  "subSceneName": "请求结账",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.128Z",
+  "questions": [
+    {
+      "id": "daily_001_sub_4_speaking_1",
+      "subSceneId": "daily_001_sub_4",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_001_sub_4_qa_1",
+        "type": "speaking",
+        "speakerText": "How was everything?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "饭菜还合口味吗？",
+        "expectedAnswers": [
+          "It was delicious, thanks! Can I get the check?",
+          "Everything was great—I'd like to settle the bill now.",
+          "The food was awesome! Could you bring the bill, please?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否在赞美后自然提出结账请求",
+          "语言准确性：语法正确，用词恰当（如使用 check/bill）",
+          "表达自然度：是否符合英语口语节奏，避免生硬直译",
+          "关键词覆盖：是否包含至少一个场景关键词（check/bill/settle）"
+        ]
+      }
+    },
+    {
+      "id": "daily_001_sub_4_speaking_2",
+      "subSceneId": "daily_001_sub_4",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_001_sub_4_qa_2",
+        "type": "speaking",
+        "speakerText": "Can I get the bill, please?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "可以结账吗？",
+        "expectedAnswers": [
+          "Sure, I'll bring it right away.",
+          "Of course! Will you be paying together or separately?",
+          "Absolutely! Do you prefer card or cash?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰回应结账请求并提供下一步信息",
+          "语言准确性：使用正确动词（bring, pay, split）和句型",
+          "表达自然度：语气礼貌，符合服务员角色，避免机械重复",
+          "关键词覆盖：是否包含至少一个服务场景关键词（split, card, cash, bring）"
+        ]
+      }
+    }
+  ]
+}

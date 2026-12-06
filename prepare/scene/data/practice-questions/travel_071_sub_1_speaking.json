@@ -1,0 +1,31 @@
+{
+  "subSceneId": "travel_071_sub_1",
+  "subSceneName": "问候退房",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.807Z",
+  "questions": [
+    {
+      "id": "travel_071_sub_1_speaking_3",
+      "subSceneId": "travel_071_sub_1",
+      "type": "speaking",
+      "order": 3,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "I'd like to check out. Could you please send the bill to my email?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我想退房，能将账单发送到我的邮箱吗？",
+        "expectedAnswers": [
+          "Of course! Could you please confirm your email address?",
+          "Sure, I'll email your receipt right away.",
+          "No problem — I'll send it to your email. What's the address?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否准确回应了电子账单请求并引导提供邮箱信息",
+          "语言准确性：是否使用礼貌表达如 'Could you...', 'please', 避免生硬指令",
+          "表达自然度：是否使用符合酒店服务场景的流畅口语表达"
+        ]
+      }
+    }
+  ]
+}

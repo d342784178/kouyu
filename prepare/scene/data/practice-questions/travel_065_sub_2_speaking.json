@@ -1,0 +1,56 @@
+{
+  "subSceneId": "travel_065_sub_2",
+  "subSceneName": "确认信息",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.687Z",
+  "questions": [
+    {
+      "id": "travel_065_sub_2_speaking_1",
+      "subSceneId": "travel_065_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_065_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "Can you give me your full name and date of birth?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "能告诉我你的全名和出生日期吗？",
+        "expectedAnswers": [
+          "My name is Anna Wang, and I was born on July 5, 1990.",
+          "Anna Wang, July 5th, '90.",
+          "Wang Anna. 1990. July 5."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否完整提供了姓名和出生日期",
+          "语言准确性：姓名拼写正确，日期格式基本清晰",
+          "表达自然度：符合口语习惯，避免机械背诵",
+          "关键词覆盖：包含 full name 和 date of birth 相关词汇"
+        ]
+      }
+    },
+    {
+      "id": "travel_065_sub_2_speaking_2",
+      "subSceneId": "travel_065_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "travel_065_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "Do you have any ID or copy of your passport?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你有其他身份证件或护照复印件吗？",
+        "expectedAnswers": [
+          "Yes, I have my national ID card and a photo of my passport saved on my phone.",
+          "I don't have a copy, but I have my visa and boarding pass with me.",
+          "Only the photo on my phone — it's clear and readable."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确说明是否拥有证件及具体类型",
+          "语言准确性：使用了正确的证件名称（ID card, visa, passport）",
+          "表达自然度：语气自然，符合真实对话节奏",
+          "关键词覆盖：包含 ID, copy, passport, photo 等关键词"
+        ]
+      }
+    }
+  ]
+}

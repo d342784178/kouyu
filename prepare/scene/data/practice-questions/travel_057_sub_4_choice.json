@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_057_sub_4",
+  "subSceneName": "登机指引",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.448Z",
+  "questions": [
+    {
+      "id": "travel_057_sub_4_choice_1",
+      "subSceneId": "travel_057_sub_4",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_057_sub_4_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll go to the restroom now.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "Okay, I'll wait here.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I board early?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Where is the gate?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案 'Okay, I'll wait here.' 是对登机提示的恰当简短回应，表示理解和配合。其他选项均不符合语境：'I'll go to the restroom' 忽略指示，'Can I board early?' 是无礼追问，'Where is the gate?' 表明未听清关键信息，均不符合 'must_speak' 场景要求。",
+        "speakerText": "Boarding starts in 5 minutes — please wait near the gate.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "5分钟后开始登机，请在登机口附近等候。"
+      }
+    },
+    {
+      "id": "travel_057_sub_4_choice_2",
+      "subSceneId": "travel_057_sub_4",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": "travel_057_sub_4_qa_2",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I don't know what group I'm in.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "Group 3? Got it!",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I switch to group 1?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "How many people are in group 3?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案 'Group 3? Got it!' 是确认信息的标准回应，简洁且符合礼貌规范。其他选项均不合适：'I don't know...' 表示没听清，不符合场景要求；'Can I switch...' 是不合理请求；'How many people...' 属于无关追问，违背 'must_speak' 中避免追问的原则。",
+        "speakerText": "We'll call priority passengers first — you're in group 3.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "优先乘客先登机，你是第3组。"
+      }
+    }
+  ]
+}

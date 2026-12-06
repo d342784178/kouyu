@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_010_sub_1",
+  "subSceneName": "问候取衣",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.248Z",
+  "questions": [
+    {
+      "id": "daily_010_sub_1_speaking_1",
+      "subSceneId": "daily_010_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_010_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您好！今天有什么可以帮您的？",
+        "expectedAnswers": [
+          "I'm here to pick up my laundry.",
+          "I've got a receipt for pickup.",
+          "Could I get my clothes, please?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达取衣目的",
+          "语言准确性：语法和用词是否正确",
+          "表达自然度：是否符合日常口语习惯",
+          "关键词覆盖：是否使用了 laundry / receipt / pick up 等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_010_sub_1_speaking_2",
+      "subSceneId": "daily_010_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_010_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Sure! Do you have your receipt?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "好的，您有取衣单吗？",
+        "expectedAnswers": [
+          "Yeah, here it is.",
+          "I've got it right here.",
+          "Sorry, I lost it. Can you look it up?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确回应票据问题（有/无）",
+          "语言准确性：使用正确动词和代词（have/it）",
+          "表达自然度：是否使用口语化表达（Yeah, right here）",
+          "关键词覆盖：是否使用 receipt / look up 等核心词汇"
+        ]
+      }
+    }
+  ]
+}

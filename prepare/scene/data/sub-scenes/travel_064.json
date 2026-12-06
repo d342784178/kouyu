@@ -1,0 +1,523 @@
+{
+  "sceneId": "travel_064",
+  "sceneName": "行李寄存",
+  "generatedAt": "2026-03-17T03:40:19.494Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "travel_064_sub_1",
+      "sceneId": "travel_064",
+      "name": "寻找寄存处",
+      "description": "旅客询问行李寄存处的位置，工作人员指引方向。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_064_sub_1_qa_1",
+          "subSceneId": "travel_064_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Where is the luggage storage?",
+          "triggerTextCn": "请问寄存处在哪里？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问寄存处位置",
+          "followUps": [
+            {
+              "text": "It's just around the corner, next to the restrooms.",
+              "text_cn": "就在拐角处，洗手间旁边。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "We don't have a dedicated storage area, but you can leave it at the front desk.",
+              "text_cn": "我们没有专门的寄存处，但可以放在前台。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "I'm sorry, we're full today — please check with the concierge downstairs.",
+              "text_cn": "抱歉，今天寄存位已满，请到楼下礼宾台咨询。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于顾客主动询问寄存位置的场景，帮助学习者理解不同回应情境",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "travel_064_sub_1_qa_2",
+          "subSceneId": "travel_064_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "How many bags are you checking?",
+          "triggerTextCn": "您要寄存几个行李？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员询问寄存行李数量",
+          "followUps": [
+            {
+              "text": "Just one suitcase, please.",
+              "text_cn": "一个行李箱就好。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "Two — one large suitcase and a backpack.",
+              "text_cn": "两个：一个大行李箱和一个背包。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "Actually, I'm not sure — can I leave it here and decide later?",
+              "text_cn": "其实我不确定，我可以先放在这儿，稍后再决定吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "帮助学习者应对服务员关于行李数量的常见提问，掌握不同回应策略",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_064_sub_1_qa_3",
+          "subSceneId": "travel_064_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "There's a small fee for storage — is that okay?",
+          "triggerTextCn": "寄存需要收取少量费用，可以吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员告知寄存收费并确认意愿",
+          "followUps": [
+            {
+              "text": "Sure, that's fine.",
+              "text_cn": "好的，没问题。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "Is there a free option? I'm only staying an hour.",
+              "text_cn": "有免费寄存吗？我只待一个小时。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "Actually, I'll take it with me — I don't want to risk losing it.",
+              "text_cn": "我还是自己带着吧，怕弄丢。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "训练学习者面对收费确认时的三种典型回应：接受、协商、拒绝",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_064_sub_2",
+      "sceneId": "travel_064",
+      "name": "咨询收费标准",
+      "description": "旅客询问寄存费用及计费方式，工作人员说明价格规则。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_064_sub_2_qa_1",
+          "subSceneId": "travel_064_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "How long will you be storing your luggage?",
+          "triggerTextCn": "您要寄存多久？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "行李寄存：咨询收费标准",
+          "followUps": [
+            {
+              "text": "Just for a few hours — I’ll pick it up before dinner.",
+              "text_cn": "只寄存几个小时，晚饭前取回。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "I need it for the whole day — can I leave it until tomorrow morning?",
+              "text_cn": "我要寄存一整天，能留到明天早上吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m not sure yet — can I pay hourly and extend later?",
+              "text_cn": "我还不确定，能按小时付费然后延长时间吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于确认寄存时长以获取准确报价，是收费计算的关键前提。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_064_sub_2_qa_2",
+          "subSceneId": "travel_064_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "The fee is $5 per hour or $15 for up to 24 hours.",
+          "triggerTextCn": "收费是每小时5美元，或24小时内15美元。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "行李寄存：咨询收费标准",
+          "followUps": [
+            {
+              "text": "I’ll go with the daily rate then — that’s a better deal.",
+              "text_cn": "那我选全天价吧，更划算。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "Do you offer discounts for students or seniors?",
+              "text_cn": "你们对学生或老人有优惠吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "Can I pay by card, or do I need cash?",
+              "text_cn": "我可以刷卡吗？还是必须用现金？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "在得知价格后，用户可能选择方案、询问优惠或确认支付方式，是决策关键环节。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_064_sub_2_qa_3",
+          "subSceneId": "travel_064_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is there a maximum size or weight limit for luggage?",
+          "triggerTextCn": "行李有尺寸或重量限制吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "行李寄存：咨询收费标准",
+          "followUps": [
+            {
+              "text": "No limits — we accept suitcases, backpacks, and even ski gear.",
+              "text_cn": "没有限制，我们接受行李箱、背包甚至滑雪装备。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "We can’t store items over 30 kg or larger than 80x50x30 cm — sorry.",
+              "text_cn": "超过30公斤或尺寸大于80x50x30厘米的物品我们无法寄存，抱歉。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "Extra-large items cost an additional $10 — would you like to proceed?",
+              "text_cn": "超大件额外收费10美元，您要继续寄存吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "用户主动询问寄存限制，是避免后续纠纷的重要提问，服务员需根据政策灵活回应。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_064_sub_3",
+      "sceneId": "travel_064",
+      "name": "确认取件时间",
+      "description": "旅客确认寄存期限与取件截止时间，工作人员提供提醒。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_064_sub_3_qa_1",
+          "subSceneId": "travel_064_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "When would you like to pick up your luggage?",
+          "triggerTextCn": "您想什么时候来取行李？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "行李寄存后，服务员确认取件时间",
+          "followUps": [
+            {
+              "text": "I'll pick it up this afternoon, around 4 PM.",
+              "text_cn": "我今天下午4点左右来取。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Can I leave it until tomorrow morning? I'm in a hurry now.",
+              "text_cn": "可以明天早上再来取吗？我现在很赶。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, I'm not sure yet—can I call you when I decide?",
+              "text_cn": "我还不确定，能等我决定好了再打电话确认吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于行李寄存服务中，服务员主动询问取件时间，用户根据自身安排给出不同回应，体现真实灵活性。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_064_sub_3_qa_2",
+          "subSceneId": "travel_064_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have a time limit for storing luggage?",
+          "triggerTextCn": "行李寄存有时间限制吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客主动询问寄存时长限制，以规划取件时间",
+          "followUps": [
+            {
+              "text": "We hold luggage for up to 48 hours at no extra charge.",
+              "text_cn": "我们免费寄存最多48小时。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "After 24 hours, there's a small daily fee. Would you like to extend it?",
+              "text_cn": "超过24小时会收取少量每日费用，您要延长吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "We can store it for a few days, but we need your contact info in case we need to reach you.",
+              "text_cn": "我们可以帮您寄存几天，但需要留下您的联系方式以便联系。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客主动询问寄存时限，服务员根据不同政策给出三种典型回应，帮助学习者理解服务弹性。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_064_sub_3_qa_3",
+          "subSceneId": "travel_064_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "I'm planning to collect it later today—will it still be here?",
+          "triggerTextCn": "我计划今天晚些时候来取，到时候还在吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客表达取件意图，但不确定服务是否保障",
+          "followUps": [
+            {
+              "text": "Absolutely! We keep all items securely until you return, even if it's after closing.",
+              "text_cn": "当然！我们会安全保管您的行李，即使过了营业时间也一样。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "Yes, but please make sure to come before 10 PM—we lock the storage room after that.",
+              "text_cn": "可以，但请在晚上10点前取走，之后储物间会上锁。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "We can only hold it until the end of today. If you don't come by midnight, we'll transfer it to our long-term storage.",
+              "text_cn": "我们只能保管到今天结束。如果午夜前不来取，我们会转到长期存储区。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客表达不确定的取件计划，服务员根据不同运营规则给出三种回应，帮助学习者掌握如何应对时间焦虑。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_064_sub_4",
+      "sceneId": "travel_064",
+      "name": "询问物品安全",
+      "description": "旅客担心行李安全，工作人员说明监控与保管措施。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_064_sub_4_qa_1",
+          "subSceneId": "travel_064_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is my luggage safe here?",
+          "triggerTextCn": "我的行李放在这里安全吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问寄存物品的安全性",
+          "followUps": [
+            {
+              "text": "Absolutely! We have 24/7 surveillance and locked storage.",
+              "text_cn": "当然安全！我们有24小时监控和上锁的储物区。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "It’s secure, but please don’t leave valuables like passports or cash inside.",
+              "text_cn": "物品是安全的，但请不要把护照或现金等贵重物品放在里面。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "We guarantee safety — your bag will be tagged and stored behind the counter.",
+              "text_cn": "我们保证安全，您的行李会贴标签并存放在柜台后方。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客对寄存安全有疑虑时使用，服务员需根据政策提供不同层次的保证",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "travel_064_sub_4_qa_2",
+          "subSceneId": "travel_064_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you make sure no one else takes my bag?",
+          "triggerTextCn": "你们能确保没人拿错我的包吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客担心行李被误取或错拿",
+          "followUps": [
+            {
+              "text": "We’ll give you a claim ticket — only the person with the ticket can pick it up.",
+              "text_cn": "我们会给您一张取件凭条，只有持票人才能领取。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "We don’t allow anyone to collect luggage without showing ID and matching the tag.",
+              "text_cn": "没有出示身份证并核对标签，任何人不得领取行李。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "We’ve never had a mix-up, but if you’re worried, we can store it in a private locker.",
+              "text_cn": "我们从未出过差错，但如果您担心，我们可以把您的行李放进私人储物柜。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客对取件流程有疑虑时使用，服务员需说明防错机制",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "travel_064_sub_4_qa_3",
+          "subSceneId": "travel_064_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "What happens if my luggage gets damaged?",
+          "triggerTextCn": "如果我的行李损坏了怎么办？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问寄存期间的赔偿责任",
+          "followUps": [
+            {
+              "text": "We’re not liable for damage unless it’s due to our negligence — we recommend travel insurance.",
+              "text_cn": "除非是我们的疏忽导致损坏，否则我们不承担责任，建议您购买旅行保险。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "We inspect all items on check-in and check-out — if damage occurs while in our care, we’ll cover repairs.",
+              "text_cn": "我们会在寄存和领取时检查行李，若在我们保管期间损坏，我们会承担维修费用。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "We have a damage report form — if something happens, just let us know immediately and we’ll help you file it.",
+              "text_cn": "我们有损坏报告表，如果发生问题，请立即告知，我们会协助您填写。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客关注风险与责任时使用，服务员需根据政策提供不同回应层级",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_064_sub_5",
+      "sceneId": "travel_064",
+      "name": "完成寄存手续",
+      "description": "旅客领取寄存凭证，工作人员确认信息并致谢。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_064_sub_5_qa_1",
+          "subSceneId": "travel_064_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "How long will you be leaving your luggage?",
+          "triggerTextCn": "您要寄存多久？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认寄存时长",
+          "followUps": [
+            {
+              "text": "Just for a few hours — I’ll pick it up after lunch.",
+              "text_cn": "只寄存几个小时，午饭后就来取。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "I’ll be away for the whole day — can I collect it tomorrow morning?",
+              "text_cn": "我今天一整天都不在，明天早上能来取吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m not sure yet — maybe overnight? Can I decide later?",
+              "text_cn": "我还不确定，可能寄存一晚？能等会儿再决定吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于回应寄存时长询问，体现用户对时间安排的不同规划，是寄存流程中最常见的互动环节之一。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_064_sub_5_qa_2",
+          "subSceneId": "travel_064_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need a claim ticket for your luggage?",
+          "triggerTextCn": "您需要寄存凭证吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认是否需要取件凭证",
+          "followUps": [
+            {
+              "text": "Yes, please — I don’t want to lose it.",
+              "text_cn": "需要，谢谢，我不想弄丢。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, I’ll remember the locker number.",
+              "text_cn": "不用了，我会记住储物柜编号。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Can I get a digital receipt instead? I prefer not to carry paper.",
+              "text_cn": "能发电子收据吗？我不喜欢带纸质单据。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "涉及取件凭证的偏好差异，反映现代用户对便利性与安全性的不同权衡，是高频但易被忽略的细节。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_064_sub_5_qa_3",
+          "subSceneId": "travel_064_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Is there anything valuable inside?",
+          "triggerTextCn": "行李里有贵重物品吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "询问是否含贵重物品（责任界定）",
+          "followUps": [
+            {
+              "text": "Yes, my passport and wallet — can you store them separately?",
+              "text_cn": "有，我的护照和钱包，能单独存放吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, just clothes and a book — nothing valuable.",
+              "text_cn": "没有，只有衣服和一本书，不值钱。",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’m not sure — there might be some jewelry. Should I declare it?",
+              "text_cn": "我不确定，可能有首饰，需要申报吗？",
+              "audio_url": "COS:/qa/responses/travel_064_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "涉及责任划分与安全规范，是服务人员必须询问的关键环节，用户回应体现对物品价值的认知差异。",
+          "audioUrl": "COS:/qa/questions/travel_064_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_019_sub_1",
+  "subSceneName": "进店问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.489Z",
+  "questions": [
+    {
+      "id": "daily_019_sub_1_speaking_1",
+      "subSceneId": "daily_019_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_019_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！今天需要帮您什么忙吗？",
+        "expectedAnswers": [
+          "Hi! I'd like to buy some flowers for my mom.",
+          "Hey, I'm looking for birthday flowers—maybe something pink?",
+          "Just browsing for now, but thanks for asking!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确表达购物意图或礼貌拒绝",
+          "语言准确性：语法正确，用词恰当，无明显错误",
+          "表达自然度：符合日常口语习惯，语气友好",
+          "关键词覆盖：使用场景关键词如 'flowers', 'birthday', 'buy', 'browsing'"
+        ]
+      }
+    },
+    {
+      "id": "daily_019_sub_1_speaking_2",
+      "subSceneId": "daily_019_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_019_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "We've got fresh blooms in today—perfect for gifts!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "今天刚到新鲜花束，特别适合送礼！",
+        "expectedAnswers": [
+          "Oh, that's perfect! I need something bright with roses.",
+          "Cool! What's your most popular arrangement?",
+          "Hmm, I'm not sure yet—do you have any tulips in stock?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：积极回应并引导店员推荐或表达偏好",
+          "语言准确性：使用恰当的形容词和疑问句结构",
+          "表达自然度：语气自然，符合真实对话节奏",
+          "关键词覆盖：使用 'fresh blooms', 'gifts', 'popular', 'arrangement', 'tulips' 等场景词"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "subSceneId": "travel_065_sub_1",
+  "subSceneName": "求助报失",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.683Z",
+  "questions": [
+    {
+      "id": "travel_065_sub_1_speaking_1",
+      "subSceneId": "travel_065_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_065_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi, I'm really in a bind—I lost my passport!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨，我真的很麻烦，护照丢了！",
+        "expectedAnswers": [
+          "I lost my passport while traveling. Can you help me?",
+          "My passport is gone—I don't know where it is. Could you help me report it?",
+          "Passport missing. Need help ASAP."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确说明护照丢失并请求帮助",
+          "语言准确性：语法正确，无重大错误",
+          "表达自然度：符合口语习惯，不生硬",
+          "关键词覆盖：使用了passport, lost, help等核心词"
+        ]
+      }
+    },
+    {
+      "id": "travel_065_sub_1_speaking_2",
+      "subSceneId": "travel_065_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "travel_065_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Where and when did you last have it?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你最后一次见到它是在哪里、什么时候？",
+        "expectedAnswers": [
+          "I had it yesterday at the hotel near the train station.",
+          "Last seen this morning at the airport, right before check-in.",
+          "It was with me at the hotel on the 15th, before I went out."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：准确回答时间与地点，无模糊表述",
+          "语言准确性：时态正确（过去时），地点描述清晰",
+          "表达自然度：使用自然口语表达，如'last seen'或'before I went out'",
+          "关键词覆盖：包含time, location, passport相关词"
+        ]
+      }
+    }
+  ]
+}

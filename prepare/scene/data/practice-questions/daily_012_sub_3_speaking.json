@@ -1,0 +1,32 @@
+{
+  "subSceneId": "daily_012_sub_3",
+  "subSceneName": "确认价格",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.358Z",
+  "questions": [
+    {
+      "id": "daily_012_sub_3_speaking_3",
+      "subSceneId": "daily_012_sub_3",
+      "type": "speaking",
+      "order": 3,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "The annual plan is $300, which saves you $60 compared to monthly payments.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "年费计划是300美元，相比月付可节省60美元。",
+        "expectedAnswers": [
+          "That’s a good saving! I’ll go for the annual plan.",
+          "Can I get an extra discount if I pay with bank transfer?",
+          "Is the annual plan refundable if I cancel early?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否合理回应价格优惠（接受、追问额外优惠或条款）",
+          "语言准确性：语法正确，使用了如 'That’s a good saving!' 或 'Is it refundable?' 等自然表达",
+          "表达自然度：语气符合真实消费对话，有逻辑推进",
+          "关键词覆盖：包含 annual plan, discount, save, refundable, pay 等关键词"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "subSceneId": "daily_025_sub_3",
+  "subSceneName": "确认付款",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.590Z",
+  "questions": [
+    {
+      "id": "daily_025_sub_3_speaking_1",
+      "subSceneId": "daily_025_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_025_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Here's five.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "给你五块钱。",
+        "expectedAnswers": [
+          "Thanks! Here's your change — 50 cents.",
+          "Got it. You're all set!",
+          "All set! Thanks!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：正确回应付款并说明找零或确认完成",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：使用口语化表达，避免正式用语如'Goodbye'或'Please'"
+        ]
+      }
+    },
+    {
+      "id": "daily_025_sub_3_speaking_2",
+      "subSceneId": "daily_025_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_025_sub_3_qa_2",
+        "type": "speaking",
+        "speakerText": "Thanks! See you tomorrow!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "谢谢！明天见！",
+        "expectedAnswers": [
+          "Sure thing! Catch you later!",
+          "Bye! Come back soon.",
+          "Yep, have a nice day!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：恰当回应道别并表达友好意愿",
+          "语言准确性：使用正确短语，无语法错误",
+          "表达自然度：使用非正式口语表达，避免'Goodbye'或冗长句子"
+        ]
+      }
+    }
+  ]
+}

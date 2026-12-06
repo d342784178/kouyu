@@ -1,0 +1,523 @@
+{
+  "sceneId": "travel_072",
+  "sceneName": "叫出租车",
+  "generatedAt": "2026-03-17T03:41:31.276Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "travel_072_sub_1",
+      "sceneId": "travel_072",
+      "name": "预约出租车",
+      "description": "乘客致电出租车公司，礼貌预约车辆。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_072_sub_1_qa_1",
+          "subSceneId": "travel_072_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you book me a taxi for 7 PM tonight?",
+          "triggerTextCn": "你能帮我预约今晚7点的出租车吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "用户预约出租车时间",
+          "followUps": [
+            {
+              "text": "Sure! I’ve booked a taxi for 7 PM sharp. It will wait outside your location.",
+              "text_cn": "当然！已为您预约了7点整的出租车，会在您所在地等候。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "I’m sorry, but we’re fully booked at 7 PM. Can you make it at 7:30 instead?",
+              "text_cn": "抱歉，7点的车已满。您能改到7:30吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "We can book it, but there’s a $5 surcharge for evening rides after 6 PM.",
+              "text_cn": "可以预约，但晚上6点后乘车加收5美元附加费。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于预约出租车时间，常见于餐厅或酒店离店前的请求",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "travel_072_sub_1_qa_2",
+          "subSceneId": "travel_072_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "What’s your pickup location?",
+          "triggerTextCn": "您的上车地点是哪里？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机确认上车地点",
+          "followUps": [
+            {
+              "text": "I’m at 123 Main Street, right outside the restaurant.",
+              "text_cn": "我在主街123号，餐厅正门外。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "Actually, I’m not sure — can you send me the address via text?",
+              "text_cn": "其实我不太确定，你能把地址发短信给我吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "Wait, I’m changing plans — can you pick me up at the subway station instead?",
+              "text_cn": "等等，我改变计划了，能改到地铁站接我吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "司机在确认上车点时的常见提问，用户需清晰回应或灵活调整",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_072_sub_1_qa_3",
+          "subSceneId": "travel_072_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Will you need a car seat for a child?",
+          "triggerTextCn": "您需要儿童安全座椅吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机询问特殊需求",
+          "followUps": [
+            {
+              "text": "Yes, please — I have a 3-year-old with me.",
+              "text_cn": "需要，我带了一个3岁的孩子。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, thanks — we’re traveling with just adults.",
+              "text_cn": "不用了，谢谢，我们只有成人。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’m not sure — do you have them available? I might need one.",
+              "text_cn": "我不确定，你们有提供吗？我可能需要一个。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "出租车公司常问的特殊需求问题，尤其在家庭出行场景中高频出现",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_072_sub_2",
+      "sceneId": "travel_072",
+      "name": "说明目的地",
+      "description": "乘客清晰说出目的地地址和 landmarks。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_072_sub_2_qa_1",
+          "subSceneId": "travel_072_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Where to?",
+          "triggerTextCn": "去哪儿？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车司机询问目的地",
+          "followUps": [
+            {
+              "text": "Please take me to the nearest subway station.",
+              "text_cn": "请送我去最近的地铁站。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "I need to go to 456 Oak Street, near the big red building.",
+              "text_cn": "我要去橡树街456号，靠近那栋红色大楼。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can you drop me at the airport? I have a flight in 40 minutes.",
+              "text_cn": "能送我去机场吗？我40分钟后有航班。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "司机常以简短的'Where to?'开场，用户应直接说明目的地，避免冗长描述。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_072_sub_2_qa_2",
+          "subSceneId": "travel_072_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is the hotel on Main Street your final stop?",
+          "triggerTextCn": "主街的酒店是您的最终目的地吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "乘客确认是否需中途停靠",
+          "followUps": [
+            {
+              "text": "Yes, that’s it. I don’t need to stop anywhere else.",
+              "text_cn": "是的，就是那里，我不需要再停了。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "Actually, can you make a quick stop at a gas station first? I need to buy some water.",
+              "text_cn": "其实能先在加油站停一下吗？我想买点水。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "No, after the hotel, please take me to the train station.",
+              "text_cn": "不是，从酒店出来后，请送我去火车站。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "乘客可主动确认或调整路线，司机通常会配合，但需清晰说明后续需求。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "travel_072_sub_2_qa_3",
+          "subSceneId": "travel_072_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you know how long it’ll take to get there?",
+          "triggerTextCn": "您知道到那儿要多久吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机询问是否了解路况或时间预期",
+          "followUps": [
+            {
+              "text": "I’m in a hurry — is there a faster route?",
+              "text_cn": "我赶时间，有更快的路吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "No rush, just take the most direct way.",
+              "text_cn": "不着急，走最直接的路就行。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "Can you check the traffic app? I want to avoid the highway.",
+              "text_cn": "能查下导航吗？我想避开高速。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "司机常主动询问时间预期，用户可根据自身需求提出路线偏好，表达清晰更易获得配合。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_072_sub_3",
+      "sceneId": "travel_072",
+      "name": "确认时间",
+      "description": "乘客询问并确认出租车到达的预计时间。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_072_sub_3_qa_1",
+          "subSceneId": "travel_072_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "What time would you like to be picked up?",
+          "triggerTextCn": "您希望什么时候接您？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车司机确认接客时间",
+          "followUps": [
+            {
+              "text": "Can you pick me up at 7:30 PM? I just finished dinner.",
+              "text_cn": "能7点半来接我吗？我刚吃完饭。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Actually, I might be a bit late—can we make it 8:00 instead?",
+              "text_cn": "我可能晚一点，能改到8点吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m not sure yet—can you call me 10 minutes before you arrive?",
+              "text_cn": "我还不确定，你能到前10分钟打电话给我吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于出租车服务中司机确认接客时间，用户可根据自身情况灵活回应，体现真实场景中的时间协商。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_072_sub_3_qa_2",
+          "subSceneId": "travel_072_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you ready to leave now?",
+          "triggerTextCn": "您现在就走吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车司机确认是否立即出发",
+          "followUps": [
+            {
+              "text": "Yes, I’m ready—just let me grab my bag.",
+              "text_cn": "是的，我准备好了，等我拿一下包。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "Not yet—I’m waiting for my friend. Can you wait 5 minutes?",
+              "text_cn": "还没，我在等朋友，能等5分钟吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "Actually, I changed my mind—I’ll take a ride later.",
+              "text_cn": "我改变主意了，我稍后再打车。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "司机常在乘客上车前确认是否立即出发，用户回应需体现即时决策或临时变更，符合真实服务场景。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_072_sub_3_qa_3",
+          "subSceneId": "travel_072_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you want to leave right away, or wait until a specific time?",
+          "triggerTextCn": "您现在就走，还是想等一个特定时间？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机提供两种时间选择，引导用户决策",
+          "followUps": [
+            {
+              "text": "I’d like to leave right away, please.",
+              "text_cn": "我现在就走，谢谢。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "I’d prefer to wait until 8:15—I have a meeting ending then.",
+              "text_cn": "我希望能等到8点15分，我那时有个会议结束。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "Either is fine—I’m flexible.",
+              "text_cn": "都可以，我时间灵活。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "司机主动提供选项以提高效率，用户回应应体现时间偏好或灵活性，是高频且自然的对话模式。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_072_sub_4",
+      "sceneId": "travel_072",
+      "name": "支付方式",
+      "description": "乘客询问并确认可用的付款方式。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_072_sub_4_qa_1",
+          "subSceneId": "travel_072_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么支付？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车到达目的地后，司机询问支付方式",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you accept cash? I only have bills.",
+              "text_cn": "你们收现金吗？我只有纸币。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I use Apple Pay? My card’s in my phone.",
+              "text_cn": "可以用Apple Pay吗？我的卡存在手机里。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是出租车支付环节最典型的询问句，乘客需根据自身支付方式回应，避免沉默或含糊。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_072_sub_4_qa_2",
+          "subSceneId": "travel_072_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Cash or card?",
+          "triggerTextCn": "现金还是刷卡？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机快速确认支付方式，常见于高峰时段或短途行程",
+          "followUps": [
+            {
+              "text": "Card, thanks.",
+              "text_cn": "刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "I'm sorry, I don't have cash right now.",
+              "text_cn": "不好意思，我现在没带现金。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Do you take Google Pay? I can try.",
+              "text_cn": "你们收Google Pay吗？我可以试试。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "司机常用简略问法，用户回应也应简洁，但需明确表达支付偏好或障碍。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_072_sub_4_qa_3",
+          "subSceneId": "travel_072_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Payment method, please?",
+          "triggerTextCn": "请告知支付方式？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机在系统提示后礼貌确认支付方式，常见于网约车或高端服务",
+          "followUps": [
+            {
+              "text": "I'll pay with my digital wallet.",
+              "text_cn": "我用数字钱包支付。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "Actually, I'm out of cards—can I pay later via app?",
+              "text_cn": "其实我没带卡，能通过App稍后支付吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Either is fine, whatever's easier for you.",
+              "text_cn": "都可以，哪种方便你就用哪种。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "此句更正式，适合用于网约车或国际服务场景，用户回应需体现灵活性或问题解决意识。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "travel_072_sub_5",
+      "sceneId": "travel_072",
+      "name": "结束通话",
+      "description": "乘客感谢客服，礼貌结束通话。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel_072_sub_5_qa_1",
+          "subSceneId": "travel_072_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Where should I drop you off?",
+          "triggerTextCn": "您要在哪里下车？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车司机在结束行程前确认下车地点",
+          "followUps": [
+            {
+              "text": "Just here, please. This is my building.",
+              "text_cn": "就在这里，谢谢，这就是我的楼。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Can you go one more block? I need to be at the corner for safety.",
+              "text_cn": "能再开一个街区吗？我想在拐角下车更安全。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, I’m not sure—can you check the address on my app?",
+              "text_cn": "其实我不太确定，能帮我看看我App里的地址吗？",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "司机在到达目的地前会确认下车位置，用户需清晰、简洁回应，避免模糊表述。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "travel_072_sub_5_qa_2",
+          "subSceneId": "travel_072_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么付款？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "出租车司机在行程结束时询问支付方式",
+          "followUps": [
+            {
+              "text": "I’ll pay by card, thanks.",
+              "text_cn": "我刷卡支付，谢谢。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Do you take cash? I only have bills.",
+              "text_cn": "收现金吗？我只有纸币。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "I already paid through the app.",
+              "text_cn": "我已经在App里付过了。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "支付方式需明确说明，避免沉默或含糊回应，司机常需快速完成交易。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "travel_072_sub_5_qa_3",
+          "subSceneId": "travel_072_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Thanks for riding with us. Have a great day!",
+          "triggerTextCn": "感谢乘坐，祝您今天愉快！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "司机在结束通话时表达感谢，用户需礼貌回应",
+          "followUps": [
+            {
+              "text": "Thanks, you too!",
+              "text_cn": "谢谢，你也是！",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "You were very helpful—thank you!",
+              "text_cn": "您很帮忙，谢谢！",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "No problem, appreciate the ride.",
+              "text_cn": "没问题，感谢车程。",
+              "audio_url": "COS:/qa/responses/travel_072_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "结束通话时的感谢是礼貌闭环，用户应至少简短回应，避免沉默。",
+          "audioUrl": "COS:/qa/questions/travel_072_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

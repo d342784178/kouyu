@@ -1,0 +1,523 @@
+{
+  "sceneId": "daily_027",
+  "sceneName": "五金店买工具",
+  "generatedAt": "2026-03-17T03:23:00.435Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "daily_027_sub_1",
+      "sceneId": "daily_027",
+      "name": "寻找工具",
+      "description": "顾客向店员询问电钻位置，初步表达购买需求。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_027_sub_1_qa_1",
+          "subSceneId": "daily_027_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have a hammer that’s good for drywall?",
+          "triggerTextCn": "你们有适合石膏板用的锤子吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客寻找特定用途的工具",
+          "followUps": [
+            {
+              "text": "Yes, we have the 20-ounce drywall hammer over by the nails. It has a magnetic nail starter.",
+              "text_cn": "有的，钉子区那边有20盎司的石膏板锤，带磁性钉子定位器。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "We don’t carry drywall hammers, but the standard claw hammer works fine for light drywall work.",
+              "text_cn": "我们没有专门的石膏板锤，但普通爪锤轻活也能应付。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, we just got a new batch of rubber-mallet hammers for drywall—would you like to try one?",
+              "text_cn": "我们刚到了一批专为石膏板设计的橡胶锤，要试试吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客询问特定工具时，店员可能推荐匹配款、替代款或新品，需灵活应对。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_027_sub_1_qa_2",
+          "subSceneId": "daily_027_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you looking for something specific?",
+          "triggerTextCn": "您是想找某种特定的工具吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员主动询问顾客需求",
+          "followUps": [
+            {
+              "text": "Yes, I need a 1/2-inch socket wrench for tightening bolts on the shed.",
+              "text_cn": "是的，我需要一个1/2英寸的套筒扳手来拧棚子上的螺栓。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’m not sure—I’m fixing a leaky faucet but don’t know which tool fits.",
+              "text_cn": "我不确定，我在修漏水水龙头，但不知道该用哪个工具。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "I just need something to open this stubborn lid—any suggestions?",
+              "text_cn": "我只是想找东西打开这个卡死的盖子，有什么推荐吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "店员常以开放式问题引导顾客表达需求，顾客回应应体现真实犹豫或明确性。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_027_sub_1_qa_3",
+          "subSceneId": "daily_027_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I borrow a tape measure to check the size first?",
+          "triggerTextCn": "我可以先借个卷尺量一下尺寸吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客希望先测量再购买，避免买错",
+          "followUps": [
+            {
+              "text": "Of course! Here you go—just bring it back when you’re done.",
+              "text_cn": "当然可以！给你，量完记得还回来。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "We can lend one, but we need a $5 deposit to make sure it comes back.",
+              "text_cn": "我们可以借，但需要5美元押金，确保归还。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "Sorry, we don’t lend tools out, but I can measure it for you right here.",
+              "text_cn": "抱歉，我们不外借工具，但我可以在这儿帮您量一下。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客常想先测量再购买，店员回应因店铺政策而异，需掌握三种常见回应模式。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_027_sub_2",
+      "sceneId": "daily_027",
+      "name": "询问功能",
+      "description": "顾客咨询电钻电池续航、转速等核心功能细节。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_027_sub_2_qa_1",
+          "subSceneId": "daily_027_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can this hammer be used to drive nails?",
+          "triggerTextCn": "这个锤子能用来敲钉子吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "询问工具功能",
+          "followUps": [
+            {
+              "text": "Yes, it's a standard claw hammer designed specifically for driving nails.",
+              "text_cn": "可以，这是标准的羊角锤，专为敲钉子设计。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "It can, but it's also great for breaking small tiles or light demolition work.",
+              "text_cn": "可以，但它也适合砸小瓷砖或轻度拆卸工作。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Technically yes, but for heavy-duty nails, we recommend our heavy hammer instead.",
+              "text_cn": "理论上可以，但如果是重钉，我们建议用更重的锤子。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客在不确定工具用途时，用此句确认基本功能，服务员应明确功能边界并可推荐适配选项。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_027_sub_2_qa_2",
+          "subSceneId": "daily_027_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need manual tools or power tools?",
+          "triggerTextCn": "您需要手动工具还是电动工具？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员引导选择工具类型",
+          "followUps": [
+            {
+              "text": "I need manual tools—I'm working in a place without electricity.",
+              "text_cn": "我要手动工具，我工作的地方没电。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "Power tools, please—I need to get this job done fast.",
+              "text_cn": "我要电动工具，我得赶紧干完活。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "I'm not sure—what do you recommend for drilling into wood?",
+              "text_cn": "我不确定，钻木头你推荐哪种？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "服务员常通过此问题引导顾客明确需求，顾客应直接表达偏好或主动寻求推荐。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_027_sub_2_qa_3",
+          "subSceneId": "daily_027_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can this wrench adjust to different sizes?",
+          "triggerTextCn": "这个扳手能调节大小吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "询问工具可调节性",
+          "followUps": [
+            {
+              "text": "Yes, it's an adjustable wrench—turn the knob to fit nuts from 8mm to 15mm.",
+              "text_cn": "可以，这是活动扳手，旋转旋钮可适配8mm到15mm的螺母。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, it's a fixed-size wrench—this one is exactly 10mm.",
+              "text_cn": "不能，这是固定尺寸扳手，正好是10mm的。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "It doesn't adjust, but we have a 7-piece adjustable set over there if you need versatility.",
+              "text_cn": "这个不能调，但那边有一套7件套的活动扳手，更适合多用途。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客常通过此句确认工具的灵活性，服务员应清晰说明是否可调，并主动提供替代方案以提升购买率。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_027_sub_3",
+      "sceneId": "daily_027",
+      "name": "确认库存",
+      "description": "店员检查库存，告知现货情况及替代型号选项。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_027_sub_3_qa_1",
+          "subSceneId": "daily_027_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have this hammer in stock?",
+          "triggerTextCn": "你们有这种锤子现货吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认库存",
+          "followUps": [
+            {
+              "text": "Yes, we have it right here in aisle 3.",
+              "text_cn": "有的，就在三号货架上。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Sorry, we're out of stock right now, but we can get it in by tomorrow.",
+              "text_cn": "抱歉，现在缺货，但明天可以到货。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "We don't carry that model anymore — would you like a similar one?",
+              "text_cn": "我们不再卖这个型号了，要看看类似的吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客询问具体工具是否在售，店员根据库存情况给出三种典型回应，涵盖有货、可补货、已停售三种真实情境。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_027_sub_3_qa_2",
+          "subSceneId": "daily_027_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is the 12-inch wrench available?",
+          "triggerTextCn": "12英寸的扳手有货吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认库存",
+          "followUps": [
+            {
+              "text": "We have it in both metric and standard sizes — which one do you need?",
+              "text_cn": "我们有公制和英制两种，您要哪一种？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "We only have the 10-inch version left — is that okay?",
+              "text_cn": "现在只剩10英寸的了，可以吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "I'll check our warehouse system — give me a minute.",
+              "text_cn": "我查一下仓库系统，等我一分钟。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客询问特定尺寸工具，店员回应包含：提供选择、推荐替代品、需查询系统三种真实服务反应。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_027_sub_3_qa_3",
+          "subSceneId": "daily_027_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have any drill bits for metal?",
+          "triggerTextCn": "你们有金属钻头吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认库存",
+          "followUps": [
+            {
+              "text": "Yes, we have a full set — 1/16 inch to 1/2 inch.",
+              "text_cn": "有的，我们有一整套，从1/16英寸到1/2英寸。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "We only have the smaller sizes — the larger ones are on backorder.",
+              "text_cn": "我们只有小尺寸的，大尺寸正在补货中。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "We don't sell drill bits separately — you'd need to buy a kit.",
+              "text_cn": "我们不单独卖钻头，必须买整套。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客询问钻头库存，店员回应涵盖：现货齐全、部分缺货、销售政策限制三种典型业务场景，符合五金店真实运营逻辑。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_027_sub_4",
+      "sceneId": "daily_027",
+      "name": "议价折扣",
+      "description": "顾客请求折扣，店员协商价格或赠送配件。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_027_sub_4_qa_1",
+          "subSceneId": "daily_027_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you give me a discount if I buy two?",
+          "triggerTextCn": "如果我买两个，能打折吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客主动询问批量购买折扣",
+          "followUps": [
+            {
+              "text": "Sure! Buy two and get 15% off — that’s the best deal today.",
+              "text_cn": "当然！买两个打八五折，这是今天最优惠的价格。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "I wish I could, but our prices are fixed by corporate policy.",
+              "text_cn": "我很想答应，但公司政策规定价格不能调整。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "How about this: buy two, and I’ll throw in a free pair of gloves?",
+              "text_cn": "这样吧：买两个，我送您一副免费手套。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客试探性议价的常见开场，适用于价格敏感型消费者。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_027_sub_4_qa_2",
+          "subSceneId": "daily_027_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you looking for a bulk discount?",
+          "triggerTextCn": "您是想买批量折扣吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员主动询问是否需要批量优惠",
+          "followUps": [
+            {
+              "text": "Yes, I’m buying five hammers — can you give me 20% off?",
+              "text_cn": "是的，我要买五个锤子，能给20%折扣吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Nah, I just need one. But thanks for asking!",
+              "text_cn": "不用了，我只需要一个，不过还是谢谢！",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’m not sure yet — can you tell me the price per unit first?",
+              "text_cn": "我还不确定，能先告诉我单件价格吗？",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "店员主动推进销售的典型话术，用户回应需体现真实购买意图。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_027_sub_4_qa_3",
+          "subSceneId": "daily_027_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "I saw this same hammer online for $15. Can you match it?",
+          "triggerTextCn": "我在网上看到同样的锤子卖15美元，你们能比价吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客用网络价格施压要求价格匹配",
+          "followUps": [
+            {
+              "text": "You’re in luck — I can match that price. Here’s your hammer.",
+              "text_cn": "你运气不错，我可以匹配这个价格。这是你的锤子。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "I can’t match online prices, but I’ll throw in a lifetime warranty.",
+              "text_cn": "我不能匹配网价，但我可以送终身保修。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Actually, this model is heavier-duty than the online one — want to upgrade? It’s only $3 more.",
+              "text_cn": "其实这款比网上的更耐用，要不要升级？只多3美元。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客常用网络比价策略，店员回应需体现灵活性与销售技巧。",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_027_sub_5",
+      "sceneId": "daily_027",
+      "name": "了解保修",
+      "description": "顾客确认保修期限与售后政策，完成购买决策。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_027_sub_5_qa_1",
+          "subSceneId": "daily_027_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Does this tool come with a warranty?",
+          "triggerTextCn": "这个工具有保修吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问工具是否包含保修服务",
+          "followUps": [
+            {
+              "text": "Yes, it comes with a 1-year limited warranty. Just keep your receipt.",
+              "text_cn": "有的，提供一年有限保修，保留好收据即可。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "No warranty on this item, but we offer an extended protection plan for $10.",
+              "text_cn": "这个商品没有保修，但我们提供10美元的延保服务。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "It’s covered under manufacturer’s warranty only — you’ll need to contact them directly.",
+              "text_cn": "仅享受制造商保修，您需要直接联系厂家。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客在购买工具时确认保修范围的常见问题，回应需明确保修类型、期限和责任方",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_027_sub_5_qa_2",
+          "subSceneId": "daily_027_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "What if it breaks after a few months?",
+          "triggerTextCn": "如果几个月后坏了怎么办？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客担心工具短期损坏，进一步确认保修覆盖范围",
+          "followUps": [
+            {
+              "text": "If it fails due to a manufacturing defect within 6 months, we’ll replace it free of charge.",
+              "text_cn": "如果六个月内因制造缺陷损坏，我们会免费更换。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Accidental damage isn’t covered — but we can offer a discount on a new one.",
+              "text_cn": "意外损坏不保修，但我们可提供新工具的折扣。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "We don’t handle returns after 30 days, but the manufacturer might still honor the warranty.",
+              "text_cn": "30天后我们不接受退货，但制造商可能仍承认保修。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客对保修期限和免责条款的追问，回应需区分责任类型（制造缺陷 vs. 使用不当）",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "daily_027_sub_5_qa_3",
+          "subSceneId": "daily_027_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I get the warranty in writing?",
+          "triggerTextCn": "能给我一份书面保修凭证吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客要求书面保修证明，确认权益保障",
+          "followUps": [
+            {
+              "text": "Absolutely — your receipt doubles as the warranty card. We’ll email a digital copy too.",
+              "text_cn": "当然可以，收据就是保修凭证，我们还会发送电子版。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "We don’t issue separate warranty documents, but the product page online has full terms.",
+              "text_cn": "我们不单独出具保修文件，但产品官网有完整条款。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "I can print a warranty form for you right now — just sign here and give me your email.",
+              "text_cn": "我现在就可以为您打印保修单，签个名并提供邮箱即可。",
+              "audio_url": "COS:/qa/responses/daily_027_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客对保修凭证形式的确认，回应需说明凭证类型（收据/电子/纸质）和获取方式",
+          "audioUrl": "COS:/qa/questions/daily_027_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_003_sub_2",
+  "subSceneName": "确认口味",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.148Z",
+  "questions": [
+    {
+      "id": "daily_003_sub_2_speaking_1",
+      "subSceneId": "daily_003_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_003_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "Want that with whole milk or oat?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "要全脂奶还是燕麦奶？",
+        "expectedAnswers": [
+          "Oat milk, please.",
+          "I'll take almond milk if you have it.",
+          "Regular milk is fine, thanks."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应奶类选择，未偏离主题",
+          "语言准确性：语法正确，使用恰当词汇（如oat milk, almond milk）",
+          "表达自然度：使用礼貌用语（please, thanks），符合口语习惯",
+          "关键词覆盖：使用了场景核心词（milk类型）"
+        ]
+      }
+    },
+    {
+      "id": "daily_003_sub_2_speaking_2",
+      "subSceneId": "daily_003_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_003_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "How many sugars?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "要几勺糖？",
+        "expectedAnswers": [
+          "One, please.",
+          "None, I like it black.",
+          "Two sugars, and a dash of vanilla syrup."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：准确回应糖量要求，包括无糖或添加糖浆的变体",
+          "语言准确性：使用正确数词和表达（none, black, dash of syrup）",
+          "表达自然度：语调自然，符合咖啡店日常对话节奏",
+          "关键词覆盖：使用了sugars, black, syrup等核心词汇"
+        ]
+      }
+    }
+  ]
+}

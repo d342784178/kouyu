@@ -1,0 +1,44 @@
+{
+  "subSceneId": "daily_001_sub_1",
+  "subSceneName": "入座问候",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.104Z",
+  "questions": [
+    {
+      "id": "daily_001_sub_1_choice_1",
+      "subSceneId": "daily_001_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'd like a table near the kitchen, please.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "Just two, thanks.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I see the dessert menu first?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I'm not sure yet, can you recommend something?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你走进一家餐厅，服务员微笑着迎上来，手中拿着菜单，准备引导你入座。",
+        "explanation": "正确答案 'Just two, thanks.' 是对 'How many in your party?' 的自然、简洁回应，符合入座问候场景的核心任务——确认人数。干扰项1是提出座位偏好（属于后续问题），干扰项3是询问甜点菜单（偏离当前问题），干扰项4是请求推荐菜品（未回答人数问题），均答非所问。",
+        "speakerText": "Welcome! How many in your party?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "欢迎光临！请问几位？"
+      }
+    }
+  ]
+}

@@ -1,0 +1,373 @@
+{
+  "sceneId": "social_083",
+  "sceneName": "邀请参加派对",
+  "generatedAt": "2026-03-16T08:17:30.407Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "social_083_sub_1",
+      "sceneId": "social_083",
+      "name": "发出邀请",
+      "description": "朋友主动邀请参加周末派对，使用礼貌语气提出邀请。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_083_sub_1_qa_1",
+          "subSceneId": "social_083_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hey, we're having a little get-together this Saturday night — wanna come?",
+          "triggerTextCn": "嘿，我们这周六晚上有个小聚会，来吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友发出派对邀请",
+          "followUps": [
+            {
+              "text": "Sounds fun! I'm in.",
+              "text_cn": "听起来很棒！我参加。",
+              "audio_url": "COS:/qa/responses/social_083_sub_1_qa_1_response0.mp3"
+            }
+          ],
+          "usageNote": "这是最自然的积极回应，简洁、热情，符合朋友间口语习惯",
+          "audioUrl": "COS:/qa/questions/social_083_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_083_sub_1_qa_2",
+          "subSceneId": "social_083_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "What time should I show up?",
+          "triggerTextCn": "我几点到合适？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友确认派对时间",
+          "followUps": [
+            {
+              "text": "Around 8? We're starting with snacks then.",
+              "text_cn": "八点左右？我们先吃点小吃。",
+              "audio_url": "COS:/qa/responses/social_083_sub_1_qa_2_response0.mp3"
+            }
+          ],
+          "usageNote": "回应提供具体时间并补充背景，自然且信息完整，避免只说'8点'过于生硬",
+          "audioUrl": "COS:/qa/questions/social_083_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_083_sub_1_qa_3",
+          "subSceneId": "social_083_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Should I bring anything?",
+          "triggerTextCn": "我需要带点什么吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友询问是否需携带物品",
+          "followUps": [
+            {
+              "text": "Just yourself! But if you wanna bring a drink, that's cool.",
+              "text_cn": "带自己来就行！不过如果你带点饮料，那就更好了。",
+              "audio_url": "COS:/qa/responses/social_083_sub_1_qa_3_response0.mp3"
+            }
+          ],
+          "usageNote": "回应轻松、非强制，符合社交场景中‘可选贡献’的潜规则，避免让对方感到压力",
+          "audioUrl": "COS:/qa/questions/social_083_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_083_sub_2",
+      "sceneId": "social_083",
+      "name": "确认时间地点",
+      "description": "回应邀请，确认派对的具体时间与地点，避免误解。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_083_sub_2_qa_1",
+          "subSceneId": "social_083_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hey, the party’s on Saturday — can you make it?",
+          "triggerTextCn": "嘿，派对在周六，你能来吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友邀请参加派对，确认是否能出席",
+          "followUps": [
+            {
+              "text": "Yes, Saturday works for me!",
+              "text_cn": "可以，周六我有空！",
+              "audio_url": "COS:/qa/responses/social_083_sub_2_qa_1_response0.mp3"
+            }
+          ],
+          "usageNote": "用于积极确认参加，语气自然友好，适合朋友间对话",
+          "audioUrl": "COS:/qa/questions/social_083_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_083_sub_2_qa_2",
+          "subSceneId": "social_083_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "What time should we meet at the place?",
+          "triggerTextCn": "我们几点在那儿碰头？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友确认派对的具体集合时间",
+          "followUps": [
+            {
+              "text": "How about 7 PM? I’ll be there by then.",
+              "text_cn": "七点怎么样？我会准时到。",
+              "audio_url": "COS:/qa/responses/social_083_sub_2_qa_2_response0.mp3"
+            }
+          ],
+          "usageNote": "回应时间提议时直接给出明确时间点，符合口语习惯",
+          "audioUrl": "COS:/qa/questions/social_083_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_083_sub_2_qa_3",
+          "subSceneId": "social_083_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Is it still at Lisa’s apartment?",
+          "triggerTextCn": "派对还在丽莎的公寓吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友确认派对地点是否有变动",
+          "followUps": [
+            {
+              "text": "Yeah, same place — apartment 3B.",
+              "text_cn": "对，还是老地方——3B公寓。",
+              "audio_url": "COS:/qa/responses/social_083_sub_2_qa_3_response0.mp3"
+            }
+          ],
+          "usageNote": "简洁确认地点，避免冗长，符合朋友间高效沟通场景",
+          "audioUrl": "COS:/qa/questions/social_083_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_083_sub_3",
+      "sceneId": "social_083",
+      "name": "询问携带物品",
+      "description": "询问是否需带饮料、食物或礼物，体现周到与礼貌。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_083_sub_3_qa_1",
+          "subSceneId": "social_083_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you bringing anything to the party?",
+          "triggerTextCn": "你打算带点什么来派对吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友邀请参加派对，询问是否要携带食物、饮料或礼物",
+          "followUps": [
+            {
+              "text": "I’ll bring some chips and soda.",
+              "text_cn": "我带些薯片和苏打水。",
+              "audio_url": "COS:/qa/responses/social_083_sub_3_qa_1_response0.mp3"
+            }
+          ],
+          "usageNote": "简洁直接回应携带物品，符合朋友间自然对话习惯",
+          "audioUrl": "COS:/qa/questions/social_083_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_083_sub_3_qa_2",
+          "subSceneId": "social_083_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Should I bring a gift or just show up?",
+          "triggerTextCn": "我需要带礼物，还是空手去就行？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "用户不确定派对是否需要带礼物，向邀请方确认礼节",
+          "followUps": [
+            {
+              "text": "Just come as you are—no gifts needed!",
+              "text_cn": "你来就行，不用带礼物！",
+              "audio_url": "COS:/qa/responses/social_083_sub_3_qa_2_response0.mp3"
+            }
+          ],
+          "usageNote": "回应轻松友好，体现非正式社交场景中的随意性",
+          "audioUrl": "COS:/qa/questions/social_083_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_083_sub_3_qa_3",
+          "subSceneId": "social_083_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you need anyone to bring drinks?",
+          "triggerTextCn": "需要有人带饮料吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "用户主动询问派对是否需要携带饮料，以协助组织",
+          "followUps": [
+            {
+              "text": "Yeah, we could use a few six-packs of beer or some juice.",
+              "text_cn": "太好了，我们还需要几箱啤酒或者果汁。",
+              "audio_url": "COS:/qa/responses/social_083_sub_3_qa_3_response0.mp3"
+            }
+          ],
+          "usageNote": "用户主动提出分担，体现社交互动中的协作性，真实自然",
+          "audioUrl": "COS:/qa/questions/social_083_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_083_sub_4",
+      "sceneId": "social_083",
+      "name": "接受邀请",
+      "description": "愉快接受邀请，表达期待并感谢对方的邀请。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_083_sub_4_qa_1",
+          "subSceneId": "social_083_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hey, we're having a little party this Saturday night — you in?",
+          "triggerTextCn": "嘿，我们这周六晚上有个小派对，来吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友邀请参加非正式派对，你接受邀请",
+          "followUps": [
+            {
+              "text": "Absolutely! Count me in!",
+              "text_cn": "当然去！算我一个！",
+              "audio_url": "COS:/qa/responses/social_083_sub_4_qa_1_response0.mp3"
+            }
+          ],
+          "usageNote": "这是最自然、最常用的积极回应，语气热情且口语化，适合朋友间使用。",
+          "audioUrl": "COS:/qa/questions/social_083_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_083_sub_4_qa_2",
+          "subSceneId": "social_083_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Can you make it to the BBQ on Sunday? Everyone's coming.",
+          "triggerTextCn": "周日的烧烤你能来吗？大家都去。",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "同事/朋友组织户外聚会，你确认出席",
+          "followUps": [
+            {
+              "text": "Definitely! I wouldn't miss it.",
+              "text_cn": "一定去！我不会错过的。",
+              "audio_url": "COS:/qa/responses/social_083_sub_4_qa_2_response0.mp3"
+            }
+          ],
+          "usageNote": "表达强烈意愿，比简单说 'Yes' 更有情感温度，符合真实社交语境。",
+          "audioUrl": "COS:/qa/questions/social_083_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_083_sub_4_qa_3",
+          "subSceneId": "social_083_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "We're throwing a housewarming party next Friday — wanna join?",
+          "triggerTextCn": "我们下周五办乔迁派对，想来吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "新搬来的同事/朋友邀请你参加乔迁派对，你欣然接受",
+          "followUps": [
+            {
+              "text": "Sounds fun! I'll be there.",
+              "text_cn": "听起来很棒！我会去的。",
+              "audio_url": "COS:/qa/responses/social_083_sub_4_qa_3_response0.mp3"
+            }
+          ],
+          "usageNote": "用 'Sounds fun!' 表达兴趣，再直接承诺出席，是英语母语者最自然的接受方式。",
+          "audioUrl": "COS:/qa/questions/social_083_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_083_sub_5",
+      "sceneId": "social_083",
+      "name": "结束对话",
+      "description": "礼貌收尾，约定见面时再见，保持友好氛围。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_083_sub_5_qa_1",
+          "subSceneId": "social_083_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hey, can you make it to the party this Saturday?",
+          "triggerTextCn": "嘿，你这周六能来参加派对吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在结束对话时直接询问是否能参加派对",
+          "followUps": [
+            {
+              "text": "Yeah, I'd love to! What time should I come?",
+              "text_cn": "当然想去！我几点到合适？",
+              "audio_url": "COS:/qa/responses/social_083_sub_5_qa_1_response0.mp3"
+            }
+          ],
+          "usageNote": "当对方直接邀请你时，用积极回应并反问细节，显得热情且自然",
+          "audioUrl": "COS:/qa/questions/social_083_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_083_sub_5_qa_2",
+          "subSceneId": "social_083_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "The party’s at my place, 8 PM. Does that work for you?",
+          "triggerTextCn": "派对在我家，晚上8点，你有空吗？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友提供具体时间地点后，等待你的确认",
+          "followUps": [
+            {
+              "text": "Perfect! I’ll be there at 8.",
+              "text_cn": "太好了！我8点到。",
+              "audio_url": "COS:/qa/responses/social_083_sub_5_qa_2_response0.mp3"
+            }
+          ],
+          "usageNote": "确认时间时用简短肯定句，避免冗长解释，符合朋友间自然对话",
+          "audioUrl": "COS:/qa/questions/social_083_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_083_sub_5_qa_3",
+          "subSceneId": "social_083_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "So… are you in? Let me know before Friday!",
+          "triggerTextCn": "所以……你来吗？周五前告诉我哦！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在结束对话时温和催促回复，常见于非正式社交",
+          "followUps": [
+            {
+              "text": "Definitely! Thanks for inviting me!",
+              "text_cn": "一定去！谢谢你邀请我！",
+              "audio_url": "COS:/qa/responses/social_083_sub_5_qa_3_response0.mp3"
+            }
+          ],
+          "usageNote": "用简短有力的肯定句+感谢，既明确回应又体现礼貌，避免模糊回答",
+          "audioUrl": "COS:/qa/questions/social_083_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

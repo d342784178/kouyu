@@ -1,0 +1,65 @@
+{
+  "subSceneId": "daily_001_sub_1",
+  "subSceneName": "入座问候",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.107Z",
+  "questions": [
+    {
+      "id": "daily_001_sub_1_qa_1_fill_blank_1",
+      "subSceneId": "daily_001_sub_1",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "当你想表达希望坐在靠窗的位置时，常用这个短语。",
+        "qaId": "daily_001_sub_1_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "a window seat",
+            "options": [
+              "a window seat",
+              "the best table",
+              "a private corner",
+              "something quiet"
+            ]
+          }
+        ],
+        "speakerText": "Hi! Welcome in. How many in your party?",
+        "dialogueMode": "user_asks",
+        "scenarioHint": "你走进餐厅，服务员微笑着迎上来，准备引导你入座。你想礼貌地询问是否有靠窗的座位。",
+        "speakerTextCn": "您好！欢迎光临。您几位？",
+        "knowledgePoint": "表达座位偏好",
+        "responseTemplate": "Just one, and ___ if possible."
+      }
+    },
+    {
+      "id": "daily_001_sub_1_fill_blank_1",
+      "subSceneId": "daily_001_sub_1",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "表达偏好时常用 'I'd prefer + 名词短语'，注意结构完整",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "a seat near the window",
+            "options": [
+              "a seat near the window",
+              "the window seat",
+              "by the window please",
+              "I like window"
+            ]
+          }
+        ],
+        "situation": "服务员引导你到座位后，询问你是否需要靠窗或靠里的位置",
+        "speakerText": "Would you like a seat near the window or more toward the back?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您想要靠窗的座位还是靠里面的座位？",
+        "knowledgePoint": "表达座位偏好",
+        "responseTemplate": "I'd prefer ___"
+      }
+    }
+  ]
+}

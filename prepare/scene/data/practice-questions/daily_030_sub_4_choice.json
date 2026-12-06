@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_030_sub_4",
+  "subSceneName": "付款方式",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.675Z",
+  "questions": [
+    {
+      "id": "daily_030_sub_4_choice_1",
+      "subSceneId": "daily_030_sub_4",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll pay with my phone — do you accept Alipay?",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't have cash, so card only.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I pay later?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I'm not sure, what do you recommend?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在便利店结账，收银员询问支付方式，你习惯使用手机支付但不确定商店是否支持。",
+        "explanation": "正确答案直接表明使用手机支付并询问是否支持Alipay，符合高频场景中清晰、主动确认支付方式的表达。干扰项1错误地假设只能刷卡，忽略了手机支付的意图；干扰项2提出分期付款，不符合便利店即时交易情境；干扰项3将选择权完全推给对方，显得犹豫不决，不够自然。",
+        "speakerText": "How would you like to pay today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "今天您想怎么付款？"
+      }
+    },
+    {
+      "id": "daily_030_sub_4_choice_2",
+      "subSceneId": "daily_030_sub_4",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Card, please. I don't have my phone charged.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I'll use Apple Pay if that's okay.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I pay with my friend's card?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I think I'll just skip paying now.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在咖啡店点完单后，店员问你支付方式，你只想用信用卡，不想用现金或移动支付。",
+        "explanation": "正确答案明确选择信用卡并给出合理理由（手机没电），自然且符合日常表达习惯。干扰项1误选了Apple Pay，与题干意图相反；干扰项3提出用他人卡片，不符合常规支付规范；干扰项4拒绝付款，完全违背交易情境，属于严重理解偏差。",
+        "speakerText": "Are you paying with cash, card, or digital wallet?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您是用现金、卡片还是数字钱包支付？"
+      }
+    }
+  ]
+}

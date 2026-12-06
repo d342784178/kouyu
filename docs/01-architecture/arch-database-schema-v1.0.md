@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v1.2
-> 最后更新: 2026-02-25
+> 版本: v1.6
+> 最后更新: 2026-03-14
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -35,6 +35,8 @@
 | `phrases` | 短语表 | 英文短语、中文翻译、音频URL | 约200条 |
 | `phrase_examples` | 短语示例表 | 示例句子、用法说明 | 约400条 |
 | `scene_tests` | 场景测试表 | 测试题目、类型、内容 | 约300条 |
+| `sub_scenes` | 子场景表（v2新增） | 子场景名称、排序、预计时长 | 待生成 |
+| `qa_pairs` | 问答对表（v2新增） | 问答内容、回应表达、音频URL | 待生成 |
 
 ---
 
@@ -277,6 +279,199 @@ export const phraseExamples = pgTable('phrase_examples', {
 
 ---
 
+## sub_scenes 表（v2新增）
+
+### 表定义
+
+```typescript
+export const subScenes = pgTable('sub_scenes', {
+  id: text('id').primaryKey(),                                    // 格式: {scene_id}_sub_{n}
+  sceneId: text('scene_id').notNull().references(() => scenes.id),
+  name: text('name').notNull(),
+  description: text('description').notNull(),
+  order: integer('order').notNull(),
+  estimatedMinutes: integer('estimated_minutes').default(5),
+  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+})
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | text | ✅ | 主键，格式：`{scene_id}_sub_{n}`，如 `daily_001_sub_1` |
+| `scene_id` | text | ✅ | 关联的场景ID，外键 |
+| `name` | text | ✅ | 子场景名称，如"托运行李" |
+| `description` | text | ✅ | 子场景描述 |
+| `order` | integer | ✅ | 在场景中的排序，从1开始 |
+| `estimated_minutes` | integer | - | 预计学习时长（分钟），默认5分钟 |
+| `created_at` | text | - | 创建时间 |
+| `updated_at` | text | - | 更新时间 |
+
+### 关联关系
+
+- 一个场景（`scenes`）可以有多个子场景（`sub_scenes`）
+- 通过 `scene_id` 建立一对多关系
+
+---
+
+## qa_pairs 表（v2新增）
+
+### 表定义
+
+```typescript
+export const qaPairs = pgTable('qa_pairs', {
+  id: text('id').primaryKey(),                                    // 格式: {sub_scene_id}_qa_{n}
+  subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id),
+  dialogueMode: text('dialogue_mode').notNull(),                  // 'user_responds' | 'user_asks'
+  triggerText: text('trigger_text').notNull(),                    // 触发文本（英文）
+  triggerTextCn: text('trigger_text_cn').notNull(),               // 触发文本（中文）
+  triggerSpeakerRole: text('trigger_speaker_role'),               // 触发说话人角色
+  scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
+  scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
+  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]
+  usageNote: text('usage_note'),
+  audioUrl: text('audio_url'),
+  learnRequirement: text('learn_requirement').notNull(),          // 'listen_only' | 'must_speak'
+  order: integer('order').notNull(),
+  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+})
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | text | ✅ | 主键，格式：`{sub_scene_id}_qa_{n}`，如 `daily_001_sub_1_qa_1` |
+| `sub_scene_id` | text | ✅ | 关联的子场景ID，外键 |
+| `dialogue_mode` | text | ✅ | 对话模式：`user_responds`（用户回应）或 `user_asks`（用户提问） |
+| `trigger_text` | text | ✅ | 触发文本（英文），根据模式不同含义不同 |
+| `trigger_text_cn` | text | ✅ | 触发文本（中文翻译） |
+| `trigger_speaker_role` | text | - | 触发说话人的角色，如 "服务员"、"店员" |
+| `scenario_hint` | text | - | 场景提示（英文），帮助用户理解语境 |
+| `scenario_hint_cn` | text | - | 场景提示（中文翻译） |
+| `follow_ups` | jsonb | ✅ | 后续表达数组，见下方格式说明 |
+| `usage_note` | text | - | 使用说明 |
+| `audio_url` | text | - | trigger_text 的真人音频（`COS:/...` 格式） |
+| `learn_requirement` | text | ✅ | 学习要求：`listen_only`（听懂就好）或 `must_speak`（需要会说） |
+| `order` | integer | ✅ | 在子场景中的排序，从1开始 |
+| `created_at` | text | - | 创建时间 |
+| `updated_at` | text | - | 更新时间 |
+
+### 对话模式说明
+
+`dialogue_mode` 字段定义了问答对的交互模式：
+
+| 模式 | 值 | 说明 | 触发文本含义 |
+|------|-----|------|-------------|
+| 用户回应 | `user_responds` | 服务方先说话，用户需要回应 | 服务方说的话（如服务员的问题） |
+| 用户提问 | `user_asks` | 用户先提问，服务方回答 | 用户应该问的问题 |
+
+**user_responds 模式示例：**
+- 场景：餐厅点餐
+- 服务员说："Would you like to see the menu?"
+- 用户需要回应：选择看菜单或直接点餐
+
+**user_asks 模式示例：**
+- 场景：酒店入住
+- 用户应该问："What time is breakfast served?"
+- 前台回答相关内容
+
+### follow_ups 字段格式
+
+```typescript
+interface FollowUp {
+  text: string;       // 英文表达
+  text_cn: string;    // 中文翻译
+  audio_url?: string; // 该表达的音频（COS:/... 格式）
+}
+```
+
+**示例:**
+
+```json
+[
+  {
+    "text": "I'd like to check in two bags, please.",
+    "text_cn": "我想托运两件行李。",
+    "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp1.mp3"
+  },
+  {
+    "text": "Two suitcases to check.",
+    "text_cn": "两个行李箱要托运。",
+    "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp2.mp3"
+  }
+]
+```
+
+### 完整示例数据
+
+**user_responds 模式示例：**
+
+```json
+{
+  "id": "daily_001_sub_1_qa_1",
+  "sub_scene_id": "daily_001_sub_1",
+  "dialogue_mode": "user_responds",
+  "trigger_text": "Would you like to see the menu?",
+  "trigger_text_cn": "您想看菜单吗？",
+  "trigger_speaker_role": "服务员",
+  "scenario_hint": "The waiter is offering you a menu at a restaurant.",
+  "scenario_hint_cn": "服务员在餐厅给你提供菜单。",
+  "follow_ups": [
+    {
+      "text": "Yes, please.",
+      "text_cn": "好的，谢谢。",
+      "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp1.mp3"
+    },
+    {
+      "text": "No thanks, I already know what I want.",
+      "text_cn": "不用了，我已经知道想要什么了。",
+      "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp2.mp3"
+    }
+  ],
+  "usage_note": "这是餐厅进店后的常见对话，可以根据是否需要看菜单来选择回应。",
+  "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
+  "learn_requirement": "must_speak",
+  "order": 1
+}
+```
+
+**user_asks 模式示例：**
+
+```json
+{
+  "id": "travel_001_sub_2_qa_3",
+  "sub_scene_id": "travel_001_sub_2",
+  "dialogue_mode": "user_asks",
+  "trigger_text": "What time is breakfast served?",
+  "trigger_text_cn": "早餐几点供应？",
+  "trigger_speaker_role": null,
+  "scenario_hint": "You want to know the breakfast hours at your hotel.",
+  "scenario_hint_cn": "你想知道酒店的早餐时间。",
+  "follow_ups": [
+    {
+      "text": "Breakfast is served from 7 to 10 am.",
+      "text_cn": "早餐供应时间是早上7点到10点。",
+      "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp1.mp3"
+    }
+  ],
+  "usage_note": "在酒店入住时询问早餐时间是常见需求。",
+  "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_trigger.mp3",
+  "learn_requirement": "must_speak",
+  "order": 3
+}
+```
+
+### 关联关系
+
+- 一个子场景（`sub_scenes`）可以有多个问答对（`qa_pairs`）
+- 通过 `sub_scene_id` 建立一对多关系
+
+---
+
 ## scene_tests 表
 
 ### 表定义
@@ -299,7 +494,7 @@ export const sceneTests = pgTable('scene_tests', {
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`test_{scene_id}_{number}` |
 | `scene_id` | text | ✅ | 关联的场景ID，外键 |
-| `type` | text | ✅ | 测试类型：`choice`/`qa`/`open_dialogue` |
+| `type` | text | ✅ | 测试类型：`choice`/`qa`/`open_dialogue`/`fill_blank`/`guided_roleplay`/`vocab_activation` |
 | `order` | integer | ✅ | 题目顺序，从1开始 |
 | `content` | jsonb | ✅ | 题目内容（JSON格式，根据类型不同结构不同） |
 | `created_at` | text | - | 创建时间 |
@@ -389,12 +584,10 @@ interface OpenDialogueContent {
 
 | 分类 | ID前缀 | 数量 | 说明 |
 |------|--------|------|------|
-| 日常 | `daily_` | 31 | 餐厅、购物、银行等日常场景 |
-| 职场 | `workplace_` | 25 | 会议、面试、邮件等职场场景 |
-| 留学 | `study_abroad_` | 15 | 选课、宿舍、论文等留学场景 |
-| 旅行 | `travel_` | 20 | 机场、酒店、景点等旅行场景 |
-| 社交 | `social_` | 20 | 聚会、约会、介绍等社交场景 |
-| **总计** | - | **111** | - |
+| 日常 | `daily_` | 28 | 餐厅、购物、银行等日常场景 |
+| 社交 | `social_` | 14 | 聚会、约会、介绍等社交场景 |
+| 旅行 | `travel_` | 8 | 机场、酒店、景点等旅行场景 |
+| **总计** | - | **50** | - |
 
 ---
 
@@ -466,9 +659,9 @@ const examples = await db.query.phraseExamples.findMany({
 
 | 字段 | 允许值 | 说明 |
 |------|--------|------|
-| `category` | `日常`, `职场`, `留学`, `旅行`, `社交` | 使用中文 |
+| `category` | `日常`, `社交`, `旅行` | 使用中文 |
 | `difficulty` | `初级`, `中级`, `高级` | 使用中文 |
-| `type` (scene_tests) | `choice`, `qa`, `open_dialogue` | 使用英文小写 |
+| `type` (scene_tests) | `choice`, `qa`, `open_dialogue`, `fill_blank`, `guided_roleplay`, `vocab_activation` | 使用英文小写 |
 | `type` (vocabulary) | `word`, `phrase` | 使用英文小写 |
 
 ### ID生成规则
@@ -479,6 +672,8 @@ const examples = await db.query.phraseExamples.findMany({
 | phrases | `phrase_{number}` | `phrase_001` |
 | scene_tests | `test_{scene_id}_{number}` | `test_daily_001_01` |
 | phrase_examples | 自增整数 | `1`, `2`, `3` |
+| sub_scenes | `{scene_id}_sub_{n}` | `daily_001_sub_1` |
+| qa_pairs | `{sub_scene_id}_qa_{n}` | `daily_001_sub_1_qa_1` |
 
 ### 音频URL规范
 
@@ -532,6 +727,10 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('chinese', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.6 | 2026-03-14 | 场景数据精简：删除职场/留学类场景，保留50个高频日常场景（日常28+社交14+旅行8）；更新场景分类统计和字段值规范 | AI |
+| v1.5 | 2026-03-08 | 重构 qa_pairs 表字段：新增 dialogue_mode/trigger_speaker_role/scenario_hint 字段；重命名 speaker_text→trigger_text、responses→follow_ups、qa_type→learn_requirement；添加对话模式说明和完整示例 | AI |
+| v1.4 | 2026-03-01 | 补充 scene_tests.type 新增题型（fill_blank/guided_roleplay/vocab_activation）；更新字段值规范表 | AI |
+| v1.3 | 2026-07-30 | 新增 sub_scenes 和 qa_pairs 表定义（v2场景学习增强功能） | AI |
 | v1.2 | 2026-02-25 | 补充dialogue analysis字段格式说明，包括formality字段可选值 | AI |
 | v1.1 | 2026-02-24 | 补充scene_tests.content字段详细格式、phrase_examples字段说明、索引设计建议 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |

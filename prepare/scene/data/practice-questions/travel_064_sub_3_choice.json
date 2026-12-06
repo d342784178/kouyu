@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_064_sub_3",
+  "subSceneName": "确认取件时间",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.670Z",
+  "questions": [
+    {
+      "id": "travel_064_sub_3_choice_1",
+      "subSceneId": "travel_064_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_064_sub_3_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Can I pick them up at 1 AM tomorrow?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "What documents do I need to bring?",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "How much does it cost to store my bags?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you deliver them to my hotel?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案询问所需证件，符合确认取件流程的合理回应。其他选项：A 选项时间超出允许范围（午夜后），C 选项询问费用（场景未涉及），D 选项请求配送（与取件场景不符）",
+        "speakerText": "You can pick up your bags anytime before midnight tomorrow.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您明天午夜前都可以来取行李。"
+      }
+    },
+    {
+      "id": "travel_064_sub_3_choice_2",
+      "subSceneId": "travel_064_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": "travel_064_sub_3_qa_2",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Is a driver’s license acceptable as ID?",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Can I pay extra to avoid showing ID?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Do you have lockers for bags?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "What time do you close tonight?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案询问身份证的替代形式，属于对证件要求的合理延伸。B 选项试图绕过规定（不合逻辑），C 和 D 与取件凭证无关，偏离核心信息",
+        "speakerText": "Just show your receipt and ID.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "出示收据和身份证即可。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_003_sub_1",
+  "subSceneName": "打招呼点单",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.142Z",
+  "questions": [
+    {
+      "id": "daily_003_sub_1_choice_1",
+      "subSceneId": "daily_003_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'd like a hot chocolate, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Do you have any discounts today?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "The weather is nice today, isn't it?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can I pay with Apple Pay?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在咖啡店排队轮到你了，店员微笑着问你今天想喝什么，你打算点一杯热饮。",
+        "explanation": "正确答案'I'd like a hot chocolate, please.'是针对点单场景最自然、直接的回应，符合'打招呼点单'的核心交际任务。干扰项分别询问折扣（答非所问）、聊天气（偏离主题）和支付方式（过早提及付款，不合流程），均不符合店员引导点单时的回应逻辑。",
+        "speakerText": "Hi! What would you like to order today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！今天想点些什么呢？"
+      }
+    },
+    {
+      "id": "daily_003_sub_1_choice_2",
+      "subSceneId": "daily_003_sub_1",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Sounds great! I'll have one, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't like green tea.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "How much is it?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can I get a refund if I don't like it?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "店员向你推荐新品：抹茶拿铁，说它最近很受欢迎。你对这个新饮品感兴趣，想试试看。",
+        "explanation": "正确答案'Sounds great! I'll have one, please.'是回应推荐时最自然、积极的表达，符合'表达兴趣并接受推荐'的核心交际模式。干扰项'I don't like green tea'是主观否定但未回应推荐意图；'How much is it?'虽合理但过早关注价格，缺乏情感回应；'Can I get a refund...'则显得不必要且不礼貌，不符合日常高频对话习惯。",
+        "speakerText": "We just launched a matcha latte — it's been flying off the shelves!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我们刚推出抹茶拿铁，卖得特别火！"
+      }
+    }
+  ]
+}

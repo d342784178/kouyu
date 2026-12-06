@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_005_sub_3",
+  "subSceneName": "回答病史",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.164Z",
+  "questions": [
+    {
+      "id": "daily_005_sub_3_choice_1",
+      "subSceneId": "daily_005_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I take vitamin D every morning and ibuprofen when my back hurts.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't go to the doctor often, so I don't know what I'm taking.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I only eat healthy food, so I don't need anything.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "My mom says I should take something, but I forgot what it was.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "医生在问诊时询问患者是否有长期服用的药物或补充剂，以评估潜在的药物相互作用。",
+        "explanation": "正确答案准确回应了医生关于日常用药的询问，清晰说明了药物名称和使用频率。干扰项1是答非所问，回避了问题；干扰项2误解了问题，把服药和就医频率混淆；干扰项3表达不完整，且用‘eat healthy’回避了药物/补充剂的实质问题。",
+        "speakerText": "Are you taking any regular medications or supplements?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你平时有在服用任何药物或补充剂吗？"
+      }
+    },
+    {
+      "id": "daily_005_sub_3_choice_2",
+      "subSceneId": "daily_005_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I usually fall asleep fine, but I wake up around 3 a.m. and can't get back to sleep.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I drink coffee in the afternoon, but I don't think that affects me.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I sleep a lot — like 10 hours a night.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I’m not sure, I never check the time when I wake up.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "医生询问患者是否有睡眠问题，以排查疲劳或焦虑的潜在原因。",
+        "explanation": "正确答案直接回应了睡眠问题的具体表现，符合医生询问的意图。干扰项1虽提到咖啡，但未回答睡眠质量，属于答非所问；干扰项2只陈述睡眠时长，未说明是否‘休息好’，信息不完整；干扰项3回避了核心问题，表达模糊，缺乏临床价值。",
+        "speakerText": "Do you have trouble sleeping or do you feel rested in the morning?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你有睡眠困难吗？早上醒来感觉休息好了吗？"
+      }
+    }
+  ]
+}

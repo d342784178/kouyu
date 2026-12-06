@@ -1,0 +1,54 @@
+{
+  "subSceneId": "travel_056_sub_3",
+  "subSceneName": "出示证件与押金",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.384Z",
+  "questions": [
+    {
+      "id": "travel_056_sub_3_speaking_1",
+      "subSceneId": "travel_056_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_056_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Could I see your passport, please? And we'll need a $50 deposit for incidentals.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "能出示一下您的护照吗？另外需要50美元押金作为杂费。",
+        "expectedAnswers": [
+          "Sure, here's my passport. I'll pay with my card.",
+          "Here you go. I'll use my debit card for the deposit.",
+          "Passport. Card only, please."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：正确回应护照请求并明确押金支付方式",
+          "语言准确性：使用正确词汇（passport, deposit, card）和语法结构",
+          "表达自然度：符合英语口语习惯，使用 'here's' 或 'here you go' 递证件"
+        ]
+      }
+    },
+    {
+      "id": "travel_056_sub_3_speaking_2",
+      "subSceneId": "travel_056_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "We need your passport and a $50 security deposit to check in. How would you like to pay?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "为办理入住，我们需要您的护照和50美元押金。您想如何支付？",
+        "expectedAnswers": [
+          "Here's my passport. I'll pay with my credit card.",
+          "I've got my passport. Can I pay with Apple Pay?",
+          "Passport is here. I'll use my card — no cash, please."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：完整提供护照并明确支付方式，无遗漏",
+          "语言准确性：使用恰当的动词（pay with）、名词（passport, deposit）和介词",
+          "表达自然度：使用口语化但得体的表达，如 'I've got', 'no cash, please'，符合真实场景"
+        ]
+      }
+    }
+  ]
+}

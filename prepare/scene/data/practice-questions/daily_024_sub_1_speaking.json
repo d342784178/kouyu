@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_024_sub_1",
+  "subSceneName": "打招呼问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.566Z",
+  "questions": [
+    {
+      "id": "daily_024_sub_1_speaking_1",
+      "subSceneId": "daily_024_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_024_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您好！今天有什么可以帮您的？",
+        "expectedAnswers": [
+          "Hi! I need to get these clothes dry cleaned.",
+          "Hey! Could you help me dry clean these shirts?",
+          "Hi there! I'd like to drop off a few items for dry cleaning, please."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达了干洗服务需求",
+          "语言准确性：语法和用词是否正确，如使用 'dry cleaned' 或 'drop off'",
+          "表达自然度：是否使用了自然的打招呼方式（Hi/Hey），避免过于正式（如 Good morning, Sir）",
+          "关键词覆盖：是否包含场景关键词如 'dry clean', 'clothes', 'help'"
+        ]
+      }
+    },
+    {
+      "id": "daily_024_sub_1_speaking_2",
+      "subSceneId": "daily_024_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Hey! Welcome to CleanStyle. What can I do for you?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嘿！欢迎来到CleanStyle，有什么可以帮您的？",
+        "expectedAnswers": [
+          "Hi! I have a couple of suits that need dry cleaning.",
+          "Hey, can you take care of these for me? They're all dirty.",
+          "Hi there! I'd like to pick up my cleaned clothes and drop off some new ones."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰说明是送洗或取衣服务",
+          "语言准确性：是否使用正确动词如 'drop off', 'pick up', 'need cleaning'",
+          "表达自然度：是否使用口语化表达（如 'a couple of', 'take care of'）而非机械背诵",
+          "关键词覆盖：是否包含 'dry cleaning', 'clothes', 'suits', 'drop off' 等场景关键词"
+        ]
+      }
+    }
+  ]
+}

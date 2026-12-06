@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_072_sub_2",
+  "subSceneName": "确认等待时间",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.825Z",
+  "questions": [
+    {
+      "id": "travel_072_sub_2_choice_1",
+      "subSceneId": "travel_072_sub_2",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_072_sub_2_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll pay by card, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I need to change my destination.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can you drive faster?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "How much is the tip?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案'I'll pay by card, please.'直接回应了付款方式的问题。其他选项分别涉及更改目的地、催促司机和询问小费，均与付款方式无关，属于语境错误。",
+        "speakerText": "The fare will be around $15. Do you want to pay by card or cash?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "车费大约15美元，您想刷卡还是付现金？"
+      }
+    },
+    {
+      "id": "travel_072_sub_2_choice_2",
+      "subSceneId": "travel_072_sub_2",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll pay with my phone, please.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Can you take me to the airport?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I don't have any change.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "The ride was too slow.",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案'I'll pay with my phone, please.'是对多种支付方式提问的恰当回应。其他选项涉及更改目的地、抱怨车程和抱怨速度，与支付方式无关，属于无关回应。",
+        "speakerText": "Your total is $22. We accept credit cards, cash, and mobile payments. How would you like to pay?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您的总费用是22美元，我们接受信用卡、现金和移动支付。您想怎么支付？"
+      }
+    }
+  ]
+}

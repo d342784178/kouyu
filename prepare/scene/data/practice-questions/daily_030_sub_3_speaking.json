@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_030_sub_3",
+  "subSceneName": "询问价格",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.674Z",
+  "questions": [
+    {
+      "id": "daily_030_sub_3_speaking_1",
+      "subSceneId": "daily_030_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_030_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "These are $89. We've got a 20% off sale this week.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这双89美元，这周打八折。",
+        "expectedAnswers": [
+          "So it's $71.20? I'll take them!",
+          "That's a good deal. I'll take one.",
+          "Hmm, can you give me an extra 5% off?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确回应了折扣价格或表达了购买/议价意图",
+          "语言准确性：价格计算是否正确，语法是否无误",
+          "表达自然度：是否使用了口语化表达如 'I'll take 'em!' 或 'Hmm...' ",
+          "关键词覆盖：是否使用了 discount, price, sale, take 等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_030_sub_3_speaking_2",
+      "subSceneId": "daily_030_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "This bag is $120, but we're having a 30% off promotion today.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这个包120美元，今天有七折促销。",
+        "expectedAnswers": [
+          "So it's $84? Perfect, I'll buy it.",
+          "Can you throw in a free gift with it?",
+          "I'll think about it—I might get it on sale next month."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否回应了折扣价格或表达了购买、议价或犹豫态度",
+          "语言准确性：数字计算、时态和用词是否正确",
+          "表达自然度：是否使用了符合日常对话的语气和连接词",
+          "关键词覆盖：是否使用了 promotion, discount, buy, sale 等关键词"
+        ]
+      }
+    }
+  ]
+}

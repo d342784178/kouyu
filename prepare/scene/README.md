@@ -6,335 +6,252 @@
 prepare/scene/
 ├── data/
 │   ├── scenes_final.json            # 最终场景数据（已导入数据库）
-│   ├── scenes_100_with_audio.json   # 带音频URL的场景数据
-│   ├── scene_tests.json             # 生成的测试题数据
-│   ├── scene_tests_progress.json    # 生成进度跟踪（断点续传）
-│   ├── scene_tests_failed.json      # 失败记录
-│   └── audio/                       # 本地音频文件（已上传到COS，可删除）
-│       ├── dialogues/               # 对话音频
-│       ├── vocabulary/              # 词汇音频
-│       └── dialogue_audio_map.json  # 音频映射文件
+│   ├── sub-scenes/                  # 子场景数据（含问答对）
+│   │   └── {scene_id}.json
+│   ├── audio/                       # 音频文件
+│   │   ├── questions/               # 问题音频
+│   │   └── responses/               # 回答音频
+│   └── practice-questions/          # 子场景练习题数据
+│       └── {sub_scene_id}_{type}.json
 ├── scripts/
-│   ├── scene-manager.ts             # 场景管理脚本（主要）
-│   ├── generate-scene-tests.ts      # 测试数据生成脚本
-│   ├── generate_scenes_100.js       # 生成100个场景数据
-│   └── generate_scene_audio.py      # 生成音频文件
+│   ├── regenerate-all-v9.ts         # 生成子场景和问答对数据
+│   ├── generate_qa_audio.py         # 生成问答对音频
+│   ├── upload_audio_to_cos.py       # 上传音频到腾讯云COS
+│   ├── import-sub-scenes.ts         # 导入子场景到数据库
+│   ├── import-practice-questions.js # 导入练习题到数据库
+│   └── export-database.ts           # 从数据库导出数据到本地
 └── README.md
 ```
 
+---
+
 ## 脚本说明
 
-### scene-manager.ts（主要脚本）
+### 1. 数据生成脚本
 
-场景数据管理脚本，提供以下命令：
+#### regenerate-all-v9.ts
 
-| 命令 | 说明 |
-|------|------|
-| `test` | 测试腾讯云COS音频URL是否可访问 |
-| `update-audio` | 更新JSON文件中的音频URL |
-| `reset` | 重置数据库场景数据（从JSON文件导入） |
-| `update-db` | 更新数据库中的音频URL |
-| `verify` | 验证数据库中的音频URL |
+使用 NVIDIA Qwen-80b API 生成子场景和问答对数据。
 
-### generate-scene-tests.ts（测试数据生成）
-
-自动生成场景测试数据，支持三种题型：
-
-| 题型 | 数量 | 说明 |
-|------|------|------|
-| 选择题 (choice) | 3道 | 考察"如何回答"的理解 |
-| 问答题 (qa) | 2道 | 考察多种回答方式 |
-| 开放式对话 (open_dialogue) | 1道 | 角色扮演练习 |
+**特点**:
+- 使用优化后的 Prompt V9
+- 限制每个子场景生成 3 个问答对
+- 每个问答对包含 2-3 个不同情况的回答
+- 包含 5 种常见错误避免规则
+- 支持断点续传
 
 **使用方法**:
 ```bash
-# 生成测试数据
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate
+# 生成所有场景（断点续传）
+npx tsx prepare/scene/scripts/regenerate-all-v9.ts
 
-# 导入数据库
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts import
-
-# 生成并导入
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate-and-import
+# 强制重新生成
+npx tsx prepare/scene/scripts/regenerate-all-v9.ts --force
 ```
 
-**特性**:
-- 支持断点续传（通过 `scene_tests_progress.json` 跟踪进度）
-- 实时写入文件（避免内存溢出）
-- 并发控制（默认10个并发）
-- 失败记录保存到 `scene_tests_failed.json`
+**输出**: `data/sub-scenes/{scene_id}.json`
 
-**配置参数**:
-```typescript
-const CONFIG = {
-  NVIDIA_API_KEY: process.env.NVIDIA_API_KEY || '',
-  NVIDIA_API_URL: 'https://integrate.api.nvidia.com/v1/chat/completions',
-  NVIDIA_MODEL: 'z-ai/glm4.7',
-  CONCURRENCY: 10,           // 并发数
-  MAX_TOKENS: 100000,        // 最大token数
-  TEMPERATURE: 0.7,          // 温度参数
-  DATA_DIR: path.resolve(process.cwd(), 'prepare/scene/data'),
-  OUTPUT_FILE: path.resolve(process.cwd(), 'prepare/scene/data/scene_tests.json'),
-};
+---
+
+### 2. 音频生成脚本
+
+#### generate_qa_audio.py
+
+使用 edge-tts 为问答对数据生成音频文件。
+
+**功能**:
+- 为每个问答对的 triggerText 生成问题音频
+- 为每个 followUp 生成回答音频
+- 支持13个并发，自动跳过已存在的文件
+
+**使用方法**:
+```bash
+# 安装依赖
+pip install edge-tts
+
+# 生成音频
+python prepare/scene/scripts/generate_qa_audio.py
 ```
 
-### 其他脚本
+**输出**:
+- `data/audio/questions/{qa_id}.mp3` - 问题音频
+- `data/audio/responses/{qa_id}_response{n}.mp3` - 回答音频
 
-| 文件 | 说明 |
-|------|------|
-| `generate_scenes_100.js` | 使用GLM API生成100个场景数据 |
-| `generate_scene_audio.py` | 使用edge-tts生成音频文件 |
-| `backup_audio.py` | 备份历史音频文件 |
+---
 
-## 使用方法
+### 3. 音频上传脚本
 
-### 1. 生成场景数据
+#### upload_audio_to_cos.py
+
+清理腾讯云COS上的现有音频并上传新音频。
+
+**功能**:
+- 清理 qa/questions/ 和 qa/responses/ 目录
+- 上传本地音频文件到腾讯云COS
+- 支持10个并发上传
+
+**使用方法**:
+```bash
+# 安装依赖
+pip install cos-python-sdk-v5 python-dotenv
+
+# 上传音频
+python prepare/scene/scripts/upload_audio_to_cos.py
+```
+
+**环境变量**:
+- `COS_SECRET_ID` - 腾讯云密钥ID
+- `COS_SECRET_KEY` - 腾讯云密钥Key
+- `COS_REGION` - 地域（默认 ap-guangzhou）
+- `COS_BUCKET` - 存储桶名称
+
+---
+
+### 4. 数据导入脚本
+
+#### import-sub-scenes.ts
+
+将子场景数据导入数据库（sub_scenes 和 qa_pairs 表）。
 
 ```bash
-node prepare/scene/scripts/generate_scenes_100.js
+# 导入所有数据
+npx tsx prepare/scene/scripts/import-sub-scenes.ts
+
+# 只导入指定场景
+npx tsx prepare/scene/scripts/import-sub-scenes.ts --scene daily_001
 ```
 
-### 2. 生成音频文件
+#### import-practice-questions.js
+
+将练习题数据导入数据库（sub_scene_practice_questions 表）。
 
 ```bash
-python prepare/scene/scripts/generate_scene_audio.py
+# 导入所有数据
+node prepare/scene/scripts/import-practice-questions.js
+
+# 强制覆盖已有数据
+node prepare/scene/scripts/import-practice-questions.js --force
 ```
 
-### 3. 生成测试数据
+---
+
+### 5. 数据导出脚本
+
+#### export-database.ts
+
+从数据库导出数据到本地 JSON 文件。
 
 ```bash
-# 生成测试数据
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate
-
-# 导入数据库
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts import
-
-# 或一步完成
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate-and-import
+npx tsx prepare/scene/scripts/export-database.ts
 ```
 
-### 4. 场景管理
-
-```bash
-# 测试音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts test
-
-# 更新JSON文件中的音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts update-audio
-
-# 重置数据库场景数据
-npx ts-node prepare/scene/scripts/scene-manager.ts reset
-
-# 更新数据库中的音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts update-db
-
-# 验证数据库中的音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts verify
-```
-
-## 音频URL格式
-
-音频URL使用 `COS:/` 协议前缀，由 `buildAudioUrl` 函数解析为完整URL：
-
-- 对话音频: `COS:/scene/dialogues/{scene_id}_round{n}_speaker{x}.mp3`
-- 词汇音频: `COS:/scene/vocabulary/{scene_id}_vocab{n}_word.mp3`
-- 词汇例句: `COS:/scene/vocabulary/{scene_id}_vocab{n}_example.mp3`
-
-完整URL示例:
-```
-https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com/scene/dialogues/daily_001_round1_speaker1.mp3
-```
+---
 
 ## 数据格式
 
-### 场景结构
+### 问答对结构 (qa_pairs 表)
 
 ```json
 {
-  "scene_id": "daily_001",
-  "scene_name": "餐厅点餐",
-  "category": "daily",
-  "difficulty": "beginner",
-  "description": "学习在餐厅点餐的基本用语",
-  "tags": ["restaurant", "ordering", "food"],
-  "dialogue": {
-    "rounds": [
-      {
-        "round_number": 1,
-        "content": [
-          {
-            "index": 1,
-            "speaker": "speaker1",
-            "speaker_name": "Customer",
-            "text": "英文对话",
-            "translation": "中文翻译",
-            "is_key_qa": true,
-            "audio_url": "COS:/scene/dialogues/daily_001_round1_speaker1.mp3"
-          }
-        ],
-        "analysis": {
-          "analysis_detail": "分析详情",
-          "standard_answer": {
-            "text": "标准回答",
-            "translation": "翻译",
-            "scenario": "使用场景",
-            "formality": "neutral"
-          },
-          "alternative_answers": [
-            {
-              "text": "备选回答",
-              "translation": "翻译",
-              "scenario": "使用场景",
-              "formality": "casual"
-            }
-          ],
-          "usage_notes": "使用说明"
-        }
-      }
-    ]
-  },
-  "vocabulary": [
-    {
-      "vocab_id": "daily_001_vocab_01",
-      "type": "word",
-      "content": "单词",
-      "phonetic": "/音标/",
-      "translation": "翻译",
-      "example_sentence": "例句",
-      "example_translation": "例句翻译",
-      "difficulty": "easy",
-      "round_number": 1,
-      "word_audio_url": "COS:/scene/vocabulary/daily_001_vocab1_word.mp3",
-      "example_audio_url": "COS:/scene/vocabulary/daily_001_vocab1_example.mp3"
-    }
-  ]
+  "id": "daily_001_sub_1_qa_1",
+  "subSceneId": "daily_001_sub_1",
+  "dialogueMode": "user_responds",
+  "triggerText": "Hi there! Table for one?",
+  "triggerTextCn": "您好！一位吗？",
+  "triggerSpeakerRole": "staff",
+  "scenarioHintCn": "服务员在餐厅门口迎接你。",
+  "followUps": [
+    { "text": "Yeah, just me, thanks.", "text_cn": "对，就我一个，谢谢。", "situation": "一位用餐" },
+    { "text": "Two, actually. My friend is coming.", "text_cn": "两位，我朋友马上来。", "situation": "两位用餐" },
+    { "text": "No, just me for now.", "text_cn": "不，就我一个。", "situation": "暂时一位" }
+  ],
+  "usageNote": "服务员问候时的回应",
+  "learnRequirement": "speak_followup",
+  "order": 1
 }
 ```
 
-### 测试题结构
+**对话模式说明**:
+- `user_responds`: 对方先说话，用户学习如何回应
+- `user_asks`: 用户主动提问，对方回应
 
-**选择题 (choice)**:
-```json
-{
-  "id": "daily_001_choice_01",
-  "sceneId": "daily_001",
-  "type": "choice",
-  "order": 1,
-  "content": {
-    "question": "场景描述和问题（中文）",
-    "options": ["选项A英文", "选项B英文", "选项C英文", "选项D英文"],
-    "correct_answer": 0,
-    "analysis": "解析说明（中文）"
-  }
-}
+**角色说明**:
+- `staff`: 服务场景中的服务员/工作人员
+- `peer`: 社交场景中的朋友/同事
+- `customer`: 用户（学习者）作为顾客
+
+---
+
+## 场景分类统计
+
+| 分类 | ID前缀 | 数量 |
+|------|--------|------|
+| 日常 | `daily_` | 28 |
+| 社交 | `social_` | 14 |
+| 旅行 | `travel_` | 8 |
+| **总计** | - | **50** |
+
+---
+
+## 音频URL格式
+
+音频URL使用腾讯云COS：
+
+- 问题音频: `https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com/qa/questions/{qa_id}.mp3`
+- 回答音频: `https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com/qa/responses/{qa_id}_response{n}.mp3`
+
+---
+
+## 常见工作流程
+
+### 1. 完整数据生成流程
+
+```bash
+# 1. 生成子场景数据
+npx tsx prepare/scene/scripts/regenerate-all-v9.ts
+
+# 2. 导入子场景到数据库
+npx tsx prepare/scene/scripts/import-sub-scenes.ts
+
+# 3. 生成音频文件
+python prepare/scene/scripts/generate_qa_audio.py
+
+# 4. 上传音频到腾讯云COS
+python prepare/scene/scripts/upload_audio_to_cos.py
 ```
 
-**问答题 (qa)**:
-```json
-{
-  "id": "daily_001_qa_01",
-  "sceneId": "daily_001",
-  "type": "qa",
-  "order": 4,
-  "content": {
-    "question": "场景描述和需要回答的问题（中文）",
-    "reference_answers": [
-      {
-        "text": "参考答案英文",
-        "style": "neutral",
-        "description": "说明（中文）"
-      }
-    ],
-    "analysis": "解析说明（中文）"
-  }
-}
+### 2. 仅更新音频
+
+```bash
+# 1. 清理旧音频
+rm -rf prepare/scene/data/audio/questions/* prepare/scene/data/audio/responses/*
+
+# 2. 重新生成音频
+python prepare/scene/scripts/generate_qa_audio.py
+
+# 3. 上传到腾讯云COS
+python prepare/scene/scripts/upload_audio_to_cos.py
 ```
 
-**开放式对话 (open_dialogue)**:
-```json
-{
-  "id": "daily_001_open_01",
-  "sceneId": "daily_001",
-  "type": "open_dialogue",
-  "order": 6,
-  "content": {
-    "topic": "对话主题",
-    "description": "对话描述",
-    "roles": [
-      {
-        "name": "角色名",
-        "description": "角色描述",
-        "is_user": true
-      }
-    ],
-    "scenario_context": "对话背景（中文）",
-    "suggested_opening": "开场白（英文）",
-    "analysis": "要点分析（中文）"
-  }
-}
-```
-
-## 数据库表结构
-
-### scenes 表
-```sql
-CREATE TABLE scenes (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  category TEXT NOT NULL,
-  description TEXT,
-  difficulty TEXT,
-  tags JSONB,
-  dialogue JSONB,
-  vocabulary JSONB,
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-```
-
-### scene_tests 表
-```sql
-CREATE TABLE scene_tests (
-  id TEXT PRIMARY KEY,
-  scene_id TEXT REFERENCES scenes(id),
-  type TEXT NOT NULL,
-  "order" INTEGER,
-  content JSONB,
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-```
-
-## 场景分类（100个）
-
-| 类别 | 数量 | 说明 |
-|------|------|------|
-| daily | 30 | 日常场景 |
-| workplace | 25 | 职场场景 |
-| study_abroad | 20 | 留学场景 |
-| travel | 15 | 旅行场景 |
-| social | 10 | 社交场景 |
-
-## 难度分布
-
-| 难度 | 数量 | 对话轮数 |
-|------|------|----------|
-| beginner | 30 | 3轮 |
-| intermediate | 35 | 4轮 |
-| advanced | 35 | 5轮 |
+---
 
 ## 环境变量
 
 需要在 `.env.local` 中配置：
 
-- `GLM_API_KEY` - GLM API密钥（用于生成场景数据）
-- `NVIDIA_API_KEY` - NVIDIA API密钥（用于生成测试数据）
-- `DATABASE_URL` - 数据库连接字符串（用于数据库操作）
+| 变量名 | 说明 |
+|--------|------|
+| `NVIDIA_API_KEY` | NVIDIA API密钥（用于生成数据） |
+| `DATABASE_URL` | 数据库连接字符串（用于导入数据） |
+| `COS_SECRET_ID` | 腾讯云COS密钥ID |
+| `COS_SECRET_KEY` | 腾讯云COS密钥Key |
+
+---
 
 ## 注意事项
 
-1. **API Key**: 确保设置了 `GLM_API_KEY` 和 `NVIDIA_API_KEY` 环境变量
-2. **并发控制**: 默认10个并发，可根据API限制调整
+1. **API Key**: 确保设置了 `NVIDIA_API_KEY` 环境变量
+2. **并发控制**: 音频生成使用13个并发，上传使用10个并发
 3. **断点续传**: 生成过程中断可重新运行，会自动跳过已完成的场景
-4. **失败处理**: 失败的场景会记录到 `scene_tests_failed.json`
-5. **音频URL**: 使用 `COS:/` 前缀表示腾讯云COS存储
+4. **数据质量**: 使用 Prompt V9 生成，确保模式正确、内容高质量
+5. **音频命名**: 问题音频为 `{qa_id}.mp3`，回答音频为 `{qa_id}_response{n}.mp3`

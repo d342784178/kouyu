@@ -1,0 +1,62 @@
+{
+  "subSceneId": "daily_024_sub_1",
+  "subSceneName": "打招呼问候",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.565Z",
+  "questions": [
+    {
+      "id": "daily_024_sub_1_fill_blank_1",
+      "subSceneId": "daily_024_sub_1",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "回应问候后，直接说明你想点的饮品或食物，用 I'd like to... 最自然",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "a latte",
+            "options": [
+              "a latte",
+              "where is the bathroom",
+              "how much is this",
+              "can you help me"
+            ]
+          }
+        ],
+        "situation": "顾客走进一家咖啡店，店员主动上前问候，顾客需要点单",
+        "speakerText": "Hey! Welcome in. What can I get for you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嘿！欢迎光临。今天想点些什么？",
+        "knowledgePoint": "日常点单中的礼貌请求表达",
+        "responseTemplate": "Hi! I'd like to order ___"
+      }
+    },
+    {
+      "id": "daily_024_sub_1_pq_4",
+      "subSceneId": "daily_024_sub_1",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "表达‘想要做某事’的固定搭配",
+        "qaId": "daily_024_sub_1_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "to",
+            "options": [
+              "to",
+              "for",
+              "with",
+              "at"
+            ]
+          }
+        ],
+        "template": "Hi! I'd like ___ get these clothes dry cleaned.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "would like to do（预约场景核心句型）"
+      }
+    }
+  ]
+}

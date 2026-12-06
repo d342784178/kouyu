@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_016_sub_3",
+  "subSceneName": "支付方式",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.446Z",
+  "questions": [
+    {
+      "id": "daily_016_sub_3_choice_1",
+      "subSceneId": "daily_016_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll use my phone. It's Apple Pay.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I need a receipt, please.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can I pay later?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I don't have cash.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在便利店结账，收银员问你使用哪种支付方式，你想用手机支付。",
+        "explanation": "正确答案直接回应支付方式，表达自然且完整。干扰项1是请求收据，答非所问；干扰项2是要求延期付款，不符合现实情境；干扰项3只说没现金，未说明实际支付方式，表达不完整。",
+        "speakerText": "How would you like to pay?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你打算怎么付款？"
+      }
+    },
+    {
+      "id": "daily_016_sub_3_choice_2",
+      "subSceneId": "daily_016_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll swipe my card.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Do you have any discounts?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I'll pay with cash next time.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "That's too expensive.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在咖啡店点单后，店员递给你账单并说‘Your total is $8.75’，你想用信用卡支付。",
+        "explanation": "正确答案直接表明支付方式，符合日常对话习惯。干扰项1是询问优惠，偏离支付主题；干扰项2是谈论下次付款，与当前交易无关；干扰项3是抱怨价格，表达不礼貌且不相关。",
+        "speakerText": "Your total is $8.75.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你的账单是8.75美元。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "subSceneId": "travel_059_sub_2",
+  "subSceneName": "询问价格与优惠",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:44.565Z",
+  "questions": [
+    {
+      "id": "travel_059_sub_2_fill_blank_1",
+      "subSceneId": "travel_059_sub_2",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "先回答价格，再提是否有针对学生或特定人群的优惠",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "a certain amount",
+            "options": [
+              "a certain amount",
+              "expensive",
+              "free",
+              "too high"
+            ]
+          },
+          {
+            "index": 1,
+            "answer": "Student discounts",
+            "options": [
+              "Student discounts",
+              "Free entry",
+              "Special tickets",
+              "VIP passes"
+            ]
+          }
+        ],
+        "situation": "游客在景点售票处询问成人门票价格，并想知道是否有学生优惠",
+        "speakerText": "How much is the admission for adults?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "成人门票多少钱？",
+        "knowledgePoint": "询问价格并自然衔接优惠信息的表达结构",
+        "responseTemplate": "It's ___ per person. ___ are available."
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_026_sub_4",
+  "subSceneName": "结账付款",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.602Z",
+  "questions": [
+    {
+      "id": "daily_026_sub_4_choice_1",
+      "subSceneId": "daily_026_sub_4",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Cash. Here's $10. Keep the change.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Card, please. I have no cash.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Cash. Thanks. Here's $8.75.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I'll pay with Apple Pay.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在便利店结账，店员告诉你总金额是8.75美元，并问你用现金还是刷卡。你决定用现金支付，给了10美元，并说不用找零了。",
+        "explanation": "正确答案 'Cash. Here's $10. Keep the change.' 是在用现金支付并主动放弃找零时最自然、礼貌的表达。干扰项1是切换支付方式，与情境不符；干扰项2是支付正确金额，但未表达‘不用找零’的意图；干扰项3是使用其他支付方式，与‘现金’决定矛盾。",
+        "speakerText": "Total's $8.75. Cash or card?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "总共8.75美元，现金还是刷卡？"
+      }
+    },
+    {
+      "id": "daily_026_sub_4_choice_2",
+      "subSceneId": "daily_026_sub_4",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Thanks! See you tomorrow!",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Okay, thanks.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I need more change, actually.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "You too. Bye.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你刚在超市结完账，收银员把3.25美元零钱递给你，并说‘谢谢惠顾！’你希望礼貌回应并表达明天还会再来。",
+        "explanation": "正确答案 'Thanks! See you tomorrow!' 是在收到找零后，既表达感谢又主动建立未来联系的自然回应。干扰项1是简单回应，缺乏礼貌延伸；干扰项2是错误理解对方意图，以为找零有误；干扰项3虽礼貌但未回应‘明天再来’的意图，语义不完整。",
+        "speakerText": "Here's your $3.25 back. Thanks for shopping!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "找你3.25美元，谢谢惠顾！"
+      }
+    }
+  ]
+}

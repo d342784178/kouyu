@@ -1,0 +1,54 @@
+{
+  "subSceneId": "daily_010_sub_3",
+  "subSceneName": "支付费用",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.259Z",
+  "questions": [
+    {
+      "id": "daily_010_sub_3_speaking_1",
+      "subSceneId": "daily_010_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_010_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Your total is $38. Cash or card?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "总计38美元，现金还是刷卡？",
+        "expectedAnswers": [
+          "Card, please.",
+          "I'll pay with cash.",
+          "Do you take Apple Pay or Google Pay?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应支付方式选择",
+          "语言准确性：语法和词汇使用正确",
+          "表达自然度：符合日常口语习惯，语气礼貌"
+        ]
+      }
+    },
+    {
+      "id": "daily_010_sub_3_speaking_2",
+      "subSceneId": "daily_010_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_010_sub_3_qa_2",
+        "type": "speaking",
+        "speakerText": "Here's your receipt and your purchase.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这是您的收据和购买的商品。",
+        "expectedAnswers": [
+          "Thanks so much!",
+          "Appreciate it!",
+          "Got it, thank you!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：表达感谢，确认收到物品",
+          "语言准确性：使用正确句型，无语法错误",
+          "表达自然度：语气真诚，符合服务结束场景"
+        ]
+      }
+    }
+  ]
+}

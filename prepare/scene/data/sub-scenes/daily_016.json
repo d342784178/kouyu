@@ -1,0 +1,523 @@
+{
+  "sceneId": "daily_016",
+  "sceneName": "便利店购物",
+  "generatedAt": "2026-03-17T03:15:42.912Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "daily_016_sub_1",
+      "sceneId": "daily_016",
+      "name": "询问商品",
+      "description": "顾客询问便利店是否有饮料和三明治。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_016_sub_1_qa_1",
+          "subSceneId": "daily_016_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Where can I find the milk?",
+          "triggerTextCn": "牛奶在哪里？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问商品位置",
+          "followUps": [
+            {
+              "text": "It's in aisle 3, next to the eggs.",
+              "text_cn": "在3号通道，鸡蛋旁边。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "Sorry, we're out of milk right now. Would you like almond milk instead?",
+              "text_cn": "抱歉，牛奶暂时缺货。要换成杏仁奶吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "You can scan the barcode on the shelf tag with our app to find it.",
+              "text_cn": "你可以用我们的App扫描货架上的条形码来定位。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客在便利店寻找商品时常用此句，服务员需根据库存和系统提供准确指引。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_016_sub_1_qa_2",
+          "subSceneId": "daily_016_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have any discounts on these snacks?",
+          "triggerTextCn": "这些零食有折扣吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问商品促销信息",
+          "followUps": [
+            {
+              "text": "Yes, there's a buy-one-get-one-free deal until tomorrow.",
+              "text_cn": "有的，明天之前买一送一。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "No discounts right now, but this brand is already our lowest price.",
+              "text_cn": "目前没有折扣，但这个品牌已经是我们的最低价了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "If you buy three items total, you get 10% off your whole basket.",
+              "text_cn": "如果你总共买三件商品，整个购物车可享九折。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客常试探促销信息，服务员需清晰说明促销规则，避免误解。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "daily_016_sub_1_qa_3",
+          "subSceneId": "daily_016_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is this product gluten-free?",
+          "triggerTextCn": "这个产品是无麸质的吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问商品成分属性（健康需求）",
+          "followUps": [
+            {
+              "text": "Yes, it's labeled gluten-free on the package and certified.",
+              "text_cn": "是的，包装上有无麸质标识并经过认证。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "I'm not sure — let me check the ingredient list for you.",
+              "text_cn": "我不确定，我帮您查一下配料表。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "No, it contains wheat flour. But we have a gluten-free option over by the organic section.",
+              "text_cn": "不是，它含有小麦粉。但有机区那边有无麸质替代品。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "健康饮食需求者高频提问，服务员需具备基础成分知识或能快速协助查询。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_016_sub_2",
+      "sceneId": "daily_016",
+      "name": "确认价格",
+      "description": "顾客询问商品价格，店员明确回答。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_016_sub_2_qa_1",
+          "subSceneId": "daily_016_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "That'll be $4.50.",
+          "triggerTextCn": "一共是4.5美元。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店结账时店员告知价格，顾客确认或回应",
+          "followUps": [
+            {
+              "text": "Perfect, I'll take it.",
+              "text_cn": "很好，我就买这个了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Is there a discount if I buy two?",
+              "text_cn": "如果我买两个有折扣吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, I'll just put this back.",
+              "text_cn": "算了，我还是放回去吧。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于结账时店员报出价格后，顾客的自然回应，涵盖接受、议价、放弃三种典型行为",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_016_sub_2_qa_2",
+          "subSceneId": "daily_016_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you want to buy this for $3.99?",
+          "triggerTextCn": "您要以3.99美元买这个吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员主动确认顾客是否购买某件标价商品",
+          "followUps": [
+            {
+              "text": "Yes, I'll take it.",
+              "text_cn": "是的，我要了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "Can you check if there's a better deal on the shelf next to it?",
+              "text_cn": "你能看看旁边货架上有没有更便宜的吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "No, thanks. I'm just browsing.",
+              "text_cn": "不用了，谢谢，我只是看看。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "店员主动确认购买意向时，顾客可能直接接受、比价或婉拒，覆盖真实购物心理",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_016_sub_2_qa_3",
+          "subSceneId": "daily_016_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "The price tag says $2, but the scanner shows $2.50.",
+          "triggerTextCn": "价签上写的是2美元，但扫描显示2.5美元。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客发现价格不一致，主动向店员提出疑问",
+          "followUps": [
+            {
+              "text": "Oh, sorry! The tag was outdated. I'll charge you $2.",
+              "text_cn": "哦，抱歉！价签过期了，我按2美元收您。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "Actually, the item was just marked up. The scanner is correct.",
+              "text_cn": "其实这个商品刚涨价了，扫描价格是对的。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "Let me check with the manager — I can give you a discount if I confirm.",
+              "text_cn": "我去找经理确认一下，如果确认了可以给您优惠。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客发现价格不符时的典型质疑，店员回应包含三种常见处理方式：认错、解释、上报",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_016_sub_3",
+      "sceneId": "daily_016",
+      "name": "选择支付",
+      "description": "顾客确认支付方式（现金/刷卡），店员确认收款。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_016_sub_3_qa_1",
+          "subSceneId": "daily_016_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么支付？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店结账时选择支付方式",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you accept cash? I only have bills today.",
+              "text_cn": "你们收现金吗？我今天只有纸币。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I use Apple Pay? My card’s not working.",
+              "text_cn": "能用Apple Pay吗？我的卡刷不了了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是结账时最常见支付方式询问，用户需根据自身情况选择支付方式，回应应简洁明确。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_016_sub_3_qa_2",
+          "subSceneId": "daily_016_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have change for a $20 bill?",
+          "triggerTextCn": "你有20美元的零钱吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "用户想用大额现金支付前确认找零能力",
+          "followUps": [
+            {
+              "text": "Sure, I can give you change.",
+              "text_cn": "当然可以，我帮您找零。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "I'm sorry, we're low on cash right now. Could you use a smaller bill?",
+              "text_cn": "抱歉，我们现金不多了，能用小一点的钞票吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "We don't give change for $20s after 8 PM. Try the ATM nearby.",
+              "text_cn": "晚上8点后我们不给20美元找零，附近有ATM。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "在现金支付前询问找零是高频行为，尤其在深夜或小商店，回应可能因库存或政策而异。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_016_sub_3_qa_3",
+          "subSceneId": "daily_016_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Would you like to use your loyalty points for this purchase?",
+          "triggerTextCn": "您想用积分抵扣这次消费吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "结账时店员提示使用会员积分优惠",
+          "followUps": [
+            {
+              "text": "Yes, please apply all my points.",
+              "text_cn": "请全部抵扣我的积分。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, I'll save them for next time.",
+              "text_cn": "不用了，我留着下次用。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "Wait, how many points do I have left?",
+              "text_cn": "等等，我还有多少积分？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "积分抵扣是便利店常见促销环节，用户可能主动使用、拒绝或犹豫，回应体现消费心理差异。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_016_sub_4",
+      "sceneId": "daily_016",
+      "name": "完成交易",
+      "description": "店员打包商品，顾客付款并领取物品。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_016_sub_4_qa_1",
+          "subSceneId": "daily_016_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么支付？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店完成交易环节：收银员询问支付方式",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you accept cash? I only have bills today.",
+              "text_cn": "你们收现金吗？我今天只有纸币。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I use Apple Pay? My card’s not working.",
+              "text_cn": "能用Apple Pay吗？我的卡刷不了了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "收银员在结账时最常问的支付方式问题，用户需根据自身情况选择支付方式，回应应简洁明确。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_016_sub_4_qa_2",
+          "subSceneId": "daily_016_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need a bag for these?",
+          "triggerTextCn": "需要袋子吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店完成交易环节：收银员询问是否需要购物袋",
+          "followUps": [
+            {
+              "text": "Yes, please. I don’t have a reusable one.",
+              "text_cn": "要的，谢谢，我没带环保袋。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, thanks. I’ll carry them in my backpack.",
+              "text_cn": "不用了，谢谢，我用背包装。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’ll take one, but can I get a paper bag instead?",
+              "text_cn": "给我一个吧，但能给纸袋吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "收银员常在结账末尾询问是否需要袋子，用户回应体现环保意识或实际需求，是高频但易被忽略的细节。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_016_sub_4_qa_3",
+          "subSceneId": "daily_016_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Is that all for today?",
+          "triggerTextCn": "今天就这些吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店完成交易环节：收银员确认是否还有其他商品",
+          "followUps": [
+            {
+              "text": "Yes, that’s everything.",
+              "text_cn": "是的，就这些了。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "Actually, can I get one more bottle of water?",
+              "text_cn": "等等，我能再拿一瓶水吗？",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’m not sure—let me check the fridge.",
+              "text_cn": "我不确定，我再去冰箱看看。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "收银员在结账前确认购物清单，用户可能确认、加购或犹豫，是体现真实购物行为的关键互动。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_016_sub_5",
+      "sceneId": "daily_016",
+      "name": "礼貌道别",
+      "description": "顾客致谢，店员回应并道别。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_016_sub_5_qa_1",
+          "subSceneId": "daily_016_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Thanks for coming in!",
+          "triggerTextCn": "谢谢光临！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "便利店购物结束，店员礼貌道别",
+          "followUps": [
+            {
+              "text": "Thanks, have a great day!",
+              "text_cn": "谢谢，祝你今天愉快！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "I will, thanks for your help!",
+              "text_cn": "我会的，谢谢你的帮助！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "See you tomorrow!",
+              "text_cn": "明天见！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是便利店结账后最自然的道别回应，适用于大多数日常购物场景，语气应轻快真诚。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_016_sub_5_qa_2",
+          "subSceneId": "daily_016_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Have a nice one!",
+          "triggerTextCn": "祝你有个美好的一天！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员用非正式方式道别，常见于年轻店员或快节奏门店",
+          "followUps": [
+            {
+              "text": "You too!",
+              "text_cn": "你也是！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Thanks, you're the best!",
+              "text_cn": "谢谢，你最好了！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Got to run—thanks!",
+              "text_cn": "我得走了，谢谢！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于非正式、快速结账场景，回应需自然、简短，避免冗长。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_016_sub_5_qa_3",
+          "subSceneId": "daily_016_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Come back soon!",
+          "triggerTextCn": "欢迎再来！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员表达期待顾客再次光临，常见于熟客或促销后",
+          "followUps": [
+            {
+              "text": "Definitely, I love your snacks!",
+              "text_cn": "一定会的，我超爱你们的零食！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "I will, if I’m not out of coffee!",
+              "text_cn": "会的，只要我咖啡没喝完！",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Hopefully, if I’m nearby.",
+              "text_cn": "希望吧，如果我路过这里的话。",
+              "audio_url": "COS:/qa/responses/daily_016_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于店员主动邀请回头客的场景，回应可带情感色彩，但避免过度承诺。",
+          "audioUrl": "COS:/qa/questions/daily_016_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

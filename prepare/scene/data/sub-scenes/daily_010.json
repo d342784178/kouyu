@@ -1,0 +1,523 @@
+{
+  "sceneId": "daily_010",
+  "sceneName": "洗衣店取衣",
+  "generatedAt": "2026-03-17T03:10:57.319Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "daily_010_sub_1",
+      "sceneId": "daily_010",
+      "name": "出示票据",
+      "description": "顾客向店员出示取衣单，开始取衣流程。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_010_sub_1_qa_1",
+          "subSceneId": "daily_010_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Could I see your receipt, please?",
+          "triggerTextCn": "请出示一下您的取衣单好吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：出示票据",
+          "followUps": [
+            {
+              "text": "Here it is. I picked up my clothes last Tuesday.",
+              "text_cn": "在这儿，我上周二来取过衣服。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "I lost it... Can I still get my clothes with my name?",
+              "text_cn": "我弄丢了，能用名字取吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "Is this the right one? I’m not sure—I got two receipts.",
+              "text_cn": "这是对的吗？我不确定，我拿了两张单子。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是洗衣店取衣时最常被问到的票据核对环节，用户可能有票据、无票据或不确定票据。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_010_sub_1_qa_2",
+          "subSceneId": "daily_010_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "What’s your name, please?",
+          "triggerTextCn": "请问您的姓名是？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：核对姓名与订单",
+          "followUps": [
+            {
+              "text": "It’s Sarah Chen. I left 5 shirts and 2 pants.",
+              "text_cn": "我叫陈莎拉，我寄了5件衬衫和2条裤子。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’m John, but I’m picking up for my roommate—her name’s Lisa.",
+              "text_cn": "我叫约翰，我是帮室友取的，她叫丽莎。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "I don’t remember... Can you check under ‘Brown’?",
+              "text_cn": "我不记得了，能查一下‘布朗’吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "服务员常通过姓名核对订单，用户可能亲自取、代取或记不清姓名，需自然应对。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_010_sub_1_qa_3",
+          "subSceneId": "daily_010_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Did you leave anything in the pockets?",
+          "triggerTextCn": "衣服口袋里有东西吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：检查口袋（安全与责任环节）",
+          "followUps": [
+            {
+              "text": "Yes, I left my keys in the jeans—thanks for asking!",
+              "text_cn": "有，牛仔裤里有钥匙，谢谢提醒！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, I emptied them before dropping off.",
+              "text_cn": "没有，我送洗前已经清空了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’m not sure... Can you check for me?",
+              "text_cn": "我不确定，你能帮我看看吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "洗衣店标准流程，询问口袋内容以避免纠纷，用户可能记得、不记得或不确定，需灵活回应。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_010_sub_2",
+      "sceneId": "daily_010",
+      "name": "核对衣物",
+      "description": "店员清点衣物数量，顾客确认无误。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_010_sub_2_qa_1",
+          "subSceneId": "daily_010_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Can I have your receipt or pickup number?",
+          "triggerTextCn": "您能提供收据或取衣编号吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：核对衣物",
+          "followUps": [
+            {
+              "text": "Here's my receipt. Number 782.",
+              "text_cn": "这是我的收据，编号782。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "I lost it, but my name is Lisa Chen.",
+              "text_cn": "我弄丢了，但我叫Lisa Chen。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Do you have a digital record? I paid online.",
+              "text_cn": "你们有电子记录吗？我在线支付的。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "取衣时店员通常先要求收据或编号以核对衣物，用户需根据自身情况回应。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_010_sub_2_qa_2",
+          "subSceneId": "daily_010_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are these all your clothes?",
+          "triggerTextCn": "这些都是您的衣物吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：核对衣物",
+          "followUps": [
+            {
+              "text": "Yes, that's everything. Thank you!",
+              "text_cn": "是的，全在这里了，谢谢！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, I'm missing my blue shirt.",
+              "text_cn": "不是，我少了一件蓝色衬衫。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "Let me check… oh, this one’s not mine.",
+              "text_cn": "我看看…哦，这件不是我的。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "店员会当面确认衣物数量和种类，用户需如实反馈是否齐全或有误。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_010_sub_2_qa_3",
+          "subSceneId": "daily_010_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Is there any damage or stains left?",
+          "triggerTextCn": "衣物有损坏或残留污渍吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣：核对衣物",
+          "followUps": [
+            {
+              "text": "Everything looks perfect, thanks!",
+              "text_cn": "看起来都很好，谢谢！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "There's a small tear on the sleeve.",
+              "text_cn": "袖子上有个小破洞。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "The collar still has some yellowing.",
+              "text_cn": "衣领还有些泛黄。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "店员会主动询问清洁质量，用户应明确反馈问题以便后续处理。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_010_sub_3",
+      "sceneId": "daily_010",
+      "name": "确认费用",
+      "description": "店员告知总价，顾客核对收费明细。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_010_sub_3_qa_1",
+          "subSceneId": "daily_010_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "That'll be $28 total. How would you like to pay?",
+          "triggerTextCn": "总共28美元，您想怎么支付？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣时确认费用并支付",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Wait, I thought it was $22? Can you check the receipt?",
+              "text_cn": "等等，我以为是22美元？能查一下收据吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "Do you offer discounts for bulk drops? I’ve used your service 5 times this month.",
+              "text_cn": "你们对批量洗衣有折扣吗？我这个月已经来五次了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于取衣时确认最终费用并完成支付，常见于顾客对价格有疑问或希望获得优惠时",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_010_sub_3_qa_2",
+          "subSceneId": "daily_010_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Your order is ready. The total is $35 including express service.",
+          "triggerTextCn": "您的衣物已准备好，加急服务总计35美元。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣时告知费用（含加急费）",
+          "followUps": [
+            {
+              "text": "I’ll pay in cash.",
+              "text_cn": "我付现金。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "I didn’t request express service—can you remove that charge?",
+              "text_cn": "我没要求加急服务，能去掉这项费用吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "Can I pay half now and half tomorrow? I’m short on cash today.",
+              "text_cn": "我可以今天付一半，明天付另一半吗？今天现金不够。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "当服务包含附加费用时，顾客可能不知情或不同意，需灵活回应",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_010_sub_3_qa_3",
+          "subSceneId": "daily_010_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "The bill comes to $20. Is that okay?",
+          "triggerTextCn": "费用是20美元，可以吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣时温和确认费用是否可接受",
+          "followUps": [
+            {
+              "text": "Yes, that’s fine.",
+              "text_cn": "好的，没问题。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "Could you give me a receipt? I need it for my company reimbursement.",
+              "text_cn": "能给我一张收据吗？我需要报销。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "I’ll just take the clothes and come back later to pay.",
+              "text_cn": "我先拿走衣服，稍后再来付款。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于顾客需要额外服务（如收据）或临时无法支付的场景，体现真实沟通弹性",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_010_sub_4",
+      "sceneId": "daily_010",
+      "name": "支付款项",
+      "description": "顾客付款，店员提供收据并致谢。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_010_sub_4_qa_1",
+          "subSceneId": "daily_010_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么付款？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣时支付费用",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you accept cash? I only have bills today.",
+              "text_cn": "你们收现金吗？我今天只有现金。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I use Apple Pay? My card’s not working.",
+              "text_cn": "能用Apple Pay吗？我的卡刷不了了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是取衣时最常遇到的支付方式询问，用户需根据自身支付工具灵活回应。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_010_sub_4_qa_2",
+          "subSceneId": "daily_010_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "That’ll be $24.50 total.",
+          "triggerTextCn": "总共是24.50美元。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣时告知金额后等待付款",
+          "followUps": [
+            {
+              "text": "Here you go, $25 in cash. Keep the change.",
+              "text_cn": "给你25美元现金，零头不用找了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Oh, I only have a $50 bill—can you break it?",
+              "text_cn": "哦，我只有50美元钞票，能换开吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Actually, can I pay tomorrow? I forgot my wallet.",
+              "text_cn": "其实我能明天付吗？我忘带钱包了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "金额确认后，用户可能因现金不足、想给小费或忘带钱包而有不同反应，需掌握自然应对方式。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_010_sub_4_qa_3",
+          "subSceneId": "daily_010_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Did you check the receipt? There’s a $5 discount for loyalty members.",
+          "triggerTextCn": "您看过收据吗？作为会员有5美元折扣。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店员工提醒会员折扣后等待用户确认",
+          "followUps": [
+            {
+              "text": "Yes, I’m a member! That’s great, thanks!",
+              "text_cn": "是的，我是会员！太好了，谢谢！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "I don’t remember signing up—can I join now and get the discount?",
+              "text_cn": "我不记得注册了，现在能注册并享受折扣吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "No, I’m not a member—I’ll just pay the original price.",
+              "text_cn": "我不是会员，我还是按原价付吧。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "会员优惠是洗衣店常见促销点，用户可能接受、争取或拒绝，需掌握三种典型回应。",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_010_sub_5",
+      "sceneId": "daily_010",
+      "name": "礼貌道别",
+      "description": "顾客致谢离店，店员礼貌送别。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_010_sub_5_qa_1",
+          "subSceneId": "daily_010_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Here's your laundry, thank you for choosing us!",
+          "triggerTextCn": "这是您的洗衣，感谢选择我们！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣结束时，服务员礼貌道别",
+          "followUps": [
+            {
+              "text": "Thank you so much! You've been very helpful.",
+              "text_cn": "非常感谢！你们非常帮忙。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Thanks! I'll be back next time I need laundry.",
+              "text_cn": "谢谢！下次洗衣我还来。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "No problem, thanks! Have a great day!",
+              "text_cn": "不客气，谢谢！祝你今天愉快！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于取衣结束时对服务员的礼貌回应，体现自然社交礼仪",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_010_sub_5_qa_2",
+          "subSceneId": "daily_010_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Did everything come out okay?",
+          "triggerTextCn": "衣服洗得还满意吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣结束时，服务员确认服务满意度",
+          "followUps": [
+            {
+              "text": "Perfect! Everything's clean and pressed.",
+              "text_cn": "完美！全都干净又熨烫好了。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "One shirt has a small stain left—could you check it?",
+              "text_cn": "一件衬衫还有一点污渍，能帮我看看吗？",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Great, thanks! I'm happy with the service.",
+              "text_cn": "很好，谢谢！我对服务很满意。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应服务确认问题，体现真实场景中不同满意度的自然表达",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_010_sub_5_qa_3",
+          "subSceneId": "daily_010_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Have a wonderful day!",
+          "triggerTextCn": "祝你今天愉快！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "洗衣店取衣结束时，服务员温馨道别",
+          "followUps": [
+            {
+              "text": "You too! Thanks again!",
+              "text_cn": "你也是！再次谢谢！",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "I really appreciate your help today.",
+              "text_cn": "今天真的很感谢你的帮助。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Will do! See you next week.",
+              "text_cn": "一定！下周见。",
+              "audio_url": "COS:/qa/responses/daily_010_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "回应服务人员的温馨道别，体现不同层次的礼貌回应方式",
+          "audioUrl": "COS:/qa/questions/daily_010_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

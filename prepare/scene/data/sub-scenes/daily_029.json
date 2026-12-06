@@ -1,0 +1,523 @@
+{
+  "sceneId": "daily_029",
+  "sceneName": "玩具店买玩具",
+  "generatedAt": "2026-03-17T03:26:27.388Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "daily_029_sub_1",
+      "sceneId": "daily_029",
+      "name": "寻找玩具",
+      "description": "家长询问玩具所在区域，店员指引位置。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_029_sub_1_qa_1",
+          "subSceneId": "daily_029_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you have any educational toys for 5-year-olds?",
+          "triggerTextCn": "你们有适合5岁孩子的益智玩具吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客在寻找适合特定年龄段的教育类玩具",
+          "followUps": [
+            {
+              "text": "Yes! We have this building block set that teaches math and spatial skills.",
+              "text_cn": "有的！这款积木套装能教孩子数学和空间思维。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "We’re out of stock on those right now, but we just got in a new puzzle series that’s perfect for this age.",
+              "text_cn": "目前缺货，但我们刚到了一批新拼图，特别适合这个年龄段。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, most of our educational toys are for 3–4-year-olds, but we have a science kit for older kids if you're open to something more advanced.",
+              "text_cn": "其实我们的益智玩具多是给3-4岁孩子的，但如果您愿意尝试更高级的，我们有科学实验套装。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于顾客主动询问特定年龄段教育玩具的场景，帮助学习者理解店员如何根据库存和需求灵活回应。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_029_sub_1_qa_2",
+          "subSceneId": "daily_029_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Where can I find the remote-controlled cars?",
+          "triggerTextCn": "遥控汽车在哪儿？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客寻找特定类别的玩具（遥控车）",
+          "followUps": [
+            {
+              "text": "They’re in aisle 3, right next to the drones and action figures.",
+              "text_cn": "在3号通道，就在无人机和动作玩偶旁边。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "We moved them to the seasonal section near the entrance—new models just arrived.",
+              "text_cn": "我们把它们移到了入口附近的季节专区，刚到了新款。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "Sorry, we don’t carry remote-controlled cars anymore—they’re discontinued.",
+              "text_cn": "抱歉，我们不再销售遥控汽车了，已经停售了。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "帮助学习者掌握如何询问商品位置，并应对店员提供的三种典型回应：指引、变更、缺货。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "daily_029_sub_1_qa_3",
+          "subSceneId": "daily_029_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you help me find something that’s both fun and quiet for my little one?",
+          "triggerTextCn": "你能帮我找一个既有趣又安静的玩具吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客寻求安静型玩具（如避免噪音玩具）",
+          "followUps": [
+            {
+              "text": "Absolutely! This wooden shape sorter is quiet, durable, and keeps kids engaged for hours.",
+              "text_cn": "当然！这款木质形状分类器安静、耐用，能让孩子玩很久。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "We have coloring books and magnetic drawing boards—they’re perfect for quiet playtime.",
+              "text_cn": "我们有涂色书和磁性画板，非常适合安静玩耍。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "Most of our toys make sounds, but I can check the back room—we might have a few quiet stuffed animals left.",
+              "text_cn": "我们的玩具大多会发声，但我可以去后仓看看，可能还有几只安静的毛绒玩具。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于家长寻找低噪音玩具的场景，训练学习者理解店员如何根据隐性需求（安静）提供精准推荐。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_029_sub_2",
+      "sceneId": "daily_029",
+      "name": "询问价格",
+      "description": "家长咨询玩具价格，店员提供报价。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_029_sub_2_qa_1",
+          "subSceneId": "daily_029_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "How much is this teddy bear?",
+          "triggerTextCn": "这只泰迪熊多少钱？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问具体玩具的价格",
+          "followUps": [
+            {
+              "text": "It's $15.99. It's on sale this week!",
+              "text_cn": "15.99美元，这周正在打折！",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Actually, that one's $19.99, but we have a smaller version for $12.",
+              "text_cn": "这个是19.99美元，但我们有个小号的只要12美元。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "I'm sorry, that toy is out of stock. Would you like to see a similar one?",
+              "text_cn": "抱歉，这个玩具没货了。您想看看类似的吗？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客在挑选玩具时直接询问价格，服务员根据库存和促销情况回应",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 1
+        },
+        {
+          "id": "daily_029_sub_2_qa_2",
+          "subSceneId": "daily_029_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "What's the price for these building blocks?",
+          "triggerTextCn": "这些积木多少钱？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客询问组合类玩具的价格",
+          "followUps": [
+            {
+              "text": "The set is $24.99, and it includes 200 pieces.",
+              "text_cn": "这套24.99美元，包含200块积木。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "We sell them by the box — each box is $8. You can mix and match.",
+              "text_cn": "我们按盒卖，每盒8美元，可以自由搭配。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "Those are part of our premium line — $32.99, but they're magnetic and educational.",
+              "text_cn": "这些是我们的高端系列，32.99美元，带磁性且有教育功能。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客询问组合类玩具价格，服务员根据销售策略提供不同定价模式",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 2
+        },
+        {
+          "id": "daily_029_sub_2_qa_3",
+          "subSceneId": "daily_029_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Are these dolls on sale?",
+          "triggerTextCn": "这些娃娃在打折吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客确认商品是否参与促销活动",
+          "followUps": [
+            {
+              "text": "Yes! They're 30% off until Sunday — originally $25, now $17.50.",
+              "text_cn": "是的！周日前打七折，原价25美元，现价17.5美元。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "Not right now, but we have a buy-one-get-one-free deal on all dolls this weekend.",
+              "text_cn": "现在没有折扣，但本周末所有娃娃买一送一。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "I'm not sure — let me check the tag. One moment, please.",
+              "text_cn": "我不太确定，让我看一下价签，请稍等。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客主动确认促销状态，服务员根据库存系统或促销政策给出三种典型回应",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_029_sub_3",
+      "sceneId": "daily_029",
+      "name": "确认细节",
+      "description": "家长问是否需要电池及年龄适配信息。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_029_sub_3_qa_1",
+          "subSceneId": "daily_029_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you looking for something specific?",
+          "triggerTextCn": "您有想买的特定玩具吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认购买意图：顾客是否已有明确目标",
+          "followUps": [
+            {
+              "text": "Yes, I need a birthday gift for my 5-year-old nephew — something educational.",
+              "text_cn": "是的，我需要给5岁的侄子买个生日礼物——要有教育意义的。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Not really, I’m just browsing — what’s popular right now?",
+              "text_cn": "没有特别目标，我只是看看——现在什么最畅销？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "I’m not sure — my daughter loves dinosaurs, but I don’t know which ones are safe for her age.",
+              "text_cn": "我不确定——我女儿喜欢恐龙，但不知道哪些适合她的年龄。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于引导顾客表达购买意图，服务员常用此句开启对话，用户回应需体现真实决策状态",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_029_sub_3_qa_2",
+          "subSceneId": "daily_029_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you want the battery included or do you plan to buy it separately?",
+          "triggerTextCn": "您希望玩具包含电池，还是自己另外购买？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认配件细节：电池是否随玩具提供",
+          "followUps": [
+            {
+              "text": "Please include it — I want to open it and play right away.",
+              "text_cn": "请包含电池，我想打开就能玩。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’ll buy batteries myself — I already have some at home.",
+              "text_cn": "我自己买电池，家里还有存货。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "Hmm, I’m not sure — do you recommend a specific brand?",
+              "text_cn": "嗯，我不确定——你们推荐哪个品牌？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "涉及电子玩具的常见确认点，用户回应需体现消费习惯或实用考量",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_029_sub_3_qa_3",
+          "subSceneId": "daily_029_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Would you like to wrap it as a gift?",
+          "triggerTextCn": "您需要包装成礼物吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "确认包装服务：是否需要礼品包装",
+          "followUps": [
+            {
+              "text": "Yes, please — and can you add a birthday card?",
+              "text_cn": "请帮我包装，能加一张生日贺卡吗？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, thanks — I’m giving it to them in person.",
+              "text_cn": "不用了，谢谢，我会当面送给他。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "Is there an extra charge for wrapping?",
+              "text_cn": "包装要额外收费吗？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "礼品购买场景高频确认点，用户回应反映送礼意图与价格敏感度",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_029_sub_4",
+      "sceneId": "daily_029",
+      "name": "结账付款",
+      "description": "家长选择支付方式并完成付款。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_029_sub_4_qa_1",
+          "subSceneId": "daily_029_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to pay?",
+          "triggerTextCn": "您想怎么付款？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "玩具店结账付款环节，收银员询问支付方式",
+          "followUps": [
+            {
+              "text": "I'll pay by card, please.",
+              "text_cn": "我刷卡，谢谢。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you accept cash? I only have bills today.",
+              "text_cn": "你们收现金吗？我今天只带了现金。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I use Apple Pay? My card’s not working.",
+              "text_cn": "可以用Apple Pay吗？我的卡刷不了了。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于结账时收银员询问支付方式，用户根据自身情况选择支付手段，表达清晰直接。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_029_sub_4_qa_2",
+          "subSceneId": "daily_029_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "That’ll be $45.80.",
+          "triggerTextCn": "一共是45.80美元。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "收银员报出总价后，顾客决定是否使用优惠或凑单",
+          "followUps": [
+            {
+              "text": "I have a 10% off coupon for this toy.",
+              "text_cn": "我有一张这张玩具的九折优惠券。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Can I add a small sticker pack? Just $2 more?",
+              "text_cn": "我能再加一个贴纸包吗？只多2美元？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’ll just take the toy—I don’t have enough cash.",
+              "text_cn": "我只买这个玩具吧，现金不够了。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客在得知总价后，可能选择使用优惠、加购或减购，体现真实消费决策过程。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_029_sub_4_qa_3",
+          "subSceneId": "daily_029_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need a bag for that?",
+          "triggerTextCn": "需要袋子吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "结账后收银员询问是否需要购物袋，常见于玩具店打包环节",
+          "followUps": [
+            {
+              "text": "Yes, please—I’m carrying it on the bus.",
+              "text_cn": "要的，我要坐公交带回去。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, thanks—I’ll just hold it.",
+              "text_cn": "不用了，谢谢，我拿着就行。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Do you have reusable bags? I forgot mine.",
+              "text_cn": "你们有环保袋吗？我忘记带了。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "收银员常在结账后询问是否需要袋子，顾客回应体现携带习惯、环保意识或临时需求。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_029_sub_5",
+      "sceneId": "daily_029",
+      "name": "礼貌告别",
+      "description": "家长感谢店员并道别，店员回应祝福。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_029_sub_5_qa_1",
+          "subSceneId": "daily_029_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Thank you for visiting! Have a wonderful day!",
+          "triggerTextCn": "谢谢光临！祝你今天愉快！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "玩具店结账后，店员礼貌告别",
+          "followUps": [
+            {
+              "text": "Thanks! I'll come back next week for the new LEGO set.",
+              "text_cn": "谢谢！下周我还会来买新的乐高。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "You're welcome! My kid loved it—thank you for your help!",
+              "text_cn": "不客气！我孩子特别喜欢，谢谢你的帮助！",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Same to you! Bye!",
+              "text_cn": "你也是！再见！",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "这是玩具店结账后最自然的告别回应，顾客可根据心情选择热情、简洁或带细节的回应方式。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_029_sub_5_qa_2",
+          "subSceneId": "daily_029_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hope you enjoyed your shopping today!",
+          "triggerTextCn": "希望您今天购物愉快！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员在顾客离开前表达关心",
+          "followUps": [
+            {
+              "text": "I did! The dinosaur toy was exactly what my son wanted.",
+              "text_cn": "是的！这个恐龙玩具正是我儿子想要的。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Yeah, thanks! The store is so fun for kids.",
+              "text_cn": "嗯，谢谢！这家店对孩子来说真有趣。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "I did, but I’m still deciding on the second one.",
+              "text_cn": "是的，但我还在考虑要不要买第二个。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客回应可体现不同态度：满意、泛赞或保留意见，真实自然，适合口语练习。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_029_sub_5_qa_3",
+          "subSceneId": "daily_029_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "See you soon! Don’t forget to join our loyalty program!",
+          "triggerTextCn": "很快再见！别忘了加入我们的会员计划！",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "店员在告别时推广会员计划",
+          "followUps": [
+            {
+              "text": "Sure, I’ll sign up right now!",
+              "text_cn": "当然，我现在就注册！",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "Maybe next time—I’m out of pocket today.",
+              "text_cn": "下次吧，今天钱花光了。",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Do I get a discount if I join?",
+              "text_cn": "我加入会员有折扣吗？",
+              "audio_url": "COS:/qa/responses/daily_029_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "顾客对促销的回应体现不同态度：接受、拒绝或条件性犹豫，是真实服务场景中的高频互动。",
+          "audioUrl": "COS:/qa/questions/daily_029_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

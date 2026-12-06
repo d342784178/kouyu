@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_026_sub_4",
+  "subSceneName": "结账付款",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.605Z",
+  "questions": [
+    {
+      "id": "daily_026_sub_4_speaking_1",
+      "subSceneId": "daily_026_sub_4",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_026_sub_4_qa_1",
+        "type": "speaking",
+        "speakerText": "Total's $18.25. Cash or card?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "总共18.25美元，现金还是刷卡？",
+        "expectedAnswers": [
+          "Cash. Here's $20. Keep the change.",
+          "I'll pay with card. Do you take contactless?",
+          "Card, please. I'll use my Apple Pay."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：正确回应支付方式选择",
+          "语言准确性：语法和词汇使用正确",
+          "表达自然度：符合英语口语习惯，使用场景关键词如 'cash', 'card', 'Apple Pay'",
+          "礼貌与大方：使用 'Keep the change' 或类似表达加分"
+        ]
+      }
+    },
+    {
+      "id": "daily_026_sub_4_speaking_2",
+      "subSceneId": "daily_026_sub_4",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_026_sub_4_qa_2",
+        "type": "speaking",
+        "speakerText": "Here's your $1.75 back. Thanks for shopping!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "找你1.75美元，谢谢惠顾！",
+        "expectedAnswers": [
+          "Thanks! Have a wonderful day!",
+          "Appreciate it. See you soon!",
+          "Thank you! You too!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：礼貌回应收银员的道别",
+          "语言准确性：语法和用词正确，无中式英语",
+          "表达自然度：使用地道道别语如 'Have a great day' 或 'You too'",
+          "关键词覆盖：包含 'thanks', 'appreciate', 或 'see you' 等社交关键词"
+        ]
+      }
+    }
+  ]
+}

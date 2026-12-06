@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_056_sub_3",
+  "subSceneName": "出示证件与押金",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.377Z",
+  "questions": [
+    {
+      "id": "travel_056_sub_3_choice_1",
+      "subSceneId": "travel_056_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_056_sub_3_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Sure, here's my passport. I'll pay with my card.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I don't have a passport, can I use my driver's license?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I'll pay the deposit later, after I check in.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Here's my passport. I'll pay in cash.",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案使用了标准回应中的 'here's' 表达递送证件，并明确支付方式为信用卡，符合酒店前台常规流程。选项2错误，因为酒店通常只接受护照作为国际旅客身份证明。选项3错误，因为押金必须在入住时即时支付。选项4虽然语法正确，但与参考对话中 'card only' 的限制冲突，不符合语境。",
+        "speakerText": "Could I see your passport, please? And we'll need a $50 deposit for incidentals.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "能出示一下您的护照吗？另外需要50美元押金作为杂费。"
+      }
+    },
+    {
+      "id": "travel_056_sub_3_choice_2",
+      "subSceneId": "travel_056_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'll use my debit card. Here's my passport.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I'll pay with Bitcoin. Here's my ID card.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "I don't have any money right now. Can I skip the deposit?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I'll pay in euros. My passport is in my room.",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案符合场景要求：使用有效证件（passport）和可接受支付方式（debit card）。选项2错误，因为比特币通常不被酒店接受，且ID卡不能替代护照。选项3拒绝支付押金，不符合酒店政策。选项4使用欧元（非当地货币）且护照未当场提供，不符合流程。",
+        "speakerText": "We require a valid passport and a security deposit of $50. How would you like to pay?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我们需要有效的护照和50美元的押金。您想如何支付？"
+      }
+    }
+  ]
+}

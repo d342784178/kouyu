@@ -1,0 +1,56 @@
+{
+  "subSceneId": "travel_064_sub_3",
+  "subSceneName": "确认取件时间",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.673Z",
+  "questions": [
+    {
+      "id": "travel_064_sub_3_speaking_1",
+      "subSceneId": "travel_064_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_064_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "You can pick up your bags anytime before midnight tomorrow.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您明天午夜前都可以来取行李。",
+        "expectedAnswers": [
+          "I'll be there at 7 PM.",
+          "That works for me—I’ll come back in the evening.",
+          "Great, thanks! I plan to collect them around 8 PM."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确回应取件时间，符合对方提供的时间范围",
+          "语言准确性：语法正确，使用恰当的时态和表达",
+          "表达自然度：符合日常英语口语习惯，语气礼貌",
+          "关键词覆盖：使用了 'pick up' 或 'collect' 和具体时间"
+        ]
+      }
+    },
+    {
+      "id": "travel_064_sub_3_speaking_2",
+      "subSceneId": "travel_064_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "travel_064_sub_3_qa_2",
+        "type": "speaking",
+        "speakerText": "Just show your receipt and ID.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "出示收据和身份证即可。",
+        "expectedAnswers": [
+          "Got it. I’ll make sure to bring both.",
+          "Do I need my passport instead of a national ID?",
+          "Perfect—I’ve kept the receipt safe in my wallet."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：确认理解或合理追问证件要求",
+          "语言准确性：正确使用 'receipt', 'ID', 'passport' 等关键词",
+          "表达自然度：语气自然，符合服务场景对话节奏",
+          "关键词覆盖：至少包含 'receipt' 或 'ID' 或 'passport'"
+        ]
+      }
+    }
+  ]
+}

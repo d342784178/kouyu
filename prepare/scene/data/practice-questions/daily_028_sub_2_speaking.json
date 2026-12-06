@@ -1,0 +1,31 @@
+{
+  "subSceneId": "daily_028_sub_2",
+  "subSceneName": "询问商品位置",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.637Z",
+  "questions": [
+    {
+      "id": "daily_028_sub_2_speaking_3",
+      "subSceneId": "daily_028_sub_2",
+      "type": "speaking",
+      "order": 3,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Hi, I'm looking for a notebook and some pens. Can you help me?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，我在找一本笔记本和一些笔，你能帮我吗？",
+        "expectedAnswers": [
+          "Sure! Notebooks are on the second shelf, and pens are right next to them.",
+          "Of course! Let me show you — notebooks are over there, and pens are on the left rack.",
+          "Absolutely! We have notebooks on the second shelf, and the pens are just down the aisle."
+        ],
+        "evaluationCriteria": [
+          "是否完整回应了两种商品的位置",
+          "是否使用了至少两个场景核心表达（如 'on the shelf', 'next to', 'down the aisle'）",
+          "语气是否礼貌友好，符合服务场景"
+        ]
+      }
+    }
+  ]
+}

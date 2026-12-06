@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_023_sub_1",
+  "subSceneName": "问候接待",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.552Z",
+  "questions": [
+    {
+      "id": "daily_023_sub_1_speaking_1",
+      "subSceneId": "daily_023_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_023_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! What kind of photo do you need today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！今天需要拍哪种照片？",
+        "expectedAnswers": [
+          "I'd like a passport photo.",
+          "Can I get a driver's license photo?",
+          "I need a professional headshot for my resume."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达了所需照片类型",
+          "语言准确性：语法和用词是否正确",
+          "表达自然度：是否使用了场景常用表达如 I'd like 或 Can I get",
+          "关键词覆盖：是否包含 passport, driver's license, headshot 等关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_023_sub_1_speaking_2",
+      "subSceneId": "daily_023_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_023_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Got it. Standard size, right? 2x2 inches?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "好的，标准尺寸，2x2英寸对吧？",
+        "expectedAnswers": [
+          "Yes, that's perfect.",
+          "Actually, I need 3.5x4.5 cm.",
+          "Yeah, standard's fine with me."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否准确回应尺寸确认问题",
+          "语言准确性：是否使用正确单位（inch/cm）和语法结构",
+          "表达自然度：是否使用口语化表达如 'Yeah', 'Actually'",
+          "关键词覆盖：是否包含 standard, size, inches, cm 等关键词"
+        ]
+      }
+    }
+  ]
+}

@@ -1,9 +1,13 @@
+import type { PronunciationAssessmentResult } from '@/types'
+
 // 定义消息类型
 export interface Message {
   role: 'assistant' | 'user'
   content: string
   audioUrl?: string
   timestamp: number
+  // 发音评估结果（仅用户语音消息有）
+  pronunciationAssessment?: PronunciationAssessmentResult
 }
 
 // 定义测试状态类型
@@ -53,11 +57,20 @@ export interface OpenDialogueContent {
   analysis: string
 }
 
+// 场景信息
+export interface SceneInfo {
+  id: string
+  name: string
+  category: string
+  description: string
+}
+
 // OpenTestDialog 组件 Props
 export interface OpenTestDialogProps {
   sceneId: string
   testId: string
   testContent: OpenDialogueContent
+  scene?: SceneInfo
   currentIndex?: number
   totalTests?: number
   onComplete: () => void
@@ -99,6 +112,8 @@ export interface ActiveChatViewProps extends ViewProps {
   currentRound: number
   maxRounds: number
   isRecording: boolean
+  isRecognizing?: boolean
+  isAssessing?: boolean
   isGeneratingResponse: boolean
   playingMessageIndex: number | null
   error: string

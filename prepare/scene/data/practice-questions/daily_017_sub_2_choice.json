@@ -1,0 +1,44 @@
+{
+  "subSceneId": "daily_017_sub_2",
+  "subSceneName": "询问价格与种类",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.458Z",
+  "questions": [
+    {
+      "id": "daily_017_sub_2_choice_1",
+      "subSceneId": "daily_017_sub_2",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Yes, we have them — $3.99 a pound. We also have organic ones for $5.49.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "We don't sell apples here, but we have bananas.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "They're really tasty, you should try the oranges instead.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Granny Smith? I think they're on sale tomorrow.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在超市水果区想买苹果，想知道不同品种的价格和是否有有机选项。",
+        "explanation": "正确答案直接回答了两个问题：是否有Granny Smith苹果以及价格，并补充了有机选项，符合顾客完整需求。干扰项1答非所问（转卖香蕉），干扰项2误解意图（推荐其他水果），干扰项3回避当前问题（说明天特价，未提供当前信息）。",
+        "speakerText": "Hi, I'm looking for apples. Do you have any Granny Smiths, and how much are they?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，我想买苹果。你们有格兰尼史密斯苹果吗？多少钱一磅？"
+      }
+    }
+  ]
+}

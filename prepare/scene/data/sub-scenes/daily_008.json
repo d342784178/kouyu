@@ -1,0 +1,523 @@
+{
+  "sceneId": "daily_008",
+  "sceneName": "寄快递",
+  "generatedAt": "2026-03-17T03:09:37.201Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "daily_008_sub_1",
+      "sceneId": "daily_008",
+      "name": "咨询寄送",
+      "description": "顾客询问寄快递的基本流程和所需信息。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_008_sub_1_qa_1",
+          "subSceneId": "daily_008_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Where would you like to send this package?",
+          "triggerTextCn": "您想把这件包裹寄到哪里？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "咨询寄送：确认收件地址",
+          "followUps": [
+            {
+              "text": "I need to send it to 123 Main Street, New York, ZIP 10001.",
+              "text_cn": "我要寄到纽约主街123号，邮编10001。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "Can you help me check the address? I'm not sure if it's correct.",
+              "text_cn": "你能帮我确认一下地址吗？我不确定对不对。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "Actually, I'm not sure yet—I'll confirm by tomorrow.",
+              "text_cn": "其实我还没确定，我明天再确认。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于确认寄送目的地，是寄快递流程中的第一步关键问题。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_008_sub_1_qa_2",
+          "subSceneId": "daily_008_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "What kind of service do you need? Standard, express, or overnight?",
+          "triggerTextCn": "您需要哪种服务？普通、加急还是次日达？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "咨询寄送：选择寄送速度",
+          "followUps": [
+            {
+              "text": "I'll go with express—it's a gift and I need it there in two days.",
+              "text_cn": "我要加急，这是礼物，两天内必须到。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "Standard is fine—I'm not in a hurry.",
+              "text_cn": "普通服务就行，我不着急。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "Do you have a budget-friendly option that still arrives in 3 days?",
+              "text_cn": "有没有一种经济实惠但三天内能到的选项？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "服务类型选择直接影响费用和时效，是客户最常犹豫的环节。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_008_sub_1_qa_3",
+          "subSceneId": "daily_008_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Do you need insurance for this package?",
+          "triggerTextCn": "您需要为这个包裹购买保险吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "咨询寄送：询问是否可保价",
+          "followUps": [
+            {
+              "text": "Yes, please. It contains electronics worth $300.",
+              "text_cn": "需要，里面是价值300美元的电子产品。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "How much does insurance cost? I'm not sure it's worth it.",
+              "text_cn": "保险要多少钱？我不确定值不值得买。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "No, thanks. It's just some documents.",
+              "text_cn": "不用了，谢谢，只是一些文件。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "客户常因不了解保价规则而忽略此选项，需主动询问以避免损失。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_trigger",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_008_sub_2",
+      "sceneId": "daily_008",
+      "name": "说明地址",
+      "description": "顾客告知包裹目的地和收件人信息。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_008_sub_2_qa_1",
+          "subSceneId": "daily_008_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Could you please confirm the full address for the package?",
+          "triggerTextCn": "您能确认一下包裹的完整地址吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认收件人地址",
+          "followUps": [
+            {
+              "text": "Sure, it's 123 Maple Street, Apartment 5B, Toronto, ON M5V 3L9.",
+              "text_cn": "当然，是多伦多安大略省枫树街123号5B公寓，邮编M5V 3L9。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Actually, I'm not sure about the apartment number—can you check if 'Unit 5' works?",
+              "text_cn": "其实我不确定公寓号，您能确认一下‘5单元’可以吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "Wait, I just moved—can I use my old address for now and update later?",
+              "text_cn": "等等，我刚搬家，现在能先用旧地址，之后再更新吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于寄快递时核对收件地址，常见于快递员或柜台工作人员确认信息环节",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_008_sub_2_qa_2",
+          "subSceneId": "daily_008_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Is this the correct delivery address for the recipient?",
+          "triggerTextCn": "这是收件人的正确送达地址吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认收件人地址是否准确",
+          "followUps": [
+            {
+              "text": "Yes, that's perfect—my friend lives there and will be home to receive it.",
+              "text_cn": "是的，完全正确，我朋友住那儿，会在家收件。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, I need to send it to my office instead—456 Main Avenue, Suite 300.",
+              "text_cn": "不对，我要改寄到公司——主大道456号300室。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "I'm not sure—I'll text the recipient to double-check and get back to you in 2 minutes.",
+              "text_cn": "我不确定，我发个消息给收件人确认一下，两分钟内回复您。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "快递员或工作人员在录入地址前的最终确认，用户需快速响应或调整",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_008_sub_2_qa_3",
+          "subSceneId": "daily_008_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need the recipient's phone number for delivery?",
+          "triggerTextCn": "寄送时需要提供收件人的电话号码吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时询问是否需提供收件人电话",
+          "followUps": [
+            {
+              "text": "Yes, please add my sister's number: +1-416-555-0198.",
+              "text_cn": "需要，请加上我姐姐的电话：+1-416-555-0198。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "No, it's fine—she doesn't answer calls often, just leave it at the door.",
+              "text_cn": "不用了，她很少接电话，放门口就行。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "I don't have it right now—can I send it later via the app?",
+              "text_cn": "我现在没有，能稍后通过App补发吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "快递服务中电话号码是派送关键信息，用户可能选择提供、拒绝或延迟提供",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_008_sub_3",
+      "sceneId": "daily_008",
+      "name": "选择方式",
+      "description": "顾客根据价格和速度选择快递服务类型。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_008_sub_3_qa_1",
+          "subSceneId": "daily_008_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like to ship this package?",
+          "triggerTextCn": "您想怎么寄这个包裹？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时选择运输方式",
+          "followUps": [
+            {
+              "text": "I need it delivered as fast as possible, even if it's expensive.",
+              "text_cn": "我需要尽快送达，贵点也没关系。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "What's the cheapest option? I'm not in a hurry.",
+              "text_cn": "最便宜的方式是什么？我不着急。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I pick it up from your local office instead?",
+              "text_cn": "我可以去你们的本地网点自提吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于询问寄送方式时，用户根据时间、预算或便利性做出不同选择。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_008_sub_3_qa_2",
+          "subSceneId": "daily_008_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you want insurance for this package?",
+          "triggerTextCn": "您需要为这个包裹投保吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认是否购买保险",
+          "followUps": [
+            {
+              "text": "Yes, please. It contains valuable electronics.",
+              "text_cn": "需要，里面是贵重电子产品。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, thanks. It's just some clothes.",
+              "text_cn": "不用了，只是一些衣服。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "How much does insurance cost? I'm not sure yet.",
+              "text_cn": "保险要多少钱？我还不确定。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "服务人员常主动询问是否投保，用户根据物品价值和风险态度做出回应。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_008_sub_3_qa_3",
+          "subSceneId": "daily_008_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Will you be sending this domestically or internationally?",
+          "triggerTextCn": "您是寄国内还是国际件？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认寄送范围",
+          "followUps": [
+            {
+              "text": "Domestic, to Beijing.",
+              "text_cn": "国内，寄到北京。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "International, to Canada.",
+              "text_cn": "国际件，寄到加拿大。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "I'm not sure — is there a difference in pricing?",
+              "text_cn": "我不确定——国内和国际运费有区别吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "工作人员需先确认寄送范围以推荐合适服务，用户可能明确、模糊或需信息辅助决策。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_008_sub_4",
+      "sceneId": "daily_008",
+      "name": "确认费用",
+      "description": "店员报价，顾客确认运费并支付。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_008_sub_4_qa_1",
+          "subSceneId": "daily_008_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "How much is the shipping fee for this package?",
+          "triggerTextCn": "这个包裹的运费是多少？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认费用",
+          "followUps": [
+            {
+              "text": "I'll pay with my credit card.",
+              "text_cn": "我用信用卡支付。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you offer a discount for bulk shipping?",
+              "text_cn": "寄多个包裹有折扣吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Can I pay later when it arrives?",
+              "text_cn": "可以到货后再付款吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于确认快递费用后选择支付方式或询问优惠条件，是寄快递时最常遇到的费用确认环节。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_008_sub_4_qa_2",
+          "subSceneId": "daily_008_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "The base fee is $8, plus $2 for insurance. Does that work for you?",
+          "triggerTextCn": "基础运费是8美元，加2美元保险费，这样可以吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认费用",
+          "followUps": [
+            {
+              "text": "Yes, I'll take the insurance.",
+              "text_cn": "好的，我要保险。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, I'll skip insurance to save money.",
+              "text_cn": "不用保险了，我想省钱。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Is there a cheaper option without tracking?",
+              "text_cn": "有不带追踪的便宜选项吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "当服务人员给出具体费用构成时，用户需快速决定是否接受附加服务，这是费用确认中最关键的决策点。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_008_sub_4_qa_3",
+          "subSceneId": "daily_008_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Would you like to send this as express or standard shipping?",
+          "triggerTextCn": "您想选择快递还是普通邮寄？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "寄快递时确认费用",
+          "followUps": [
+            {
+              "text": "Express, please—I need it there by tomorrow.",
+              "text_cn": "选快递，我明天之前必须收到。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "Standard is fine—I’m not in a hurry.",
+              "text_cn": "普通邮寄就行，我不着急。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Can you tell me the exact delivery date for each?",
+              "text_cn": "能告诉我每种方式的确切送达日期吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "服务人员常提供不同服务等级供选择，用户需根据时间、预算做决策，是费用确认环节的核心互动。",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "daily_008_sub_5",
+      "sceneId": "daily_008",
+      "name": "核对时间",
+      "description": "顾客询问送达时间并确认单号。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "daily_008_sub_5_qa_1",
+          "subSceneId": "daily_008_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "When would you like your package to be picked up?",
+          "triggerTextCn": "您希望什么时候取件？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "快递员询问寄件时间安排，核对取件时间",
+          "followUps": [
+            {
+              "text": "Can you pick it up today after 5 PM?",
+              "text_cn": "今天下午5点后能来取吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Tomorrow morning around 10 AM would be best.",
+              "text_cn": "明天上午10点左右最合适。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Is it possible to schedule it for next week? I'm not home this week.",
+              "text_cn": "能安排在下周吗？这周我都不在家。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于快递服务中确认取件时间，是寄件流程中最关键的核对环节之一",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "daily_008_sub_5_qa_2",
+          "subSceneId": "daily_008_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Do you need same-day delivery?",
+          "triggerTextCn": "您需要当天送达服务吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "快递员确认是否选择加急服务，核对时效需求",
+          "followUps": [
+            {
+              "text": "Yes, please. It's an important document.",
+              "text_cn": "需要，这是重要文件。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "No, standard shipping is fine.",
+              "text_cn": "不用，普通快递就行。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "What’s the difference in price and delivery time?",
+              "text_cn": "加急和普通快递在价格和时效上有什么区别？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "快递员常主动询问是否加急，用户需根据紧急程度快速回应",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "daily_008_sub_5_qa_3",
+          "subSceneId": "daily_008_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "What time window works for you to receive the package?",
+          "triggerTextCn": "您方便接收包裹的时间段是？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "快递员确认收件时间窗口，确保投递成功",
+          "followUps": [
+            {
+              "text": "I’m home all day, just leave it at the door.",
+              "text_cn": "我全天都在，直接放门口就行。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "I’m at work until 6 PM — please deliver after that.",
+              "text_cn": "我上班到晚上6点，请之后再送。",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Can you call me when you’re 10 minutes away?",
+              "text_cn": "你到楼下的时候能打个电话吗？",
+              "audio_url": "COS:/qa/responses/daily_008_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "收件时间窗口确认是避免投递失败的关键步骤，用户需明确表达可接收时段",
+          "audioUrl": "COS:/qa/questions/daily_008_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

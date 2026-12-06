@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_014_sub_3",
+  "subSceneName": "支付与确认",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.415Z",
+  "questions": [
+    {
+      "id": "daily_014_sub_3_choice_1",
+      "subSceneId": "daily_014_sub_3",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Card, please. I'll tap it.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I'll pay with my phone.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "How much is the ticket?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can I get a discount?",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在电影院自助机购票后，机器提示付款金额并询问支付方式，你选择用信用卡支付并打算触碰式付款。",
+        "explanation": "正确答案 'Card, please. I'll tap it.' 是最自然、最常用的表达，符合场景中使用触碰式信用卡支付的语境。干扰项 'I'll pay with my phone.' 虽然合理但未在题干中暗示手机支付；'How much is the ticket?' 是重复提问，答非所问；'Can I get a discount?' 是无关请求，误解了对话意图。",
+        "speakerText": "Total is $24.75. Card or cash?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "总共24.75美元，刷卡还是现金？"
+      }
+    },
+    {
+      "id": "daily_014_sub_3_choice_2",
+      "subSceneId": "daily_014_sub_3",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Got it. Thanks!",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I think I'll take the 9:00 show instead.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Is this the 3D version?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Thanks.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "售票员已将电影票和找零递给你，并告知了放映时间、排数和座位号，你需要确认信息无误。",
+        "explanation": "正确答案 'Got it. Thanks!' 是最自然且完整的回应，既确认了信息又表达感谢。'Thanks.' 虽然礼貌但未体现信息确认，语气略显单薄；'I think I'll take the 9:00 show instead.' 是改变计划，完全偏离对话意图；'Is this the 3D version?' 是无关提问，属于理解偏差。",
+        "speakerText": "Your ticket is for 8:15 PM, row B, seats 5 and 6. Here's your change.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你的票是晚上8:15，B排，5号和6号座位。这是找零。"
+      }
+    }
+  ]
+}

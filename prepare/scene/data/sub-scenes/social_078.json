@@ -1,0 +1,523 @@
+{
+  "sceneId": "social_078",
+  "sceneName": "朋友聚会",
+  "generatedAt": "2026-03-17T03:31:06.221Z",
+  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "subScenes": [
+    {
+      "id": "social_078_sub_1",
+      "sceneId": "social_078",
+      "name": "热情迎接",
+      "description": "主人热情欢迎朋友到来，表达开心相见。",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_078_sub_1_qa_1",
+          "subSceneId": "social_078_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hey! You made it! We’ve been waiting for you!",
+          "triggerTextCn": "嘿！你来了！我们等你好久了！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会，主人热情迎接来访者",
+          "followUps": [
+            {
+              "text": "I couldn’t miss this! Thanks for having me!",
+              "text_cn": "我怎么可能错过！谢谢你邀请我！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_1_response0.mp3"
+            },
+            {
+              "text": "Sorry I’m late! Traffic was insane.",
+              "text_cn": "抱歉我迟到了，交通太糟了。",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_1_response1.mp3"
+            },
+            {
+              "text": "I brought a bottle of wine—hope it’s not too much!",
+              "text_cn": "我带了瓶红酒，希望没多带！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "适用于朋友聚会时主人热情迎接，来访者根据自身情况自然回应，体现真实社交互动",
+          "audioUrl": "COS:/qa/questions/social_078_sub_1_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_078_sub_1_qa_2",
+          "subSceneId": "social_078_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Come in, come in! Take off your coat!",
+          "triggerTextCn": "快进来，快进来！把外套脱了！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会，主人热情迎接并引导入座",
+          "followUps": [
+            {
+              "text": "Thanks! This place looks amazing!",
+              "text_cn": "谢谢！这地方看起来太棒了！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_2_response0.mp3"
+            },
+            {
+              "text": "I’ll just leave it here—where’s the bathroom?",
+              "text_cn": "我先放这儿吧，洗手间在哪？",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_2_response1.mp3"
+            },
+            {
+              "text": "I’m good, I’ll keep it on—I’m a bit chilly!",
+              "text_cn": "我先不脱了，我有点冷！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "主人引导入内时，访客可选择赞美、行动或表达个人需求，体现自然社交灵活性",
+          "audioUrl": "COS:/qa/questions/social_078_sub_1_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_078_sub_1_qa_3",
+          "subSceneId": "social_078_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "You’re finally here! I was starting to think you ghosted us!",
+          "triggerTextCn": "你终于来了！我差点以为你放我们鸽子了！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会，主人用轻松调侃语气迎接迟到的访客",
+          "followUps": [
+            {
+              "text": "Haha, never! I just got stuck in a meeting!",
+              "text_cn": "哈哈，怎么可能！我刚被会议拖住了！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_3_response0.mp3"
+            },
+            {
+              "text": "I’m so sorry—I didn’t realize how late it got!",
+              "text_cn": "真的对不起，我没意识到时间这么晚了！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_3_response1.mp3"
+            },
+            {
+              "text": "Nah, I’m here now—let’s get the drinks started!",
+              "text_cn": "算了，我现在不是来了嘛，咱们赶紧开喝吧！",
+              "audio_url": "COS:/qa/responses/social_078_sub_1_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "当主人用玩笑式抱怨迎接时，访客可选择幽默化解、真诚道歉或顺势带动气氛，体现社交情商",
+          "audioUrl": "COS:/qa/questions/social_078_sub_1_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_078_sub_2",
+      "sceneId": "social_078",
+      "name": "提供饮料",
+      "description": "主人询问客人想喝什么并提供饮品选择。",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_078_sub_2_qa_1",
+          "subSceneId": "social_078_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "What would you like to drink?",
+          "triggerTextCn": "你想喝点什么？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会中，有人主动提供饮料选择",
+          "followUps": [
+            {
+              "text": "I'll have a soda, please.",
+              "text_cn": "我要一杯苏打水，谢谢。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_1_response0.mp3"
+            },
+            {
+              "text": "Do you have anything non-alcoholic? I'm not drinking tonight.",
+              "text_cn": "有非酒精饮料吗？我今晚不喝酒。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_1_response1.mp3"
+            },
+            {
+              "text": "I'm good for now, thanks—I'm still on my first drink.",
+              "text_cn": "我暂时不用，谢谢，我还在喝第一杯呢。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友聚会时回应他人提供的饮料选择，体现礼貌与个人偏好",
+          "audioUrl": "COS:/qa/questions/social_078_sub_2_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_078_sub_2_qa_2",
+          "subSceneId": "social_078_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Coffee or tea?",
+          "triggerTextCn": "喝咖啡还是茶？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在聚会中提供热饮选项",
+          "followUps": [
+            {
+              "text": "Coffee, black, please.",
+              "text_cn": "咖啡，不加奶，谢谢。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_2_response0.mp3"
+            },
+            {
+              "text": "Neither, thanks—I'm good with water.",
+              "text_cn": "都不用，谢谢，我喝水就行。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_2_response1.mp3"
+            },
+            {
+              "text": "Tea, but could I get it with lemon?",
+              "text_cn": "我要茶，但能加点柠檬吗？",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应热饮选择时，体现具体偏好或简单需求，符合自然社交语境",
+          "audioUrl": "COS:/qa/questions/social_078_sub_2_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_078_sub_2_qa_3",
+          "subSceneId": "social_078_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Beer? Wine? Or something else?",
+          "triggerTextCn": "啤酒？红酒？还是别的？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友在聚会中提供酒精与非酒精选项",
+          "followUps": [
+            {
+              "text": "I'll take a beer, thanks!",
+              "text_cn": "我要一杯啤酒，谢谢！",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_3_response0.mp3"
+            },
+            {
+              "text": "I'm driving, so just sparkling water for me.",
+              "text_cn": "我开车呢，就给我一杯气泡水吧。",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_3_response1.mp3"
+            },
+            {
+              "text": "Hmm, I'm torn—what do you recommend?",
+              "text_cn": "嗯，我拿不定主意——你推荐哪个？",
+              "audio_url": "COS:/qa/responses/social_078_sub_2_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "在有酒精选项的聚会中，回应饮料选择，体现责任意识或社交互动",
+          "audioUrl": "COS:/qa/questions/social_078_sub_2_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_078_sub_3",
+      "sceneId": "social_078",
+      "name": "寒暄近况",
+      "description": "双方简单问候，聊聊最近生活和工作。",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_078_sub_3_qa_1",
+          "subSceneId": "social_078_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "What have you been up to lately?",
+          "triggerTextCn": "最近在忙什么？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会中寒暄近况",
+          "followUps": [
+            {
+              "text": "I’ve been swamped with work, but finally took a weekend trip last week!",
+              "text_cn": "最近工作超忙，但上周终于去度了个周末假！",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_1_response0.mp3"
+            },
+            {
+              "text": "Honestly? Just surviving. Kids are sick, and I haven’t slept properly in weeks.",
+              "text_cn": "说实话？就是硬撑着。孩子生病了，好几个星期没睡好觉。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_1_response1.mp3"
+            },
+            {
+              "text": "Not much, just the usual—work, Netflix, repeat.",
+              "text_cn": "没什么特别的，就是老样子：上班、看剧、循环。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友间自然寒暄，回应时可根据真实状态选择积极、消极或中性语气，避免过度官方或敷衍。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_3_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_078_sub_3_qa_2",
+          "subSceneId": "social_078_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "How’s everything going with you?",
+          "triggerTextCn": "你最近怎么样？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会中寒暄近况",
+          "followUps": [
+            {
+              "text": "Amazing! I got promoted last month and started learning guitar on the side.",
+              "text_cn": "太棒了！上个月升职了，还顺便开始学吉他。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_2_response0.mp3"
+            },
+            {
+              "text": "It’s been okay, but I’m trying to cut back on coffee—I’m addicted!",
+              "text_cn": "还行吧，不过我正努力少喝咖啡——我上瘾了！",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_2_response1.mp3"
+            },
+            {
+              "text": "Same as always, really. You know how it is.",
+              "text_cn": "还是老样子，你知道的。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应时可结合个人真实状态，用轻松语气表达生活状态，避免只说 'Fine' 或 'Good' 这类单字回答。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_3_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_078_sub_3_qa_3",
+          "subSceneId": "social_078_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "How’s life treating you these days?",
+          "triggerTextCn": "最近生活怎么样？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会中寒暄近况",
+          "followUps": [
+            {
+              "text": "Better than expected—I finally moved out of my parents’ place!",
+              "text_cn": "比预期好多了！我终于搬出父母家了！",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_3_response0.mp3"
+            },
+            {
+              "text": "To be honest, I’m feeling a bit stuck. Not sure what I want to do next.",
+              "text_cn": "说实话，我有点卡住了，不知道下一步该做什么。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_3_response1.mp3"
+            },
+            {
+              "text": "Pretty good! Just got back from a road trip with my dog.",
+              "text_cn": "挺好的！刚和我的狗去自驾游回来。",
+              "audio_url": "COS:/qa/responses/social_078_sub_3_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "这句话更口语化、更温暖，适合熟人之间。回应时可适度暴露情绪，增强真实感和连接感。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_3_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_078_sub_4",
+      "sceneId": "social_078",
+      "name": "介绍环境",
+      "description": "主人引导客人认识房间和在场其他朋友。",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_078_sub_4_qa_1",
+          "subSceneId": "social_078_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Welcome! This is my place — I just moved in last month.",
+          "triggerTextCn": "欢迎！这是我的家——我上个月刚搬进来。",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友介绍自己的新居环境",
+          "followUps": [
+            {
+              "text": "Wow, this living room is so cozy! I love the lighting.",
+              "text_cn": "哇，这个客厅太温馨了！我喜欢这里的灯光。",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_1_response0.mp3"
+            },
+            {
+              "text": "Really? I didn’t know you were moving — how’s the neighborhood?",
+              "text_cn": "真的吗？我都不知道你搬家了——这附近怎么样？",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_1_response1.mp3"
+            },
+            {
+              "text": "Nice! I’m just gonna grab a drink — this place feels so chill.",
+              "text_cn": "不错！我去拿杯饮料——这地方感觉真放松。",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友聚会中，当主人介绍居住环境时，学习者可自然回应，展现社交参与感。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_4_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_078_sub_4_qa_2",
+          "subSceneId": "social_078_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "I turned the balcony into a little garden — check it out!",
+          "triggerTextCn": "我把阳台改成了个小花园——来看看！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友展示个性化空间改造",
+          "followUps": [
+            {
+              "text": "That’s amazing! I’ve always wanted a balcony garden — what plants do you have?",
+              "text_cn": "太棒了！我一直想有个阳台花园——你种了什么植物？",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_2_response0.mp3"
+            },
+            {
+              "text": "Cool, but I’d kill any plant in a week — I’m not that green-thumbed.",
+              "text_cn": "挺酷的，但我养啥死啥——我根本没绿手指。",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_2_response1.mp3"
+            },
+            {
+              "text": "Looks great! Mind if I take a pic for Instagram?",
+              "text_cn": "看起来很棒！介意我拍张照发Instagram吗？",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "当朋友展示个人改造空间时，回应可体现兴趣、幽默或社交互动，避免仅说‘好棒’等单一反应。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_4_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_078_sub_4_qa_3",
+          "subSceneId": "social_078_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "The kitchen’s a bit small, but I love cooking here — it’s my happy place.",
+          "triggerTextCn": "厨房有点小，但我超爱在这儿做饭——这是我的快乐角落。",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友分享对特定空间的情感连接",
+          "followUps": [
+            {
+              "text": "That’s so sweet — I cook here too when I visit. Want to make dinner together sometime?",
+              "text_cn": "真暖心——我来这儿时也常做饭。哪天一起做顿饭吧？",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_3_response0.mp3"
+            },
+            {
+              "text": "I get that — my kitchen’s a mess, but I still make coffee there every morning.",
+              "text_cn": "我懂，我厨房乱糟糟的，但每天早上还是会在那儿煮咖啡。",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_3_response1.mp3"
+            },
+            {
+              "text": "Oh, okay — I’ll just grab a soda from the fridge then.",
+              "text_cn": "哦，好的——那我先去冰箱拿罐苏打水。",
+              "audio_url": "COS:/qa/responses/social_078_sub_4_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "当朋友表达对空间的情感依恋时，回应可选择共情、分享或轻描淡写回避，体现真实社交多样性。",
+          "audioUrl": "COS:/qa/questions/social_078_sub_4_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "social_078_sub_5",
+      "sceneId": "social_078",
+      "name": "轻松告别",
+      "description": "聚会尾声，主人礼貌道别并期待下次再见。",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "social_078_sub_5_qa_1",
+          "subSceneId": "social_078_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Alright, I’m heading out — you good to go?",
+          "triggerTextCn": "我先走了——你呢？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友聚会结束，对方主动提出告别，询问你是否一起走",
+          "followUps": [
+            {
+              "text": "Yeah, I’m ready too — thanks for tonight!",
+              "text_cn": "我也准备好了，谢谢今晚的聚会！",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_1_response0.mp3"
+            },
+            {
+              "text": "Can I stay a bit longer? I wanna chat with Sam before leaving.",
+              "text_cn": "我能再待一会儿吗？我想在走前和Sam再聊几句。",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_1_response1.mp3"
+            },
+            {
+              "text": "Definitely! Let’s do this again next week?",
+              "text_cn": "当然！我们下周再聚一次？",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_1_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友聚会结束时，回应对方的告别提议，体现自然社交反应",
+          "audioUrl": "COS:/qa/questions/social_078_sub_5_qa_1.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 1
+        },
+        {
+          "id": "social_078_sub_5_qa_2",
+          "subSceneId": "social_078_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Gotta run — it’s getting late!",
+          "triggerTextCn": "我得走了，太晚了！",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友因时间原因提前告别，语气轻松但明确",
+          "followUps": [
+            {
+              "text": "Same here — let’s grab coffee soon!",
+              "text_cn": "我也是！咱们改天喝咖啡吧！",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_2_response0.mp3"
+            },
+            {
+              "text": "Wait, can I walk you to the bus stop?",
+              "text_cn": "等一下，我陪你走到公交站好吗？",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_2_response1.mp3"
+            },
+            {
+              "text": "Yeah, go ahead — I’ll stay and help clean up.",
+              "text_cn": "你先走吧，我留下帮忙收拾。",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_2_response2.mp3"
+            }
+          ],
+          "usageNote": "回应对方因时间紧张而告别的场景，体现体贴与社交细腻度",
+          "audioUrl": "COS:/qa/questions/social_078_sub_5_qa_2.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 2
+        },
+        {
+          "id": "social_078_sub_5_qa_3",
+          "subSceneId": "social_078_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Time to call it a night, right?",
+          "triggerTextCn": "该收场了吧？",
+          "triggerSpeakerRole": "peer",
+          "scenarioHint": null,
+          "scenarioHintCn": "朋友用试探性语气确认是否该结束聚会",
+          "followUps": [
+            {
+              "text": "Totally — that was the best night!",
+              "text_cn": "完全同意！这是最棒的一晚！",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_3_response0.mp3"
+            },
+            {
+              "text": "Hmm… I’m not tired yet — wanna grab a late snack?",
+              "text_cn": "嗯…我还不困，要不要去吃个夜宵？",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_3_response1.mp3"
+            },
+            {
+              "text": "Yeah, but can we text about that plan tomorrow?",
+              "text_cn": "对，但我们明天再聊那个计划吧？",
+              "audio_url": "COS:/qa/responses/social_078_sub_5_qa_3_response2.mp3"
+            }
+          ],
+          "usageNote": "用于朋友试探性提议结束聚会时，回应需体现情绪与社交意图的微妙差异",
+          "audioUrl": "COS:/qa/questions/social_078_sub_5_qa_3.mp3",
+          "learnRequirement": "speak_followup",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

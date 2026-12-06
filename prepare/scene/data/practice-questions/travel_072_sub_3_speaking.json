@@ -1,0 +1,56 @@
+{
+  "subSceneId": "travel_072_sub_3",
+  "subSceneName": "支付方式确认",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:44.835Z",
+  "questions": [
+    {
+      "id": "travel_072_sub_3_speaking_1",
+      "subSceneId": "travel_072_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "travel_072_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Your taxi is a black Honda, plate number ABC-123. The driver’s name is Tom.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您的出租车是黑色本田，车牌ABC-123，司机叫汤姆。",
+        "expectedAnswers": [
+          "Thanks! I’ll find the black Honda with ABC-123.",
+          "Got it. So the driver is Tom, right?",
+          "Just to confirm — it’s a black Honda, plate ABC-123, driver Tom? Thanks!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否准确确认了车辆和司机信息",
+          "语言准确性：语法正确，无拼写或搭配错误",
+          "表达自然度：使用了符合英语口语习惯的表达，如 'right?' 或 'just to confirm'",
+          "关键词覆盖：是否包含 'black Honda', 'plate', 'driver', 'Tom' 等关键信息"
+        ]
+      }
+    },
+    {
+      "id": "travel_072_sub_3_speaking_2",
+      "subSceneId": "travel_072_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Your ride is a silver Toyota, license plate XYZ-789, and the driver is Lisa.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您的车是银色丰田，车牌XYZ-789，司机是丽莎。",
+        "expectedAnswers": [
+          "Okay, I’ll look for the silver Toyota with XYZ-789. Is Lisa the one with glasses?",
+          "Thanks! Just to make sure — silver Toyota, XYZ-789, driver Lisa?",
+          "Got it. I’ll check near the entrance — is Lisa wearing a uniform?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确复述并确认车辆与司机信息",
+          "语言准确性：使用正确的名词短语和疑问结构",
+          "表达自然度：加入合理细节（如眼镜、制服）使回应更真实",
+          "关键词覆盖：是否包含 'silver Toyota', 'license plate', 'driver', 'Lisa'"
+        ]
+      }
+    }
+  ]
+}

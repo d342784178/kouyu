@@ -1,0 +1,80 @@
+{
+  "subSceneId": "daily_015_sub_1",
+  "subSceneName": "报取餐名",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:43.421Z",
+  "questions": [
+    {
+      "id": "daily_015_sub_1_choice_1",
+      "subSceneId": "daily_015_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'm Sarah, and my order number is 5678.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "Yes, I'm hungry. Can I get it fast?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "The order is for John, I think.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I paid with my card, not sure about the number.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你到快餐店取餐，店员问你是否来取订单，你需要报出姓名和订单号以便核对。",
+        "explanation": "正确答案清晰报出姓名和订单号，符合取餐场景的高效沟通习惯。选项2答非所问，只表达饥饿；选项3误解了问题，把别人的名字当自己的；选项4未提供关键信息，且表达不完整。",
+        "speakerText": "Hi, are you here to pick up an order?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，你是来取餐的吗？"
+      }
+    },
+    {
+      "id": "daily_015_sub_1_choice_2",
+      "subSceneId": "daily_015_sub_1",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "Mike, order 9012.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "text": "I ordered a latte and a croissant, please.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "text": "Can you check under my email? I didn't get a number.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "I'm waiting for my friend, he ordered it.",
+            "isCorrect": false
+          }
+        ],
+        "situation": "你在咖啡店取外卖，店员正在核对订单，你需要简洁地告诉他们你的名字和订单号。",
+        "explanation": "正确答案简洁明了，符合高频取餐场景中的口语习惯。选项2重复点单内容，未回应店员要求；选项3表示无法提供订单号，不符合情境；选项4转移责任，未提供自己的取餐信息。",
+        "speakerText": "Just need your name and order number to find your drink.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我需要你的名字和订单号来找到你的饮品。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "subSceneId": "travel_057_sub_3",
+  "subSceneName": "登机口确认",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:44.442Z",
+  "questions": [
+    {
+      "id": "travel_057_sub_3_fill_blank_1",
+      "subSceneId": "travel_057_sub_3",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "表达感谢并确认信息时，最自然的开头是哪个词？",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "Thanks",
+            "options": [
+              "Thanks",
+              "Okay",
+              "Sure",
+              "Hello"
+            ]
+          }
+        ],
+        "situation": "你在机场航站楼内，工作人员告知你航班的登机口信息，你需要确认并表达感谢。",
+        "speakerText": "Your flight is boarding from Gate C7.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您的航班从C7登机口登机。",
+        "knowledgePoint": "礼貌确认与信息复述",
+        "responseTemplate": "___, got it!"
+      }
+    },
+    {
+      "id": "travel_057_sub_3_pq_4",
+      "subSceneId": "travel_057_sub_3",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "登机口通常由字母加数字组成，如A5、B12等。",
+        "qaId": "travel_057_sub_3_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "B12",
+            "options": [
+              "B12",
+              "B10",
+              "C12",
+              "D3"
+            ]
+          }
+        ],
+        "template": "You're boarding from Gate ___ , flight 234 to Tokyo.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "登机口标准格式（字母+数字）"
+      }
+    }
+  ]
+}

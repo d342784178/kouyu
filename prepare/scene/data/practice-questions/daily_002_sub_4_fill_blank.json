@@ -1,0 +1,65 @@
+{
+  "subSceneId": "daily_002_sub_4",
+  "subSceneName": "找收银台",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.140Z",
+  "questions": [
+    {
+      "id": "daily_002_sub_4_qa_1_fill_blank_1",
+      "subSceneId": "daily_002_sub_4",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "这是询问收银台位置最自然、最常用的表达方式",
+        "qaId": "daily_002_sub_4_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "checkout counter",
+            "options": [
+              "checkout counter",
+              "shopping cart",
+              "product aisle",
+              "customer service"
+            ]
+          }
+        ],
+        "speakerText": "",
+        "dialogueMode": "user_asks",
+        "scenarioHint": "你在超市里想找到最近的收银台，准备结账，需要向工作人员询问位置",
+        "speakerTextCn": "",
+        "knowledgePoint": "日常购物场景中的方位询问句型",
+        "responseTemplate": "Where's the nearest ___?"
+      }
+    },
+    {
+      "id": "daily_002_sub_4_fill_blank_1",
+      "subSceneId": "daily_002_sub_4",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "回答位置时常用 'It's + 方向/地点' 结构，避免使用模糊表达如 'there' 或 'you can find it'",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "right ahead by the entrance",
+            "options": [
+              "right ahead by the entrance",
+              "is over there",
+              "you can find it",
+              "I think it's there"
+            ]
+          }
+        ],
+        "situation": "你在超市购物后，想找到最近的收银台结账，但不确定位置，于是向店员询问。",
+        "speakerText": "Could you tell me where the nearest checkout is?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你能告诉我最近的收银台在哪里吗？",
+        "knowledgePoint": "表达地点的清晰方向性结构",
+        "responseTemplate": "It's ___."
+      }
+    }
+  ]
+}

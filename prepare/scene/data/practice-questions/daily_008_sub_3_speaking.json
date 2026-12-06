@@ -1,0 +1,31 @@
+{
+  "subSceneId": "daily_008_sub_3",
+  "subSceneName": "询问运费和方式",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.219Z",
+  "questions": [
+    {
+      "id": "daily_008_sub_3_speaking_3",
+      "subSceneId": "daily_008_sub_3",
+      "type": "speaking",
+      "order": 3,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "I need to send this package next week. Which option do you recommend?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我下周要寄这个包裹，你推荐哪种方式？",
+        "expectedAnswers": [
+          "If you need it fast, go with express — it’s $35 and arrives in 3 days. If not, standard at $15 is fine.",
+          "I’d recommend express if you’re on a deadline, otherwise standard saves you $20.",
+          "It depends — if Friday is your target, only express works. Otherwise, standard is more budget-friendly."
+        ],
+        "evaluationCriteria": [
+          "是否根据对方需求（时间/预算）给出针对性建议",
+          "是否使用了对比结构（if...otherwise / otherwise）增强逻辑性",
+          "是否自然使用了场景关键词如 express, standard, arrives, budget-friendly"
+        ]
+      }
+    }
+  ]
+}

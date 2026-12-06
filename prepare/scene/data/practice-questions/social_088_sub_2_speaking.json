@@ -1,0 +1,56 @@
+{
+  "subSceneId": "social_088_sub_2",
+  "subSceneName": "确认下次见面",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.862Z",
+  "questions": [
+    {
+      "id": "social_088_sub_2_speaking_1",
+      "subSceneId": "social_088_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "social_088_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "We should do this again—how about next Friday?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "咱们再搞一次吧？下周五怎么样？",
+        "expectedAnswers": [
+          "Friday works! I’ll text you the details.",
+          "Perfect—I’ll send you a message to confirm.",
+          "Yes, let’s lock it in for Friday!"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确接受周五提议，不模糊回避",
+          "语言准确性：语法正确，使用恰当动词（text/send/lock）",
+          "表达自然度：符合口语习惯，使用地道短语（lock it in, send a message）",
+          "关键词覆盖：包含确认动作（text/message/confirm/lock）"
+        ]
+      }
+    },
+    {
+      "id": "social_088_sub_2_speaking_2",
+      "subSceneId": "social_088_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "social_088_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "I'm kinda busy next week—can we do next Saturday?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我下周有点忙，下周六行吗？",
+        "expectedAnswers": [
+          "Saturday works for me too—let’s make it happen!",
+          "Sure, Saturday’s good. I’ll send you a reminder.",
+          "Hmm, Sunday might be even better for me—what do you think?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：积极回应并提出替代或确认时间",
+          "语言准确性：使用恰当语气词（sure/hmm）和动词搭配",
+          "表达自然度：符合口语节奏，有情感自然起伏",
+          "关键词覆盖：包含时间调整（Saturday/Sunday）、确认动作（send/reminder/make it happen）"
+        ]
+      }
+    }
+  ]
+}

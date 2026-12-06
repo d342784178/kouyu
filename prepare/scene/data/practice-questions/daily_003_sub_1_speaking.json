@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_003_sub_1",
+  "subSceneName": "打招呼点单",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.144Z",
+  "questions": [
+    {
+      "id": "daily_003_sub_1_speaking_1",
+      "subSceneId": "daily_003_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_003_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hey there! What can I get for you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！今天想喝点什么？",
+        "expectedAnswers": [
+          "I'd like a cappuccino, please.",
+          "Hmm, maybe a mocha? What do you suggest?",
+          "What’s your most popular drink?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确表达了点单意愿或请求推荐",
+          "语言准确性：语法正确，使用了恰当的礼貌表达",
+          "表达自然度：符合日常口语节奏，无生硬翻译痕迹",
+          "关键词覆盖：使用了'like', 'recommend', 'popular'等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_003_sub_1_speaking_2",
+      "subSceneId": "daily_003_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_003_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "We've got a new caramel cold brew — super popular!",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我们新出焦糖冷萃，特别火！",
+        "expectedAnswers": [
+          "That sounds great! I'll give it a try.",
+          "Is it sweet? I prefer something less sugary.",
+          "Thanks for letting me know — I'll stick with my usual hot coffee."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：回应了推荐并表明选择或进一步询问",
+          "语言准确性：使用了'Sounds good', 'I'll try', 'I prefer'等自然表达",
+          "表达自然度：语气真实，符合真实对话中的犹豫或调整",
+          "关键词覆盖：使用了'sweet', 'popular', 'hot coffee'等场景关键词"
+        ]
+      }
+    }
+  ]
+}

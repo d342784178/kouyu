@@ -1,0 +1,54 @@
+{
+  "subSceneId": "daily_008_sub_2",
+  "subSceneName": "说明目的地",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.215Z",
+  "questions": [
+    {
+      "id": "daily_008_sub_2_speaking_1",
+      "subSceneId": "daily_008_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_008_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "I need to send this to Tokyo, Japan.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我要寄到日本东京。",
+        "expectedAnswers": [
+          "Got it. Is it a box or an envelope?",
+          "Tokyo, Japan? Okay, we’ll process that as an international shipment.",
+          "Japan? That’s overseas — do you need express delivery?"
+        ],
+        "evaluationCriteria": [
+          "是否准确回应了目的地信息并确认下一步操作",
+          "是否使用了场景关键词如 'international', 'box/envelope'",
+          "表达是否自然流畅，符合服务场景语调"
+        ]
+      }
+    },
+    {
+      "id": "daily_008_sub_2_speaking_2",
+      "subSceneId": "daily_008_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_008_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "Do you need the full address?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你需要完整地址吗？",
+        "expectedAnswers": [
+          "Yes, please give me the full address to avoid delivery issues.",
+          "Just the zip code and street name is fine, thanks.",
+          "For international shipping, we do need the full address including apartment number."
+        ],
+        "evaluationCriteria": [
+          "是否明确表达了信息需求程度（完整/简化）",
+          "是否使用了场景核心表达如 'full address', 'zip code'",
+          "语言是否准确，无语法错误，符合服务行业用语习惯"
+        ]
+      }
+    }
+  ]
+}

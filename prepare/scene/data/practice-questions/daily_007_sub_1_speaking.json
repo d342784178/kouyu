@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_007_sub_1",
+  "subSceneName": "礼貌问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.190Z",
+  "questions": [
+    {
+      "id": "daily_007_sub_1_speaking_1",
+      "subSceneId": "daily_007_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_007_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi, this is Lisa calling from downtown.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，我是来自市中心的丽莎。",
+        "expectedAnswers": [
+          "Hi Lisa, how can I help you today?",
+          "Hello Lisa, thank you for calling. What can I do for you?",
+          "Good morning, Lisa. I'm happy to assist you. How may I help?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否礼貌回应了对方的自我介绍",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：是否符合电话服务场景的口语习惯",
+          "关键词覆盖：是否使用了 'help' 或 'assist' 等服务关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_007_sub_1_speaking_2",
+      "subSceneId": "daily_007_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Good evening, this is Robert from Elite Hair Studio.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "晚上好，我是精英美发工作室的罗伯特。",
+        "expectedAnswers": [
+          "Good evening, Robert. How can I help you?",
+          "Hello Robert, thanks for calling. What brings you here today?",
+          "Evening, Robert. I'm ready to assist you—how may I be of service?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否礼貌回应并主动提供帮助",
+          "语言准确性：时态、冠词、介词使用正确",
+          "表达自然度：是否避免过于生硬或随意的表达",
+          "关键词覆盖：是否使用了 'help', 'assist', 或 'service' 等专业服务词汇"
+        ]
+      }
+    }
+  ]
+}

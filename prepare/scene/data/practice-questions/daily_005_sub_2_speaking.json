@@ -1,0 +1,54 @@
+{
+  "subSceneId": "daily_005_sub_2",
+  "subSceneName": "描述症状",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.163Z",
+  "questions": [
+    {
+      "id": "daily_005_sub_2_speaking_1",
+      "subSceneId": "daily_005_sub_2",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_005_sub_2_qa_1",
+        "type": "speaking",
+        "speakerText": "So, what's been going on?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "那你最近哪儿不舒服？",
+        "expectedAnswers": [
+          "I've had a stomachache for two days and I'm feeling tired.",
+          "My stomach's been hurting since Wednesday, and I don't have much energy.",
+          "Stomach pain and fatigue — started two days ago."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：明确描述了至少一个身体症状和持续时间",
+          "语言准确性：语法正确，使用了完成时态（have had）和恰当的词汇",
+          "表达自然度：使用了口语化表达如'stomach's been hurting'或简洁并列结构"
+        ]
+      }
+    },
+    {
+      "id": "daily_005_sub_2_speaking_2",
+      "subSceneId": "daily_005_sub_2",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_005_sub_2_qa_2",
+        "type": "speaking",
+        "speakerText": "Any fever or nausea?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "有发烧或恶心吗？",
+        "expectedAnswers": [
+          "No fever, but I've been feeling a bit dizzy.",
+          "I didn't check, but yeah, I'm a little nauseous.",
+          "No fever. Maybe a little nauseous — not sure though."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：清晰回应了两个症状（有/无发烧、有/无恶心）",
+          "语言准确性：正确使用了but/yeha/maybe等口语连接词",
+          "表达自然度：语气自然，符合真实医患对话的不确定性和简洁性"
+        ]
+      }
+    }
+  ]
+}

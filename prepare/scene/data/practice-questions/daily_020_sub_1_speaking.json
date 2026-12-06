@@ -1,0 +1,54 @@
+{
+  "subSceneId": "daily_020_sub_1",
+  "subSceneName": "进店问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.506Z",
+  "questions": [
+    {
+      "id": "daily_020_sub_1_speaking_1",
+      "subSceneId": "daily_020_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_020_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "您好！今天有什么可以帮您的？",
+        "expectedAnswers": [
+          "I need new glasses.",
+          "I'm due for an eye check and some new frames.",
+          "Could you help me pick out new glasses? My prescription expired last month."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达了需要配眼镜或验光的需求",
+          "语言准确性：语法正确，无严重错误",
+          "表达自然度：使用口语化缩略形式（如I'm due for...）或简洁表达（Glasses, please）"
+        ]
+      }
+    },
+    {
+      "id": "daily_020_sub_1_speaking_2",
+      "subSceneId": "daily_020_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_020_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Got it! Do you have your current prescription with you?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "好的！您带了旧验光单吗？",
+        "expectedAnswers": [
+          "Yeah, right here.",
+          "I don't have it, but can you help me book a test?",
+          "Not yet, I'll bring it tomorrow."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰说明是否携带验光单，并合理回应是否需要预约",
+          "语言准确性：使用恰当的代词和时态（如I've got it / I don't have it）",
+          "表达自然度：使用口语缩略形式（Yeah, I've got it）或自然过渡（but can you...）"
+        ]
+      }
+    }
+  ]
+}

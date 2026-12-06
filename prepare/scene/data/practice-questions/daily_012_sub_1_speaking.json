@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_012_sub_1",
+  "subSceneName": "初次问候",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.340Z",
+  "questions": [
+    {
+      "id": "daily_012_sub_1_speaking_1",
+      "subSceneId": "daily_012_sub_1",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_012_sub_1_qa_1",
+        "type": "speaking",
+        "speakerText": "Hey there! Welcome to FitLife Gym. How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！欢迎来到FitLife健身房，今天有什么可以帮你的？",
+        "expectedAnswers": [
+          "Hi! I'm new and want to see membership options.",
+          "Hello, I'm looking for a gym membership. What do you offer?",
+          "Hi, I'd like to sign up — can you tell me about your plans?"
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达了想了解会员信息的意图",
+          "语言准确性：语法正确，无明显错误",
+          "表达自然度：使用口语化表达，避免机械背诵",
+          "关键词覆盖：使用了membership / sign up / plan 等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_012_sub_1_speaking_2",
+      "subSceneId": "daily_012_sub_1",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_012_sub_1_qa_2",
+        "type": "speaking",
+        "speakerText": "Awesome! We’ve got plans for everyone — from casual users to serious lifters. What’s your goal?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "太好了！我们有适合各种人的计划，你的目标是什么？",
+        "expectedAnswers": [
+          "I just want to get fit and feel better.",
+          "My goal is to lose weight and be more active.",
+          "I want to build strength and keep working out regularly."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰表达了个人健身目标",
+          "语言准确性：使用正确动词和表达，如 'lose weight', 'build strength'",
+          "表达自然度：语调自然，符合日常对话节奏",
+          "关键词覆盖：使用了get fit / lose weight / build strength / stay active 等核心目标词"
+        ]
+      }
+    }
+  ]
+}

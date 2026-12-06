@@ -1,0 +1,62 @@
+{
+  "subSceneId": "daily_005_sub_4",
+  "subSceneName": "获取医嘱",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.167Z",
+  "questions": [
+    {
+      "id": "daily_005_sub_4_fill_blank_1",
+      "subSceneId": "daily_005_sub_4",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "用温和的询问方式确认少量是否允许，避免绝对化表达",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "Is a little okay",
+            "options": [
+              "Can I eat a lot of",
+              "Is it forbidden to use",
+              "Should I avoid all",
+              "Is a little okay"
+            ]
+          }
+        ],
+        "situation": "医生建议你减少盐分摄入以控制血压，你希望确认是否可以吃少量酱油。",
+        "speakerText": "You should cut down on salt to manage your blood pressure.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你应该减少盐的摄入来控制血压。",
+        "knowledgePoint": "请求确认限制性建议的礼貌表达",
+        "responseTemplate": "Understood. ___ soy sauce?"
+      }
+    },
+    {
+      "id": "daily_005_sub_4_pq_4",
+      "subSceneId": "daily_005_sub_4",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "询问医嘱建议时的常用情态动词",
+        "qaId": "daily_005_sub_4_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "should",
+            "options": [
+              "should",
+              "could",
+              "would",
+              "must"
+            ]
+          }
+        ],
+        "template": "I'm feeling better, but ___ I avoid caffeine?",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "情态动词 should 表建议（医嘱场景核心句型）"
+      }
+    }
+  ]
+}

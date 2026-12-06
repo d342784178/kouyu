@@ -1,0 +1,62 @@
+{
+  "subSceneId": "travel_055_sub_2",
+  "subSceneName": "询问目的地",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:44.304Z",
+  "questions": [
+    {
+      "id": "travel_055_sub_2_fill_blank_1",
+      "subSceneId": "travel_055_sub_2",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "当你说‘我在找...’时，直接跟上地点名词，不需要加动词或疑问结构。",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "the library",
+            "options": [
+              "where is the library",
+              "how to get to the library",
+              "the library",
+              "can you show me the library"
+            ]
+          }
+        ],
+        "situation": "你在陌生城市向路人询问如何到达图书馆，需要明确说出你的目的地。",
+        "speakerText": "Excuse me, could you help me? I'm looking for ___",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "打扰一下，你能帮我吗？我在找___",
+        "knowledgePoint": "表达目的地的核心句型：I'm looking for + 地点",
+        "responseTemplate": "I'm looking for ___"
+      }
+    },
+    {
+      "id": "travel_055_sub_2_pq_4",
+      "subSceneId": "travel_055_sub_2",
+      "type": "fill_blank",
+      "order": 4,
+      "content": {
+        "hint": "在指路时，转弯方向常用 left 或 right",
+        "qaId": "travel_055_sub_2_qa_1",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "left",
+            "options": [
+              "left",
+              "right",
+              "up",
+              "back"
+            ]
+          }
+        ],
+        "template": "Walk straight, then turn ___ at the bank.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "方向动词搭配（turn left/right）"
+      }
+    }
+  ]
+}

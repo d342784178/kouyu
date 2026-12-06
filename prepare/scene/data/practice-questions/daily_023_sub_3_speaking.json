@@ -1,0 +1,56 @@
+{
+  "subSceneId": "daily_023_sub_3",
+  "subSceneName": "拍摄确认",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.561Z",
+  "questions": [
+    {
+      "id": "daily_023_sub_3_speaking_1",
+      "subSceneId": "daily_023_sub_3",
+      "type": "speaking",
+      "order": 1,
+      "content": {
+        "qaId": "daily_023_sub_3_qa_1",
+        "type": "speaking",
+        "speakerText": "Here's the preview—how do you like it?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这是预览图，你觉得怎么样？",
+        "expectedAnswers": [
+          "It looks great, thanks!",
+          "Perfect!",
+          "Can we try again? My eyes are closed."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否明确表达满意或提出重拍要求",
+          "语言准确性：语法正确，用词恰当",
+          "表达自然度：符合英语口语习惯，不生硬",
+          "关键词覆盖：使用了'great', 'perfect', 'try again'等场景关键词"
+        ]
+      }
+    },
+    {
+      "id": "daily_023_sub_3_speaking_2",
+      "subSceneId": "daily_023_sub_3",
+      "type": "speaking",
+      "order": 2,
+      "content": {
+        "qaId": "daily_023_sub_3_qa_2",
+        "type": "speaking",
+        "speakerText": "We can retake it if you want—no extra charge.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "如果你想重拍，我们免费重拍。",
+        "expectedAnswers": [
+          "Yes, please! This one's blurry.",
+          "No, this is fine.",
+          "Okay, one more time."
+        ],
+        "evaluationCriteria": [
+          "意图达成度：是否清晰接受或拒绝重拍请求",
+          "语言准确性：使用了正确句型和动词搭配",
+          "表达自然度：语气自然，符合日常对话节奏",
+          "关键词覆盖：使用了'yes, please', 'no, this is fine', 'one more time'等核心表达"
+        ]
+      }
+    }
+  ]
+}

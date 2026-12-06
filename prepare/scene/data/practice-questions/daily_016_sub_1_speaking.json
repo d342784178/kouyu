@@ -1,0 +1,31 @@
+{
+  "subSceneId": "daily_016_sub_1",
+  "subSceneName": "打招呼询问",
+  "questionType": "speaking",
+  "exportedAt": "2026-03-14T13:52:43.441Z",
+  "questions": [
+    {
+      "id": "daily_016_sub_1_speaking_3",
+      "subSceneId": "daily_016_sub_1",
+      "type": "speaking",
+      "order": 3,
+      "content": {
+        "qaId": null,
+        "type": "speaking",
+        "speakerText": "Hi, do you have any fresh bread today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "你好，今天有新鲜面包吗？",
+        "expectedAnswers": [
+          "Yes, we do! It's fresh from the oven just now.",
+          "Sorry, we sold out by noon.",
+          "We have sourdough and whole wheat—both fresh today."
+        ],
+        "evaluationCriteria": [
+          "是否准确回应库存状态（有/无）",
+          "是否使用了场景关键词如 'fresh', 'in stock', 'sold out'",
+          "是否提供了额外有用信息（如种类、位置），体现服务意识"
+        ]
+      }
+    }
+  ]
+}

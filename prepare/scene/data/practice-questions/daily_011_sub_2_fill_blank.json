@@ -1,0 +1,36 @@
+{
+  "subSceneId": "daily_011_sub_2",
+  "subSceneName": "询问药效与用法",
+  "questionType": "fill_blank",
+  "exportedAt": "2026-03-14T13:52:43.291Z",
+  "questions": [
+    {
+      "id": "daily_011_sub_2_fill_blank_1",
+      "subSceneId": "daily_011_sub_2",
+      "type": "fill_blank",
+      "order": 1,
+      "content": {
+        "hint": "这里需要填写药品治疗的病症，常见表达如：headache, stomach ache, allergies 等",
+        "type": "fill_blank",
+        "blanks": [
+          {
+            "index": 0,
+            "answer": "acid reflux",
+            "options": [
+              "acid reflux",
+              "take medicine",
+              "feeling tired",
+              "how many times"
+            ]
+          }
+        ],
+        "situation": "你在药房拿药，向药剂师确认药品的主要作用和服用方式",
+        "speakerText": "I'm not sure what this is for. Can you tell me what it treats?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我不确定这个是治什么的，你能告诉我它治疗什么吗？",
+        "knowledgePoint": "表达药品功能的名词短语",
+        "responseTemplate": "It's for ______, and you should take it with food."
+      }
+    }
+  ]
+}

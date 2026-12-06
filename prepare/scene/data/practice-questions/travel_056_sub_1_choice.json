@@ -1,0 +1,80 @@
+{
+  "subSceneId": "travel_056_sub_1",
+  "subSceneName": "礼貌问候",
+  "questionType": "choice",
+  "exportedAt": "2026-03-14T13:52:44.357Z",
+  "questions": [
+    {
+      "id": "travel_056_sub_1_choice_1",
+      "subSceneId": "travel_056_sub_1",
+      "type": "choice",
+      "order": 1,
+      "content": {
+        "qaId": "travel_056_sub_1_qa_1",
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I need a room. Now.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "Hi! I've got a reservation under John Smith.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Where is the elevator?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you give me a discount?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案 'Hi! I've got a reservation under John Smith.' 是礼貌且符合场景的回应，先回应问候，再说明需求。其他选项要么语气生硬（如'I need a room. Now.'），要么偏离主题（如问电梯或直接要折扣），不符合前台接待时自然开场的语境。",
+        "speakerText": "Hi there! Welcome to Hotel Sunshine. How can I help you today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！欢迎光临阳光酒店，有什么可以帮您的吗？"
+      }
+    },
+    {
+      "id": "travel_056_sub_1_choice_2",
+      "subSceneId": "travel_056_sub_1",
+      "type": "choice",
+      "order": 2,
+      "content": {
+        "qaId": null,
+        "type": "choice",
+        "options": [
+          {
+            "id": "opt_1",
+            "text": "I'm here to check out.",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "text": "Hi, I'm Alex Carter. I made a reservation for tonight.",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "text": "Is breakfast included?",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "text": "Can you call me a cab?",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "正确答案 'Hi, I'm Alex Carter. I made a reservation for tonight.' 是礼貌、完整且符合问候后自然回应的表达。其他选项要么是后续问题（如早餐、叫车），要么是退房场景（check out），与初次问候的接待语境不符。",
+        "speakerText": "Good morning! Welcome to Hotel Sunshine. How may I assist you?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "早上好！欢迎光临阳光酒店，有什么可以帮您的吗？"
+      }
+    }
+  ]
+}
