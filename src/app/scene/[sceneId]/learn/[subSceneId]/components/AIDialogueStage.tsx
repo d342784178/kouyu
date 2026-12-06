@@ -479,9 +479,10 @@ export default function AIDialogueStage({
           addMessage('ai', aiMessage)
         }
 
-        if (nextDialogueMode === 'user_asks' && nextQa?.scenarioHint) {
+        if (nextDialogueMode === 'user_asks') {
+          const hint = nextQa?.scenarioHintCn || nextQa?.scenarioHint || '请按场景主动开口，开始对话吧。'
           setTimeout(() => {
-            addMessage('ai', nextQa.scenarioHint!, false, true)
+            addMessage('ai', hint, false, true)
           }, 800)
         }
       } catch {
@@ -578,9 +579,10 @@ export default function AIDialogueStage({
       if (dialogueMode === 'user_responds') {
         addMessage('ai', firstQa.triggerText)
       } else {
-        if (firstQa.scenarioHint) {
-          addMessage('ai', firstQa.scenarioHint, false, true)
-        }
+        // user_asks：用户先开口，给一条对话目标提示引导用户开口。
+        // 数据里英文 scenarioHint 常为空、中文 scenarioHintCn 才有值，需兼容两者并兜底。
+        const hint = firstQa.scenarioHintCn || firstQa.scenarioHint || '请按场景主动开口，开始对话吧。'
+        addMessage('ai', hint, false, true)
       }
     }, 500)
 
