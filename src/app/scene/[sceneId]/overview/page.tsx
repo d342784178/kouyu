@@ -40,7 +40,7 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
     const neonSql = neon(process.env.DATABASE_URL || '')
 
     const [sceneResult, subScenesResult] = await Promise.all([
-      neonSql`SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${sceneId}`,
+      neonSql`SELECT s.id, s.name, s.description, s.category, s.difficulty, s.topic_id, t.name AS topic_name FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${sceneId}`,
       getSubScenesBySceneId(sceneId),
     ])
 
@@ -54,6 +54,8 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
       description: string
       category: string
       difficulty: string
+      topic_id: string | null
+      topic_name: string | null
     }
 
     const scene: SceneInfo = {
@@ -62,6 +64,8 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
       description: sceneData.description,
       category: sceneData.category,
       difficulty: sceneData.difficulty,
+      topicId: sceneData.topic_id,
+      topicName: sceneData.topic_name,
     }
 
     const subScenes: SubSceneItem[] = subScenesResult.map((s) => ({

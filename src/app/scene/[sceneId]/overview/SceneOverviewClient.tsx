@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
+import Breadcrumb from '@/components/Breadcrumb'
 
 // ============================================================
 // 类型定义
@@ -24,6 +25,8 @@ export interface SceneInfo {
   description: string
   category: string
   difficulty: string
+  topicId: string | null
+  topicName: string | null
 }
 
 /** 页面数据结构 */
@@ -213,17 +216,25 @@ export default function SceneOverviewClient({
   }
 
   const handleBack = () => {
-    router.push('/scene')
+    if (scene.topicId) router.push('/topic/' + encodeURIComponent(scene.topicId))
+    else router.push('/scene')
   }
 
   return (
     <div className="h-full bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-8">
       <div className="max-w-[430px] mx-auto px-4 pt-6">
 
-        <div className="flex items-center mb-6">
+        <div className="flex items-center mb-3">
           <BackButton onClick={handleBack} />
-          <h2 className="ml-3 text-base font-medium text-gray-600">场景大纲</h2>
+          <div className="ml-3 min-w-0">
+            <Breadcrumb items={[
+              { label: scene.category },
+              ...(scene.topicName ? [{ label: scene.topicName, onClick: handleBack }] : []),
+              { label: scene.name },
+            ]} />
+          </div>
         </div>
+        <h2 className="text-base font-medium text-gray-600 mb-6">场景大纲</h2>
 
         <SceneHeader scene={scene} subSceneCount={subScenes.length} />
 

@@ -113,6 +113,7 @@ export default function BottomNav() {
 
   const isActive = (path: string) => {
     if (path === '/') return pathname === '/'
+    if (path === '/scene') return pathname.startsWith('/scene') || pathname.startsWith('/topic')
     return pathname.startsWith(path)
   }
 

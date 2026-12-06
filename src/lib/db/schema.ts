@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { text, pgTable, serial, integer, jsonb } from 'drizzle-orm/pg-core'
+import { text, pgTable, serial, integer, jsonb, boolean } from 'drizzle-orm/pg-core'
 
 // 短语表
 export const phrases = pgTable('phrases', {
@@ -36,6 +36,8 @@ export const scenes = pgTable('scenes', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   category: text('category').notNull(),
+  topicId: text('topic_id').references(() => topics.id), // L2 主题层
+  order: integer('order'),                               // 主题内排序
   description: text('description').notNull(),
   difficulty: text('difficulty').notNull(),
   duration: integer('duration').default(10),
@@ -57,6 +59,28 @@ export const sceneTests = pgTable('scene_tests', {
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`)
 })
 
+
+// 主题表（L2 信息架构：分类 → 主题 → 场景 → 具体场景）
+export const topics = pgTable('topics', {
+  id: text('id').primaryKey(),
+  category: text('category').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  level: text('level'),
+  coverImage: text('cover_image'),
+  order: integer('order').notNull().default(1),
+  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+})
+
+// 用户场景进度表（完成度 / 解锁）
+export const userSceneProgress = pgTable('user_scene_progress', {
+  userId: text('user_id').notNull(),
+  sceneId: text('scene_id').notNull().references(() => scenes.id),
+  completedSubSceneIds: jsonb('completed_sub_scene_ids').default([]),
+  isUnlocked: boolean('is_unlocked').default(true),
+  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+})
 
 // 导出类型
 export type Phrase = typeof phrases.$inferSelect
@@ -121,3 +145,6 @@ export type QAPair = typeof qaPairs.$inferSelect
 export type NewQAPair = typeof qaPairs.$inferInsert
 export type SubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferSelect
 export type NewSubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferInsert
+export type Topic = typeof topics.$inferSelect
+export type NewTopic = typeof topics.$inferInsert
+export type UserSceneProgress = typeof userSceneProgress.$inferSelect
