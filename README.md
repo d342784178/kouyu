@@ -19,7 +19,7 @@
 
 ## 🛠️ 技术栈
 
-- **框架**: Next.js 15 (App Router)
+- **框架**: Next.js 14.2.15 (App Router)
 - **语言**: TypeScript
 - **样式**: Tailwind CSS + shadcn/ui
 - **动画**: Framer Motion

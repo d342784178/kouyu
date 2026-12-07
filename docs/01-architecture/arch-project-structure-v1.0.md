@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v1.6  
-> 最后更新: 2026-12-06  
+> 版本: v1.7  
+> 最后更新: 2026-12-07  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -70,7 +70,8 @@ kouyu/
 | `api/guided-roleplay/` | 情景再现评测 API | `evaluate/route.ts` |
 | `api/audio/` | 音频代理 | `proxy/route.ts` |
 | `api/sub-scenes/` | 子场景 API | `[subSceneId]/route.ts`, `[subSceneId]/practice/`, `[subSceneId]/ai-dialogue/`, `[subSceneId]/review/` |
-| `api/utterance-analysis/` | 单句即时分析 API | `route.ts`（语义/表达纠错） |
+| `api/utterance-analysis/` | 单句即时分析 API | `route.ts`（语义/表达纠错；alternatives 恒为空） |
+| `api/expression-alternatives/` | 按需生成地道表达 API | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
 | `api/translate/` | 对话翻译 API | `route.ts`（英译中） |
 | `api/speech/` | 语音识别 / 发音评估 API | `recognition/`, `pronunciation-assessment/` |
 
@@ -95,7 +96,8 @@ kouyu/
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
 | OpenTestDialog | 开放式测试弹窗 | `OpenTestDialog.tsx` |
 | GlobalAudioController | 全局音频互斥控制器（挂载于根布局） | `GlobalAudioController.tsx` |
-| UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
+| UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
+| ChatBubble | 对话气泡公共件（含 Typing/Interim 气泡、动作按钮；四色 tone） | `chat/ChatBubble.tsx` |
 
 ### src/hooks/ - 自定义 Hooks
 
@@ -103,7 +105,7 @@ kouyu/
 |------|------|------|
 | useAudio | 音频播放管理 | `useAudio.ts` |
 | useSpeechRecognition | 语音识别管理，支持浏览器原生API和Azure服务端API（含 onAudioCaptured 回传 PCM） | `useSpeechRecognition.ts` |
-| useTeacherSpeech | 老师 TTS 语音播放（urlMap 缓存） | `lib/scene-learning/useTeacherSpeech.ts` |
+| useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 
 ### src/lib/ - 工具库
 
@@ -113,6 +115,10 @@ kouyu/
 | db/schema.ts | 数据库表结构 | `db/schema.ts` |
 | db/scenes.ts | 场景数据获取 | `db/scenes.ts` |
 | llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移） | `llm.ts` |
+| chat/message.ts | 消息 id 生成（`newMessageId()`，React key 用身份id而非下标） | `chat/message.ts` |
+| scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
+| scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
+| scene-learning/outcome.ts | 学习结果模型（必说环节状态为原始事实，反馈与分数解耦） | `scene-learning/outcome.ts` |
 | scene-learning/utterance.ts | 表达归一化 / 发音参考对齐 / JSON 提取 | `scene-learning/utterance.ts` |
 | scene-learning/utterance-analysis-client.ts | 单句分析 + 发音评估客户端 | `scene-learning/utterance-analysis-client.ts` |
 | scene-learning/tts-client.ts | 老师 TTS 客户端 | `scene-learning/tts-client.ts` |
@@ -368,6 +374,8 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.7 | 2026-12-07 | 新增 expression-alternatives 路由、ChatBubble 公共件、chat/message 与 scene-learning 三个纯函数模块；更新 useTeacherSpeech 缓存说明 | AI |
+| v1.6 | 2026-12-06 | 新增单句分析、翻译、语音识别路由说明 | AI |
 | v1.5 | 2026-03-07 | 新增 useSpeechRecognition hook 说明 | AI |
 | v1.4 | 2026-03-01 | 新增 api/guided-roleplay/ 和 api/shadowing/ 路由；补全 api/fill-blank/ 和 api/sub-scenes/ 路由说明 | AI |
 | v1.3 | 2026-02-28 | 更新场景脚本说明：generate-scene-tests.ts 合并为统一版，修正脚本文件名和测试题数量 | AI |

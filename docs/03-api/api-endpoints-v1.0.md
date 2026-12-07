@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v1.8
-> 最后更新: 2026-12-06
+> 版本: v1.9
+> 最后更新: 2026-12-07
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -23,6 +23,7 @@
 - [音频API](#音频api)
 - [发音评估API](#发音评估api)
 - [单句分析API](#单句分析api)
+- [地道表达API](#地道表达api)
 - [翻译API](#翻译api)
 - [跟读评测API](#跟读评测api)
 - [填空测试API](#填空测试api)
@@ -41,6 +42,7 @@
 | 音频 | `/api/audio` | 音频代理、语音生成 |
 | 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK，含音素级反馈） |
 | 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
+| 地道表达 | `/api/expression-alternatives` | 按需生成"学习更多地道表达"的替代表达 |
 | 翻译 | `/api/translate` | 英文对话气泡翻译成中文 |
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
@@ -565,9 +567,7 @@ interface UtteranceAnalysisRequest {
     "issue": "I want 显得直接",
     "betterExpression": "I'd like a taxi to the airport, please.",
     "explanation": "I'd like 更礼貌地道",
-    "alternatives": [
-      { "expression": "Could you take me to the airport?", "scenario": "电话叫车" }
-    ]
+    "alternatives": []
   }
 }
 ```
@@ -576,6 +576,57 @@ interface UtteranceAnalysisRequest {
 
 ```json
 { "error": "userText is required" }   // 400 - 缺少 userText
+```
+
+> **关于 `expression.alternatives`**：本接口恒返回空数组。历史上这里曾要求模型同时生成"更地道的替代说法"，但那部分只在用户打开分析抽屉时才用得到，放在每轮必调的分析链路里既拖慢对话（多等 3-5 秒）又造成两份数据源打架。"学习更多地道表达"改由下面的 `/api/expression-alternatives` 按需生成，它是唯一的真源。
+
+---
+
+## 地道表达API
+
+### POST /api/expression-alternatives
+
+"学习更多地道表达"卡片的数据源。只在用户打开单句分析抽屉、且当前没有可用替代表达时按需调用一次。生成只依赖学生说了什么和交际目的，不依赖子场景 id，因此接口不挂在 `/api/sub-scenes` 下。
+
+#### 请求体
+
+```typescript
+interface ExpressionAlternativesRequest {
+  text: string    // 学生本轮发言，必填
+  goal?: string   // 交际目的 / 场景目标，来自场景描述
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "alternatives": [
+    { "expression": "Do you have any rooms available tonight?", "scenario": "刚到前台、还没确定有没有空房时" },
+    { "expression": "I was wondering if you have a room for tonight.", "scenario": "语气更委婉、想先探一下口风时" }
+  ]
+}
+```
+
+返回 2-3 条；若原句已经最自然，`alternatives` 为空数组。
+`scenario` 是给学生看的中文旁白：服务端会校验，模型若返回英文场景说明（如 `Formal hotel check-in`），该字段直接置空，避免界面中英混杂。
+
+#### 三态说明
+
+前端卡片必须区分三种结果，不能合并成一个 loading：
+
+| 状态 | 响应 | 界面 |
+|------|------|------|
+| 生成中 | 请求未返回 | "正在生成更地道的说法…" |
+| 生成失败 | 5xx（502 无法解析 / 500 服务异常） | "没能生成，网络或模型暂时没响应" + 重试按钮 |
+| 确实没有 | 200 + `alternatives: []` | "这句已经很自然了，没有更地道的替代说法" |
+
+#### 错误响应
+
+```json
+{ "error": "text is required" }                  // 400 - 缺少 text
+{ "error": "model returned unparsable content" }  // 502 - 模型返回无法解析
+{ "error": "Failed to generate alternatives" }    // 500 - 服务异常
 ```
 
 ---
@@ -927,6 +978,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.9 | 2026-12-07 | 新增 /api/expression-alternatives（含失败/空结果三态）；/api/utterance-analysis 不再生成 alternatives，恒返回空数组 | AI |
 | v1.8 | 2026-12-06 | 新增单句分析(/api/utterance-analysis)与翻译(/api/translate)接口；发音评估补充音素级反馈；ai-dialogue 补充单句分析输出 | AI |
 | v1.7 | 2026-03-08 | 更新 QA_Pair 字段名：speakerText→triggerText, responses→followUps, qaType→learnRequirement；新增 dialogueMode, triggerSpeakerRole, scenarioHintCn 字段 | AI |
 | v1.6 | 2026-03-01 | 新增 /api/guided-roleplay/evaluate 接口；修正 /api/shadowing/evaluate 请求格式（PCM 原始数据）；补充场景测试新题型说明；更新接口概览表 | AI |
