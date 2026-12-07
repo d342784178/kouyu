@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v1.9
+> 版本: v2.1
 > 最后更新: 2026-12-07
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -17,6 +17,7 @@
 
 - [接口概览](#接口概览)
 - [通用规范](#通用规范)
+- [主题API](#主题api)
 - [场景API](#场景api)
 - [短语API](#短语api)
 - [开放式测试API](#开放式测试api)
@@ -28,6 +29,7 @@
 - [跟读评测API](#跟读评测api)
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
+- [子场景API](#子场景api)
 - [错误码](#错误码)
 
 ---
@@ -36,6 +38,7 @@
 
 | 模块 | 基础路径 | 说明 |
 |------|----------|------|
+| 主题 | `/api/topics` | 主题列表、主题详情（L2 主题层） |
 | 场景 | `/api/scenes` | 场景列表、详情、测试题 |
 | 短语 | `/api/phrases` | 短语列表、详情 |
 | 开放式测试 | `/api/open-test` | 对话初始化、交互、分析 |
@@ -92,6 +95,79 @@ interface Pagination {
 
 ---
 
+## 主题API
+
+主题（topics）是信息架构的第二层：`分类 → 主题 → 场景`。主题页用下面的接口组织场景列表。
+
+### GET /api/topics
+
+获取主题列表，支持按分类筛选和分页。
+
+#### Query参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `category` | string | 否 | - | 按分类筛选，如 `日常`；传 `全部` 或不传则返回所有 |
+| `page` | number | 否 | 1 | 页码，从1开始 |
+| `pageSize` | number | 否 | 20 | 每页数量，最大100 |
+
+#### 响应示例
+
+```json
+{
+  "data": [
+    {
+      "id": "daily_topic_1",
+      "name": "餐厅用餐",
+      "category": "日常",
+      "level": "L2",
+      "coverImage": "https://.../cover.png",
+      "order": 1,
+      "sceneCount": 6
+    }
+  ],
+  "pagination": { "page": 1, "pageSize": 20, "totalCount": 12, "hasMore": false }
+}
+```
+
+### GET /api/topics/[id]
+
+获取主题详情，包含该主题下的场景列表（按 `order` 排序）。
+
+#### 路径参数
+
+| 参数 | 说明 |
+|------|------|
+| `id` | 主题ID |
+
+#### 响应示例
+
+```json
+{
+  "topic": { "id": "daily_topic_1", "name": "餐厅用餐", "category": "日常", "level": "L2", "description": "..." },
+  "breadcrumb": [{ "name": "日常" }, { "name": "餐厅用餐" }],
+  "scenes": [
+    {
+      "id": "daily_001",
+      "name": "餐厅点餐",
+      "description": "...",
+      "difficulty": "初级",
+      "order": 1,
+      "subSceneCount": 3
+    }
+  ],
+  "nextSceneId": "daily_001"
+}
+```
+
+#### 错误码
+
+| 状态码 | 说明 |
+|--------|------|
+| `404` | Topic not found（主题不存在） |
+| `500` | Internal server error |
+
+---
 ## 场景API
 
 ### GET /api/scenes
@@ -209,60 +285,6 @@ interface Pagination {
 
 ---
 
-### GET /api/scenes/[id]/tests
-
-获取场景的测试题目。
-
-#### 路径参数
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | string | 是 | 场景ID |
-
-#### 响应示例
-
-```json
-[
-  {
-    "id": "test_daily_001_01",
-    "sceneId": "daily_001",
-    "type": "choice",
-    "order": 1,
-    "content": {
-      "question": "What does 'make a reservation' mean?",
-      "options": ["预约", "点餐", "付款", "离开"],
-      "correctAnswer": 0
-    },
-    "createdAt": "2026-01-15T08:30:00Z",
-    "updatedAt": "2026-01-15T08:30:00Z"
-  },
-  {
-    "id": "test_daily_001_02",
-    "sceneId": "daily_001",
-    "type": "open_dialogue",
-    "order": 2,
-    "content": {
-      "topic": "在餐厅点餐",
-      "difficulty": "intermediate"
-    },
-    "createdAt": "2026-01-15T08:30:00Z",
-    "updatedAt": "2026-01-15T08:30:00Z"
-  }
-]
-```
-
-**测试类型说明:**
-
-| 类型 | 说明 |
-|------|------|
-| `choice` | 选择题 |
-| `qa` | 问答题 |
-| `open_dialogue` | 开放式对话测试 |
-| `fill_blank` | 填空题（Pattern Drill） |
-| `guided_roleplay` | 情景再现题 |
-| `vocab_activation` | 词汇激活题 |
-
----
 
 ## 短语API
 
@@ -978,6 +1000,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.1 | 2026-12-07 | 删除 /api/scenes/[id]/tests 接口（scene_tests 表已移除），接口清单同步更新 | AI |
+| v2.0 | 2026-12-07 | 新增主题API：GET /api/topics 与 GET /api/topics/[id] | AI |
 | v1.9 | 2026-12-07 | 新增 /api/expression-alternatives（含失败/空结果三态）；/api/utterance-analysis 不再生成 alternatives，恒返回空数组 | AI |
 | v1.8 | 2026-12-06 | 新增单句分析(/api/utterance-analysis)与翻译(/api/translate)接口；发音评估补充音素级反馈；ai-dialogue 补充单句分析输出 | AI |
 | v1.7 | 2026-03-08 | 更新 QA_Pair 字段名：speakerText→triggerText, responses→followUps, qaType→learnRequirement；新增 dialogueMode, triggerSpeakerRole, scenarioHintCn 字段 | AI |

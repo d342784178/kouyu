@@ -166,7 +166,7 @@ const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
 
 ```typescript
 // 优先使用联合类型替代枚举
-type TestType = 'choice' | 'qa' | 'open_dialogue'
+type PracticeType = 'choice' | 'qa' | 'fill_blank'
 
 // 如需使用枚举，使用const enum
 const enum HttpStatus {
@@ -280,8 +280,6 @@ export type PhraseExample = typeof phraseExamples.$inferSelect
 export type NewPhraseExample = typeof phraseExamples.$inferInsert
 export type Scene = typeof scenes.$inferSelect
 export type NewScene = typeof scenes.$inferInsert
-export type SceneTest = typeof sceneTests.$inferSelect
-export type NewSceneTest = typeof sceneTests.$inferInsert
 ```
 
 ### API类型定义

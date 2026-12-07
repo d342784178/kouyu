@@ -248,12 +248,10 @@ prepare/
 └── scene/                        # 场景数据准备
     ├── data/                     # 场景数据和音频
     │   ├── scenes_final.json           # 最终场景数据
-    │   ├── scene_tests.json            # 测试题数据
     │   └── audio/                # 场景音频文件
     │       └── dialogues/        # 对话音频
     ├── scripts/                  # 数据处理脚本
     │   ├── scene-manager.ts             # 场景管理主脚本
-    │   ├── generate-scene-tests.ts      # 生成测试数据
     │   ├── generate_scenes_100.js       # 生成100个场景
     │   └── generate_scene_audio.py      # 生成音频文件
     └── README.md                 # 场景数据说明

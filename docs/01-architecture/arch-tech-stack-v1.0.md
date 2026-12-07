@@ -128,7 +128,6 @@
 - `scenes` - 场景数据
 - `phrases` - 短语数据
 - `phrase_examples` - 短语示例
-- `scene_tests` - 场景测试
 
 ### 文件存储
 

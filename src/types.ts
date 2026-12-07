@@ -187,20 +187,6 @@ export interface WordFeedback {
   feedback?: string;
 }
 
-/**
- * 场景测试题目联合类型（扩展现有题型，新增 fill_blank、guided_roleplay、vocab_activation）
- * 与数据库 scene_tests 表对应，type 字段标识题型
- */
-export interface SceneTest {
-  id: string;
-  sceneId: string;
-  /** 题目类型：现有题型 + 新增题型 */
-  type: 'choice' | 'qa' | 'open_dialogue' | 'fill_blank' | 'guided_roleplay' | 'vocab_activation';
-  /** 题目顺序 */
-  order: number;
-  /** 题目内容，根据 type 对应不同的 content 结构 */
-  content: unknown;
-}
 
 // ============================================================
 // 场景学习增强模块 - 新增接口定义

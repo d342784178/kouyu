@@ -48,17 +48,6 @@ export const scenes = pgTable('scenes', {
 })
 
 
-// 场景测试表（通过场景详情id关联到场景详情表）
-export const sceneTests = pgTable('scene_tests', {
-  id: text('id').primaryKey(),
-  sceneId: text('scene_id').notNull().references(() => scenes.id),
-  type: text('type').notNull(), // 测试类型（choice/qa/open_dialogue）
-  order: integer('order').notNull(), // 题目顺序
-  content: jsonb('content').notNull(), // 题目内容
-  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`)
-})
-
 
 // 主题表（L2 信息架构：分类 → 主题 → 场景 → 具体场景）
 export const topics = pgTable('topics', {
@@ -89,8 +78,6 @@ export type PhraseExample = typeof phraseExamples.$inferSelect
 export type NewPhraseExample = typeof phraseExamples.$inferInsert
 export type Scene = typeof scenes.$inferSelect
 export type NewScene = typeof scenes.$inferInsert
-export type SceneTest = typeof sceneTests.$inferSelect
-export type NewSceneTest = typeof sceneTests.$inferInsert
 
 
 // 子场景表（新增）

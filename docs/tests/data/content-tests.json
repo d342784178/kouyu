@@ -23,8 +23,8 @@
     },
     {
       "id": "Q004",
-      "question": "根据数据库设计文档，scene_tests 表的 type 字段支持哪三种测试类型？",
-      "expectedAnswer": "choice、qa、open_dialogue",
+      "question": "根据数据库设计文档，sub_scene_practice_questions 表通过哪个字段关联子场景？",
+      "expectedAnswer": "sub_scene_id",
       "score": 5
     },
     {
@@ -101,8 +101,8 @@
     },
     {
       "id": "Q017",
-      "question": "根据数据库设计文档，scene_tests 表的 id 字段格式是什么？",
-      "expectedAnswer": "test_{scene_id}_{number}",
+      "question": "根据数据库设计文档，qa_pairs 表的 id 字段格式是什么？",
+      "expectedAnswer": "{sub_scene_id}_qa_{n}",
       "score": 5
     },
     {

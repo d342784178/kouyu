@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { callLLMForScene, Message } from '@/lib/llm'
 import { db } from '@/lib/db'
-import { sceneTests, scenes } from '@/lib/db/schema'
+import { scenes } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 
 // ==================== 类型定义 ====================
@@ -22,7 +22,7 @@ interface QuestionAnalysisResult {
 // ==================== 主入口 ====================
 
 /**
- * 题目分析接口 - 带缓存
+ * 题目分析接口
  * 用于分析测试题目，提取场景、角色、对话目标
  */
 export async function POST(request: Request) {
@@ -30,9 +30,9 @@ export async function POST(request: Request) {
   
   try {
     const body = await request.json()
-    const { topic, testId, sceneId, sceneName } = body
+    const { topic, sceneId, sceneName } = body
 
-    console.log('[题目分析] 收到请求:', { topic, testId, sceneId })
+    console.log('[题目分析] 收到请求:', { topic, sceneId })
 
     if (!topic) {
       return NextResponse.json(
@@ -44,18 +44,8 @@ export async function POST(request: Request) {
     // 获取场景名称
     const finalSceneName = await getSceneName(sceneId, sceneName)
     
-    // 检查缓存
-    const cached = await checkCache<QuestionAnalysisResult>(testId, 'questionAnalysis')
-    if (cached) {
-      console.log('[题目分析] 返回缓存结果')
-      return NextResponse.json(cached)
-    }
-
     // 调用LLM进行分析
     const result = await analyzeQuestionWithLLM(topic, finalSceneName)
-    
-    // 保存到缓存
-    await saveCache(testId, 'questionAnalysis', result)
 
     console.log('[题目分析] 完成:', Date.now() - startTime, 'ms')
     return NextResponse.json(result)
@@ -86,54 +76,6 @@ async function getSceneName(sceneId?: string, fallbackName?: string): Promise<st
   }
 }
 
-/**
- * 检查缓存
- */
-async function checkCache<T>(testId: string | undefined, cacheKey: string): Promise<T | null> {
-  if (!testId) return null
-  
-  try {
-    const cachedTest = await db.query.sceneTests.findFirst({
-      where: eq(sceneTests.id, testId)
-    })
-    
-    const content = cachedTest?.content as any
-    if (content?.[cacheKey]) {
-      console.log(`[题目分析] 命中缓存: ${cacheKey}`)
-      return { ...content[cacheKey], cached: true } as T
-    }
-  } catch (err) {
-    console.error('[题目分析] 检查缓存失败:', err)
-  }
-  
-  return null
-}
-
-/**
- * 保存到缓存
- */
-async function saveCache(testId: string | undefined, cacheKey: string, data: any): Promise<void> {
-  if (!testId) return
-  
-  try {
-    const cachedTest = await db.query.sceneTests.findFirst({
-      where: eq(sceneTests.id, testId)
-    })
-    
-    if (cachedTest) {
-      const currentContent = (cachedTest.content as any) || {}
-      await db
-        .update(sceneTests)
-        .set({
-          content: { ...currentContent, [cacheKey]: data }
-        })
-        .where(eq(sceneTests.id, testId))
-      console.log(`[题目分析] 缓存保存成功: ${cacheKey}`)
-    }
-  } catch (err) {
-    console.error('[题目分析] 保存缓存失败:', err)
-  }
-}
 
 /**
  * 调用LLM分析题目
