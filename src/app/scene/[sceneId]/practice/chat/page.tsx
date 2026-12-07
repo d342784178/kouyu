@@ -16,6 +16,7 @@ import {
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
+import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-client'
 import { newMessageId } from '@/lib/chat/message'
 
 interface SceneInfo {
@@ -65,7 +66,7 @@ export default function ChatPage() {
   const [currentRound, setCurrentRound] = useState(0)
   const [maxRounds] = useState(7)
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
-  const { playUrl, playingId: playingMessageId } = useVoicePractice()
+  const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice()
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)
@@ -76,6 +77,7 @@ export default function ChatPage() {
   const isInitializedRef = useRef<boolean>(false)
   // 语音捕获的 PCM 按识别文本缓存（发音评估异步，用文本对上 analysis）
   const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string }>>(new Map())
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     messagesRef.current = messages
@@ -84,6 +86,9 @@ export default function ChatPage() {
   useEffect(() => {
     currentRoundRef.current = currentRound
   }, [currentRound])
+
+  // 卸载时中止在途 SSE 请求并停掉朗读队列，避免切页后继续读取/Audio/setState 泄漏。
+  useEffect(() => () => { abortRef.current?.abort(); stopSpeech() }, [stopSpeech])
 
   const handleVoiceInput = async (transcript: string) => {
     if (!transcript.trim()) return
@@ -131,8 +136,8 @@ export default function ChatPage() {
         nextRound
       )
 
-      const completeHistory = [...updatedMessages, assistantMessage]
-      setMessages(completeHistory)
+      // assistant 消息已由 generateAssistantMessage 以打字机容器插入并逐字更新，
+      // 此处不再追加，避免同一条消息出现两次。
       setCurrentRound(nextRound)
 
       // 合并文本分析 + 发音评估到对应用户消息（函数式更新避免与 setMessages 竞态）
@@ -318,12 +323,16 @@ export default function ChatPage() {
     }
   }
 
+  /**
+   * 流式生成助手消息：LLM 逐字 → 打字机上屏 → 按句 TTS → 按序播放，三段重叠。
+   */
   const generateAssistantMessage = async (
     prompt: string,
     conversationHistory: Message[],
     round: number
   ): Promise<{ message: Message; isEnd: boolean; isComplete?: boolean }> => {
     setIsGeneratingResponse(true)
+    const messageId = newMessageId()
 
     try {
       const updatedHistory = conversationHistory.map(msg => ({
@@ -348,33 +357,65 @@ export default function ChatPage() {
         difficultyLevel
       }
 
+      let streamedText = ''
+      const errorBox: { message: string | null } = { message: null }
+      // 用对象容器承载结果：TS 不会把闭包内赋值收窄成 never
+      const resultBox: { value: { message: string; isEnd: boolean; isComplete?: boolean } | null } = { value: null }
+
+      // 先插入空 assistant 消息作为打字机容器
+      setMessages(prev => [...prev, {
+        id: messageId, role: 'assistant', content: '', timestamp: Date.now(),
+      }])
+
+      const updateText = (fullText: string) => {
+        streamedText = fullText
+        setMessages(prev => prev.map(m => m.id === messageId ? { ...m, content: fullText } : m))
+      }
+
+      const narration = voiceEnabled ? startStreaming(updateText) : null
+      const controller = new AbortController()
+      abortRef.current = controller
       const response = await fetch('/api/open-test/continue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(apiRequest),
+        signal: controller.signal,
       })
 
-      const data = await response.json()
+      await runStreamingNarration(
+        response,
+        {
+          onDone: (data) => {
+            resultBox.value = data
+            updateText(data.message)
+          },
+          onError: (message) => {
+            errorBox.message = message
+            console.error('[chat] 流式生成失败:', message)
+          },
+        },
+        narration ?? {
+          push: (chunk: string) => updateText(streamedText + chunk),
+          finish: async () => {},
+          abort: () => {},
+          isAborted: () => false,
+        },
+        controller.signal
+      )
 
-      if (!response.ok) {
-        throw new Error(data.error || '大模型 API 调用失败')
-      }
-
-      const assistantMessage = {
-        id: newMessageId(),
-        role: 'assistant' as const,
-        content: data.message,
-        audioUrl: data.audioUrl,
-        timestamp: Date.now(),
-      }
-
+      // 只有拿到有效 done 才算成功；半截 delta 不能当完整回复，否则对话会带着残缺文本继续。
+      if (!resultBox.value) throw new Error(errorBox.message || '未收到有效回复')
       return {
-        message: assistantMessage,
-        isEnd: data.isEnd || false,
-        isComplete: data.isComplete || false
+        message: { id: messageId, role: 'assistant', content: resultBox.value.message, timestamp: Date.now() },
+        isEnd: resultBox.value.isEnd || false,
+        isComplete: resultBox.value.isComplete || false,
       }
     } catch (err) {
       console.error('生成助手消息失败:', err)
+      // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
+      setMessages(prev => prev.map(m => m.id === messageId
+        ? { ...m, content: '抱歉，回复生成失败，请再试一次。' }
+        : m))
       throw err
     } finally {
       setIsGeneratingResponse(false)

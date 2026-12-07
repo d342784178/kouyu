@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getAudioUrl } from '@/lib/audioUrl'
+import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import type { FollowUp, PronunciationAssessmentResult, WordFeedback } from '@/types'
 
@@ -190,7 +191,6 @@ export default function SpeakingPractice({
   const [recognizedText, setRecognizedText] = useState('')
   const [feedbackMsg, setFeedbackMsg] = useState('')
   const [pronunciationResult, setPronunciationResult] = useState<PronunciationAssessmentResult | null>(null)
-  const demoAudioRef = useRef<HTMLAudioElement | null>(null)
   const prevStateRef = useRef<PracticeState>(isCompleted ? 'completed' : 'idle')
 
   // 获取第一个回答作为发音评估的目标文本
@@ -203,16 +203,12 @@ export default function SpeakingPractice({
     }
   }, [isCompleted])
 
+  // 示范音频走共享播放层：与 AI 朗读共用全局互斥，切页/重录时统一由 stopSpeech 管理。
   const playDemoAudio = useCallback(() => {
     if (!demoAudioUrl) return
     const url = getAudioUrl(demoAudioUrl)
     if (!url) return
-    if (!demoAudioRef.current) {
-      demoAudioRef.current = new Audio(url)
-    } else {
-      demoAudioRef.current.src = url
-    }
-    demoAudioRef.current.play().catch(() => {})
+    playAudioUrl(url, { key: 'demo-' + demoAudioUrl })
   }, [demoAudioUrl])
 
   const handleVoiceInput = useCallback(

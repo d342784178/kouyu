@@ -10,6 +10,9 @@
  * - 服务端已生成音频的链路传 audioUrl（playAudioUrl）
  * - 未预生成的链路传 text（ensureSpeechUrl → playAudioUrl）
  * 播放互斥在这里统一处理，替代各页面各写一份 audioElement + playingMessageId。
+ *
+ * 排队不在这里：多句按序播放是 createNarration 的职责（队列唯一真源），
+ * 本模块只做单条播放 + 缓存 + 互斥。
  */
 import { generateSpeech } from './tts-client'
 
@@ -45,13 +48,18 @@ export async function ensureSpeechUrl(
   return url
 }
 
-/** 停止当前播放并清除活动 key。 */
-export function stopSpeech(): void {
+/** 内部原语：只停当前音频，不碰队列（避免队列 clearCurrent 递归）。 */
+function stopCurrentAudio(): void {
   if (activeAudio) {
     try { activeAudio.pause() } catch { /* 已释放 */ }
     activeAudio = null
   }
   activeKey = null
+}
+
+/** 公开停止 API：停当前音频。多句队列的清空由 createNarration.abort 负责。 */
+export function stopSpeech(): void {
+  stopCurrentAudio()
 }
 
 export interface PlayAudioOptions {
@@ -60,6 +68,8 @@ export interface PlayAudioOptions {
   rate?: number
   /** 播放状态变化回调（开始/暂停/结束/失败）。 */
   onStateChange?: (playingKey: string | null) => void
+  /** 播放结束（含失败）回调，供播放队列推进下一句。 */
+  onDone?: () => void
 }
 
 /**
@@ -68,13 +78,13 @@ export interface PlayAudioOptions {
  */
 export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boolean {
   if (typeof Audio === 'undefined' || !url) return false
-  const { key = url, rate = 1, onStateChange } = options
+  const { key = url, rate = 1, onStateChange, onDone } = options
   if (activeKey === key && activeAudio && !activeAudio.paused) {
-    stopSpeech()
+    stopCurrentAudio()
     onStateChange?.(null)
     return false
   }
-  stopSpeech()
+  stopCurrentAudio()
   const audio = new Audio(url)
   audio.playbackRate = rate
   activeAudio = audio
@@ -83,14 +93,17 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
   audio.onended = () => {
     if (activeAudio === audio) { activeAudio = null; activeKey = null }
     onStateChange?.(null)
+    onDone?.()
   }
   audio.onerror = () => {
     if (activeAudio === audio) { activeAudio = null; activeKey = null }
     onStateChange?.(null)
+    onDone?.()
   }
   audio.play().catch(() => {
     if (activeAudio === audio) { activeAudio = null; activeKey = null }
     onStateChange?.(null)
+    onDone?.()
   })
   return true
 }

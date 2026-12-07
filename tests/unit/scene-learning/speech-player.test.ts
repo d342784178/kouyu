@@ -103,4 +103,5 @@ describe('speech-player 能力层', () => {
     stopSpeech()
     expect(MockAudio.instances[0].pause).toHaveBeenCalled()
   })
+
 })

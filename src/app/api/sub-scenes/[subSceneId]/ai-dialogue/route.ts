@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
-import { callLLMForScene } from '@/lib/llm'
+import { callLLMForScene, callLLMStreamForScene } from '@/lib/llm'
+import { createSSEResponse } from '@/lib/scene-learning/sse-server'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
 import { normalizeEvaluationResult } from '@/lib/scene-learning/evaluation'
 import { DEFAULT_MAX_TURNS, acceptCoverage, buildRubric, isGoalAchieved, isTurnsExhausted, nextUncovered } from '@/lib/scene-learning/dialogue'
@@ -123,7 +124,7 @@ export async function POST(
       '只回一句到两句自然的英文，口语化，不超过 25 个词。',
       '只能使用对话历史里学习者真正提供过的信息，不要编造房型、天数、航班号、姓名等细节；需要这些信息就用问句向学习者索取。',
       '学习者刚提供过的信息不要重复索要；顺着他的话往下推进，必要时问下一个还没聊到的点。',
-      '只返回 JSON：{"aiMessage":"AI 的下一句英文"}',
+      '直接输出 AI 的下一句英文台词，不要 JSON、不要引号、不要任何解释或前后缀。',
     ].join('\n')
 
     const generateUserText = [
@@ -133,30 +134,39 @@ export async function POST(
     ].join('\n\n')
 
     const t0 = Date.now()
-    const [judgeResult, generateResult] = await Promise.all([
-      callLLMForScene('question-evaluation', [
+
+    // 判定一次性、生成流式，两者并行；生成的每个 token 实时推给客户端打字机，
+    // 判定结果先算好，等生成流结束后一起发结构化 done 事件。
+    return createSSEResponse(async (write) => {
+      const judgePromise = callLLMForScene('question-evaluation', [
         { role: 'system' as const, content: judgeSystemText },
         { role: 'user' as const, content: judgeUserText },
       ], 0, 500).then((r) => {
         console.log('[ai-dialogue] 判定耗时 ' + (Date.now() - t0) + 'ms')
         return r
-      }),
-      callLLMForScene('dialogue-generation', [
+      }).catch(() => null)
+
+      let generatedText = ''
+      const generatePromise = callLLMStreamForScene('dialogue-generation', [
         { role: 'system' as const, content: generateSystemText },
         { role: 'user' as const, content: generateUserText },
-      ], 0.7, 200).then((r) => {
+      ], (chunk) => {
+        generatedText += chunk
+        write.sendText('delta', chunk)
+      }, 0.7, 200).then(() => {
         console.log('[ai-dialogue] 生成耗时 ' + (Date.now() - t0) + 'ms')
-        return r
-      }),
-    ])
+      }).catch((err) => {
+        console.error('[ai-dialogue] 生成流失败:', err)
+      })
 
-    const parsed = extractJsonObject<{
-      covered?: unknown
-      evaluation?: unknown
-    }>(judgeResult.content, 'covered')
-    const genParsed = extractJsonObject<{ aiMessage?: unknown }>(generateResult.content, 'aiMessage')
+      const [judgeResult] = await Promise.all([judgePromise, generatePromise])
 
-    // 覆盖只在"证据能在学习者原话里逐字找到"时才成立：
+      const parsed = extractJsonObject<{
+        covered?: unknown
+        evaluation?: unknown
+      }>(judgeResult?.content ?? '', 'covered')
+
+      // 覆盖只在"证据能在学习者原话里逐字找到"时才成立：
     // 模型申报 → 服务端核对 → 才允许计入。纯应答句一律不计。
     const coverageResult = acceptCoverage({
       existingIds: covered,
@@ -179,20 +189,17 @@ export async function POST(
       source: 'llm',
       evaluated: hasEvaluation,
       fallbackPass: newlyCovered.length > 0,
-      raw: judgeResult.content,
+      raw: judgeResult?.content ?? '',
     })
 
     const goalAchieved = isGoalAchieved(allCovered, serverRubric)
     const exhausted = isTurnsExhausted(turnCount + 1, effectiveMaxTurns)
-    // 完成判定只由服务端算：目标全覆盖 + 已耗尽轮次。
-    // 不再接受 LLM 自报 isComplete——那会让模型用"我觉得聊完了"提前结束对话。
     const isComplete = goalAchieved || exhausted
 
     const next = nextUncovered(allCovered, serverRubric)
-    // 兜底话术必须是纯英文：goal 是中文教学元信息，绝不能拼进给学生的英文对话。
-    // 覆盖清单已在 UI 展示，兜底只需一句自然追问让学生继续说。
-    const aiMessage = typeof genParsed?.aiMessage === 'string' && genParsed.aiMessage.trim()
-      ? genParsed.aiMessage.trim()
+    const cleanedGenerated = generatedText.trim().replace(/^["']|["']$/g, '')
+    const aiMessage = cleanedGenerated
+      ? cleanedGenerated
       : !hasEvaluation
         ? "Sorry, I didn't quite catch that. Could you say it again?"
         : goalAchieved
@@ -207,7 +214,8 @@ export async function POST(
       isComplete,
       evaluation,
     }
-    return NextResponse.json(response, { status: 200 })
+    write.send('done', response)
+    })
   } catch (error) {
     console.error('[POST /api/sub-scenes/' + subSceneId + '/ai-dialogue] 处理失败:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

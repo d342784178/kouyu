@@ -9,6 +9,7 @@ import type { ChatTone } from '@/components/chat/ChatBubble'
 import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
 import { normalizeExpressionAnalysis } from '@/lib/scene-learning/utterance'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
+import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-client'
 import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
@@ -164,7 +165,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const audioByTextRef = useRef<Map<string, CapturedAudio>>(new Map())
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const conversationHistoryRef = useRef<{ role: 'ai' | 'user'; text: string }[]>([])
+  const conversationHistoryRef = useRef<{ id: string; role: 'ai' | 'user'; text: string }[]>([])
   const isProcessingRef = useRef(false)
   const coveredOnceRef = useRef<Set<string>>(new Set())
   const coveredAfterHintRef = useRef<Set<string>>(new Set())
@@ -180,7 +181,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const addMessage = useCallback((role: 'ai' | 'user', text: string, isHint = false, isGoalHint = false) => {
     const msg: ChatMessage = { id: genId(), role, text, isHint, isGoalHint }
     setMessages((prev) => [...prev, msg])
-    conversationHistoryRef.current.push({ role, text })
+    conversationHistoryRef.current.push({ id: msg.id, role, text })
     return msg
   }, [])
 
@@ -205,7 +206,11 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   }, [rubric])
 
   // 能力层：自动朗读 + 发音评估（与自主练习共用同一实现）
-  const { assess, speak } = useVoicePractice()
+  const { assess, speak, startStreaming, stop: stopSpeech } = useVoicePractice()
+  const abortRef = useRef<AbortController | null>(null)
+
+  // 卸载时中止在途 SSE 并停掉朗读队列，避免切页后继续读取/合成/播放与 setState 泄漏。
+  useEffect(() => () => { abortRef.current?.abort(); stopSpeech() }, [stopSpeech])
 
   const assessPronunciation = useCallback(async (analysisId: string, pcmBlob: Blob, transcript: string, playableUrl?: string, covered: string[] = []) => {
     const analysis = utteranceRef.current.get(analysisId)
@@ -231,30 +236,70 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     if (isProcessingRef.current) return
     isProcessingRef.current = true
     setIsAITyping(true)
+    let aiMsgId: string | null = null
     try {
       const body = {
         userMessage,
-        conversationHistory: conversationHistoryRef.current,
+        // 浅拷贝：后续 addMessage 会往 ref 里 push 打字机占位消息，不能污染本次请求体
+        conversationHistory: conversationHistoryRef.current.map(({ role, text }) => ({ role, text })),
         sceneGoal,
         rubric,
         coveredQaIds: Array.from(new Set([...coveredOnceRef.current, ...coveredAfterHintRef.current])),
         turnCount,
         maxTurns: DEFAULT_MAX_TURNS,
       }
-      const res = await fetch('/api/sub-scenes/' + subSceneId + '/ai-dialogue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) throw new Error('API 请求失败')
-      const data = await res.json() as {
+      // 打字机容器：先插一条空 AI 消息，流式 delta 逐字填进去
+      const aiMsg = addMessage('ai', '')
+      aiMsgId = aiMsg.id
+      let streamedText = ''
+      // 结果容器：done 事件写入（避免闭包变量被 TS 收窄成 never）
+      const resultBox: { value: {
         coveredQaIds: string[]
         newCoverage?: { qaId: string; evidence: string; turn: number }[]
         nextFocus?: { id: string; hint: string }
         aiMessage: string
         isComplete: boolean
         evaluation: EvaluationResult
+      } | null } = { value: null }
+
+      const updateText = (fullText: string) => {
+        streamedText = fullText
+        setMessages(prev => prev.map(m => m.id === aiMsg.id ? { ...m, text: fullText } : m))
+        // 按稳定 id 同步写回 ref，不依赖"最后一条空消息"猜测；流中断也不会污染历史。
+        const h = conversationHistoryRef.current.find(m => m.id === aiMsg.id)
+        if (h) h.text = fullText
       }
+      const narration = startStreaming(updateText)
+      const controller = new AbortController()
+      abortRef.current = controller
+
+      const res = await fetch('/api/sub-scenes/' + subSceneId + '/ai-dialogue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+      await runStreamingNarration<{
+        coveredQaIds: string[]
+        newCoverage?: { qaId: string; evidence: string; turn: number }[]
+        nextFocus?: { id: string; hint: string }
+        aiMessage: string
+        isComplete: boolean
+        evaluation: EvaluationResult
+      }>(
+        res,
+        {
+          onDone: (data) => {
+            resultBox.value = data
+            updateText(data.aiMessage)
+          },
+          onError: (message) => console.error('[ai-dialogue] 流式失败:', message),
+        },
+        narration,
+        controller.signal
+      )
+      if (!resultBox.value) throw new Error('AI 对话流式响应为空')
+      const data = resultBox.value
       const evaluation = data.evaluation
       const newlyCovered: string[] = data.coveredQaIds.filter((id) => !coveredOnceRef.current.has(id) && !coveredAfterHintRef.current.has(id))
 
@@ -313,15 +358,21 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         return
       }
 
-      const aiMsg = addMessage('ai', data.aiMessage)
-      // 能力层：AI 回复自动朗读（服务端未预生成音频，依据文本实时合成）
-      speak(data.aiMessage, aiMsg.id)
+      // AI 消息已在流开始时插入并由打字机逐字更新，朗读由 narration 流水线负责。
       const coveredThisTurn = newlyCovered.length > 0 || evaluation.passed
       if (coveredThisTurn) setWasHinted(false)
       wasHintedRef.current = coveredThisTurn ? false : wasHintedRef.current
     } catch (err) {
       setIsAITyping(false)
-      addMessage('ai', 'Sorry, could you say that again?', true)
+      // 流失败：修正本次占位消息，而不是再插一条，避免历史里留下空 AI 消息污染下一轮。
+      const fallback = 'Sorry, could you say that again?'
+      if (aiMsgId) {
+        setMessages(prev => prev.map(m => m.id === aiMsgId ? { ...m, text: fallback } : m))
+        const h = conversationHistoryRef.current.find(m => m.id === aiMsgId)
+        if (h) h.text = fallback
+      } else {
+        addMessage('ai', fallback, true)
+      }
       setWasHinted(true)
       wasHintedRef.current = true
     } finally {
