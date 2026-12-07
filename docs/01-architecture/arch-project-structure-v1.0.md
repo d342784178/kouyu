@@ -64,7 +64,7 @@ kouyu/
 |------|------|----------|
 | `api/scenes/` | 场景相关 API | `route.ts`, `categories/route.ts`, `[id]/route.ts`, `[id]/tests/route.ts` |
 | `api/phrases/` | 短语相关 API | `route.ts`, `[id]/route.ts` |
-| `api/open-test/` | 开放式测试 API | `initiate/`, `chat/`, `analyze/`, `audio/[id]/` |
+| `api/open-test/` | 开放式测试 API | `initiate/`, `continue/`（SSE 流式）, `chat/`, `analyze/`, `speech/`, `conversation-analysis/`, `audio/[id]/` |
 | `api/fill-blank/` | 填空测试 API | `evaluate/route.ts`, `evaluate-pattern/route.ts` |
 | `api/shadowing/` | 跟读评测 API | `evaluate/route.ts` |
 | `api/guided-roleplay/` | 情景再现评测 API | `evaluate/route.ts` |
@@ -122,6 +122,13 @@ kouyu/
 | scene-learning/utterance.ts | 表达归一化 / 发音参考对齐 / JSON 提取 | `scene-learning/utterance.ts` |
 | scene-learning/utterance-analysis-client.ts | 单句分析 + 发音评估客户端 | `scene-learning/utterance-analysis-client.ts` |
 | scene-learning/tts-client.ts | 老师 TTS 客户端 | `scene-learning/tts-client.ts` |
+| scene-learning/useVoicePractice.ts | 语音练习共享 hook（单条播放 / 句子级流式朗读 / 发音评估） | `scene-learning/useVoicePractice.ts` |
+| scene-learning/sentence-segmenter.ts | 句子切分器（缩写/引号/跨 chunk 边界处理，纯逻辑） | `scene-learning/sentence-segmenter.ts` |
+| scene-learning/speech-queue.ts | 顺序播放队列（generation 代数防止旧回调乱入，纯逻辑） | `scene-learning/speech-queue.ts` |
+| scene-learning/sse-client.ts | SSE 文本流解析（有状态 buffer + 多字节 flush，纯逻辑） | `scene-learning/sse-client.ts` |
+| scene-learning/sse-server.ts | SSE 响应构造器（带心跳，统一事件编码） | `scene-learning/sse-server.ts` |
+| scene-learning/streaming-narration.ts | 朗读流水线编排（切句 → 串行合成 → 按序播放；依赖注入） | `scene-learning/streaming-narration.ts` |
+| scene-learning/streaming-narration-client.ts | 流式朗读客户端（读 SSE → 驱动流水线，支持 AbortSignal） | `scene-learning/streaming-narration-client.ts` |
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 
 ---
@@ -372,6 +379,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2026-12-07 | 新增 6 个流式朗读能力层模块（切句/队列/SSE 编解码/编排）、useVoicePractice hook 与 open-test/continue SSE 路由；开放测试路由表补充 continue/speech/conversation-analysis | AI |
 | v1.7 | 2026-12-07 | 新增 expression-alternatives 路由、ChatBubble 公共件、chat/message 与 scene-learning 三个纯函数模块；更新 useTeacherSpeech 缓存说明 | AI |
 | v1.6 | 2026-12-06 | 新增单句分析、翻译、语音识别路由说明 | AI |
 | v1.5 | 2026-03-07 | 新增 useSpeechRecognition hook 说明 | AI |

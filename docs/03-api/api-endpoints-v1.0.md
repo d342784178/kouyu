@@ -41,7 +41,7 @@
 | 主题 | `/api/topics` | 主题列表、主题详情（L2 主题层） |
 | 场景 | `/api/scenes` | 场景列表、详情、测试题 |
 | 短语 | `/api/phrases` | 短语列表、详情 |
-| 开放式测试 | `/api/open-test` | 对话初始化、交互、分析 |
+| 开放式测试 | `/api/open-test` | 对话初始化、流式对话（SSE）、分析、语音生成 |
 | 音频 | `/api/audio` | 音频代理、语音生成 |
 | 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK，含音素级反馈） |
 | 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
@@ -425,6 +425,48 @@ interface ChatRequest {
   "round": 2
 }
 ```
+
+---
+
+### POST /api/open-test/continue
+
+流式角色扮演对话（SSE）。LLM 逐 token 生成，服务端实时推送；按句切分、逐句 TTS 与按序播放由客户端流水线负责。
+
+#### 请求体
+
+```typescript
+interface ContinueRequest {
+  conversation: Array<{ role: 'user' | 'assistant'; content: string }>
+  difficultyLevel: string
+  scene?: string
+  aiRole?: string
+  userRole?: string
+  dialogueGoal?: string
+  round: number
+  maxRounds: number
+}
+```
+
+#### 响应（text/event-stream）
+
+```text
+event: delta
+data: Sure
+
+event: delta
+data: ! Would you like any drinks?
+
+event: done
+data: {"message":"Sure! Would you like any drinks?","isEnd":false,"isComplete":false,"round":3}
+```
+
+> `delta` 的 data 是原始文本（非 JSON 字符串）；`done`/`error` 的 data 是 JSON。每 15s 发送心跳注释行保持连接。
+
+| 事件 | data 格式 | 说明 |
+|------|-----------|------|
+| delta | 原始文本 | AI 回复文本增量，逐字上屏并喂给切句器 |
+| done | JSON | `{ message, isEnd, isComplete, round }`，round 为下一轮轮次 |
+| error | JSON | `{ message }`，生成失败时发送 |
 
 ---
 
@@ -1000,6 +1042,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.2 | 2026-12-07 | `open-test/continue` 与 `sub-scenes/.../ai-dialogue` 改为 SSE 流式响应，新增 delta/done/error 事件契约说明；更新 ai-dialogue 目标驱动请求/响应结构 | AI |
 | v2.1 | 2026-12-07 | 删除 /api/scenes/[id]/tests 接口（scene_tests 表已移除），接口清单同步更新 | AI |
 | v2.0 | 2026-12-07 | 新增主题API：GET /api/topics 与 GET /api/topics/[id] | AI |
 | v1.9 | 2026-12-07 | 新增 /api/expression-alternatives（含失败/空结果三态）；/api/utterance-analysis 不再生成 alternatives，恒返回空数组 | AI |
@@ -1145,7 +1188,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### POST /api/sub-scenes/[subSceneId]/ai-dialogue
 
-调用 GLM-4-Flash 判断用户回应是否语义匹配当前 QA_Pair，并推进对话。
+目标驱动多回合对话（SSE 流式）。判定与生成并行：一次性判定覆盖点并评估表达，AI 台词逐 token 流式推送；客户端把文本增量同时喂给打字机与按句 TTS 流水线。
 
 #### 路径参数
 
@@ -1157,46 +1200,56 @@ interface GuidedRoleplayEvaluateRequest {
 
 ```json
 {
-  "userMessage": "Just one bag.",
-  "currentQaIndex": 0,
+  "userMessage": "I have a reservation under Smith.",
   "conversationHistory": [
-    { "role": "ai", "text": "How many bags are you checking?" },
-    { "role": "user", "text": "Just one bag." }
-  ]
+    { "role": "ai", "text": "Can I confirm your reservation?" },
+    { "role": "user", "text": "I have a reservation under Smith." }
+  ],
+  "sceneGoal": "向前台确认预订信息",
+  "rubric": [],
+  "coveredQaIds": [],
+  "turnCount": 0,
+  "maxTurns": 6
 }
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| userMessage | string | 是 | 用户本轮输入文字 |
-| currentQaIndex | number | 是 | 当前 QA_Pair 索引（0-based） |
-| conversationHistory | array | 是 | 本轮对话历史 |
+| userMessage | string | 是 | 学习者本轮输入文字 |
+| conversationHistory | array | 是 | 本轮对话历史，`{ role: 'ai' | 'user', text }` |
+| sceneGoal | string | 是 | 场景总目标（中文） |
+| rubric | array | 是 | 评分量规（需覆盖的功能点） |
+| coveredQaIds | string[] | 是 | 已覆盖的功能点 id |
+| turnCount | number | 是 | 当前轮次（从 0 开始） |
+| maxTurns | number | 是 | 最大轮次；服务端钳到上限，不接受客户端自行放宽 |
 
-#### 响应示例
+#### 响应（text/event-stream）
 
-```json
-{
-  "pass": true,
-  "nextQaIndex": 1,
-  "aiMessage": "Are they over 23kg?",
-  "isComplete": false
-}
+```text
+event: delta
+data: Can
+
+event: delta
+data:  I confirm your reservation under Smith?
+
+event: done
+data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"reservation under Smith","turn":1}],"nextFocus":{"id":"qa_3","hint":"我三点到，航班准时。"},"aiMessage":"Can I confirm your reservation under Smith?","isComplete":false,"evaluation":{...}}
 ```
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| pass | boolean | 用户回应是否通过语义匹配 |
-| nextQaIndex | number | 下一个待处理的 QA_Pair 索引 |
-| aiMessage | string? | 下一条 trigger_text 或完成提示 |
-| isComplete | boolean | 是否所有 QA_Pair 已完成 |
+> `delta` 的 data 是原始文本；`done` 的 data 是 JSON。覆盖判定只采信证据能在学习者原话中逐字找到的项；`isComplete = 目标达成 || 轮次用尽`，由服务端判定，不接受 LLM 自报。
+
+| 事件 | data 格式 | 说明 |
+|------|-----------|------|
+| delta | 原始文本 | AI 下一句台词增量 |
+| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus?, aiMessage, isComplete, evaluation }` |
+| error | JSON | `{ message }` |
 
 #### 错误码
 
 | 状态码 | 说明 |
 |--------|------|
-| 400 | currentQaIndex 超出范围 |
+| 400/500 | 请求参数错误 / 服务器内部错误（返回 JSON） |
 | 404 | 子场景不存在或无 QA_Pairs |
-| 500 | 服务器内部错误 |
 
 ---
 
