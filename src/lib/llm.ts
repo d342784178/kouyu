@@ -206,8 +206,14 @@ export async function callLLM(
 
     const data = await response.json()
     const content = data.choices?.[0]?.message?.content || ''
+    const finishReason = data.choices?.[0]?.finish_reason
 
-    console.log('[LLM] 响应内容:', content)
+    // 空内容必须显式暴露：推理模型吃满 max_tokens 时 content 为空，静默返回会让上游误判
+    if (!content.trim()) {
+      console.warn('[LLM] 响应内容为空, finish_reason=' + finishReason + ', usage=' + JSON.stringify(data.usage))
+    }
+
+    console.log('[LLM] 响应内容:', content, '| finish_reason:', finishReason)
     console.log('[LLM] 调用耗时:', Date.now() - startTime, 'ms')
     console.log('[LLM] Token 使用:', data.usage)
 
@@ -386,13 +392,19 @@ export function getModelForScene(sceneType: SceneType): {
   const nvidiaEvaluationModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_EVALUATION, 'z-ai/glm-5.3-flash')
   const nvidiaDialogueModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_DIALOGUE, 'z-ai/glm-5.3-flash')
 
+  // 第一性原理：交互式评估/对话的预算是"内容 token"，而 NVIDIA 池内可用模型已全部是推理模型
+  // （reasoning_tokens 会占满 max_tokens，content 返回空）。空内容会让下游把"没评估"当成
+  // "评估为差"，直接产生假反馈。评估与对话改用 GLM 直连的非推理模型：延迟 3-5s，输出全是内容。
+  const glmEvaluationModel = process.env.GLM_MODEL_EVALUATION || 'glm-4-flash'
+  const glmDialogueModel = process.env.GLM_MODEL_DIALOGUE || glmEvaluationModel
+
   switch (sceneType) {
-    // 问答题评测 - 使用测评模型
+    // 问答题评测 - 使用 GLM 非推理模型（NVIDIA 池已无可用非推理模型）
     case 'question-evaluation':
       return {
-        provider: 'nvidia',
-        model: nvidiaEvaluationModel,
-        quality: 'quality',
+        provider: 'glm',
+        model: glmEvaluationModel,
+        quality: 'fast',
       }
 
     // 开放式测试 - 使用测评模型
@@ -411,11 +423,11 @@ export function getModelForScene(sceneType: SceneType): {
         quality: 'quality',
       }
 
-    // 对话生成 - 使用对话生成模型
+    // 对话生成 - 同样使用 GLM 非推理模型，保证低延迟与完整内容
     case 'dialogue-generation':
       return {
-        provider: 'nvidia',
-        model: nvidiaDialogueModel,
+        provider: 'glm',
+        model: glmDialogueModel,
         quality: 'fast',
       }
 

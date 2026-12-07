@@ -44,19 +44,13 @@ export async function POST(request: Request) {
       '    "natural": true/false,',
       '    "issue": "语法或用词问题（中文，20字以内；无问题填空字符串）",',
       '    "betterExpression": "最推荐的一句更地道英文说法（原句已经很好就重复原句）",',
-      '    "explanation": "为什么这么改（中文，30字以内）",',
-      '    "alternatives": [',
-      '      { "expression": "地道表达1", "scenario": "适用场景说明（中文）" },',
-      '      { "expression": "地道表达2", "scenario": "适用场景说明（中文）" },',
-      '      { "expression": "地道表达3", "scenario": "适用场景说明（中文）" }',
-      '    ]',
+      '    "explanation": "为什么这么改（中文，30字以内）"',
       '  }',
       '}',
       '要求：',
       '1) pass 判断这一轮是否贴合场景并回应了 AI 的提问，答非所问则为 false；',
-      '2) alternatives 给 2-3 个与当前场景相关、语义相近但更地道的说法，每个写清适用场景；',
-      '3) reason、issue、betterExpression、explanation 必须互相一致；',
-      '4) 只返回 JSON，不要有其他内容。',
+      '2) reason、issue、betterExpression、explanation 必须互相一致；',
+      '3) 只返回 JSON，不要有其他内容。',
     ].join('\n')
 
     const userContent = [
@@ -92,7 +86,13 @@ export async function POST(request: Request) {
       semanticPass = Boolean(parsed.pass)
       reason = parsed.reason
       hint = parsed.hint
-      if (parsed.expression) expression = normalizeExpression(parsed.expression)
+      if (parsed.expression) {
+        // 替代表达（学习更多地道表达）不在这条链路生成：
+        // 它只服务于弹层，而多数轮次学生根本不会点开弹层，每轮多花 3-5 秒和一份 token 不值。
+        // 单一真源是 /api/expression-alternatives，弹层打开时按需取一次。
+        // 这里显式清空，避免模型习惯性返回 alternatives 造成两份来源打架。
+        expression = { ...normalizeExpression(parsed.expression), alternatives: [] }
+      }
     } else {
       console.warn('[utterance-analysis] LLM 解析失败，使用兜底分析:', llmResult.content)
     }

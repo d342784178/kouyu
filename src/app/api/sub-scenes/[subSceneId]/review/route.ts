@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
 import { callLLMForScene } from '@/lib/llm'
+import { extractJsonObject } from '@/lib/scene-learning/utterance'
 import type { ReviewRequest, ReviewResponse, ReviewHighlight, FollowUp } from '@/types'
 
-// 禁用 Next.js 数据缓存
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 /**
  * POST /api/sub-scenes/[subSceneId]/review
- * 对 passed=false 的对话条目调用大模型生成更地道的表达建议
- * 使用模型: nvidia/qwen/qwen3-next-80b-a3b-instruct (测评模型)
- * LLM 调用失败时降级返回空 highlights 数组
+ *
+ * 第一性原理：复盘的职责是让每个学习者都知道下一句怎么说得更好，
+ * 而不是按分数决定谁配得到建议。因此本接口对全部对话条目生成建议：
+ * - 未通过的条目：kind=issue，指出问题并给更地道的说法
+ * - 已通过的条目：kind=polish，给出更自然、更得体的替代表达
+ * LLM 失败时逐条降级跳过，不影响其他条目。
  */
 export async function POST(
   request: NextRequest,
@@ -20,98 +23,82 @@ export async function POST(
   const { subSceneId } = params
 
   try {
-    // 解析请求体
     const body: ReviewRequest = await request.json()
-    const { dialogueHistory } = body
+    const { dialogueHistory, sceneGoal } = body
 
-    // 获取子场景信息
     const subScene = await getSubSceneById(subSceneId)
     if (!subScene) {
       return NextResponse.json({ error: 'Sub-scene not found' }, { status: 404 })
     }
 
-    // 筛选出未通过的对话条目
-    const failedEntries = dialogueHistory.filter(entry => !entry.passed)
-
-    // 若无未通过条目，直接返回空 highlights
-    if (failedEntries.length === 0) {
-      const response: ReviewResponse = { highlights: [] }
-      return NextResponse.json(response, { status: 200 })
+    const entries = Array.isArray(dialogueHistory) ? dialogueHistory : []
+    if (entries.length === 0) {
+      return NextResponse.json({ highlights: [] } as ReviewResponse, { status: 200 })
     }
 
-    // 获取问答对数据，用于提供参考回应
     const qaPairs = await getQAPairsBySubSceneId(subSceneId)
-    const qaPairMap = new Map(qaPairs.map(qa => [qa.id, qa]))
+    const qaPairMap = new Map(qaPairs.map((qa) => [qa.id, qa]))
 
-    // 对每个未通过条目调用 LLM 生成建议（并行处理，降级容错）
-    const highlightPromises = failedEntries.map(async (entry): Promise<ReviewHighlight | null> => {
+    const highlightPromises = entries.map(async (entry): Promise<ReviewHighlight | null> => {
       const qa = qaPairMap.get(entry.qaId)
       if (!qa) return null
 
-      // 获取参考回应
-      const followUps: FollowUp[] = Array.isArray(qa.followUps)
-        ? (qa.followUps as FollowUp[])
-        : []
-      const referenceText = followUps.map(r => r.text).join(' / ')
+      const followUps: FollowUp[] = Array.isArray(qa.followUps) ? (qa.followUps as FollowUp[]) : []
+      // 学生该说的话：user_asks 是 triggerText（学生主动），user_responds 是 followUps（学生回应）
+      const userAsks = qa.dialogueMode === 'user_asks'
+      const referenceText = userAsks
+        ? (qa.triggerText || followUps.map((r) => r.text).join(' / '))
+        : followUps.map((r) => r.text).join(' / ')
+      const roleHint = userAsks
+        ? '学生（本场景主动方）说：' + qa.triggerText + (followUps.length ? '；对方回应如：' + followUps.map((r) => r.text).join(' / ') : '')
+        : '对方说：' + qa.triggerText + '；学生（回应方）说，如：' + referenceText
+      const kind = entry.passed ? 'polish' : 'issue'
 
       try {
-        const messages = [
-          {
-            role: 'system' as const,
-            content: `你是英语口语教练，专注于帮助学习者说出更地道的英语表达。
-请分析用户的表达，指出问题并给出更地道的说法。
-返回 JSON 格式：
-{
-  "issue": "问题描述（中文，20字以内）",
-  "betterExpression": "更地道的英文表达"
-}
-只返回 JSON，不要有其他内容。`,
-          },
-          {
-            role: 'user' as const,
-            content: `场景：${subScene.name}
-对方说：${qa.triggerText}（${qa.triggerTextCn}）
-参考回应：${referenceText}
-用户实际说的：${entry.userText}
+        const systemText = [
+          '你是英语口语教练。场景总目标：' + (sceneGoal || subScene.name) + '。',
+          '请分析学习者这句话，并给出一条可操作的改进建议。',
+          '- 若这句话未达成交际目的：指出最主要的问题，并给出更地道的说法（kind=issue）。',
+          '- 若这句话已经达成目的：不要挑毛病，给出在此场景下更自然、更得体的说法（kind=polish）。',
+          '返回 JSON：{"issue":"中文建议（20字以内）","betterExpression":"更地道的英文表达"}',
+          'issue 字段在 polish 类型下写正向提示，不要写批评。只返回 JSON。',
+        ].join('\n')
 
-请分析用户表达的问题，并给出更地道的说法。`,
-          },
+        const userText = [
+          '场景角色：' + roleHint,
+          '学生（学习者）该说的话参考：' + referenceText,
+          '学生实际说：' + (entry.userText || '（未作答）'),
+          '这句话本轮' + (entry.passed ? '已达成目的' : '未达成目的') + '。请给出建议。',
+        ].join('\n')
+
+        const messages = [
+          { role: 'system' as const, content: systemText },
+          { role: 'user' as const, content: userText },
         ]
 
-        const llmResult = await callLLMForScene('question-evaluation', messages, 0.5, 200)
-
-        // 解析 LLM 返回的 JSON
-        const jsonMatch = llmResult.content.match(/\{[\s\S]*\}/)
-        if (!jsonMatch) return null
-
-        const parsed = JSON.parse(jsonMatch[0])
-        if (!parsed.issue || !parsed.betterExpression) return null
+        const llmResult = await callLLMForScene('question-evaluation', messages, 0.5, 220)
+        const parsed = extractJsonObject<{ issue?: string; betterExpression?: string }>(llmResult.content, 'betterExpression')
+        if (!parsed?.betterExpression) return null
 
         return {
           qaId: entry.qaId,
           userText: entry.userText,
-          issue: parsed.issue,
+          issue: parsed.issue || (kind === 'polish' ? '可以更地道' : '表达需要改进'),
           betterExpression: parsed.betterExpression,
+          kind,
+          passed: entry.passed,
         }
       } catch (err) {
-        // 单条 LLM 调用失败时跳过，不影响其他条目
-        console.warn(`[review] qaId=${entry.qaId} LLM 分析失败，跳过:`, err)
+        console.warn('[review] qaId=' + entry.qaId + ' LLM 分析失败，跳过:', err)
         return null
       }
     })
 
-    // 等待所有并行请求完成，过滤掉失败的条目
     const results = await Promise.all(highlightPromises)
-    const highlights: ReviewHighlight[] = results.filter(
-      (h): h is ReviewHighlight => h !== null
-    )
-
-    const response: ReviewResponse = { highlights }
-    return NextResponse.json(response, { status: 200 })
+    const highlights: ReviewHighlight[] = results.filter((h): h is ReviewHighlight => h !== null)
+    return NextResponse.json({ highlights } as ReviewResponse, { status: 200 })
   } catch (error) {
-    // 整体失败时降级返回空 highlights，不影响前端流程
-    console.error(`[POST /api/sub-scenes/${subSceneId}/review] 处理失败，降级返回空结果:`, error)
-    const response: ReviewResponse = { highlights: [] }
-    return NextResponse.json(response, { status: 200 })
+    console.error('[POST /api/sub-scenes/' + subSceneId + '/review] 处理失败，降级返回空结果:', error)
+    return NextResponse.json({ highlights: [] } as ReviewResponse, { status: 200 })
   }
 }

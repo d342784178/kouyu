@@ -287,35 +287,67 @@ export type PracticeQuestion =
  * AI 模拟对话 API 请求体
  * POST /api/sub-scenes/[subSceneId]/ai-dialogue
  */
-export interface AIDialogueRequest {
-  /** 用户本轮输入的文字 */
-  userMessage: string
-  /** 当前正在处理的 QA_Pair 索引（0-based） */
-  currentQaIndex: number
-  /** 本轮对话历史 */
-  conversationHistory: { role: 'ai' | 'user'; text: string }[]
-  /** 对话模式 */
-  dialogueMode?: DialogueMode
+/**
+ * 对话评分量规中的一项（由 QA_Pair 降级而来）。
+ * QA_Pair 不再是"逐句脚本"，而是"要覆盖的功能点"。
+ */
+export interface DialogueRubricItem {
+  /** 对应原 QA_Pair id，用于覆盖度统计与复盘对齐 */
+  id: string
+  /** 这一环节要达成的交际目标（中文） */
+  goal: string
+  /** 场景提示（中文），user_asks 时用于引导开口 */
+  scenarioHint?: string
+  /** AI（对方）先说的触发语（user_responds 有；user_asks 学生先说则无） */
+  aiPrompt?: string
+  /** 学生该说的话，覆盖判定对照的参考表达（user_responds=followUps；user_asks=triggerText） */
+  expectedExpressions: string[]
+  /** @deprecated 保留兼容：语义同 expectedExpressions（学生台词） */
+  referenceExpressions: string[]
+  /** user_asks 场景里 AI 回应学生的参考表达 */
+  aiResponseHints?: string[]
+  dialogueMode: DialogueMode
 }
 
 /**
- * AI 模拟对话 API 响应体
+ * AI 模拟对话 API 请求体（目标驱动多回合）
+ *
+ * 第一性原理：真实交际是围绕目标自由展开的多轮协商，不是逐句对答案。
+ * 因此请求不再传 currentQaIndex，而是传"目标 + 量规 + 已覆盖 + 轮次"。
+ */
+export interface AIDialogueRequest {
+  /** 用户本轮输入的文字 */
+  userMessage: string
+  /** 本轮对话历史 */
+  conversationHistory: { role: 'ai' | 'user'; text: string }[]
+  /** 场景总目标（中文） */
+  sceneGoal: string
+  /** 评分量规：需要覆盖的功能点 */
+  rubric: DialogueRubricItem[]
+  /** 已经覆盖的功能点 id */
+  coveredQaIds: string[]
+  /** 当前轮次（从 0 开始） */
+  turnCount: number
+  /** 最大轮次，防止无限对话 */
+  maxTurns: number
+}
+
+/**
+ * AI 模拟对话 API 响应体（目标驱动多回合）
  */
 export interface AIDialogueResponse {
-  /** 本轮用户回应是否通过语义匹配 */
-  pass: boolean
-  /** 下一个待处理的 QA_Pair 索引（0-based） */
-  nextQaIndex: number
-  /** 下一条 triggerText 或提示语 */
-  aiMessage?: string
-  /** 是否所有 QA_Pair 都已完成 */
+  /** 本轮新覆盖的功能点 id（可能 0 个或多个） */
+  coveredQaIds: string[]
+  /** 本轮通过证据核实的覆盖记录 */
+  newCoverage?: { qaId: string; evidence: string; turn: number }[]
+  /** 下一个建议聚焦的功能点及提示（中文） */
+  nextFocus?: { id: string; hint: string }
+  /** AI 的下一句回应 */
+  aiMessage: string
+  /** 目标是否已达成或轮次是否已用尽 */
   isComplete: boolean
-  /** 回应不匹配时的具体提示信息（中文） */
-  hint?: string
-  /** 判断用户回应是否通过的理由（中文） */
-  reason?: string
-  /** 本轮表达分析结果（语义判定同一次调用产出，保证理由与修订句自洽） */
-  expression?: ExpressionAnalysis
+  /** 本轮的统一评估结果 */
+  evaluation: import('@/lib/scene-learning/evaluation').EvaluationResult
 }
 
 /**
@@ -332,10 +364,10 @@ export interface BetterExpression {
  * 表达分析结果（语法正确性与地道程度）
  */
 export interface ExpressionAnalysis {
-  /** 语法是否正确 */
-  correct: boolean
-  /** 表达是否地道 */
-  natural: boolean
+  /** 语法是否正确；LLM 未给出判定时为 undefined（UI 不展示红绿标签） */
+  correct?: boolean
+  /** 表达是否地道；LLM 未给出判定时为 undefined */
+  natural?: boolean
   /** 语法/表达问题描述（中文，20字以内） */
   issue?: string
   /** 最推荐的一句更地道说法 */
@@ -370,8 +402,10 @@ export interface UtteranceAnalysis {
   pronunciationBasis?: 'self' | 'target'
   /** 该句录音回放 URL（打字输入时为空） */
   recordingUrl?: string
-  /** 单句状态：通过 / 需改进 */
-  status: 'pass' | 'warn'
+  /** 是否真的产出了分析结论；false 时 UI 只展示原话，不得给出红绿判定 */
+  evaluated?: boolean
+  /** 单句状态：通过 / 需改进 / 未评估 */
+  status: 'pass' | 'warn' | 'unknown'
 }
 
 /**
@@ -379,8 +413,8 @@ export interface UtteranceAnalysis {
  * POST /api/sub-scenes/[subSceneId]/review
  */
 export interface ReviewRequest {
-  /** 流畅度得分（0-100） */
-  fluencyScore: number
+  /** 场景总目标（中文），用于生成 polish 建议 */
+  sceneGoal?: string
   /** 本次对话历史记录 */
   dialogueHistory: { qaId: string; userText: string; passed: boolean }[]
 }
@@ -394,14 +428,20 @@ export interface ReviewResponse {
 }
 
 /**
- * 单条高亮标注项
+ * 单条复盘建议项。
+ * kind=issue：本轮未达成或需改进；kind=polish：已达成但可更地道。
+ * 关键：所有学生（无论分数高低）都拿到完整建议，问题只分类型、不分级。
  */
 export interface ReviewHighlight {
   qaId: string
   /** 用户原始表达 */
   userText: string
-  /** 问题描述 */
+  /** 问题描述或可优化点（中文） */
   issue: string
   /** 更地道的表达建议 */
   betterExpression: string
+  /** 建议类型：issue=需改进 / polish=锦上添花 */
+  kind?: 'issue' | 'polish'
+  /** 该环节本轮是否通过 */
+  passed?: boolean
 }

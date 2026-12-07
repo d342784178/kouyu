@@ -55,8 +55,8 @@ export function normalizeExpressionAnalysis(
     return { correct: fallbackPass, natural: fallbackPass, alternatives: [] }
   }
   return {
-    correct: Boolean(raw.correct),
-    natural: Boolean(raw.natural),
+    correct: typeof raw.correct === 'boolean' ? raw.correct : undefined,
+    natural: typeof raw.natural === 'boolean' ? raw.natural : undefined,
     issue: raw.issue,
     betterExpression: raw.betterExpression,
     explanation: raw.explanation,
@@ -82,8 +82,8 @@ export function normalizeExpression(raw: unknown): ExpressionAnalysis {
     : []
 
   return {
-    correct: Boolean(obj.correct),
-    natural: Boolean(obj.natural),
+    correct: typeof obj.correct === 'boolean' ? obj.correct : undefined,
+    natural: typeof obj.natural === 'boolean' ? obj.natural : undefined,
     issue: obj.issue ? String(obj.issue) : undefined,
     betterExpression: obj.betterExpression ? String(obj.betterExpression) : undefined,
     explanation: obj.explanation ? String(obj.explanation) : undefined,

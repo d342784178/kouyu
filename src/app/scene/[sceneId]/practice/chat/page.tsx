@@ -15,6 +15,7 @@ import {
 } from '@/app/scene-test/components/open-test'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
+import { newMessageId } from '@/lib/chat/message'
 
 interface SceneInfo {
   id: string
@@ -62,7 +63,7 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [currentRound, setCurrentRound] = useState(0)
   const [maxRounds] = useState(7)
-  const [playingMessageIndex, setPlayingMessageIndex] = useState<number | null>(null)
+  const [playingMessageId, setPlayingMessageId] = useState<string | null>(null)
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null)
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
@@ -100,13 +101,12 @@ export default function ChatPage() {
     })()
 
     const userMessage: Message = {
+      id: newMessageId(),
       role: 'user',
       content: transcript,
       timestamp: Date.now(),
       isAnalyzing: true,
     }
-    const userIndex = currentMessages.length
-
     const updatedMessages = [...currentMessages, userMessage]
     setMessages(updatedMessages)
 
@@ -142,8 +142,8 @@ export default function ChatPage() {
         pronunciationBasis: pronunciationResult?.pronunciationBasis ?? analysis.pronunciationBasis,
         recordingUrl: pronunciationResult?.recordingUrl ?? analysis.recordingUrl,
       } : null
-      setMessages((prev) => prev.map((m, i) => (
-        i === userIndex ? {
+      setMessages((prev) => prev.map((m) => (
+        m.id === userMessage.id ? {
           ...m,
           pronunciationAssessment: pronunciationResult?.pronunciation ?? m.pronunciationAssessment,
           utteranceAnalysis: merged || undefined,
@@ -153,7 +153,7 @@ export default function ChatPage() {
 
       if (assistantMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
-          playAudio(assistantMessage.audioUrl!, completeHistory.length - 1)
+          playAudio(assistantMessage.audioUrl!, assistantMessage.id)
         }, 500)
       }
 
@@ -164,7 +164,7 @@ export default function ChatPage() {
       console.error('处理语音输入失败:', err)
       const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
       setError(errorMessage)
-      setMessages((prev) => prev.map((m, i) => i === userIndex ? { ...m, isAnalyzing: false } : m))
+      setMessages((prev) => prev.map((m) => m.id === userMessage.id ? { ...m, isAnalyzing: false } : m))
     } finally {
       setIsGeneratingResponse(false)
     }
@@ -285,6 +285,7 @@ export default function ChatPage() {
       }
 
       const initialMessage: Message = {
+        id: newMessageId(),
         role: 'assistant',
         content: responseData.message || data.testContent.suggested_opening,
         audioUrl: responseData.audioUrl,
@@ -297,13 +298,14 @@ export default function ChatPage() {
 
       if (initialMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
-          playAudio(initialMessage.audioUrl!, 0)
+          playAudio(initialMessage.audioUrl!, initialMessage.id)
         }, 500)
       }
     } catch (err) {
       console.error('初始化对话失败:', err)
       if (data) {
         const initialMessage: Message = {
+          id: newMessageId(),
           role: 'assistant',
           content: data.testContent.suggested_opening,
           timestamp: Date.now(),
@@ -358,6 +360,7 @@ export default function ChatPage() {
       }
 
       const assistantMessage = {
+        id: newMessageId(),
         role: 'assistant' as const,
         content: data.message,
         audioUrl: data.audioUrl,
@@ -386,12 +389,12 @@ export default function ChatPage() {
     hookStopRecording()
   }, [hookStopRecording])
 
-  const playAudio = (audioUrl: string, messageIndex: number) => {
+  const playAudio = (audioUrl: string, messageId: string) => {
     if (!voiceEnabled) return
     
-    if (playingMessageIndex === messageIndex && audioElement) {
+    if (playingMessageId === messageId && audioElement) {
       audioElement.pause()
-      setPlayingMessageIndex(null)
+      setPlayingMessageId(null)
       setAudioElement(null)
       return
     }
@@ -402,21 +405,21 @@ export default function ChatPage() {
 
     const audio = new Audio(audioUrl)
     setAudioElement(audio)
-    setPlayingMessageIndex(messageIndex)
+    setPlayingMessageId(messageId)
 
     audio.play().catch(err => {
       console.error('音频播放失败:', err)
-      setPlayingMessageIndex(null)
+      setPlayingMessageId(null)
       setAudioElement(null)
     })
 
     audio.onended = () => {
-      setPlayingMessageIndex(null)
+      setPlayingMessageId(null)
       setAudioElement(null)
     }
 
     audio.onerror = () => {
-      setPlayingMessageIndex(null)
+      setPlayingMessageId(null)
       setAudioElement(null)
       console.error('音频加载失败')
     }
@@ -510,7 +513,7 @@ export default function ChatPage() {
               isRecognizing={isRecognizing}
               isAssessing={isAssessing}
               isGeneratingResponse={isGeneratingResponse}
-              playingMessageIndex={playingMessageIndex}
+              playingMessageId={playingMessageId}
               error={error || ''}
               isRoundLimitReached={isRoundLimitReached}
               onStartRecording={startRecording}
@@ -520,6 +523,7 @@ export default function ChatPage() {
               onSubmitEvaluation={endTest}
               messagesEndRef={messagesEndRef}
               interimTranscript={interimTranscript}
+              sceneGoal={practiceContent?.testContent.description}
               onBack={handleBack}
             />
           )}

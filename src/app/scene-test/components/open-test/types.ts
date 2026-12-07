@@ -2,6 +2,8 @@ import type { PronunciationAssessmentResult } from '@/types'
 
 // 定义消息类型
 export interface Message {
+  /** 稳定身份：列表 key、译文、播放态都按它索引，不用数组下标 */
+  id: string
   role: 'assistant' | 'user'
   content: string
   audioUrl?: string
@@ -119,16 +121,19 @@ export interface ActiveChatViewProps extends ViewProps {
   isRecognizing?: boolean
   isAssessing?: boolean
   isGeneratingResponse: boolean
-  playingMessageIndex: number | null
+  /** 正在播放语音的消息 id（不用下标，列表变动后播放态不会错位） */
+  playingMessageId: string | null
   error: string
   isRoundLimitReached: boolean
   onStartRecording: () => void
   onStopRecording: () => void
-  onPlayAudio: (audioUrl: string, index: number) => void
+  onPlayAudio: (audioUrl: string, messageId: string) => void
   onSendText: (text: string) => void
   onSubmitEvaluation: () => void
   messagesEndRef: React.RefObject<HTMLDivElement>
   interimTranscript?: string
+  /** 场景交际目标：替代表达生成时的语境，没有就不传 */
+  sceneGoal?: string
 }
 
 export interface CompletedViewProps extends ViewProps {

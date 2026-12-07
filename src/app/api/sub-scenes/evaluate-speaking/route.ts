@@ -1,88 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { callLLM, type Message } from '@/lib/llm'
+import { callLLMForScene } from '@/lib/llm'
+import { extractJsonObject } from '@/lib/scene-learning/utterance'
+import { normalizeEvaluationResult } from '@/lib/scene-learning/evaluation'
 
 /**
  * POST /api/sub-scenes/evaluate-speaking
- * 评测用户的口语回答是否正确
+ *
+ * 练习题阶段的口语评测。第一性原理：它与 AI 对话、跟读阶段的评估
+ * 回答的是同一个问题，因此共用 normalizeEvaluationResult 唯一契约。
+ * 返回统一 EvaluationResult，同时双写旧字段（isCorrect/feedback）一代，
+ * 保证尚未迁移的调用方不断链。
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { userAnswer, expectedAnswer, context } = body
 
-    console.log('[评测API] 收到请求:', { userAnswer, expectedAnswer, context })
-
     if (!userAnswer || !expectedAnswer) {
-      return NextResponse.json(
-        { error: '缺少必要参数' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: '缺少必要参数' }, { status: 400 })
     }
 
-    // 构建评测提示词
-    const prompt = `你是英语口语评测专家。请评测用户的英语口语回答是否正确。
+    const prompt = [
+      '你是英语口语评测专家。评测学习者的英语回应是否达成交际目的。',
+      '对方说：' + (context?.triggerText || expectedAnswer),
+      '对方说（中文）：' + (context?.triggerTextCn || ''),
+      '参考表达：' + expectedAnswer,
+      '学习者的回答：' + userAnswer,
+      '评测标准：语义是否正确、语法是否基本正确、用词是否恰当；不要求与参考表达完全一致，意思对、语法基本正确即可。',
+      '返回 JSON：{"isCorrect":true/false,"feedback":"中文反馈（30字以内）"}',
+      '只返回 JSON。',
+    ].join('\n')
 
-对话场景：
-- 对方说：${context?.triggerText || expectedAnswer}
-- 对方说（中文）：${context?.triggerTextCn || ''}
+    const llmResponse = await callLLMForScene('question-evaluation', [
+      { role: 'system' as const, content: '你是英语口语评测专家，擅长评估学习者的表达是否正确、恰当。' },
+      { role: 'user' as const, content: prompt },
+    ], 0.7, 500)
 
-用户的回答：${userAnswer}
+    const parsed = extractJsonObject<{ isCorrect?: unknown; feedback?: unknown }>(llmResponse.content, 'isCorrect')
+    const evaluation = normalizeEvaluationResult(parsed, {
+      source: 'llm',
+      fallbackPass: false,
+      fallbackIssue: '评测完成',
+      raw: llmResponse.content,
+    })
 
-评测标准：
-1. 语义是否正确表达了回应的意思
-2. 语法是否基本正确
-3. 用词是否恰当
-4. 不要求完全一致，只要意思对、语法基本正确即可
-
-请返回JSON格式：
-{
-  "isCorrect": true/false,
-  "feedback": "简短的反馈说明（中文，30字以内）"
-}
-
-注意：
-- 如果用户回答意思正确、语法基本正确，即使用词不完全一样也应判定为正确
-- 反馈要简洁、鼓励性，指出优点或改进方向
-- 只返回JSON，不要其他内容`
-
-    const messages: Message[] = [
-      {
-        role: 'system',
-        content: '你是英语口语评测专家，擅长评估学习者的口语表达是否正确、恰当。',
-      },
-      {
-        role: 'user',
-        content: prompt,
-      },
-    ]
-
-    // 调用LLM进行评测
-    console.log('[评测API] 调用LLM...')
-    const llmResponse = await callLLM(messages, 0.7, 500)
-    console.log('[评测API] LLM响应:', llmResponse.content)
-
-    // 解析JSON响应
-    const jsonMatch = llmResponse.content.match(/\{[\s\S]*\}/)
-    if (!jsonMatch) {
-      console.error('[评测API] LLM响应格式错误:', llmResponse.content)
-      throw new Error('LLM响应格式错误')
-    }
-
-    // 修复LLM返回的JSON中可能包含的无效转义字符
-    // 例如：\' 不是有效的JSON转义序列，需要替换为 '
-    let jsonStr = jsonMatch[0].replace(/\\'/g, "'")
-    const result = JSON.parse(jsonStr)
-    console.log('[评测API] 解析结果:', result)
-
+    // 统一契约 + 旧字段双写（一代兼容）
     return NextResponse.json({
-      isCorrect: result.isCorrect ?? false,
-      feedback: result.feedback || '评测完成',
+      ...evaluation,
+      isCorrect: evaluation.passed,
+      feedback: evaluation.feedback.issue || (evaluation.passed ? '表达正确' : '需要改进'),
     })
   } catch (error) {
     console.error('[评测API] 评测失败:', error)
-    return NextResponse.json(
-      { error: '评测失败，请重试', details: error instanceof Error ? error.message : String(error) },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: '评测失败，请重试', details: error instanceof Error ? error.message : String(error) }, { status: 500 })
   }
 }
