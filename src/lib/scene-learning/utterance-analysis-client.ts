@@ -1,4 +1,5 @@
 import type { UtteranceAnalysis, PronunciationAssessmentResult } from '@/types'
+import { MIN_PCM_BYTES_FOR_ASSESSMENT, pickPronunciationReference } from './utterance'
 
 export interface AnalyzeUtterancePayload {
   userText: string
@@ -35,41 +36,82 @@ export interface PronunciationAudioInput {
   pcmBlob: Blob
   transcript: string
   playableUrl?: string
+  /** 跟读目标句列表；为空时用识别文本自对齐（自由回答）。 */
+  references?: string[]
 }
 
 /**
- * 用捕获到的 PCM 做发音评估，返回可合并进 UtteranceAnalysis 的字段。
- * 第一性原理：自由回答没有标准答案，用用户自己识别出的文本做自对齐；
+ * 底层能力：发一次发音评估请求，返回原始响应（含 recognizedText）；失败抛错。
+ * 这是 formData 拼装 + 结果解析的唯一真源。
+ * - 对话页通过 assessPronunciationFromAudio 使用（吞错降级）
+ * - 服务端识别模式（useSpeechRecognition）直接使用，因为它还要拿 recognizedText 并在失败时降级到普通识别
+ */
+export async function requestPronunciationAssessment(
+  pcmBlob: Blob,
+  referenceText: string,
+  sampleRate = 16000,
+): Promise<{ success: boolean; recognizedText?: string; assessment: PronunciationAssessmentResult | null; error?: string; status?: number }> {
+  const formData = new FormData()
+  formData.append('audio', pcmBlob, 'recording.pcm')
+  formData.append('referenceText', referenceText)
+  formData.append('sampleRate', String(sampleRate))
+  const res = await fetch('/api/speech/pronunciation-assessment', { method: 'POST', body: formData })
+  if (!res.ok) {
+    let msg = '发音评估失败'
+    try {
+      const data = await res.json()
+      msg = data.error || msg
+    } catch (_) {
+      msg = '发音评估失败 (HTTP ' + res.status + ')'
+    }
+    const err = new Error(msg) as Error & { status?: number }
+    err.status = res.status
+    throw err
+  }
+  const result = await res.json()
+  const assessment = toPronunciationAssessment(result)
+  return {
+    success: result.success === true && assessment !== null,
+    recognizedText: typeof result.recognizedText === 'string' ? result.recognizedText : undefined,
+    assessment,
+    error: result.error,
+  }
+}
+
+/** 把评估接口原始响应映射为强类型结果；无 pronunciationScore 返回 null。 */
+export function toPronunciationAssessment(result: any): PronunciationAssessmentResult | null {
+  if (!result || result.pronunciationScore === undefined) return null
+  return {
+    accuracyScore: result.accuracyScore,
+    fluencyScore: result.fluencyScore,
+    prosodyScore: result.prosodyScore || 0,
+    completenessScore: result.completenessScore,
+    pronunciationScore: result.pronunciationScore,
+    wordFeedback: result.wordFeedback || [],
+  }
+}
+
+/**
+ * 发音评估能力层（单一真源）：所有对话页面共用。
+ * 第一性原理：评估只取决于 PCM + 对齐基准，与页面无关。
+ * - references 为空 → 用用户识别出的文本自对齐（basis='self'）
+ * - references 非空 → pickPronunciationReference 选高度重合的目标句对齐（basis='target'）
  * 极短音频（<10KB）降级跳过，避免 Azure 误判。
- * 这是 AIDialogueStage 已验证模式的共享版，供各对话页面复用。
  */
 export async function assessPronunciationFromAudio(
   input: PronunciationAudioInput
 ): Promise<Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null> {
-  const { pcmBlob, transcript, playableUrl } = input
+  const { pcmBlob, transcript, playableUrl, references = [] } = input
   const base = { recordingUrl: playableUrl }
-  if (pcmBlob.size < 10 * 1024) {
+  if (pcmBlob.size < MIN_PCM_BYTES_FOR_ASSESSMENT) {
     console.log('[assessPronunciation] 音频过短，跳过发音评估:', pcmBlob.size)
     return base
   }
+  const { text: referenceText, basis } = pickPronunciationReference(transcript, references)
   try {
-    const formData = new FormData()
-    formData.append('audio', pcmBlob, 'recording.pcm')
-    formData.append('referenceText', transcript)
-    formData.append('sampleRate', '16000')
-    const res = await fetch('/api/speech/pronunciation-assessment', { method: 'POST', body: formData })
-    if (!res.ok) return base
-    const result = await res.json()
-    if (result.pronunciationScore === undefined) return base
-    const pronunciation: PronunciationAssessmentResult = {
-      accuracyScore: result.accuracyScore,
-      fluencyScore: result.fluencyScore,
-      prosodyScore: result.prosodyScore || 0,
-      completenessScore: result.completenessScore,
-      pronunciationScore: result.pronunciationScore,
-      wordFeedback: result.wordFeedback || [],
-    }
-    return { pronunciation, pronunciationBasis: 'self', recordingUrl: playableUrl }
+    const { assessment } = await requestPronunciationAssessment(pcmBlob, referenceText, 16000)
+    if (!assessment) return base
+    return { pronunciation: assessment, pronunciationBasis: basis, recordingUrl: playableUrl }
   } catch (err) {
     console.warn('[assessPronunciation] 发音评估失败，降级仅保留表达分析:', err)
     return base

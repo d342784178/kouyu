@@ -15,6 +15,7 @@ import {
 } from '@/app/scene-test/components/open-test'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
+import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { newMessageId } from '@/lib/chat/message'
 
 interface SceneInfo {
@@ -63,8 +64,8 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [currentRound, setCurrentRound] = useState(0)
   const [maxRounds] = useState(7)
-  const [playingMessageId, setPlayingMessageId] = useState<string | null>(null)
-  const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null)
+  // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
+  const { playUrl, playingId: playingMessageId } = useVoicePractice()
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)
@@ -391,38 +392,7 @@ export default function ChatPage() {
 
   const playAudio = (audioUrl: string, messageId: string) => {
     if (!voiceEnabled) return
-    
-    if (playingMessageId === messageId && audioElement) {
-      audioElement.pause()
-      setPlayingMessageId(null)
-      setAudioElement(null)
-      return
-    }
-
-    if (audioElement) {
-      audioElement.pause()
-    }
-
-    const audio = new Audio(audioUrl)
-    setAudioElement(audio)
-    setPlayingMessageId(messageId)
-
-    audio.play().catch(err => {
-      console.error('音频播放失败:', err)
-      setPlayingMessageId(null)
-      setAudioElement(null)
-    })
-
-    audio.onended = () => {
-      setPlayingMessageId(null)
-      setAudioElement(null)
-    }
-
-    audio.onerror = () => {
-      setPlayingMessageId(null)
-      setAudioElement(null)
-      console.error('音频加载失败')
-    }
+    playUrl(audioUrl, messageId)
   }
 
   const endTest = () => {

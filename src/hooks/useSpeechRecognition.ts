@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { PronunciationAssessmentResult } from '@/types'
+import { requestPronunciationAssessment } from '@/lib/scene-learning/utterance-analysis-client'
 
 export interface UseSpeechRecognitionOptions {
   onResult: (transcript: string) => void
@@ -611,50 +612,27 @@ export function useSpeechRecognition({
             setIsAssessing(true)
             console.log('[useSpeechRecognition] 发音评估模式，目标文本:', referenceTextRef.current)
 
-            const formData = new FormData()
-            formData.append('audio', pcmBlob, 'recording.pcm')
-            formData.append('referenceText', referenceTextRef.current)
-            formData.append('sampleRate', String(targetSampleRate))
+            // 能力层：formData 拼装 + 结果解析由共享函数完成；
+            // 本 hook 保留自己的编排：拿 recognizedText 回传，并在失败时降级到普通识别。
+            const { success, recognizedText, assessment } = await requestPronunciationAssessment(
+              pcmBlob,
+              referenceTextRef.current,
+              targetSampleRate,
+            )
+            console.log('[useSpeechRecognition] 发音评估结果:', { success, recognizedText })
 
-            const response = await fetch('/api/speech/pronunciation-assessment', {
-              method: 'POST',
-              body: formData,
-            })
+            if (success && assessment) {
+              setPronunciationResult(assessment)
+              onPronunciationResultRef.current?.(assessment)
 
-            if (!response.ok) {
-              let errMsg = '发音评估失败'
-              try {
-                const errData = await response.json()
-                errMsg = errData.error || errMsg
-              } catch (_) {
-                errMsg = `发音评估失败 (HTTP ${response.status})`
-              }
-              throw new Error(errMsg)
-            }
-
-            const result = await response.json()
-            console.log('[useSpeechRecognition] 发音评估结果:', result)
-
-            if (result.success && result.pronunciationScore !== undefined) {
-              const assessmentResult: PronunciationAssessmentResult = {
-                accuracyScore: result.accuracyScore,
-                fluencyScore: result.fluencyScore,
-                prosodyScore: result.prosodyScore || 0,
-                completenessScore: result.completenessScore,
-                pronunciationScore: result.pronunciationScore,
-                wordFeedback: result.wordFeedback || []
-              }
-              setPronunciationResult(assessmentResult)
-              onPronunciationResultRef.current?.(assessmentResult)
-              
               // 同时返回识别的文本
-              if (result.recognizedText) {
-                finalTranscriptRef.current = result.recognizedText
+              if (recognizedText) {
+                finalTranscriptRef.current = recognizedText
                 hasResultRef.current = true
-                onResultRef.current(result.recognizedText)
+                onResultRef.current(recognizedText)
                 onAudioCapturedRef.current?.(
                   pcmBlob,
-                  result.recognizedText,
+                  recognizedText,
                   originalAudioRef.current ? URL.createObjectURL(originalAudioRef.current) : undefined
                 )
               }

@@ -1,0 +1,102 @@
+/**
+ * 语音播放能力层（单一真源）。
+ *
+ * 第一性原理："把一段音频播出来"只取决于音频 URL/文本与播放速率，
+ * 与哪个练习页面、哪条链路无关。所以合成 URL 缓存、全局互斥、播放状态
+ * 必须放在模块作用域，而不是组件 state——放 state 里每换一个页面就要重写
+ * 一份 playAudio，且切页后缓存丢失、同一句重新合成。
+ *
+ * 两个练习（自主练习 / AI 对话）都通过本模块播放 AI 回复：
+ * - 服务端已生成音频的链路传 audioUrl（playAudioUrl）
+ * - 未预生成的链路传 text（ensureSpeechUrl → playAudioUrl）
+ * 播放互斥在这里统一处理，替代各页面各写一份 audioElement + playingMessageId。
+ */
+import { generateSpeech } from './tts-client'
+
+/** text+voice → audioUrl。模块级缓存：同一句话只合成一次。 */
+const urlCache = new Map<string, string>()
+
+/** 当前正在播放的音频实例与其逻辑 key（消息 id / 条目 id）。 */
+let activeAudio: HTMLAudioElement | null = null
+let activeKey: string | null = null
+
+function cacheKey(text: string, voice: string): string {
+  return voice + '\u0000' + text.trim()
+}
+
+/** 取缓存的 URL（不触发合成）。 */
+export function getCachedSpeechUrl(text: string, voice = 'en-US-AriaNeural'): string | null {
+  return urlCache.get(cacheKey(text, voice)) ?? null
+}
+
+/** 确保文本对应的 audioUrl 存在：命中缓存直接返回，否则请求 TTS API。 */
+export async function ensureSpeechUrl(
+  text: string,
+  voice = 'en-US-AriaNeural',
+): Promise<string | null> {
+  const key = text.trim()
+  if (!key) return null
+  const ck = cacheKey(key, voice)
+  const hit = urlCache.get(ck)
+  if (hit) return hit
+  const url = await generateSpeech(key, voice)
+  if (!url) return null
+  urlCache.set(ck, url)
+  return url
+}
+
+/** 停止当前播放并清除活动 key。 */
+export function stopSpeech(): void {
+  if (activeAudio) {
+    try { activeAudio.pause() } catch { /* 已释放 */ }
+    activeAudio = null
+  }
+  activeKey = null
+}
+
+export interface PlayAudioOptions {
+  /** 逻辑 key：同一 key 再次播放视为 toggle 暂停。 */
+  key?: string
+  rate?: number
+  /** 播放状态变化回调（开始/暂停/结束/失败）。 */
+  onStateChange?: (playingKey: string | null) => void
+}
+
+/**
+ * 播放一个 audioUrl，自动暂停上一段。
+ * 返回 true=开始播放，false=同一 key 被 toggle 暂停或播放失败。
+ */
+export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boolean {
+  if (typeof Audio === 'undefined' || !url) return false
+  const { key = url, rate = 1, onStateChange } = options
+  if (activeKey === key && activeAudio && !activeAudio.paused) {
+    stopSpeech()
+    onStateChange?.(null)
+    return false
+  }
+  stopSpeech()
+  const audio = new Audio(url)
+  audio.playbackRate = rate
+  activeAudio = audio
+  activeKey = key
+  onStateChange?.(key)
+  audio.onended = () => {
+    if (activeAudio === audio) { activeAudio = null; activeKey = null }
+    onStateChange?.(null)
+  }
+  audio.onerror = () => {
+    if (activeAudio === audio) { activeAudio = null; activeKey = null }
+    onStateChange?.(null)
+  }
+  audio.play().catch(() => {
+    if (activeAudio === audio) { activeAudio = null; activeKey = null }
+    onStateChange?.(null)
+  })
+  return true
+}
+
+/** 仅供测试：清空缓存与播放状态。 */
+export function resetSpeechPlayerForTest(): void {
+  stopSpeech()
+  urlCache.clear()
+}

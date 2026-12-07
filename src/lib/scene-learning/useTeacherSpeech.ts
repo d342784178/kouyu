@@ -1,21 +1,15 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { generateSpeech } from '@/lib/scene-learning/tts-client'
+import { ensureSpeechUrl, playAudioUrl } from './speech-player'
 
 /**
- * 老师发音（TTS）播放 hook。
+ * 老师发音（TTS）播放 hook —— 单句分析弹层的手动点读入口。
  *
- * 第一性原理：合成结果只取决于文本，与哪个组件实例、弹层开没开无关。
- * 所以缓存必须放在模块作用域，而不是组件 state——
- * 放在 state 里，弹层一关一开就是新的 Map，同一句话要重新合成一次（白花一次请求与等待）。
- *
- * 加载标记同理：加载态属于"被点的那一个按钮"，不属于"这段文本"。
- * 用文本当标记，页面上两处出现同一句时两个按钮会一起转圈；
- * 所以调用方传条目 id，hook 只认 id。
+ * 能力层（缓存 + 播放互斥）在 speech-player.ts 单一真源，本 hook 只保留
+ * "被点按钮的 loading 态"这一 UI 关注点：loading 属于条目 id，不属于文本，
+ * 否则同页两处相同文本会一起转圈。
  */
-const urlCache = new Map<string, string>()
-
 export function useTeacherSpeech() {
   const [loadingId, setLoadingId] = useState<string | null>(null)
 
@@ -25,15 +19,9 @@ export function useTeacherSpeech() {
     const marker = id || key
     setLoadingId(marker)
     try {
-      let url = urlCache.get(key) ?? null
-      if (!url) {
-        url = await generateSpeech(key)
-        if (!url) return
-        urlCache.set(key, url)
-      }
-      const audio = new Audio(url)
-      audio.playbackRate = rate
-      await audio.play()
+      const url = await ensureSpeechUrl(key)
+      if (!url) return
+      playAudioUrl(url, { key: marker, rate })
     } catch (err) {
       console.warn('[useTeacherSpeech] 老师发音播放失败:', err)
     } finally {

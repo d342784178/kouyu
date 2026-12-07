@@ -7,18 +7,14 @@ import AudioInputBar from '@/components/AudioInputBar'
 import { ChatBubble, TypingBubble } from '@/components/chat/ChatBubble'
 import type { ChatTone } from '@/components/chat/ChatBubble'
 import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
-import {
-  normalizeExpressionAnalysis,
-  pickPronunciationReference,
-  MIN_PCM_BYTES_FOR_ASSESSMENT,
-} from '@/lib/scene-learning/utterance'
+import { normalizeExpressionAnalysis } from '@/lib/scene-learning/utterance'
+import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
 import type {
   QAPair,
   UtteranceAnalysis,
-  PronunciationAssessmentResult,
   DialogueRubricItem,
 } from '@/types'
 
@@ -208,34 +204,21 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     return targets.slice(0, 12)
   }, [rubric])
 
+  // 能力层：自动朗读 + 发音评估（与自主练习共用同一实现）
+  const { assess, speak } = useVoicePractice()
+
   const assessPronunciation = useCallback(async (analysisId: string, pcmBlob: Blob, transcript: string, playableUrl?: string, covered: string[] = []) => {
     const analysis = utteranceRef.current.get(analysisId)
     if (!analysis || analysis.pronunciation) return
     updateUtterance(analysisId, { recordingUrl: playableUrl })
-    if (pcmBlob.size < MIN_PCM_BYTES_FOR_ASSESSMENT) return
-    const { text: referenceText, basis } = pickPronunciationReference(transcript, collectTargets(covered))
-    try {
-      const formData = new FormData()
-      formData.append('audio', pcmBlob, 'recording.pcm')
-      formData.append('referenceText', referenceText)
-      formData.append('sampleRate', '16000')
-      const res = await fetch('/api/speech/pronunciation-assessment', { method: 'POST', body: formData })
-      if (!res.ok) return
-      const result = await res.json()
-      if (result.pronunciationScore === undefined) return
-      const pronunciation: PronunciationAssessmentResult = {
-        accuracyScore: result.accuracyScore,
-        fluencyScore: result.fluencyScore,
-        prosodyScore: result.prosodyScore || 0,
-        completenessScore: result.completenessScore,
-        pronunciationScore: result.pronunciationScore,
-        wordFeedback: result.wordFeedback || [],
-      }
-      updateUtterance(analysisId, { pronunciation, pronunciationBasis: basis })
-    } catch (err) {
-      console.warn('[AIDialogueStage] 发音评估失败，降级仅保留表达分析:', err)
-    }
-  }, [collectTargets, updateUtterance])
+    const result = await assess({
+      pcmBlob,
+      transcript,
+      playableUrl,
+      references: collectTargets(covered),
+    })
+    if (result) updateUtterance(analysisId, result)
+  }, [collectTargets, updateUtterance, assess])
 
   const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string) => {
     audioByTextRef.current.set(transcript, { pcmBlob, playableUrl })
@@ -330,7 +313,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         return
       }
 
-      addMessage('ai', data.aiMessage)
+      const aiMsg = addMessage('ai', data.aiMessage)
+      // 能力层：AI 回复自动朗读（服务端未预生成音频，依据文本实时合成）
+      speak(data.aiMessage, aiMsg.id)
       const coveredThisTurn = newlyCovered.length > 0 || evaluation.passed
       if (coveredThisTurn) setWasHinted(false)
       wasHintedRef.current = coveredThisTurn ? false : wasHintedRef.current
@@ -342,7 +327,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     } finally {
       isProcessingRef.current = false
     }
-  }, [subSceneId, sceneGoal, rubric, turnCount, addMessage, addUtterance, assessPronunciation])
+  }, [subSceneId, sceneGoal, rubric, turnCount, addMessage, addUtterance, assessPronunciation, speak])
 
   const handleUserSubmit = useCallback((text: string) => {
     const trimmed = text.trim()
@@ -374,10 +359,12 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       // 开发态 StrictMode 会重复执行 effect；以对话历史为准去重，避免同一句开场白出现两次。
       const alreadySent = conversationHistoryRef.current.some((m) => m.role === 'ai' && m.text === openingText)
       if (alreadySent) return
-      addMessage('ai', openingText, !first.aiPrompt, !first.aiPrompt)
+      const openingMsg = addMessage('ai', openingText, !first.aiPrompt, !first.aiPrompt)
+      // 能力层：开场白同样自动朗读（与 AI 回复一致）
+      speak(openingText, openingMsg.id)
     }, 500)
     return () => clearTimeout(timer)
-  }, [rubric, addMessage])
+  }, [rubric, addMessage, speak])
 
   const outcome: LearningOutcome = useMemo(() => {
     const results: QAPairResult[] = rubric.map((item) => {
