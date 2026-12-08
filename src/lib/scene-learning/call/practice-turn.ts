@@ -2,7 +2,7 @@
  * PracticeTurn —— 语音通话的业务回合层（P4）。
  *
  * 第一性原理：一轮对话的业务语义只有四件事——用户说了什么（final 已落定）、
- * 这句的文本分析与发音评估、assistant 生成了什么、报告要怎么汇总。
+ * 这句的发音评估、assistant 生成了什么、报告要怎么汇总。
  * 这些与「音频走哪条链路」无关：半双工页面和全双工通话必须共用同一份实现，
  * 否则两条路径的轮次计数、评估口径、报告字段会各写一套并逐渐漂移。
  *
@@ -13,16 +13,20 @@
  *  - 用户 final 即计一轮（+`rounds`），不等 assistant 回复；
  *  - assistant 记「已生成文本」，不要求已播完；
  *  - 结束 = 轮次达到上限 或 服务端 done.isEnd。
+ *
+ * 为什么这里不做文本分析：音频是瞬时资源（PCM 拿到就必须送去评估，过后没有），
+ * 而文本分析永远可以后补。把它放在采集时刻意味着每说一句都自动扣一次模型费用，
+ * 而且那一刻对方还没回应——"对方接没接住"这个最关键的证据根本不存在。
+ * 文本分析因此改为点击触发，由页面按消息组装上下文（见 utterance-context）。
  */
 import type { PronunciationAssessmentResult, UtteranceAnalysis } from '@/types'
 import {
-  analyzeUtterance,
   assessPronunciationFromAudio,
-  type AnalyzeUtterancePayload,
   type PronunciationAudioInput,
 } from '../utterance-analysis-client'
 import { newMessageId } from '@/lib/chat/message'
 import { createConversationStore, type ConversationStore } from '../conversation/conversation-store'
+import type { DialogueContext } from '../utterance-context'
 
 /** 与 open-test 的 Message 结构兼容，但不反向依赖页面组件。 */
 export interface PracticeMessage {
@@ -32,6 +36,8 @@ export interface PracticeMessage {
   timestamp: number
   audioUrl?: string
   pronunciationAssessment?: PronunciationAssessmentResult
+  /** 本轮录音地址（评估落地时挂上；点击分析据此展示"听自己"）。 */
+  recordingUrl?: string
   utteranceAnalysis?: UtteranceAnalysis
   isAnalyzing?: boolean
 }
@@ -48,7 +54,7 @@ export interface PracticeUserInput {
 
 export interface RecordedUser {
   message: PracticeMessage
-  /** 分析 + 评估都落地后 resolve（不会 reject）；不阻塞调用方继续跑 LLM。 */
+  /** 发音评估落地后 resolve（不会 reject）；不阻塞调用方继续跑 LLM。 */
   settled: Promise<PracticeMessage>
 }
 
@@ -77,7 +83,13 @@ export const DEFAULT_MAX_ROUNDS = 7
 
 export interface PracticeTurnOptions {
   maxRounds?: number
-  /** 场景上下文，供单句语义分析使用。 */
+  /**
+   * 对话身份上下文（角色、目的、难度、场景）。
+   * 通话层自己不做文本分析，但报告与后续点击分析需要它——由适配器透传，
+   * 与文字练习共用同一份结构，避免两条路径各拼一次。
+   */
+  context?: DialogueContext
+  /** 场景上下文（context.sceneContext 的兼容入口，优先取 context）。 */
   sceneContext?: string
   /** 开场白等已存在的 assistant 消息，会先进入历史（仅在没有 store 时生效）。 */
   initialMessages?: PracticeMessage[]
@@ -86,7 +98,6 @@ export interface PracticeTurnOptions {
    * 文字练习与语音通话因此共享同一份上下文（无缝切换的前提）。
    */
   store?: ConversationStore
-  analyze?: (payload: AnalyzeUtterancePayload) => Promise<UtteranceAnalysis | null>
   assess?: (
     input: PronunciationAudioInput,
   ) => Promise<Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null>
@@ -101,8 +112,7 @@ type PronunciationPart = Pick<
 
 export class PracticeTurn {
   readonly maxRounds: number
-  private readonly sceneContext: string | undefined
-  private readonly analyze: NonNullable<PracticeTurnOptions['analyze']>
+  private readonly context: DialogueContext
   private readonly assess: NonNullable<PracticeTurnOptions['assess']>
   private readonly now: () => number
   private readonly newId: () => string
@@ -117,8 +127,10 @@ export class PracticeTurn {
     // 否则「闸门用 options.maxRounds、写入用 store.maxRounds」会在两者不等时
     // 出现「闸门放行但写入抛错」的静默丢句。
     this.maxRounds = options.store?.snapshot().maxRounds ?? options.maxRounds ?? DEFAULT_MAX_ROUNDS
-    this.sceneContext = options.sceneContext
-    this.analyze = options.analyze ?? analyzeUtterance
+    this.context = {
+      ...options.context,
+      sceneContext: options.context?.sceneContext ?? options.sceneContext,
+    }
     this.assess = options.assess ?? assessPronunciationFromAudio
     this.now = options.now ?? (() => Date.now())
     this.newId = options.newId ?? newMessageId
@@ -157,9 +169,17 @@ export class PracticeTurn {
     if (isEnd) this.serverEnded = true
   }
 
+  /** 对话身份上下文：报告与点击分析共用，不在别处另拼一份。 */
+  getContext(): DialogueContext {
+    return { ...this.context }
+  }
+
   /**
-   * 用户 final 落地：立即上屏并计一轮；分析与发音评估并行发起，互不阻塞。
-   * 调用方拿到 `settled` 后可在完成时推送一次分析结果事件。
+   * 用户 final 落地：立即上屏并计一轮；发音评估异步发起，不阻塞调用方继续跑 LLM。
+   * 调用方拿到 `settled` 后可在完成时推送一次评估结果事件。
+   *
+   * 这里不发文本分析请求：那一刻对方还没回应，判断"接没接住"缺证据；
+   * 而分析可以随时后补，音频不能。两条链路的时机差异决定了它们必须分开。
    */
   recordUser(input: PracticeUserInput): RecordedUser {
     const text = input.text.trim()
@@ -172,9 +192,6 @@ export class PracticeTurn {
       throw new RangeError('PracticeTurn.recordUser: 已达到轮次上限，拒绝收录新发言')
     }
 
-    const prior = this.store.snapshot().messages.map((m) => cloneMessage(m as PracticeMessage))
-    const lastAssistant = [...prior].reverse().find((m) => m.role === 'assistant')?.content
-
     const message: PracticeMessage = {
       id: this.newId(),
       role: 'user',
@@ -186,14 +203,6 @@ export class PracticeTurn {
     // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数，D4-A），这里不再自增。
     this.store.appendUser(message as never)
 
-    // 两条异步链路同时启动：语义分析只看文本，发音评估只看音频。
-    const analysisPromise: Promise<UtteranceAnalysis | null> = this.analyze({
-      userText: text,
-      sceneContext: this.sceneContext,
-      aiMessage: lastAssistant,
-      conversationHistory: prior.map((m) => ({ role: m.role, content: m.content })),
-    })
-
     const audio = input.audioBlob ?? (input.pcm && input.pcm.length > 0 ? pcmToBlob(input.pcm) : null)
     const pronunciationPromise: Promise<PronunciationPart> = audio
       ? this.assess({
@@ -204,14 +213,14 @@ export class PracticeTurn {
         })
       : Promise.resolve(null)
 
-    const settled = Promise.all([analysisPromise, pronunciationPromise])
-      .then(([analysis, pronunciation]) => {
-        const patch = buildAnalysisPatch(message, analysis, pronunciation)
+    const settled = pronunciationPromise
+      .then((pronunciation) => {
+        const patch = buildAssessmentPatch(message, pronunciation)
         this.store.patch(message.id, patch as never)
         return { ...message, ...patch }
       })
       .catch((error) => {
-        console.warn('[PracticeTurn] 分析或评估失败，保留原话:', error)
+        console.warn('[PracticeTurn] 发音评估失败，保留原话:', error)
         this.store.patch(message.id, { isAnalyzing: false })
         return { ...message, isAnalyzing: false }
       })
@@ -251,24 +260,19 @@ export class PracticeTurn {
   }
 }
 
-function buildAnalysisPatch(
+function buildAssessmentPatch(
   message: PracticeMessage,
-  analysis: UtteranceAnalysis | null,
   pronunciation: PronunciationPart,
 ): Partial<PracticeMessage> {
   const pronunciationAssessment =
-    pronunciation?.pronunciation ?? analysis?.pronunciation ?? message.pronunciationAssessment
-  const patch: Partial<PracticeMessage> = { pronunciationAssessment, isAnalyzing: false }
-  if (analysis) {
-    patch.utteranceAnalysis = {
-      ...analysis,
-      pronunciation: pronunciationAssessment,
-      pronunciationBasis:
-        pronunciation?.pronunciationBasis ?? analysis.pronunciationBasis,
-      recordingUrl: pronunciation?.recordingUrl ?? analysis.recordingUrl,
-    }
+    pronunciation?.pronunciation ?? message.pronunciationAssessment
+  return {
+    pronunciationAssessment,
+    // 录音地址属于音频侧，与分析无关：文字分析改为点击触发后，
+    // 它必须在评估落地时就挂上，否则弹层里"听自己"永远没有音频。
+    recordingUrl: pronunciation?.recordingUrl ?? message.recordingUrl,
+    isAnalyzing: false,
   }
-  return patch
 }
 
 function buildTurns(messages: PracticeMessage[]): PracticeTurnEntry[] {
@@ -283,7 +287,9 @@ function buildTurns(messages: PracticeMessage[]): PracticeTurnEntry[] {
         userText: message.content,
         utteranceAnalysis: message.utteranceAnalysis,
         pronunciation: message.pronunciationAssessment,
-        recordingUrl: message.utteranceAnalysis?.recordingUrl,
+        // 录音挂在消息上而不是分析对象上：点击分析后才有 analysis，
+        // 报告却必须始终能拿到"这一轮说了什么"的音频。
+        recordingUrl: message.recordingUrl ?? message.utteranceAnalysis?.recordingUrl,
       }
       turns.push(current)
       continue

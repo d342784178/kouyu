@@ -8,14 +8,14 @@ export const revalidate = 0
 /**
  * POST /api/expression-alternatives
  *
- * 第一性原理：生成"更地道的说法"只依赖两件事——学生说了什么、要达成什么交际目的。
- * 它不需要子场景 id：子场景只决定量规，而量规已经在 goal 里表达过了。
- * 所以这个接口不挂在 sub-scenes 下面（挂上去会让"自主练习"这类没有子场景的入口
- * 被迫编一个 id 出来，或者干脆请求不了）。
+ * 第一性原理：生成"更地道的说法"依赖三件事——学生说了什么、要达成什么交际目的、
+ * 说话人和听话人分别是谁。少了身份这一层，模型会给出语域错误的建议：
+ * 学生扮顾客对前台说话，却推荐"Hey, gimme a room"这种对服务人员失礼的说法。
  *
- * 另外它是"锦上添花"的附加请求，不该挤在对话主链路里——
- * 每轮都生成会让学生多等 3-5 秒，而多数轮次学生并不会点开弹层。
- * 所以只在弹层打开、且当前没有可用的替代表达时才发一次。
+ * 所以这个接口不挂在 sub-scenes 下面（自主练习没有子场景 id），但必须收身份：
+ * userRole / aiRole / sceneContext 都是可选，缺了就退回"通用口语"口径。
+ *
+ * 它是"锦上添花"的附加请求，只在弹层打开时发一次，不进对话主链路。
  *
  * 响应必须能区分两种"没有内容"：
  *   - 模型真的认为原句已经很好 → 200 + alternatives: []
@@ -27,6 +27,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const text = typeof body?.text === 'string' ? body.text.trim() : ''
     const goal = typeof body?.goal === 'string' ? body.goal.trim() : ''
+    const userRole = typeof body?.userRole === 'string' ? body.userRole.trim() : ''
+    const aiRole = typeof body?.aiRole === 'string' ? body.aiRole.trim() : ''
+    const sceneContext = typeof body?.sceneContext === 'string' ? body.sceneContext.trim() : ''
+    const difficultyLevel = typeof body?.difficultyLevel === 'string' ? body.difficultyLevel.trim() : ''
 
     if (!text) {
       return NextResponse.json({ error: 'text is required' }, { status: 400 })
@@ -37,17 +41,27 @@ export async function POST(request: NextRequest) {
         role: 'system' as const,
         content: [
           '你是英语口语教练，帮中国学生把一句话说得更像母语者。',
-          '根据学生说的这句话和交际目的，给出 2-3 个意思相同、但更地道的英文说法。',
+          '根据学生说的这句话、交际目的和双方身份，给出 2-3 个意思相同、但更地道的英文说法。',
+          userRole || aiRole
+            ? '说话人是「' + (userRole || '学生') + '」，听话人是「' + (aiRole || '对方') + '」：所有建议都必须符合这个身份关系与语域。'
+            : '',
+          sceneContext ? '场景：' + sceneContext + '。' : '',
+          // 难度决定建议的跨度：easy 学生连复杂从句都说不顺，给三个高级习语等于没给。
+          difficultyLevel === 'easy'
+            ? '学生水平 easy：建议要用简单词和短句，不出现生僻习语。'
+            : difficultyLevel === 'hard'
+              ? '学生水平 hard：建议可以用自然的口语化表达与常见搭配。'
+              : '',
           '要求：',
           '1. expression 必须是母语者在真实场景里真的会说的英文句子。',
           '2. 保留学生原有的事实（姓名、房型、时间、航班号等），绝不自己编。',
-          '3. 语域要有区分：一个更平实，一个更口语/更地道。',
+          '3. 语域要有区分：一个更平实，一个更口语/更地道；但都不能越过身份关系（对上级/服务人员不能用命令式）。',
           '4. scenario 必须是一句中文，说明这个说法更适合什么场合；严禁写英文。',
           '输出格式（注意 scenario 全是中文）：',
           '{"alternatives":[{"expression":"Do you have any rooms available tonight?","scenario":"刚到前台、还没确定有没有空房时"},{"expression":"I was wondering if you have a room for tonight.","scenario":"语气更委婉、想先探一下口风时"}]}',
           '只返回这个 JSON，不要任何其他文字。',
           '如果原句已经是最自然的说法，返回 {"alternatives":[]}。',
-        ].join('\n'),
+        ].filter(Boolean).join('\n'),
       },
       {
         role: 'user' as const,

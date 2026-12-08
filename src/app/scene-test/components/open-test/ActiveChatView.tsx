@@ -44,9 +44,34 @@ export default function ActiveChatView({
   inputMode = 'voice',
   onInputModeChange,
   voiceSuspended = false,
+  onRequestAnalysis,
+  analysisContext,
 }: ActiveChatViewProps & { interimTranscript?: string }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [activeAnalysis, setActiveAnalysis] = useState<import('@/types').UtteranceAnalysis | null>(null)
+  // 按消息 id 记录"这一句正在请求分析"：分析是点击触发的网络请求，
+  // 同一句被连点两次就会扣两次费用，必须按 id 挡住。
+  const [analysisRequesting, setAnalysisRequesting] = useState<Record<string, boolean>>({})
+  // 分析失败必须说出来：点了没反应与"分析出问题"在界面上不能是同一种表现，
+  // 否则学生只会以为按钮坏了，反复点，反复扣费。
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+
+  const requestAnalysis = async (messageId: string) => {
+    if (!onRequestAnalysis) return
+    setAnalysisRequesting((prev) => ({ ...prev, [messageId]: true }))
+    setAnalysisError(null)
+    try {
+      const analysis = await onRequestAnalysis(messageId)
+      if (analysis) setActiveAnalysis(analysis)
+      else setAnalysisError('这句话暂时没能分析出来，可以再点一次重试')
+    } finally {
+      setAnalysisRequesting((prev) => {
+        const next = { ...prev }
+        delete next[messageId]
+        return next
+      })
+    }
+  }
   const [playingUserId, setPlayingUserId] = useState<string | null>(null)
   const userAudioRef = useRef<HTMLAudioElement | null>(null)
   const [translations, setTranslations] = useState<Record<string, string>>({})
@@ -142,20 +167,41 @@ export default function ActiveChatView({
                           <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                         </span>
                       )}
-                      {!isAI && analysis && (
+                      {/* 分析按钮对每条用户发言都可见：已分析的展示判定，没分析的
+                          展示"可点"，点了才真正请求。隐藏按钮等于让学生以为这句没得分析——
+                          而"没分析"和"分析了没问题"是两件事。 */}
+                      {!isAI && !message.isAnalyzing && (analysis || onRequestAnalysis) && (
                         <ChatActionButton
-                          ariaLabel={analysis.status === 'pass' ? '查看单句分析' : '查看纠错建议'}
-                          title={analysis.status === 'pass' ? '查看单句分析' : '还能说得更好，点我看纠错建议'}
-                          tone={analysis.status === 'pass' ? 'pass' : 'warn'}
-                          onClick={() => setActiveAnalysis(analysis)}
+                          ariaLabel={
+                            analysis
+                              ? (analysis.status === 'pass' ? '查看单句分析' : '查看纠错建议')
+                              : '分析这句话'
+                          }
+                          title={
+                            analysis
+                              ? (analysis.status === 'pass' ? '查看单句分析' : '还能说得更好，点我看纠错建议')
+                              : '分析这句话（语用 / 语法 / 表达）'
+                          }
+                          tone={analysis ? (analysis.status === 'pass' ? 'pass' : 'warn') : 'neutral'}
+                          loading={Boolean(analysisRequesting[message.id])}
+                          disabled={Boolean(analysisRequesting[message.id])}
+                          onClick={() => {
+                            if (analysis) {
+                              setActiveAnalysis(analysis)
+                              return
+                            }
+                            void requestAnalysis(message.id)
+                          }}
                         >
-                          <span className="text-xs font-bold">{analysis.status === 'pass' ? '✓' : '!'}</span>
+                          <span className="text-xs font-bold">
+                            {analysis ? (analysis.status === 'pass' ? '✓' : '!') : '?'}
+                          </span>
                         </ChatActionButton>
                       )}
-                      {!isAI && analysis?.recordingUrl && (
+                      {!isAI && (analysis?.recordingUrl || message.recordingUrl) && (
                         <ChatActionButton
                           ariaLabel="播放我的录音"
-                          onClick={() => playUserAudio(analysis.recordingUrl!, message.id)}
+                          onClick={() => playUserAudio((analysis?.recordingUrl ?? message.recordingUrl)!, message.id)}
                           tone={playingUserId === message.id ? 'primary' : 'neutral'}
                         >
                           <Volume2 className="h-3.5 w-3.5" />
@@ -223,7 +269,20 @@ export default function ActiveChatView({
         analysis={activeAnalysis}
         onClose={() => setActiveAnalysis(null)}
         sceneGoal={sceneGoal}
+        context={analysisContext}
       />
+      )}
+
+      {analysisError && (
+        <div className="shrink-0 px-4 pb-1">
+          <button
+            type="button"
+            onClick={() => setAnalysisError(null)}
+            className="w-full text-left text-[11px] text-amber-600 bg-amber-50 rounded-lg px-3 py-1.5"
+          >
+            {analysisError}
+          </button>
+        </div>
       )}
 
       <div className="shrink-0 border-t border-gray-100 px-2 py-3 pb-4">

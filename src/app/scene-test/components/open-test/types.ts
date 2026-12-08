@@ -20,6 +20,13 @@ export interface Message {
   timestamp: number
   // 发音评估结果（仅用户语音消息有）
   pronunciationAssessment?: PronunciationAssessmentResult
+  /**
+   * 这一轮的录音地址（仅语音输入有）。
+   *
+   * 挂在消息上而不是分析对象上：分析改为点击才请求后，消息在点击之前
+   * 根本没有 utteranceAnalysis，但"听自己"这件事与有没有分析无关。
+   */
+  recordingUrl?: string
   // 单句即时分析（表达 / 语义 / 发音），由 utterance-analysis API 产出
   utteranceAnalysis?: import('@/types').UtteranceAnalysis
   // 该分析是否仍在生成中
@@ -156,6 +163,16 @@ export interface ActiveChatViewProps extends ViewProps {
   onInputModeChange?: (mode: 'voice' | 'text') => void
   /** 通话会话是否已被暂停（切回打字但未挂断）。只决定语音入口按钮表达「继续」还是「进入」 */
   voiceSuspended?: boolean
+  /**
+   * 按需请求某一句的分析（点击气泡上的分析按钮时触发）。
+   *
+   * 为什么是「点击才请求」：采集那一刻对方还没回应，判断"接没接住"缺最关键
+   * 的证据；而分析随时可以后补。放在采集时等于每说一句都自动扣一次模型费用，
+   * 换来的还是猜出来的结论。返回 null 表示这次没拿到结论。
+   */
+  onRequestAnalysis?: (messageId: string) => Promise<import('@/types').UtteranceAnalysis | null>
+  /** 分析所依赖的身份上下文：弹层里生成替代表达时复用，不在组件里重拼 */
+  analysisContext?: import('@/lib/scene-learning/utterance-context').DialogueContext
 }
 
 export interface CompletedViewProps extends ViewProps {

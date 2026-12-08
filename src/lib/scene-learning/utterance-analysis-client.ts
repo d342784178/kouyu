@@ -1,15 +1,10 @@
 import type { UtteranceAnalysis, PronunciationAssessmentResult } from '@/types'
 import { MIN_PCM_BYTES_FOR_ASSESSMENT, pickPronunciationReference } from './utterance'
+import type { AnalyzeUtterancePayload } from './utterance-context'
 
-export interface AnalyzeUtterancePayload {
-  userText: string
-  sceneContext?: string
-  aiMessage?: string
-  conversationHistory?: { role: string; content: string }[]
-  pronunciation?: PronunciationAssessmentResult
-  pronunciationBasis?: 'self' | 'target'
-  recordingUrl?: string
-}
+// 请求体的形状由 utterance-context 定义（与"分析需要什么上下文"同一处真源），
+// 这里只做再导出，避免调用方出现第二份定义。
+export type { AnalyzeUtterancePayload }
 
 /**
  * 请求单句即时分析。分析失败返回 null，调用方据此决定是否降级，

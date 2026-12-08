@@ -20,6 +20,8 @@ export interface ConversationMessage {
   audioUrls?: string[]
   /** 发音评估（仅用户语音消息有）；与页面 Message 结构保持一致。 */
   pronunciationAssessment?: PronunciationAssessmentResult
+  /** 本轮录音地址；评估落地时挂上，点击分析时用于"听自己"。 */
+  recordingUrl?: string
   /** 单句即时分析（表达 / 语义 / 发音）。 */
   utteranceAnalysis?: UtteranceAnalysis
   isAnalyzing?: boolean

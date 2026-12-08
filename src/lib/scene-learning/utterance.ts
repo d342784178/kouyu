@@ -46,13 +46,18 @@ export function pickPronunciationReference(
     : { text: userText, basis: 'self' }
 }
 
-/** LLM 解析失败时的表达分析兜底，保证 UI 永远有数据可渲染 */
+/**
+ * 归一化表达分析。
+ *
+ * 第一性原理：没有判定就是没有判定。旧实现接受 fallbackPass，在字段缺失时
+ * 按"这一轮是否通过"反推语法正确/表达地道——那等于用一个维度覆盖另一个维度，
+ * 学生看到的是凭空生成的"语法正确"标签。缺失一律留空，由 UI 决定不渲染。
+ */
 export function normalizeExpressionAnalysis(
-  raw: ExpressionAnalysis | undefined,
-  fallbackPass: boolean
+  raw: ExpressionAnalysis | undefined
 ): ExpressionAnalysis {
   if (!raw) {
-    return { correct: fallbackPass, natural: fallbackPass, alternatives: [] }
+    return { alternatives: [] }
   }
   return {
     correct: typeof raw.correct === 'boolean' ? raw.correct : undefined,
@@ -60,6 +65,10 @@ export function normalizeExpressionAnalysis(
     issue: raw.issue,
     betterExpression: raw.betterExpression,
     explanation: raw.explanation,
+    appropriate: typeof raw.appropriate === 'boolean' ? raw.appropriate : undefined,
+    pragmaticIssue: raw.pragmaticIssue,
+    pragmaticFix: raw.pragmaticFix,
+    pragmaticExplanation: raw.pragmaticExplanation,
     alternatives: Array.isArray(raw.alternatives) ? raw.alternatives : [],
   }
 }

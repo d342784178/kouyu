@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import Loading from '@/components/Loading'
@@ -15,6 +15,8 @@ import {
 } from '@/app/scene-test/components/open-test'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
+import { buildPayloadForMessage, type DialogueContext } from '@/lib/scene-learning/utterance-context'
+import { attachPronunciation } from '@/lib/scene-learning/utterance-analysis'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { createConversationStore, DEFAULT_MAX_ROUNDS } from '@/lib/scene-learning/conversation/conversation-store'
 import { useConversationStore } from '@/lib/scene-learning/conversation/use-conversation-store'
@@ -90,6 +92,29 @@ export default function ChatPage() {
   const currentRound = conversationSnapshot.round
   const maxRounds = conversationSnapshot.maxRounds
   const displayRound = Math.min(maxRounds, currentRound + 1)
+  /**
+   * 身份上下文：分析、通话、报告共用这一份。
+   *
+   * 改造前每条链路各拼一次 sceneContext，且都漏了角色与目的——于是"对前台说
+   * Give me a room"被判成语法正确、表达地道。判断一句话得不得体，必须知道
+   * 说话人是谁、对方是谁、要办成什么事，这三件事只有一个来源。
+   */
+  const dialogueContext = useMemo<DialogueContext>(() => {
+    if (!practiceContent) return { difficultyLevel }
+    const roles = practiceContent.testContent.roles
+    const selectedRoleIndex = parseInt(selectedRole.replace('role_', ''), 10) || 0
+    const aiRoleIndex = selectedRoleIndex === 0 ? 1 : 0
+    return {
+      sceneContext:
+        practiceContent.scene.name +
+        '：' +
+        (practiceContent.scene.description || practiceContent.testContent.topic),
+      userRole: roles[selectedRoleIndex]?.name || '用户',
+      aiRole: roles[aiRoleIndex]?.name || 'AI助手',
+      dialogueGoal: practiceContent.testContent.description,
+      difficultyLevel,
+    }
+  }, [difficultyLevel, practiceContent, selectedRole])
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
   const { playUrl, speak, playSequence, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
   // 通话会话所有权在页面：组件挂载/卸载 ≠ 会话生死，StrictMode 的模拟卸载不会误杀通话。
@@ -128,9 +153,7 @@ export default function ChatPage() {
       return
     }
 
-    const currentMessages = conversation.snapshot().messages
-
-    // 该句若有语音捕获，异步补做发音评估（自对齐），结果与文本分析合并。
+    // 该句若有语音捕获，异步补做发音评估（自对齐）。
     // hook 保证 onAudioCaptured 在 onResult 之前、同一个同步栈里完成，所以这里直接取；
     // 延后微任务只会掩盖顺序问题，顺序必须由生产侧保证。
     const pronunciationPromise = (async () => {
@@ -160,16 +183,6 @@ export default function ChatPage() {
     // 计轮即收束：第 7 句一落地就锁定输入，不依赖回复是否回来、也不依赖服务端 isEnd。
     if (nextRound >= maxRounds) setIsRoundLimitReached(true)
 
-    // 单句文本分析并行发起，不阻塞 AI 回复生成
-    const analysisPromise = analyzeUtterance({
-      userText: transcript,
-      sceneContext: practiceContent
-        ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
-        : undefined,
-      aiMessage: currentMessages.length > 0 ? currentMessages[currentMessages.length - 1].content : undefined,
-      conversationHistory: currentMessages.map((m) => ({ role: m.role, content: m.content })),
-    })
-
     setIsGeneratingResponse(true)
 
     try {
@@ -178,17 +191,12 @@ export default function ChatPage() {
       // assistant 消息已由 generateAssistantMessage 以打字机容器插入并逐字更新，
       // 此处不再追加，避免同一条消息出现两次。
 
-      // 合并文本分析 + 发音评估到对应用户消息（按 id patch，避免与流式打字机互相覆盖）
-      const [analysis, pronunciationResult] = await Promise.all([analysisPromise, pronunciationPromise])
-      const merged = analysis ? {
-        ...analysis,
-        pronunciation: pronunciationResult?.pronunciation ?? analysis.pronunciation,
-        pronunciationBasis: pronunciationResult?.pronunciationBasis ?? analysis.pronunciationBasis,
-        recordingUrl: pronunciationResult?.recordingUrl ?? analysis.recordingUrl,
-      } : null
+      // 只落发音评估：文本分析改为点击触发（见 handleRequestAnalysis），
+      // 采集这一刻对方还没回应，"接没接住"这个最关键证据根本不存在。
+      const pronunciationResult = await pronunciationPromise
       patchMessage(userMessage.id, {
         pronunciationAssessment: pronunciationResult?.pronunciation,
-        utteranceAnalysis: merged || undefined,
+        recordingUrl: pronunciationResult?.recordingUrl,
         isAnalyzing: false,
       })
 
@@ -210,6 +218,42 @@ export default function ChatPage() {
       setIsGeneratingResponse(false)
     }
   }
+
+  /**
+   * 按需分析某一句（点击气泡上的分析按钮时触发）。
+   *
+   * 与采集时分析的区别不只是省一次调用：点击那一刻对方已经回应过，
+   * 于是"对方接没接住"从猜测变成了可观测的证据——这是判语义通过与否的根。
+   */
+  const handleRequestAnalysis = useCallback(async (messageId: string) => {
+    const snapshot = conversation.snapshot()
+    const message = snapshot.messages.find((m) => m.id === messageId)
+    if (!message) return null
+    if (message.utteranceAnalysis) return message.utteranceAnalysis
+
+    const payload = buildPayloadForMessage({
+      messages: snapshot.messages,
+      targetId: messageId,
+      context: dialogueContext,
+    })
+    if (!payload) return null
+
+    const analysis = await analyzeUtterance(payload)
+    // 没拿到结论就不写回：把"分析失败"缓存成一条 evaluated=false 的记录，
+    // 学生再点也只会看到同一句"没有结果"，而重试本来是可以成功的。
+    if (!analysis) return null
+
+    const merged = attachPronunciation(
+      analysis,
+      {
+        pronunciationAssessment: message.pronunciationAssessment,
+        recordingUrl: message.recordingUrl,
+      },
+      message.content,
+    )
+    patchMessage(messageId, { utteranceAnalysis: merged })
+    return merged
+  }, [conversation, dialogueContext, patchMessage])
 
   const handleError = useCallback((errorMsg: string) => {
     setError(errorMsg)
@@ -530,7 +574,9 @@ export default function ChatPage() {
    *
    * Step 4：通话与文字共用同一个 ConversationStore，通话期间每条消息已实时写入，
    * 这里不再「并回」任何消息、也不再自造轮次相加——那两件事本身就是两份状态的产物。
-   * 唯一残留职责是补齐分析：适配器的分析请求可能晚于挂断返回，缺失的补跑一次。
+   *
+   * 也不再补跑文本分析：分析改为点击触发后，挂断时补跑等于又退回"每句都自动计费"，
+   * 而且那批分析同样缺少"对方回应"这个证据。挂断只收尾。
    */
   const handleCallClose = useCallback((limitReached: boolean) => {
     if (callClosedRef.current) return
@@ -542,27 +588,7 @@ export default function ChatPage() {
     const snapshot = conversation.snapshot()
     if (snapshot.round >= maxRounds) setIsRoundLimitReached(true)
 
-    // 一律从唯一真源读：hook 的 transcript 含临时 id（打字机容器），
-    // 用它补分析会触发真实计费却 patch 到一个不存在的消息上。
-    // 已有分析或在途分析（isAnalyzing）都不补跑，避免重复计费。
-    for (const message of snapshot.messages) {
-      if (message.role !== 'user') continue
-      if (message.utteranceAnalysis || message.isAnalyzing) continue
-      analyzeUtterance({
-        userText: message.content,
-        sceneContext: practiceContent
-          ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
-          : undefined,
-        conversationHistory: snapshot.messages.map((m) => ({ role: m.role, content: m.content })),
-      })
-        .then((analysis) => {
-          patchMessage(message.id, { utteranceAnalysis: analysis ?? undefined, isAnalyzing: false })
-        })
-        .catch(() => {
-          patchMessage(message.id, { isAnalyzing: false })
-        })
-    }
-  }, [conversation, maxRounds, patchMessage, practiceContent])
+  }, [conversation, maxRounds])
 
   // 适配器自然结束（含挂断回包、轮次上限、暂停超时）：以 report.messages 为终稿收尾。
   // 不以 isCallOpen 为前提：暂停态下超时挂断时 Overlay 早已关闭，但收尾仍必须发生，
@@ -697,6 +723,8 @@ export default function ChatPage() {
               inputMode={inputMode}
               onInputModeChange={setInputMode}
               voiceSuspended={voiceCall.state === 'suspended'}
+              onRequestAnalysis={handleRequestAnalysis}
+              analysisContext={dialogueContext}
               onBack={handleBack}
             />
           )}

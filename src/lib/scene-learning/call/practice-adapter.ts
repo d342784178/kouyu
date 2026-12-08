@@ -49,7 +49,7 @@ export type PracticeCallEvent =
   | { type: 'user'; text: string; pcm: Int16Array; message: PracticeMessage }
   | { type: 'assistant-delta'; text: string }
   | { type: 'assistant'; text: string; message: PracticeMessage }
-  | { type: 'analysis'; message: PracticeMessage }
+  | { type: 'assessment'; message: PracticeMessage }
   | { type: 'opening'; message: PracticeMessage }
   | { type: 'barge-in' }
   | { type: 'limit'; reason: 'rounds' | 'server'; round: number; maxRounds: number }
@@ -144,7 +144,15 @@ export class PracticeCallAdapter {
 
     this.practice = new PracticeTurn({
       maxRounds: options.maxRounds ?? DEFAULT_MAX_ROUNDS,
-      sceneContext: options.sceneContext,
+      // 身份上下文必须从这里下传：通话链路自己不做文本分析，
+      // 但挂断后页面要按同一份身份补分析（否则通话里说的话按"无角色"点评）。
+      context: {
+        sceneContext: options.sceneContext,
+        userRole: options.userRole,
+        aiRole: options.aiRole,
+        dialogueGoal: options.dialogueGoal,
+        difficultyLevel: options.difficulty,
+      },
       store: options.conversation,
     })
 
@@ -282,7 +290,7 @@ export class PracticeCallAdapter {
         }
         this.emit({ type: 'user', text: event.text, pcm: event.pcm, message: recorded.message })
         void recorded.settled.then((message) => {
-          this.emit({ type: 'analysis', message })
+          this.emit({ type: 'assessment', message })
         })
         return
       }

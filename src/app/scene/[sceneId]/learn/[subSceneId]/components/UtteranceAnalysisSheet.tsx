@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2 } from 'lucide-react'
 import type { UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
+import type { DialogueContext } from '@/lib/scene-learning/utterance-context'
 
 interface UtteranceAnalysisSheetProps {
   analysis: UtteranceAnalysis
@@ -13,6 +14,13 @@ interface UtteranceAnalysisSheetProps {
   subSceneId?: string
   /** 场景目标，给替代表达生成提供语境 */
   sceneGoal?: string
+  /**
+   * 身份上下文（角色 / 目的 / 难度）。
+   *
+   * 替代表达必须知道"谁对谁说"：同样一句话，对朋友和对上级的更好说法完全不同。
+   * 旧实现只传 text + goal，模型只能猜身份，给出的"更地道说法"经常是另一种身份的台词。
+   */
+  context?: DialogueContext
 }
 
 type Tab = 'expression' | 'pronunciation'
@@ -150,7 +158,7 @@ function WordCoachCard({
   )
 }
 
-export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, sceneGoal }: UtteranceAnalysisSheetProps) {
+export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, sceneGoal, context }: UtteranceAnalysisSheetProps) {
   const hasPronunciation = Boolean(analysis.pronunciation)
   // 未评估 ≠ 评估为差：只有真的拿到结论才展示判定
   const evaluated = analysis.evaluated !== false
@@ -174,7 +182,14 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
     fetch('/api/expression-alternatives', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: analysis.userText, goal: sceneGoal }),
+      body: JSON.stringify({
+        text: analysis.userText,
+        goal: sceneGoal ?? context?.dialogueGoal,
+        sceneContext: context?.sceneContext,
+        userRole: context?.userRole,
+        aiRole: context?.aiRole,
+        difficultyLevel: context?.difficultyLevel,
+      }),
     })
       .then(async (res) => {
         if (!res.ok) throw new Error('status ' + res.status)
@@ -188,7 +203,18 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
       .catch(() => { if (!cancelled) setAlternativesError(true) })
       .finally(() => { if (!cancelled) setAlternativesLoading(false) })
     return () => { cancelled = true }
-  }, [evaluated, sceneGoal, analysis.userText, alternatives.length, alternativesAttempt])
+  }, [
+    evaluated,
+    sceneGoal,
+    context?.dialogueGoal,
+    context?.sceneContext,
+    context?.userRole,
+    context?.aiRole,
+    context?.difficultyLevel,
+    analysis.userText,
+    alternatives.length,
+    alternativesAttempt,
+  ])
 
   return (
     <motion.div
@@ -294,6 +320,59 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
                   <p className="text-sm text-gray-600 leading-relaxed">
                     这一轮没有拿到分析结果（模型返回为空或超时）。可以返回对话继续说，或者再说一遍这句话重新分析。
                   </p>
+                </div>
+              )}
+
+              {/* 语用层：该不该这么说。与语法/地道并列，不是同一件事的子项——
+                  对上级用祈使句语法全对、表达也地道，但就是不能说。
+                  旧实现只展示语法与地道，于是这类错误永远被判成"没问题"。 */}
+              {evaluated && (typeof expression.appropriate === 'boolean' || expression.pragmaticIssue) && (
+                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-gray-900">这样说合适吗</span>
+                    {typeof expression.appropriate === 'boolean' && (
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full ${
+                          expression.appropriate
+                            ? 'bg-green-50 text-green-600'
+                            : 'bg-red-50 text-red-500'
+                        }`}
+                      >
+                        {expression.appropriate ? '符合身份与场合' : '身份或场合不合适'}
+                      </span>
+                    )}
+                  </div>
+                  {expression.pragmaticIssue && (
+                    <div>
+                      <span className="text-[10px] font-medium text-orange-500 uppercase tracking-wide">问题</span>
+                      <p className="text-sm text-gray-700 mt-0.5">{expression.pragmaticIssue}</p>
+                    </div>
+                  )}
+                  {expression.pragmaticFix && (
+                    <div className="bg-blue-50/60 rounded-xl p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-medium text-blue-600 uppercase tracking-wide">更得体的说法</span>
+                        <button
+                          type="button"
+                          aria-label="播放这句的语音"
+                          onClick={() => playTeacher(expression.pragmaticFix!, 1, 'pragmatic-fix')}
+                          disabled={isTeacherLoading('pragmatic-fix')}
+                          title="播放这句的语音"
+                          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-white/80 text-blue-600 shadow-sm hover:bg-white disabled:opacity-60"
+                        >
+                          {isTeacherLoading('pragmatic-fix') ? (
+                            <span className="w-3 h-3 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                          ) : (
+                            <Volume2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <p className="text-sm font-medium text-gray-900 mt-1 leading-relaxed">{expression.pragmaticFix}</p>
+                      {expression.pragmaticExplanation && (
+                        <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">{expression.pragmaticExplanation}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

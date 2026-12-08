@@ -90,17 +90,11 @@ describe('pickPronunciationReference', () => {
 })
 
 describe('normalizeExpressionAnalysis', () => {
-  it('无数据时按 pass 兜底语法/地道度', () => {
-    const result = normalizeExpressionAnalysis(undefined, true)
-    expect(result.correct).toBe(true)
-    expect(result.natural).toBe(true)
+  it('无数据时不伪造语法/地道判定', () => {
+    const result = normalizeExpressionAnalysis(undefined)
+    expect(result.correct).toBeUndefined()
+    expect(result.natural).toBeUndefined()
     expect(result.alternatives).toEqual([])
-  })
-
-  it('pass=false 时兜底为 incorrect', () => {
-    const result = normalizeExpressionAnalysis(undefined, false)
-    expect(result.correct).toBe(false)
-    expect(result.natural).toBe(false)
   })
 
   it('保留完整表达分析含地道表达列表', () => {
@@ -114,13 +108,25 @@ describe('normalizeExpressionAnalysis', () => {
         { expression: 'Can I get a coffee', scenario: '日常口语' },
       ],
     }
-    const result = normalizeExpressionAnalysis(raw, true)
+    const result = normalizeExpressionAnalysis(raw)
     expect(result).toEqual(raw)
+  })
+
+  it('透传语用层字段（该不该这么说）', () => {
+    const raw: ExpressionAnalysis = {
+      appropriate: false,
+      pragmaticIssue: '对上级用了祈使句',
+      pragmaticFix: 'Could you please send it over?',
+      pragmaticExplanation: '请求上级办事需要留出拒绝余地',
+    }
+    const result = normalizeExpressionAnalysis(raw)
+    expect(result.appropriate).toBe(false)
+    expect(result.pragmaticFix).toBe('Could you please send it over?')
   })
 
   it('alternatives 非数组时兜底为空数组', () => {
     const raw = { correct: true, natural: true, alternatives: 'bad' } as unknown as ExpressionAnalysis
-    const result = normalizeExpressionAnalysis(raw, true)
+    const result = normalizeExpressionAnalysis(raw)
     expect(result.alternatives).toEqual([])
   })
 })

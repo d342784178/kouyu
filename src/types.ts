@@ -350,6 +350,18 @@ export interface BetterExpression {
  * 表达分析结果（语法正确性与地道程度）
  */
 export interface ExpressionAnalysis {
+  /**
+   * 语用是否得体：这个身份、这层关系、这个场合，该不该这么说。
+   * 与 correct/natural 是三个互不替代的层次——语法全对但身份错位，
+   * 依然是不该说的话；反之亦然。undefined = 模型未给判定。
+   */
+  appropriate?: boolean
+  /** 语用问题描述（中文，40字以内） */
+  pragmaticIssue?: string
+  /** 更得体的说法（语用层；身份/场合错位时与语法层的 betterExpression 不同） */
+  pragmaticFix?: string
+  /** 为什么这样说更得体（中文，40字以内） */
+  pragmaticExplanation?: string
   /** 语法是否正确；LLM 未给出判定时为 undefined（UI 不展示红绿标签） */
   correct?: boolean
   /** 表达是否地道；LLM 未给出判定时为 undefined */

@@ -332,17 +332,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
       // 单句分析：统一评估结果映射到现有 UtteranceAnalysis 结构。
       // 语法/地道度直接取 LLM 的显式判定，绝不再用维度分数阈值反推——那是在没有依据时伪造结论。
-      const expressionData = normalizeExpressionAnalysis(
-        {
-          correct: evaluation.detail.grammarCorrect,
-          natural: evaluation.detail.natural,
-          issue: evaluation.feedback.issue,
-          betterExpression: evaluation.feedback.betterExpression,
-          explanation: evaluation.detail.explanation,
-          alternatives: evaluation.feedback.alternatives,
-        },
-        evaluation.passed
-      )
+      const expressionData = normalizeExpressionAnalysis({
+        correct: evaluation.detail.grammarCorrect,
+        natural: evaluation.detail.natural,
+        issue: evaluation.feedback.issue,
+        betterExpression: evaluation.feedback.betterExpression,
+        explanation: evaluation.detail.explanation,
+        alternatives: evaluation.feedback.alternatives,
+      })
       const analysis: UtteranceAnalysis = {
         id: userMsgId,
         userText: userMessage,
@@ -478,7 +475,17 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         )}
       </div>
       <AnimatePresence>
-        {activeAnalysis && <UtteranceAnalysisSheet analysis={activeAnalysis} onClose={() => setActiveAnalysisId(null)} subSceneId={subSceneId} sceneGoal={sceneGoal} />}
+        {activeAnalysis && (
+          <UtteranceAnalysisSheet
+            analysis={activeAnalysis}
+            onClose={() => setActiveAnalysisId(null)}
+            subSceneId={subSceneId}
+            sceneGoal={sceneGoal}
+            // 子场景链路的身份来自量规与 QA，弹层只需要场景语境：
+            // 传 undefined 会让"更地道说法"退回通用口语口径，语域建议随之失准。
+            context={{ sceneContext: sceneName }}
+          />
+        )}
       </AnimatePresence>
       {!isComplete && (
         <AudioInputBar

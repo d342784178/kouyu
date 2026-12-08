@@ -150,7 +150,7 @@ export function useVoiceCall(): UseVoiceCallResult {
         break
       }
 
-      case 'analysis':
+      case 'assessment':
         setMessages((prev) => prev.map((m) => (m.id === event.message.id ? event.message : m)))
         break
 
