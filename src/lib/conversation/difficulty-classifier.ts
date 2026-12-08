@@ -65,6 +65,15 @@ export interface ClassificationResult {
 // ==================== 分类标准配置 ====================
 
 /**
+ * 任意输入 → 合法难度等级。
+ * 边界（HTTP body / 数据库字段）上拿到的东西不可信，索引配置前必须先归一，
+ * 否则 SPEECH_RATE_CONFIG[undefined] 会让语速读取直接抛错。
+ */
+export function normalizeDifficultyLevel(value: unknown): DifficultyLevel {
+  return value === 'easy' || value === 'hard' || value === 'medium' ? value : 'medium'
+}
+
+/**
  * 语速配置（SSML prosody rate值）
  * WPM参考：入门150，标准160，挑战180
  */

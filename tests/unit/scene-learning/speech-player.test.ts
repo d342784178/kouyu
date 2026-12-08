@@ -62,9 +62,27 @@ describe('speech-player 能力层', () => {
 
   it('不同 voice 是不同缓存键', async () => {
     globalThis.fetch = mockFetchJson({ audioUrl: '/api/audio/x.mp3' })
-    await ensureSpeechUrl('Hi', 'en-US-AriaNeural')
-    await ensureSpeechUrl('Hi', 'en-US-GuyNeural')
+    await ensureSpeechUrl('Hi', { voice: 'en-US-AriaNeural' })
+    await ensureSpeechUrl('Hi', { voice: 'en-US-GuyNeural' })
     expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('不同难度是不同缓存键（切难度不能命中旧语速音频）', async () => {
+    globalThis.fetch = mockFetchJson({ audioUrl: '/api/audio/x.mp3' })
+    await ensureSpeechUrl('Hi', { difficultyLevel: 'easy' })
+    await ensureSpeechUrl('Hi', { difficultyLevel: 'hard' })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('请求体带上难度，同一难度重复调用命中缓存', async () => {
+    globalThis.fetch = mockFetchJson({ audioUrl: '/api/audio/x.mp3' })
+    const voice = 'en-US-AriaNeural'
+    const difficultyLevel = 'hard' as const
+    await ensureSpeechUrl('Hi', { voice, difficultyLevel })
+    await ensureSpeechUrl('Hi', { voice, difficultyLevel })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body)
+    expect(body).toEqual({ text: 'Hi', voice, difficultyLevel })
   })
 
   it('空文本返回 null 且不发请求', async () => {

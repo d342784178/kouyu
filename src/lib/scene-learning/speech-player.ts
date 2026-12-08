@@ -14,7 +14,7 @@
  * 排队不在这里：多句按序播放是 createNarration 的职责（队列唯一真源），
  * 本模块只做单条播放 + 缓存 + 互斥。
  */
-import { generateSpeech } from './tts-client'
+import { generateSpeech, speechProfileKey, type SpeechProfile } from './tts-client'
 
 /** text+voice → audioUrl。模块级缓存：同一句话只合成一次。 */
 const urlCache = new Map<string, string>()
@@ -23,26 +23,30 @@ const urlCache = new Map<string, string>()
 let activeAudio: HTMLAudioElement | null = null
 let activeKey: string | null = null
 
-function cacheKey(text: string, voice: string): string {
-  return voice + '\u0000' + text.trim()
+/**
+ * 缓存键 = 声音属性（音色+难度，决定音频内容）+ 文本。
+ * 难度不进键的话，切难度会命中旧语速的音频。
+ */
+function cacheKey(text: string, profile: SpeechProfile): string {
+  return speechProfileKey(profile) + '\u0000' + text.trim()
 }
 
 /** 取缓存的 URL（不触发合成）。 */
-export function getCachedSpeechUrl(text: string, voice = 'en-US-AriaNeural'): string | null {
-  return urlCache.get(cacheKey(text, voice)) ?? null
+export function getCachedSpeechUrl(text: string, profile: SpeechProfile = {}): string | null {
+  return urlCache.get(cacheKey(text, profile)) ?? null
 }
 
 /** 确保文本对应的 audioUrl 存在：命中缓存直接返回，否则请求 TTS API。 */
 export async function ensureSpeechUrl(
   text: string,
-  voice = 'en-US-AriaNeural',
+  profile: SpeechProfile = {},
 ): Promise<string | null> {
   const key = text.trim()
   if (!key) return null
-  const ck = cacheKey(key, voice)
+  const ck = cacheKey(key, profile)
   const hit = urlCache.get(ck)
   if (hit) return hit
-  const url = await generateSpeech(key, voice)
+  const url = await generateSpeech(key, profile)
   if (!url) return null
   urlCache.set(ck, url)
   return url

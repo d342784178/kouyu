@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { ensureSpeechUrl, playAudioUrl, stopSpeech } from './speech-player'
 import { createNarration, type Narration } from './streaming-narration'
+import type { SpeechProfile } from './tts-client'
 import { assessPronunciationFromAudio, type PronunciationAudioInput } from './utterance-analysis-client'
 import type { UtteranceAnalysis } from '@/types'
 
@@ -17,8 +18,12 @@ type PronunciationResult = Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciat
  * 朗读有两种形态，统一通过本 hook 管理，页面无需自己碰 Audio：
  *  - playUrl / speak：单条音频（服务端已生成 or 文本即时合成）
  *  - startStreaming：句子级流水线（切句→逐句合成→按序播放），供 LLM 流式回复用
+ *
+ * profile（音色+难度语速）由调用页面传入：难度是这次练习的属性，不是文本的属性，
+ * 所以必须从页面一路传到合成请求与缓存键，不能各层各自默认。
  */
-export function useVoicePractice() {
+export function useVoicePractice(profile: SpeechProfile = {}) {
+  const { voice, difficultyLevel } = profile
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const narrationRef = useRef<Narration | null>(null)
@@ -34,7 +39,7 @@ export function useVoicePractice() {
     if (!key) return
     setLoadingId(id)
     try {
-      const url = await ensureSpeechUrl(key)
+      const url = await ensureSpeechUrl(key, { voice, difficultyLevel })
       if (!url) return
       playAudioUrl(url, { key: id, rate, onStateChange: setPlayingId })
     } catch (err) {
@@ -42,7 +47,7 @@ export function useVoicePractice() {
     } finally {
       setLoadingId((cur) => (cur === id ? null : cur))
     }
-  }, [])
+  }, [voice, difficultyLevel])
 
   /**
    * 启动句子级流式朗读流水线。
@@ -52,14 +57,14 @@ export function useVoicePractice() {
   const startStreaming = useCallback((onText: (fullText: string) => void): Narration => {
     narrationRef.current?.abort()
     const narration = createNarration({
-      synthesize: async (sentence) => ensureSpeechUrl(sentence),
+      synthesize: async (sentence) => ensureSpeechUrl(sentence, { voice, difficultyLevel }),
       play: (url, onDone) => playAudioUrl(url, { key: url, onDone, onStateChange: setPlayingId }),
       clear: () => { stopSpeech(); setPlayingId(null) },
       onText,
     })
     narrationRef.current = narration
     return narration
-  }, [])
+  }, [voice, difficultyLevel])
 
   const stop = useCallback(() => {
     narrationRef.current?.abort()

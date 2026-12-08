@@ -2,7 +2,7 @@ import { writeFileSync, unlinkSync, existsSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import * as sdk from "microsoft-cognitiveservices-speech-sdk"
-import { generateSSML, type DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+import { generateSSML, normalizeDifficultyLevel, type DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 
 interface SpeechOptions {
   text: string
@@ -30,11 +30,14 @@ const getTempDir = () => {
 export async function generateSpeech({
   text,
   voice = 'en-US-AriaNeural',
-  difficultyLevel = 'medium'
+  difficultyLevel: rawDifficultyLevel = 'medium'
 }: SpeechOptions): Promise<SpeechResult> {
   if (!text || text.trim() === '') {
     throw new Error('Text is required')
   }
+
+  // 调用方可能来自 HTTP body 或数据库：非三档值时按 medium 处理，避免读配置抛错。
+  const difficultyLevel = normalizeDifficultyLevel(rawDifficultyLevel)
 
   // 生成唯一文件名
   const timestamp = Date.now()
@@ -132,15 +135,8 @@ export async function generateSpeech({
       console.error('清理临时文件失败:', cleanupError)
     }
 
-    // 使用默认音频URL
-    console.log('使用默认音频URL...')
-    const audioUrl = `https://example.com/audio/${timestamp}.mp3`
-
-    return {
-      audioUrl: audioUrl,
-      text: text,
-      voice: voice,
-      difficultyLevel: difficultyLevel
-    }
+    // 失败即抛错：以前这里返回 example.com 的假 URL，调用方拿到 200 后
+    // 静默播不出来，问题被藏到用户侧。让上层 try/catch 决定降级（跳过朗读）。
+    throw error
   }
 }

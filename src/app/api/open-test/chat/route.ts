@@ -162,7 +162,8 @@ export async function POST(request: Request) {
         // 使用语音生成辅助函数
         const speechResult = await generateSpeech({
           text: assistantMessage.trim(),
-          voice: 'en-US-AriaNeural'
+          voice: 'en-US-AriaNeural',
+          difficultyLevel: difficultyLevel || 'medium'
         })
         
         audioUrl = speechResult.audioUrl

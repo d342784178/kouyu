@@ -66,7 +66,7 @@ export default function ChatPage() {
   const [currentRound, setCurrentRound] = useState(0)
   const [maxRounds] = useState(7)
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
-  const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice()
+  const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)

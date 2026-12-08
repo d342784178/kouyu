@@ -1,9 +1,18 @@
 import { NextResponse } from 'next/server'
 import { generateSpeech } from '../utils/speechGenerator'
+import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 
 interface SpeechRequest {
   text: string
   voice?: string
+  difficultyLevel?: string
+}
+
+const DIFFICULTY_LEVELS: readonly DifficultyLevel[] = ['easy', 'medium', 'hard']
+
+function parseDifficulty(value: string | undefined): DifficultyLevel | null {
+  if (value === undefined || value === '') return 'medium'
+  return (DIFFICULTY_LEVELS as readonly string[]).includes(value) ? (value as DifficultyLevel) : null
 }
 
 export async function POST(request: Request) {
@@ -18,7 +27,16 @@ export async function POST(request: Request) {
       )
     }
 
-    const result = await generateSpeech({ text, voice })
+    // 未知难度直接报错：静默回落到 medium 会让「难度选了没生效」再现一次。
+    const difficultyLevel = parseDifficulty(body.difficultyLevel)
+    if (!difficultyLevel) {
+      return NextResponse.json(
+        { error: `Invalid difficultyLevel: ${body.difficultyLevel}` },
+        { status: 400 }
+      )
+    }
+
+    const result = await generateSpeech({ text, voice, difficultyLevel })
     return NextResponse.json(result)
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : '语音处理失败'
