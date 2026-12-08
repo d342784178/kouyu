@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.3
-> 最后更新: 2026-12-06
+> 版本: v1.4
+> 最后更新: 2026-12-08
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -177,7 +177,7 @@ Vercel Blob:/audio/{generated_id}.mp3
 
 | 服务 | 用途 | 特点 | 版本 |
 |------|------|------|------|
-| Azure Speech SDK | 语音合成(TTS)、发音评估 | 高质量，多音色，音素级反馈 | ^1.48.0 |
+| Azure Speech SDK | 流式语音识别、语音合成(TTS)、发音评估 | 高质量，多音色，音素级反馈；识别走 `PushAudioInputStream` + continuous recognition，支持任意采样率不做转换 | ^1.48.0 |
 | Edge TTS | 备用语音合成 | 免费，无需密钥 | ^1.0.1 |
 | msedge-tts | 备用语音合成 | Edge浏览器TTS | ^2.0.4 |
 
@@ -357,6 +357,7 @@ AZURE_SPEECH_REGION=your_region
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.4 | 2026-12-08 | Azure Speech 补充流式语音识别用途（PushAudioInputStream + 连续识别，采样率原样透传不做手写重采样） | AI |
 | v1.3 | 2026-12-06 | 补充 NVIDIA 多场景模型（EOL 自动迁移）；Azure Speech 增加发音评估/音素级反馈；新增 NVIDIA_API_KEY 配置 | AI |
 | v1.2 | 2026-02-25 | 明确Playwright作为端到端测试框架的说明 | AI |
 | v1.1 | 2026-02-24 | 更新依赖版本，补充Vercel Blob、Edge TTS等新依赖 | AI |

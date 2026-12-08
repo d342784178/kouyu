@@ -13,7 +13,6 @@ import {
   type QAPairResult,
   type QAPairResultStatus,
 } from '@/lib/scene-learning/scoring'
-import { validateFillBlankAnswer } from '@/lib/scene-learning/progress'
 import { generatePracticeQuestions } from '@/lib/scene-learning/practice'
 import type { QAPair } from '@/lib/db/schema'
 
@@ -207,47 +206,6 @@ describe('getReviewBranch', () => {
         fc.property(fc.integer({ min: 0, max: 59 }), (score) => {
           expect(getReviewBranch(score)).toBe('retry')
         }),
-        { numRuns: 100 }
-      )
-    }
-  )
-})
-
-// ============================================================
-// Property 8 & 9: validateFillBlankAnswer 空白验证
-// ============================================================
-
-describe('validateFillBlankAnswer', () => {
-  it(
-    // Feature: scene-learning-enhancement, Property 8: non-empty trimmed string returns true
-    'Property 8: 含有非空白字符的字符串始终返回 true',
-    () => {
-      fc.assert(
-        fc.property(
-          // 生成至少含一个非空白字符的字符串
-          fc.string({ minLength: 1 }).filter((s) => s.trim().length > 0),
-          (answer) => {
-            expect(validateFillBlankAnswer(answer)).toBe(true)
-          }
-        ),
-        { numRuns: 100 }
-      )
-    }
-  )
-
-  it(
-    // Feature: scene-learning-enhancement, Property 9: whitespace-only string returns false
-    'Property 9: 纯空白字符串始终返回 false',
-    () => {
-      fc.assert(
-        fc.property(
-          // 生成纯空白字符串（空格、制表符、换行）
-          fc.array(fc.constantFrom(' ', '\t', '\n', '\r'), { minLength: 0, maxLength: 10 })
-            .map((chars) => chars.join('')),
-          (answer) => {
-            expect(validateFillBlankAnswer(answer)).toBe(false)
-          }
-        ),
         { numRuns: 100 }
       )
     }

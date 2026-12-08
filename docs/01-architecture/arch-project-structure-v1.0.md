@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v1.7  
-> 最后更新: 2026-12-07  
+> 版本: v1.9  
+> 最后更新: 2026-12-08  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -73,7 +73,7 @@ kouyu/
 | `api/utterance-analysis/` | 单句即时分析 API | `route.ts`（语义/表达纠错；alternatives 恒为空） |
 | `api/expression-alternatives/` | 按需生成地道表达 API | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
 | `api/translate/` | 对话翻译 API | `route.ts`（英译中） |
-| `api/speech/` | 语音识别 / 发音评估 API | `recognition/`, `pronunciation-assessment/` |
+| `api/speech/` | 语音识别 / 发音评估 API | `recognize/route.ts`（会话式分片 + duplex + 整段识别三形态）, `pronunciation-assessment/route.ts` |
 
 #### 页面路由
 
@@ -104,7 +104,7 @@ kouyu/
 | Hook | 说明 | 文件 |
 |------|------|------|
 | useAudio | 音频播放管理 | `useAudio.ts` |
-| useSpeechRecognition | 语音识别管理，支持浏览器原生API和Azure服务端API（含 onAudioCaptured 回传 PCM） | `useSpeechRecognition.ts` |
+| useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM | `useSpeechRecognition.ts` |
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 
 ### src/lib/ - 工具库
@@ -129,6 +129,8 @@ kouyu/
 | scene-learning/sse-server.ts | SSE 响应构造器（带心跳，统一事件编码） | `scene-learning/sse-server.ts` |
 | scene-learning/streaming-narration.ts | 朗读流水线编排（切句 → 串行合成 → 按序播放；依赖注入） | `scene-learning/streaming-narration.ts` |
 | scene-learning/streaming-narration-client.ts | 流式朗读客户端（读 SSE → 驱动流水线，支持 AbortSignal） | `scene-learning/streaming-narration-client.ts` |
+| scene-learning/asr-capability.ts | 识别能力判定单一真源（原生 API 可用性、脏 UA 黑名单、引擎选择） | `scene-learning/asr-capability.ts` |
+| scene-learning/streaming-asr.ts | 流式识别客户端（PCM 采集 → 分片上传 → SSE 收结果；按句切分 PCM 供评估） | `scene-learning/streaming-asr.ts` |
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 
 ---
@@ -379,6 +381,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.9 | 2026-12-08 | 修正 `api/speech/` 路由文件名（`recognition/` → `recognize/`）；新增 asr-capability / streaming-asr 两个模块；useSpeechRecognition 补充「引擎由是否需要音频决定」的说明 | AI |
 | v1.8 | 2026-12-07 | 新增 6 个流式朗读能力层模块（切句/队列/SSE 编解码/编排）、useVoicePractice hook 与 open-test/continue SSE 路由；开放测试路由表补充 continue/speech/conversation-analysis | AI |
 | v1.7 | 2026-12-07 | 新增 expression-alternatives 路由、ChatBubble 公共件、chat/message 与 scene-learning 三个纯函数模块；更新 useTeacherSpeech 缓存说明 | AI |
 | v1.6 | 2026-12-06 | 新增单句分析、翻译、语音识别路由说明 | AI |

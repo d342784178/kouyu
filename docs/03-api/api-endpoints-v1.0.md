@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.1
-> 最后更新: 2026-12-07
+> 版本: v2.3
+> 最后更新: 2026-12-08
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -22,6 +22,7 @@
 - [短语API](#短语api)
 - [开放式测试API](#开放式测试api)
 - [音频API](#音频api)
+- [语音识别API](#语音识别api)
 - [发音评估API](#发音评估api)
 - [单句分析API](#单句分析api)
 - [地道表达API](#地道表达api)
@@ -43,7 +44,7 @@
 | 短语 | `/api/phrases` | 短语列表、详情 |
 | 开放式测试 | `/api/open-test` | 对话初始化、流式对话（SSE）、分析、语音生成 |
 | 音频 | `/api/audio` | 音频代理、语音生成 |
-| 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK，含音素级反馈） |
+| 语音识别 | `/api/speech` | 流式识别（会话分片 / duplex 双形态）、整段识别、发音评估（Azure Speech SDK，含音素级反馈） |
 | 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
 | 地道表达 | `/api/expression-alternatives` | 按需生成"学习更多地道表达"的替代表达 |
 | 翻译 | `/api/translate` | 英文对话气泡翻译成中文 |
@@ -790,6 +791,118 @@ interface TranslateRequest {
 
 ---
 
+## 语音识别API
+
+### 传输形态：为什么有两条路径
+
+浏览器只在 HTTP/2+ 上允许 `fetch` 发送 `ReadableStream` 请求体；本地 dev（HTTP/1.1）直接 `TypeError: Failed to fetch`，一个字节都到不了服务端。所以识别接口同时提供两条路径，服务端共用同一套 Azure 识别器：
+
+| 路径 | 触发条件 | 上行 | 下行 | 适用 |
+|------|----------|------|------|------|
+| duplex | `?stream=1` | 请求体即 PCM 流 | 同一响应 SSE | HTTP/2+（生产/CDN） |
+| session | `?action=start/chunk/end` + `GET ?action=events` | 多次短 POST 分片 | 独立 SSE GET | HTTP/1.1 也能真流式（本地 dev） |
+
+客户端（`src/lib/scene-learning/streaming-asr.ts`）默认使用 session 形态；`useSpeechRecognition` 在需要 PCM 或原生 API 不可用时切到它。
+
+---
+
+### POST /api/speech/recognize?action=start
+
+创建一个识别会话，返回会话 id。会话把「一条长连接」拆成「一个会话 + 多次短 POST + 一条 SSE GET」。
+
+#### Query 参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `action` | string | 是 | - | 固定 `start` |
+| `lang` | string | 否 | `en-US` | 识别语言 |
+| `segmentationMs` | number | 否 | `800` | 断句静音阈值，服务端合法区间 100~5000；非法值回落默认 |
+| `rate` | number | 否 | `16000` | 采集实际采样率，合法区间 8000~48000；非法值回落默认 |
+
+#### 响应示例
+
+```json
+{ "id": "3f2a9c11-..." }
+```
+
+采样率必须由采集端上报真实值：`new AudioContext({ sampleRate: 16000 })` 只是请求，浏览器可以忽略（实测 48kHz）。按 16k 解释 48k 字节 = 时长变 1/3、音高变 3 倍，识别与发音评估结果都会错，而接口仍然 200。
+
+---
+
+### POST /api/speech/recognize?action=chunk&id={id}
+
+追加一段 PCM。`Content-Type: application/octet-stream`，请求体是裸 PCM 字节（Int16 小端单声道）。
+
+| 参数 | 位置 | 说明 |
+|------|------|------|
+| `id` | query | `start` 返回的会话 id |
+
+```json
+{ "ok": true, "bytes": 32768 }
+```
+
+错误：`404 { "error": "会话不存在或已过期" }`。会话空闲 30s（`SESSION_IDLE_TTL_MS`）由 sweeper 回收，每 10s 扫描一次；客户端收到 404 应视为整轮失败并停止继续上传，否则会雪崩式重试。
+
+---
+
+### POST /api/speech/recognize?action=end&id={id}
+
+封口：关闭 pushStream，触发服务端收尾（`final` + `done` 仍会通过 SSE 回来）。
+
+```json
+{ "ok": true }
+```
+
+会话已被回收时返回 `{ "ok": true, "note": "会话已回收" }`（幂等，不报错）。收尾等待时长取决于本轮是否已出 `final`：已出则立即收尾，否则等 `segmentationMs + 400ms` 让 Azure 完成端点检测。
+
+---
+
+### GET /api/speech/recognize?action=events&id={id}
+
+订阅会话事件（SSE）。必须先订阅再推音频，否则前几帧会丢。
+
+| 事件 | data | 说明 |
+|------|------|------|
+| `started` | 无 | 识别器已启动 |
+| `interim` | `{ transcript }` | 中间结果，仅用于实时字幕，**不能进正文** |
+| `final` | `{ transcript }` | 一句已定稿 |
+| `error` | `{ error }` | 识别失败，事件流随之关闭 |
+| `done` | 无 | 本轮结束，事件流随之关闭 |
+
+`done` / `error` 是终态，必须关流：不关的话客户端 `reader.read()` 永久挂起，每录一次泄漏一条连接（HTTP/1.1 同域上限 6 条，第 7 次全站卡住）。
+
+---
+
+### POST /api/speech/recognize（整段识别，兼容原有调用）
+
+一次性上传整段 PCM，`recognizeOnceAsync` 返回最终文本。发音评估的降级路径会用它。
+
+#### 请求体
+
+`Content-Type: multipart/form-data`
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `audio` | File (Blob) | 是 | 裸 PCM（Int16 小端单声道），上限 10MB |
+| `sampleRate` | string | 否 | 采集实际采样率，默认 `16000` |
+| `lang` | string | 否 | 识别语言，优先于 query 的 `lang` |
+
+#### 响应示例
+
+```json
+{ "success": true, "transcript": "Good morning." }
+```
+
+| 情况 | 响应 |
+|------|------|
+| 识别成功 | `200 { success: true, transcript }` |
+| 未识别到语音 | `200 { success: false, transcript: "", error: "未识别到语音" }` |
+| SDK 识别失败 | `422 { success: false, transcript: "", error }` |
+| 缺少音频 / 超过 10MB | `400` |
+| 密钥未配置 / 服务异常 | `500` |
+
+---
+
 ## 发音评估API
 
 ### POST /api/speech/pronunciation-assessment
@@ -1042,6 +1155,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.3 | 2026-12-08 | 新增语音识别API：`speech/recognize` 的 `action=start/chunk/end` 会话式分片上传与 `action=events` SSE 事件流、`stream=1` duplex 形态；补充采样率必须由采集端上报的原因、会话 30s 空闲回收与 done/error 必须关流 | AI |
 | v2.2 | 2026-12-07 | `open-test/continue` 与 `sub-scenes/.../ai-dialogue` 改为 SSE 流式响应，新增 delta/done/error 事件契约说明；更新 ai-dialogue 目标驱动请求/响应结构 | AI |
 | v2.1 | 2026-12-07 | 删除 /api/scenes/[id]/tests 接口（scene_tests 表已移除），接口清单同步更新 | AI |
 | v2.0 | 2026-12-07 | 新增主题API：GET /api/topics 与 GET /api/topics/[id] | AI |
