@@ -13,44 +13,16 @@
  */
 import { ensureSpeechUrl, playAudioUrl, stopSpeech } from '../../speech-player'
 import { createSpeechQueue } from '../../speech-queue'
-import { takeSentences } from '../../sentence-segmenter'
+import { takeSentences, splitFirstClause, FIRST_CLAUSE_MAX_CHARS } from '../../sentence-segmenter'
 import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 import type { TtsEndReason, TtsHandle, TtsProfile, TtsSink, Unsub } from '../ports'
 
-/** 首句提前截断的字数上限（D5-A）。 */
-export const FIRST_SENTENCE_MAX_CHARS = 12
-
-/** 允许首句提前断开的标点：逗号、顿号、分号。句号类本来就是句末。 */
-const CLAUSE_BREAKS = new Set(['，', ',', '、', '；', ';'])
-
 /**
- * 首句在「第一个逗号/顿号」处截断，并保证截断结果不超过 maxChars 字。
- * 找不到逗号且整句超长时按 maxChars 硬切（优先在空格处退让，避免切碎英文单词）。
- * 整句本来就够短则返回 null（无需截断）。
+ * 首句提前截断：规则已上收到 sentence-segmenter（与流式朗读共用同一份实现，
+ * 避免两处各写一套 CLAUSE_BREAKS）。这里重导出以保持 call 模块既有引用路径。
  */
-export function splitFirstClause(
-  text: string,
-  maxChars = FIRST_SENTENCE_MAX_CHARS,
-): { head: string; rest: string } | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const chars = Array.from(trimmed)
-  if (chars.length <= maxChars) return null
-
-  const limit = Math.min(maxChars, chars.length)
-  for (let i = 0; i < limit; i++) {
-    if (CLAUSE_BREAKS.has(chars[i])) {
-      if (i === 0 || i >= chars.length - 1) break
-      return { head: chars.slice(0, i + 1).join(''), rest: chars.slice(i + 1).join('') }
-    }
-  }
-
-  // 没有可用的逗号：硬切，但英文尽量退到最近的空格，避免半个单词。
-  let cut = maxChars
-  const space = chars.slice(0, maxChars).lastIndexOf(' ')
-  if (space > Math.floor(maxChars / 2)) cut = space
-  return { head: chars.slice(0, cut).join('').trim(), rest: chars.slice(cut).join('').trim() }
-}
+export const FIRST_SENTENCE_MAX_CHARS = FIRST_CLAUSE_MAX_CHARS
+export { splitFirstClause }
 
 export interface TtsSinkDeps {
   synthesize(

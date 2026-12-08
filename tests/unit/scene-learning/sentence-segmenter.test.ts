@@ -3,7 +3,7 @@
  * 覆盖：中英文标点、缩写不产生单字母碎片、跨 chunk、超长强切、flush。
  */
 import { describe, it, expect, vi } from 'vitest'
-import { takeSentences, createSentenceSegmenter } from '@/lib/scene-learning/sentence-segmenter'
+import { takeSentences, createSentenceSegmenter, splitFirstClause } from '@/lib/scene-learning/sentence-segmenter'
 
 describe('takeSentences 纯函数', () => {
   it('按中英文句末标点切分完整句', () => {
@@ -89,5 +89,33 @@ describe('createSentenceSegmenter 有状态流', () => {
     seg.push(' Smith is here today.')
     expect(on).toHaveBeenCalledTimes(1)
     expect(on).toHaveBeenCalledWith('Dr. Smith is here today.')
+  })
+})
+describe('splitFirstClause 首句提前截断', () => {
+  it('在第一个逗号处切开，head 含逗号、rest 去掉前导空格', () => {
+    const r = splitFirstClause('Of course, I can help with that.')
+    expect(r).toEqual({ head: 'Of course,', rest: 'I can help with that.' })
+  })
+
+  it('句首逗号在 maxChars 之外时不切（避免把整句切碎）', () => {
+    const r = splitFirstClause('This sentence has a comma quite late, after twelve chars.')
+    expect(r).toBeNull()
+  })
+
+  it('没有逗号时不硬切，保持整句', () => {
+    expect(splitFirstClause('This sentence has no comma at all and is long')).toBeNull()
+  })
+
+  it('短句不需要切分', () => {
+    expect(splitFirstClause('Sure.')).toBeNull()
+  })
+
+  it('中文顿号同样作为提前断开点', () => {
+    const r = splitFirstClause('好的、我马上帮你查一下这张桌子的预订情况')
+    expect(r).toEqual({ head: '好的、', rest: '我马上帮你查一下这张桌子的预订情况' })
+  })
+
+  it('整句短于阈值时不切（切了反而碎）', () => {
+    expect(splitFirstClause('好的、')).toBeNull()
   })
 })

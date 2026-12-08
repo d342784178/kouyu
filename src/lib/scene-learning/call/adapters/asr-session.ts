@@ -70,6 +70,8 @@ export class TransportAsrSession implements AsrSession {
   private chunks: Int16Array[] = []
   private pendingSamples = 0
   private pendingHasSpeech = false
+  /** 本批含「这一句的开口」：送到服务端后立即复位，只影响一次调度。 */
+  private speechJustStarted = false
   /** 本句是否已经听到过语音；final 到达即复位（只影响攒批节奏）。 */
   private heardSpeech = false
   private flushTimer: number | null = null
@@ -145,6 +147,8 @@ export class TransportAsrSession implements AsrSession {
 
     const rms = rmsOfInt16(pcm)
     if (frameHasSpeech(rms)) {
+      // 语音从无到有的第一帧：标记本批为「开口」，让它跳过攒批直接发。
+      if (!this.heardSpeech) this.speechJustStarted = true
       this.pendingHasSpeech = true
       this.heardSpeech = true
     }
@@ -206,6 +210,7 @@ export class TransportAsrSession implements AsrSession {
       pendingMs: (this.pendingSamples / this.sampleRate) * 1000,
       pendingHasSpeech: this.pendingHasSpeech,
       heardSpeech: this.heardSpeech,
+      speechStart: this.speechJustStarted,
     })
     if (decision.sendNow || decision.nextDelayMs <= 0) {
       this.flush()
@@ -226,6 +231,8 @@ export class TransportAsrSession implements AsrSession {
     this.chunks = []
     this.pendingSamples = 0
     this.pendingHasSpeech = false
+    // 「开口」只影响这一次调度：送出去之后本句回到稳态节奏。
+    this.speechJustStarted = false
 
     try {
       this.handle.pushChunk(merged, hasSpeech)

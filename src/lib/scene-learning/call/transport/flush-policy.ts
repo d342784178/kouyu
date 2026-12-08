@@ -43,6 +43,16 @@ export interface FlushPolicyInput {
   pendingHasSpeech: boolean
   /** 本句是否已经听到过语音；final 到达即复位。 */
   heardSpeech: boolean
+  /**
+   * 本批音频是「这一句的开口」——语音从无到有的第一帧。
+   *
+   * 为什么它必须立刻发，而不是等攒够 SPEECH_FLUSH_MS：
+   * 用户看到的第一条字幕由「服务端第一次出 interim」决定，而 interim 只有在
+   * 音频到达后才可能产生。把开口那 800ms 压在本地，等于凭空把首字延迟加长 800ms，
+   * 换不来任何请求节省（这一批迟早要发）——纯亏。
+   * 稳态语音段仍按 SPEECH_FLUSH_MS 走，所以请求数不因此上升。
+   */
+  speechStart?: boolean
 }
 
 export interface FlushDecision {
@@ -61,8 +71,10 @@ export interface FlushDecision {
  *  - 任何情况下都不返回负数（已超时即 0）。
  */
 export function decideFlush(input: FlushPolicyInput): FlushDecision {
-  const { pendingMs, pendingHasSpeech, heardSpeech } = input
+  const { pendingMs, pendingHasSpeech, heardSpeech, speechStart = false } = input
   if (pendingMs >= MAX_BATCH_MS) return { sendNow: true, nextDelayMs: 0 }
+  // 开口第一帧：先送出去，让服务端尽早开始出 interim（首字延迟的主导项）。
+  if (speechStart) return { sendNow: true, nextDelayMs: 0 }
   if (pendingHasSpeech) {
     return { sendNow: false, nextDelayMs: Math.max(0, SPEECH_FLUSH_MS - pendingMs) }
   }

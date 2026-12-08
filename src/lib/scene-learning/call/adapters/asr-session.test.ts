@@ -129,18 +129,33 @@ describe('TransportAsrSession', () => {
     expect(Array.from(handle.chunks[1].pcm)).toEqual(Array.from(next))
   })
 
-  it('按 decideFlush 攒批，不做到达即发', async () => {
+  it('开口第一帧立即发送，不等攒批（首字延迟由它决定）', async () => {
+    // 首条字幕取决于服务端第一次出 interim，而 interim 只在音频到达后才可能产生。
+    // 把开口那 800ms 压在本地，换不来任何请求节省（这批迟早要发），只增加首字延迟。
     const { clock, transport, session } = setup()
     await session.open({ language: 'zh-CN' })
     const handle = transport.handles[0]
 
     session.push(frame())
-    // 64ms 语音帧：语音节奏 800ms - 已攒 64ms = 736ms
-    clock.advance(735)
-    expect(handle.chunks).toHaveLength(0)
-    clock.advance(1)
     expect(handle.chunks).toHaveLength(1)
     expect(handle.chunks[0].pcm).toHaveLength(1024)
+    void clock
+  })
+
+  it('稳态语音仍按 decideFlush 攒批，不做到达即发', async () => {
+    const { clock, transport, session } = setup()
+    // 带 seedOpen：heardSpeech 已为真，后续帧不再是「开口」，走稳态节奏。
+    await session.open({ language: 'zh-CN', seedPcm: frame(1500, 512) })
+    const handle = transport.handles[0]
+    const seedChunks = handle.chunks.length
+
+    session.push(frame())
+    // 64ms 语音帧：语音节奏 800ms - 已攒 64ms = 736ms
+    clock.advance(735)
+    expect(handle.chunks).toHaveLength(seedChunks)
+    clock.advance(1)
+    expect(handle.chunks).toHaveLength(seedChunks + 1)
+    expect(handle.chunks[seedChunks].pcm).toHaveLength(1024)
   })
 
   it('asrGen 从 1 起按 open 次序递增，旧代事件被丢弃', async () => {

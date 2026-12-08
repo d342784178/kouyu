@@ -37,6 +37,15 @@ describe('decideFlush', () => {
       .toBe(IDLE_FLUSH_MS - 1000)
   })
 
+  it('开口第一帧：跳过攒批立即发送（首字延迟的主导项）', () => {
+    // 开口那批迟早要发，压在本地 800ms 只会推后服务端出首个 interim 的时刻。
+    expect(decideFlush({ pendingMs: 64, pendingHasSpeech: true, heardSpeech: false, speechStart: true }))
+      .toEqual({ sendNow: true, nextDelayMs: 0 })
+    // 未标记开口时，稳态语音仍按 800ms 节奏走——请求数不因这条规则上升。
+    expect(decideFlush({ pendingMs: 64, pendingHasSpeech: true, heardSpeech: true }).sendNow)
+      .toBe(false)
+  })
+
   it('攒批上限：达到 3000ms 立即发送，迟到的输入也不为负', () => {
     expect(decideFlush({ pendingMs: MAX_BATCH_MS, pendingHasSpeech: false, heardSpeech: false }))
       .toEqual({ sendNow: true, nextDelayMs: 0 })

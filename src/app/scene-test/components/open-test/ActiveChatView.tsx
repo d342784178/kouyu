@@ -97,9 +97,23 @@ export default function ActiveChatView({
     }
   }, [messages, isGeneratingResponse, interimTranscript])
 
+  // 流式占位容器：assistant 消息已插入但还没有任何文本。
+  // 它既是「回复即将出现」的唯一标志，也用于让 TypingBubble 让位（见渲染处）。
+  const isStreamingPlaceholder = messages.some(
+    (m) => m.role === 'assistant' && m.content.trim() === '',
+  )
+
   return (
     <div className="flex flex-col h-[calc(100vh-150px)] bg-[#F5F6FA] px-6">
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto py-6 space-y-5 min-h-0">
+      {/* data-generating 是「这一轮回复还没结束」的唯一机器可读信号。
+          此前外部（E2E）靠"三个跳动圆点是否消失"推断，而圆点只在流式文本到达前存在，
+          第一个 delta 一到就消失——推断立刻失真，快照会抓到半句话。
+          状态既然由组件持有，就应当由组件显式暴露，而不是让观察者去猜视觉。 */}
+      <div
+        ref={scrollContainerRef}
+        data-generating={isGeneratingResponse ? 'true' : 'false'}
+        className="flex-1 overflow-y-auto py-6 space-y-5 min-h-0"
+      >
         {messages.length === 0 ? (
           <div className="flex items-center justify-center h-full text-[#6B7280] text-sm">
             等待对话开始...
@@ -109,6 +123,11 @@ export default function ActiveChatView({
             {messages.map((message) => {
               const isAI = message.role === 'assistant'
               const analysis = message.utteranceAnalysis
+              // 流式占位消息：页面先 appendAssistant 一条空内容作为打字机容器，
+              // 真正的"正在输入"由下方 TypingBubble 表达。若这里照常渲染，
+              // 空气泡与 TypingBubble 会同时出现——也就是"两个对话框"。
+              // 容器消息内容为空时不占据视觉，等首个 delta 落地再显形。
+              if (isAI && message.content.trim() === '') return null
               return (
                 <ChatBubble
                   key={message.id}
@@ -153,10 +172,19 @@ export default function ActiveChatView({
                           <Languages className="h-3.5 w-3.5" />
                         </ChatActionButton>
                       )}
-                      {isAI && message.audioUrl && (
+                      {/* 门槛从「有没有 audioUrl」改成「这句话有没有内容」：
+                          开场白由 initiate 直接给 audioUrl，所以一直有按钮；
+                          后续回复走句子级 TTS，音频按段记在 audioUrls 上——
+                          之前从不回写，按钮就整条消失（音频明明已经播放过）。
+                          只要这条消息说了话，它就该能被重听。 */}
+                      {isAI && message.content.trim() !== '' && (
                         <ChatActionButton
                           ariaLabel={playingMessageId === message.id ? '暂停 AI 语音' : '播放 AI 语音'}
-                          onClick={() => onPlayAudio(message.audioUrl!, message.id)}
+                          onClick={() => onPlayAudio(
+                            message.audioUrls ?? (message.audioUrl ? [message.audioUrl] : []),
+                            message.content,
+                            message.id,
+                          )}
                           tone="audio"
                         >
                           {playingMessageId === message.id ? (
@@ -184,7 +212,10 @@ export default function ActiveChatView({
           </>
         )}
 
-        {isGeneratingResponse && <TypingBubble />}
+        {/* 打字指示只代表「回复还没开始到字」：占位容器存在且仍为空时显示。
+            一旦首个 delta 落地，容器变成正常气泡并自己增长，这里必须让位——
+            否则同一条回复会同时出现「文字气泡 + 三个点气泡」两个对话框。 */}
+        {isGeneratingResponse && isStreamingPlaceholder && <TypingBubble />}
       </div>
 
       {activeAnalysis && (

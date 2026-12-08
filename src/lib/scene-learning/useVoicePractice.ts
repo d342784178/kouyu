@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ensureSpeechUrl, playAudioUrl, stopSpeech } from './speech-player'
 import { createNarration, type Narration } from './streaming-narration'
-import type { SpeechProfile } from './tts-client'
+import { createSpeechQueue } from './speech-queue'
+import { warmUpSpeech, type SpeechProfile } from './tts-client'
 import { assessPronunciationFromAudio, type PronunciationAudioInput } from './utterance-analysis-client'
 import type { UtteranceAnalysis } from '@/types'
 
@@ -27,6 +28,17 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const narrationRef = useRef<Narration | null>(null)
+
+  /**
+   * 挂载即预热服务端 TTS 连接池。
+   *
+   * 第一性原理：Azure 合成的耗时几乎全在握手（首包 1.3–7.7s，复用连接 0.27–0.47s）。
+   * 页面刚打开、用户还没开口时是纯空档，用它把连接建好，
+   * 第一条 AI 回复就能直接开口，而不是把握手算进首句延迟。
+   */
+  useEffect(() => {
+    void warmUpSpeech(voice)
+  }, [voice])
 
   /** 播放服务端已生成音频的 AI 回复。 */
   const playUrl = useCallback((audioUrl: string, id: string, rate = 1) => {
@@ -54,17 +66,69 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
    * @param onText 打字机回调，参数是累积全文
    * @returns Narration 控制器（push / finish / abort），交给 runStreamingNarration 驱动
    */
-  const startStreaming = useCallback((onText: (fullText: string) => void): Narration => {
+  const startStreaming = useCallback((
+    onText: (fullText: string) => void,
+    /**
+     * 本段回复的「分段录音清单」回调，参数是按播放顺序排列的 audioUrl 数组。
+     *
+     * 第一性原理：一条回复被切句后就是多段 mp3，这是它的客观形态。
+     * 只在消息上留一个 audioUrl 等于丢掉其余段（点重听只能听到第一句）；
+     * 而按需重新合成整段又是在重复支付已完成的合成。
+     * 所以合成过一次就把这些地址按序交出来，由消息持有——
+     * 播放时直接按顺序播现成录音，不再触发任何合成。
+     */
+    onSegments?: (urls: readonly string[]) => void,
+  ): Narration => {
     narrationRef.current?.abort()
+    // 播放 key 必须每次播放唯一：speech-player 对「同 key 且正在播」执行 toggle 暂停，
+    // 一句重复台词（同一 URL）用 URL 当 key 会被当成暂停，第二遍就不出声。
+    let playSeq = 0
+    /** 按句序收集的合成结果。 */
+    const segments: string[] = []
     const narration = createNarration({
-      synthesize: async (sentence) => ensureSpeechUrl(sentence, { voice, difficultyLevel }),
-      play: (url, onDone) => playAudioUrl(url, { key: url, onDone, onStateChange: setPlayingId }),
+      synthesize: async (sentence) => {
+        const url = await ensureSpeechUrl(sentence, { voice, difficultyLevel })
+        if (url) {
+          segments.push(url)
+          onSegments?.([...segments])
+        }
+        return url
+      },
+      play: (url, onDone) => {
+        playSeq += 1
+        return playAudioUrl(url, { key: 'stream-' + playSeq, onDone, onStateChange: setPlayingId })
+      },
       clear: () => { stopSpeech(); setPlayingId(null) },
       onText,
     })
     narrationRef.current = narration
     return narration
   }, [voice, difficultyLevel])
+
+  /**
+   * 按序播放一条消息已经合成好的分段录音（重听）。
+   *
+   * 与 speak 的区别：speak 是按文本现合成，这里完全不碰合成——
+   * 分段音频在生产时就已存在，重听只是把它们按原顺序再播一遍。
+   * 这也是「一次合成、多次收听」的唯一正确形态。
+   */
+  const playSequence = useCallback((urls: readonly string[], id: string) => {
+    const list = urls.filter(Boolean)
+    if (list.length === 0) return
+    narrationRef.current?.abort()
+    narrationRef.current = null
+    stopSpeech()
+    const queue = createSpeechQueue({
+      play: (url, onDone) => playAudioUrl(url, {
+        // key 带序号：同一段被重复合成也不会被当成 toggle 暂停。
+        key: id + ':' + url,
+        onDone,
+        onStateChange: setPlayingId,
+      }),
+      clearCurrent: () => { stopSpeech(); setPlayingId(null) },
+    })
+    for (const url of list) queue.enqueue(url)
+  }, [])
 
   const stop = useCallback(() => {
     narrationRef.current?.abort()
@@ -80,5 +144,5 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     return assessPronunciationFromAudio(input)
   }, [])
 
-  return { playUrl, speak, startStreaming, stop, assess, playingId, loadingId }
+  return { playUrl, speak, playSequence, startStreaming, stop, assess, playingId, loadingId }
 }

@@ -192,7 +192,10 @@ export function useVoiceCall(): UseVoiceCallResult {
             prev.some((m) => m.id === message.id) ? prev : [...prev, message]
           ))
         }
-        setAssistantText(message.content)
+        // final 已把完整文本写进 messages（唯一真源）。此时必须清空 assistantText：
+        // 它只表达「还在流式生成、尚未定稿的那一段」，留着就会让同一条回复
+        // 在 Overlay 里被渲染第二次（messages 一次 + 未定稿气泡一次）。
+        setAssistantText('')
         break
       }
 

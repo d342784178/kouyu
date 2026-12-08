@@ -91,7 +91,7 @@ export default function ChatPage() {
   const maxRounds = conversationSnapshot.maxRounds
   const displayRound = Math.min(maxRounds, currentRound + 1)
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
-  const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
+  const { playUrl, speak, playSequence, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
   // 通话会话所有权在页面：组件挂载/卸载 ≠ 会话生死，StrictMode 的模拟卸载不会误杀通话。
   const voiceCall = useVoiceCall()
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
@@ -103,7 +103,9 @@ export default function ChatPage() {
   // （suspend 可能因 adapter 为空而没进 suspended，反推会让输入框消失）。
   const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice')
   const [callProfile, setCallProfile] = useState<VoiceCallProfile | null>(null)
-  const [callSubtitlesOn, setCallSubtitlesOn] = useState(true)
+  // 字幕默认关闭：通话的主任务是「听懂并开口」，文字会抢走注意力。
+  // 需要时由顶部按钮或空格显式打开。
+  const [callSubtitlesOn, setCallSubtitlesOn] = useState(false)
   // 收尾幂等标记：同一通会话只收尾一次。挂断可能由多处触发（用户挂断 / 轮次上限 /
   // 暂停超时），重复收尾会重复补跑分析（重复计费），必须收敛成一次。
   const callClosedRef = useRef(false)
@@ -192,7 +194,7 @@ export default function ChatPage() {
 
       if (assistantMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
-          playAudio(assistantMessage.audioUrl!, assistantMessage.id)
+          playAudio([assistantMessage.audioUrl!], assistantMessage.content, assistantMessage.id)
         }, 500)
       }
 
@@ -336,7 +338,7 @@ export default function ChatPage() {
 
       if (initialMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
-          playAudio(initialMessage.audioUrl!, initialMessage.id)
+          playAudio([initialMessage.audioUrl!], initialMessage.content, initialMessage.id)
         }, 500)
       }
     } catch (err) {
@@ -394,7 +396,11 @@ export default function ChatPage() {
         patchMessage(messageId, { content: fullText })
       }
 
-      const narration = voiceEnabled ? startStreaming(updateText) : null
+      // 分段录音清单要挂回这条消息：一条回复被切句后就是多段 mp3，
+      // 只留一个地址会让「重听」只剩第一句；不写回则按钮干脆没有音频可播。
+      const narration = voiceEnabled
+        ? startStreaming(updateText, (urls) => patchMessage(messageId, { audioUrls: [...urls] }))
+        : null
       const controller = new AbortController()
       abortRef.current = controller
       const response = await fetch('/api/open-test/continue', {
@@ -451,9 +457,21 @@ export default function ChatPage() {
     hookStopRecording()
   }, [hookStopRecording])
 
-  const playAudio = (audioUrl: string, messageId: string) => {
+  /**
+   * 播放一条 AI 消息。
+   *
+   * 三种来源，优先级从「已经付过合成费」到「需要现做」：
+   *  1. audioUrls：流式朗读时按句合成好的分段，按原顺序播（不触发任何合成）；
+   *  2. audioUrl：单段音频（开场白由 initiate 直接给）；
+   *  3. text：兜底现合成（旧消息/合成失败过才有这种情况）。
+   */
+  const playAudio = (audioUrls: string[], text: string, messageId: string) => {
     if (!voiceEnabled) return
-    playUrl(audioUrl, messageId)
+    if (audioUrls.length > 0) {
+      playSequence(audioUrls, messageId)
+      return
+    }
+    void speak(text, messageId)
   }
 
   /** 打开语音通话：先收掉半双工的录音/朗读，避免两套采集与播放叠加。 */
@@ -499,7 +517,6 @@ export default function ChatPage() {
       maxRounds,
     }
     setCallProfile(profile)
-    setCallSubtitlesOn(true)
     setIsCallOpen(true)
     setInputMode('voice')
     callClosedRef.current = false
@@ -716,6 +733,7 @@ export default function ChatPage() {
             level={voiceCall.level}
             partialText={voiceCall.partialText}
             assistantText={voiceCall.assistantText}
+            messages={voiceCall.messages}
             elapsedMs={voiceCall.elapsedMs}
             degraded={voiceCall.degraded}
             error={voiceCall.error}

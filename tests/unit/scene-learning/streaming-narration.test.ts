@@ -81,3 +81,58 @@ describe('createNarration', () => {
     expect(synthCount).toBe(0) // 合成任务被 abort 拦截（tick 前检查）
   })
 })
+describe('createNarration 并发合成 + 顺序入队', () => {
+  it('并发合成：后一句先合成完也必须等前一句，播放顺序不变', async () => {
+    const played: string[] = []
+    const dones: (() => void)[] = []
+    let resolveFirst: ((v: string) => void) | null = null
+    const n = createNarration({
+      synthesize: (s) => {
+        if (s.startsWith('First')) return new Promise<string>((res) => { resolveFirst = res })
+        return Promise.resolve('/fast.mp3')
+      },
+      play: (url, done) => { played.push(url); dones.push(done); return true },
+      clear: () => {},
+    })
+    n.push('First sentence here. Second sentence here.')
+    await tick()
+    // 第二句已合成完，但第一句还没好 → 一句都不能播
+    expect(played).toEqual([])
+    resolveFirst?.('/slow.mp3')
+    await tick()
+    expect(played).toEqual(['/slow.mp3'])
+    dones[0]()
+    expect(played).toEqual(['/slow.mp3', '/fast.mp3'])
+  })
+
+  it('并发合成会同时发起多个请求（而不是串行排队）', async () => {
+    let concurrent = 0
+    let peak = 0
+    const n = createNarration({
+      synthesize: async () => {
+        concurrent += 1
+        peak = Math.max(peak, concurrent)
+        await tick()
+        concurrent -= 1
+        return '/x.mp3'
+      },
+      play: () => true,
+      clear: () => {},
+    })
+    n.push('One sentence here. Two sentence here. Three sentence here.')
+    await n.finish()
+    expect(peak).toBeGreaterThan(1)
+  })
+
+  it('句子边界不被额外切碎：一句只合成一次', async () => {
+    const synthesized: string[] = []
+    const n = createNarration({
+      synthesize: async (s) => { synthesized.push(s); return '/' + synthesized.length + '.mp3' },
+      play: () => true,
+      clear: () => {},
+    })
+    n.push('Of course, I can help you with that.')
+    await n.finish()
+    expect(synthesized).toEqual(['Of course, I can help you with that.'])
+  })
+})

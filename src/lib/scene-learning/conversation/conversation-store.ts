@@ -16,6 +16,8 @@ export interface ConversationMessage {
   content: string
   timestamp: number
   audioUrl?: string
+  /** 流式朗读切句后的分段录音（按播放顺序）；重听时按序播，不再重新合成。 */
+  audioUrls?: string[]
   /** 发音评估（仅用户语音消息有）；与页面 Message 结构保持一致。 */
   pronunciationAssessment?: PronunciationAssessmentResult
   /** 单句即时分析（表达 / 语义 / 发音）。 */

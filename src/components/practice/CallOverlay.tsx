@@ -15,13 +15,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Captions, PhoneOff, Timer, TriangleAlert } from 'lucide-react'
-import type { VoiceCallState } from '@/hooks/useVoiceCall'
+import type { CallTranscriptMessage, VoiceCallState } from '@/hooks/useVoiceCall'
+import { ChatBubble, InterimBubble, TypingBubble } from '@/components/chat/ChatBubble'
 
 export interface CallOverlayProps {
   state: VoiceCallState
   level: number
+  /** 用户实时字幕（ASR partial）：未定稿，渲染成虚线气泡。 */
   partialText: string
+  /** AI 当前正在说的完整文本（delta 累积）：未定稿，与已提交气泡同形。 */
   assistantText: string
+  /** 已提交的对话（与页面同一真源），字幕开启时按左右气泡呈现。 */
+  messages: CallTranscriptMessage[]
   elapsedMs: number
   degraded: boolean
   error: string | null
@@ -94,6 +99,7 @@ export default function CallOverlay({
   level,
   partialText,
   assistantText,
+  messages,
   elapsedMs,
   degraded,
   error,
@@ -105,8 +111,8 @@ export default function CallOverlay({
   onHangup,
   onUseTyping,
 }: CallOverlayProps) {
-  const [visibleChars, setVisibleChars] = useState(0)
   const hangupRef = useRef<HTMLButtonElement>(null)
+  const subtitlesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     hangupRef.current?.focus()
@@ -130,23 +136,15 @@ export default function CallOverlay({
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [onHangup, onToggleSubtitles])
 
-  // AI 逐字字幕：以 28ms/字的节奏追赶完整文本；文本重置时同步归零。
+  // 字幕跟随最新一条：新气泡出现时滚到底部，否则用户说话时看不到自己的字。
   useEffect(() => {
-    if (assistantText.length < visibleChars) {
-      setVisibleChars(0)
-      return
-    }
-    if (visibleChars >= assistantText.length) return
-    const timer = globalThis.setTimeout(() => {
-      setVisibleChars((prev) => Math.min(prev + 1, assistantText.length))
-    }, 28)
-    return () => globalThis.clearTimeout(timer)
-  }, [assistantText, visibleChars])
+    if (!subtitlesOn) return
+    subtitlesEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [subtitlesOn, messages, partialText, assistantText])
 
   const speaking = state === 'speaking'
   const listening = state === 'listening' || state === 'userSpeaking'
   const suspended = state === 'suspended'
-  const showTypewriter = assistantText.length > 0
 
   return (
     <motion.div
@@ -199,7 +197,10 @@ export default function CallOverlay({
         </button>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6">
+      {/* 字幕关闭时内容居中（专注声波）；开启时要容纳多轮气泡，改为顶对齐并允许滚动。 */}
+      <main
+        className={`relative z-10 flex flex-1 flex-col items-center px-6 min-h-0 ${subtitlesOn ? 'justify-start pt-2' : 'justify-center'}`}
+      >
         <div className="relative flex flex-col items-center">
           <motion.span
             className="absolute top-0 h-28 w-28 rounded-full border border-white/20"
@@ -299,36 +300,45 @@ export default function CallOverlay({
                 </button>
               </div>
             </motion.div>
-          ) : (
+          ) : subtitlesOn ? (
             <motion.div
               key="subtitles"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="mt-1 min-h-[96px] w-full max-w-sm text-center"
+              // 字幕区沿用练习页的气泡语言：AI 左、自己右，与页面同一套 ChatBubble。
+              // 淡色底衬托深色 Overlay：气泡本体是白/渐变，这里给一层半透明承载面。
+              className="mt-1 w-full max-w-sm flex-1 min-h-0 overflow-y-auto rounded-2xl bg-white/[0.04] p-3"
+              data-testid="call-subtitles"
             >
-              {subtitlesOn ? (
-                <div className="space-y-3">
-                  <p className={`text-[15px] leading-relaxed ${partialText ? 'text-white/[0.85]' : 'text-white/[0.35]'}`}>
-                    {partialText || (listening ? '请开始说话…' : suspended ? '通话已暂停，可切回打字继续' : ' ')}
+              <div className="space-y-4 text-left">
+                {messages.length === 0 && !partialText && !assistantText && (
+                  <p className="py-6 text-center text-xs text-white/[0.35]">
+                    {listening ? '请开始说话…' : suspended ? '通话已暂停，可切回打字继续' : ' '}
                   </p>
-                  <p className="min-h-[48px] text-[15px] leading-relaxed text-[#DCE4FF]">
-                    {showTypewriter ? assistantText.slice(0, visibleChars) : state === 'thinking' ? '正在组织语言…' : ' '}
-                    {showTypewriter && visibleChars < assistantText.length && (
-                      <motion.span
-                        className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-[#9FB6FF]"
-                        animate={{ opacity: [1, 0.1, 1] }}
-                        transition={{ duration: 0.9, repeat: Infinity }}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs text-white/[0.35]">字幕已关闭（空格开启）</p>
-              )}
+                )}
+
+                {/* 唯一真源：messages。assistantText 与 messages 描述的是同一件事
+                    （delta 阶段就已经写进 messages 的临时消息），两条渲染路径只会
+                    让同一条回复出现两个气泡，所以这里不再读 assistantText。 */}
+                {messages.map((message) => (
+                  <div key={message.id} data-msg-id={message.id} data-msg-role={message.role}>
+                    <ChatBubble
+                      role={message.role === 'assistant' ? 'ai' : 'user'}
+                      text={message.content}
+                    />
+                  </div>
+                ))}
+
+                {state === 'thinking' && <TypingBubble />}
+
+                {/* 用户未定稿：虚线气泡，与练习页识别中一致。 */}
+                {partialText && <InterimBubble text={partialText} />}
+
+                <div ref={subtitlesEndRef} />
+              </div>
             </motion.div>
-          )}
+          ) : null}
         </AnimatePresence>
       </main>
 

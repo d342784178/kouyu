@@ -6,7 +6,17 @@ export interface Message {
   id: string
   role: 'assistant' | 'user'
   content: string
+  /** 单段音频（开场白由 initiate 直接给出）。 */
   audioUrl?: string
+  /**
+   * 这条回复被 TTS 切成的多段音频，按播放顺序排列。
+   *
+   * 为什么必须有：流式朗读是逐句合成、逐句播放的，一条回复天然对应多个 mp3。
+   * 只在消息上留一个 audioUrl 会丢掉其余段——用户点「播放」只能听到开头一句；
+   * 而按需重新合成整段又是在重复已经付过的合成费用。合成过一次就把段落地址
+   * 按顺序记下来，重听时直接按序播这些现成录音。
+   */
+  audioUrls?: string[]
   timestamp: number
   // 发音评估结果（仅用户语音消息有）
   pronunciationAssessment?: PronunciationAssessmentResult
@@ -127,7 +137,11 @@ export interface ActiveChatViewProps extends ViewProps {
   isRoundLimitReached: boolean
   onStartRecording: () => void
   onStopRecording: () => void
-  onPlayAudio: (audioUrl: string, messageId: string) => void
+  /**
+   * 播放这条 AI 消息。
+   * audioUrls 是流式朗读时已按序合成好的分段；为空时用 text 现合成。
+   */
+  onPlayAudio: (audioUrls: string[], text: string, messageId: string) => void
   onSendText: (text: string) => void
   /** 打开语音通话 Overlay（P5）；不传则入口不渲染，半双工路径完全不变 */
   onStartVoiceCall?: () => void

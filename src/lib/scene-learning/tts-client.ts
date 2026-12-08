@@ -30,6 +30,30 @@ export function speechProfileKey(profile: SpeechProfile = {}): string {
   return n.voice + '\u0000' + n.difficultyLevel
 }
 
+/**
+ * 预热服务端 TTS 连接池（幂等）。
+ *
+ * 为什么要有它：Azure 合成的耗时几乎全在「建立合成会话」的握手（实测首包
+ * 1.3–7.7s，复用连接后 0.27–0.47s）。页面进入时用户还没开口，是纯空档，
+ * 用它把连接建好，第一句就能立刻开口。失败静默——预热只是优化。
+ */
+export async function warmUpSpeech(voice?: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/open-test/speech/warmup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(voice ? { voice } : {}),
+      // 预热不该影响页面其它请求，也不该被 abort 牵连。
+      keepalive: true,
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    return Boolean(data?.warmed)
+  } catch {
+    return false
+  }
+}
+
 /** 调用 TTS API 生成老师发音，返回可播放的 audioUrl；失败返回 null */
 export async function generateSpeech(
   text: string,

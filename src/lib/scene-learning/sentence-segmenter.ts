@@ -116,3 +116,46 @@ export function createSentenceSegmenter(
   }
   return { push, flush, getRest: () => rest }
 }
+/**
+ * 首句提前截断：在第一个逗号/顿号/分号处断开，减少「开口等待」。
+ *
+ * 第一性原理：用户感知的延迟是「从看到第一个字到听到第一声」，不是「整段合成完」。
+ * 合成耗时随文本长度增长，而英文回复的第一句往往在很靠前就有逗号
+ * （"Of course, ..." / "Sure, ..."）。先把这段短前缀送去合成即可开口，
+ * 剩下的部分继续按原句子边界合成，播放队列仍严格按序。
+ *
+ * 与 takeSentences 的分工：takeSentences 按句末标点切「语义完整的句子」；
+ * 本函数只对**第一句**做更激进的切分，是纯延迟优化，不改变后续句子边界。
+ */
+export const FIRST_CLAUSE_MAX_CHARS = 12
+
+/** 允许首句提前断开的标点：逗号、顿号、分号。句号类本来就是句末。 */
+const CLAUSE_BREAKS = new Set(['，', ',', '、', '；', ';'])
+
+/**
+ * 首句在「第一个逗号/顿号」处截断，且只在 maxChars 字以内找得到逗号时才截断。
+ *
+ * 刻意不做「超长硬切」：硬切会切碎单词、破坏语调，而且合成一个半截短语
+ * 并不比整句快多少（首包时间由连接决定，不由字数决定）。
+ * 找不到逗号就返回 null，交给正常句子边界处理。
+ */
+export function splitFirstClause(
+  text: string,
+  maxChars = FIRST_CLAUSE_MAX_CHARS,
+): { head: string; rest: string } | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const chars = Array.from(trimmed)
+  if (chars.length <= maxChars) return null
+
+  const limit = Math.min(maxChars, chars.length)
+  for (let i = 0; i < limit; i++) {
+    if (CLAUSE_BREAKS.has(chars[i])) {
+      if (i === 0 || i >= chars.length - 1) break
+      return { head: chars.slice(0, i + 1).join(''), rest: chars.slice(i + 1).join('').trim() }
+    }
+  }
+
+  // 没有可用的逗号：不切，保持整句。
+  return null
+}
