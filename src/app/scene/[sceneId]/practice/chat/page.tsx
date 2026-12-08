@@ -18,6 +18,9 @@ import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-lear
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-client'
 import { newMessageId } from '@/lib/chat/message'
+import CallOverlay from '@/components/practice/CallOverlay'
+import { DEFAULT_SPEECH_VOICE } from '@/lib/scene-learning/tts-client'
+import { useVoiceCall, type CallTranscriptMessage, type VoiceCallProfile } from '@/hooks/useVoiceCall'
 
 interface SceneInfo {
   id: string
@@ -46,6 +49,13 @@ function BackButton({ onClick }: { onClick: () => void }) {
   )
 }
 
+/**
+ * 语音通话入口 feature flag。
+ * 默认开启；线上若适配器异常，改为 false 即可整段回滚到半双工，
+ * 页面其余逻辑（按钮、录音、评分、报告）完全不受影响。
+ */
+const VOICE_CALL_ENABLED = true
+
 type ChatStatus = 'loading' | 'initializing' | 'active' | 'completed'
 
 export default function ChatPage() {
@@ -67,9 +77,15 @@ export default function ChatPage() {
   const [maxRounds] = useState(7)
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
   const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
+  // 通话会话所有权在页面：组件挂载/卸载 ≠ 会话生死，StrictMode 的模拟卸载不会误杀通话。
+  const voiceCall = useVoiceCall()
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)
+  // 通话 Overlay：profile 在开启瞬间冻结，避免通话中 messages 变化触发重开会话
+  const [isCallOpen, setIsCallOpen] = useState(false)
+  const [callProfile, setCallProfile] = useState<VoiceCallProfile | null>(null)
+  const [callSubtitlesOn, setCallSubtitlesOn] = useState(true)
 
   const messagesRef = useRef<Message[]>([])
   const currentRoundRef = useRef<number>(0)
@@ -436,6 +452,113 @@ export default function ChatPage() {
     playUrl(audioUrl, messageId)
   }
 
+  /** 打开语音通话：先收掉半双工的录音/朗读，避免两套采集与播放叠加。 */
+  const handleStartVoiceCall = useCallback(() => {
+    if (!VOICE_CALL_ENABLED || !practiceContent || isGeneratingResponse || isRoundLimitReached) return
+    if (isRecording) hookStopRecording()
+    stopSpeech()
+
+    const selectedRoleIndex = parseInt(selectedRole.replace('role_', ''), 10)
+    const aiRoleIndex = selectedRoleIndex === 0 ? 1 : 0
+    const roles = practiceContent.testContent.roles
+    const aiName = roles[aiRoleIndex]?.name || 'AI助手'
+    const userName = roles[selectedRoleIndex]?.name || '用户'
+    // 开场白必须固定为本次练习的初始开场（第一条 assistant），不能取最后一条：
+    // 二次通话时最后一条是上一通的收尾台词，会把旧字幕/旧音频带进新通话（P2）。
+    const openingMessage = messagesRef.current.find((m) => m.role === 'assistant')
+
+    // role 用 role_0/role_1（适配器据此拼继续对话请求），aiRole 才是展示名，两者不能混用。
+    const profile: VoiceCallProfile = {
+      voice: DEFAULT_SPEECH_VOICE,
+      difficulty: difficultyLevel,
+      role: selectedRole,
+      openingText: openingMessage?.content || practiceContent.testContent.suggested_opening,
+      openingAudioUrl: openingMessage?.audioUrl,
+      sceneId,
+      scene: practiceContent.scene.category,
+      aiRole: aiName,
+      userRole: userName,
+      dialogueGoal: practiceContent.testContent.description,
+      testId: `practice_${sceneId}`,
+      sceneContext: practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic),
+      maxRounds,
+    }
+    setCallProfile(profile)
+    setCallSubtitlesOn(true)
+    setIsCallOpen(true)
+    void voiceCall.start(profile)
+  }, [difficultyLevel, hookStopRecording, isGeneratingResponse, isRecording, isRoundLimitReached, maxRounds, practiceContent, sceneId, selectedRole, stopSpeech, voiceCall.start])
+
+  /**
+   * 通话结束：把通话定稿消息并回现有 messages，复用同一套气泡与报告。
+   * 只做追加；已存在的同角色同内容消息去重，避免开场白出现两次。
+   */
+  const handleCallClose = useCallback((transcript: CallTranscriptMessage[], limitReached: boolean) => {
+    setIsCallOpen(false)
+    setCallProfile(null)
+    if (limitReached) setIsRoundLimitReached(true)
+    if (transcript.length === 0) return
+
+    const existing = messagesRef.current
+    const seen = new Set(existing.map((m) => `${m.role}::${m.content.trim()}`))
+    const additions: Message[] = []
+    for (const item of transcript) {
+      const content = item.content.trim()
+      const key = `${item.role}::${content}`
+      // 只与通话前已有消息去重（开场白）；通话内用户重复同一句必须保留。
+      if (!content || seen.has(key)) continue
+      // PracticeMessage 与页面 Message 结构兼容：分析/发音/录音字段原样带入报告。
+      additions.push({ ...item, isAnalyzing: item.role === 'user' && !item.utteranceAnalysis })
+    }
+    if (additions.length === 0) return
+
+    setMessages([...existing, ...additions])
+
+    const userMessages = additions.filter((m) => m.role === 'user')
+    const nextRound = Math.min(maxRounds, currentRoundRef.current + userMessages.length)
+    setCurrentRound(nextRound)
+    if (nextRound >= maxRounds) setIsRoundLimitReached(true)
+
+    // 适配器已产出分析时直接复用；只有缺失（分析晚于挂断）才补跑，避免重复计费。
+    for (const message of userMessages) {
+      if (message.utteranceAnalysis) {
+        setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, isAnalyzing: false } : m)))
+        continue
+      }
+      analyzeUtterance({
+        userText: message.content,
+        sceneContext: practiceContent
+          ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
+          : undefined,
+        conversationHistory: existing.map((m) => ({ role: m.role, content: m.content })),
+      })
+        .then((analysis) => {
+          setMessages((prev) => prev.map((m) => (
+            m.id === message.id ? { ...m, utteranceAnalysis: analysis ?? undefined, isAnalyzing: false } : m
+          )))
+        })
+        .catch(() => {
+          setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, isAnalyzing: false } : m)))
+        })
+    }
+  }, [maxRounds, practiceContent])
+
+  // 适配器自然结束（含挂断回包、轮次上限）：以 report.messages 为终稿并回页面。
+  useEffect(() => {
+    if (!isCallOpen || voiceCall.state !== 'ended') return
+    handleCallClose(voiceCall.messages, voiceCall.limitReached)
+  }, [handleCallClose, isCallOpen, voiceCall.limitReached, voiceCall.messages, voiceCall.state])
+
+  const handleHangupCall = useCallback(() => {
+    voiceCall.hangup()
+  }, [voiceCall.hangup])
+
+  /** 降级出口：立即回页面，不等待适配器 ended；挂断只负责释放音频。 */
+  const handleUseTyping = useCallback(() => {
+    voiceCall.hangup()
+    handleCallClose(voiceCall.messages, voiceCall.limitReached)
+  }, [handleCallClose, voiceCall.hangup, voiceCall.limitReached, voiceCall.messages])
+
   const endTest = () => {
     setStatus('completed')
     setShowAnalysis(true)
@@ -531,6 +654,7 @@ export default function ChatPage() {
               onStopRecording={stopRecording}
               onPlayAudio={playAudio}
               onSendText={handleVoiceInput}
+              onStartVoiceCall={VOICE_CALL_ENABLED ? handleStartVoiceCall : undefined}
               onSubmitEvaluation={endTest}
               messagesEndRef={messagesEndRef}
               interimTranscript={interimTranscript}
@@ -563,6 +687,27 @@ export default function ChatPage() {
           )}
         </div>
       </div>
+
+      <AnimatePresence>
+        {VOICE_CALL_ENABLED && isCallOpen && callProfile && (
+          <CallOverlay
+            state={voiceCall.state}
+            level={voiceCall.level}
+            partialText={voiceCall.partialText}
+            assistantText={voiceCall.assistantText}
+            elapsedMs={voiceCall.elapsedMs}
+            degraded={voiceCall.degraded}
+            error={voiceCall.error}
+            sceneName={practiceContent?.scene.name ?? '练习场景'}
+            aiRoleName={callProfile.aiRole || 'AI助手'}
+            subtitlesOn={callSubtitlesOn}
+            slowHint={voiceCall.slowHint}
+            onToggleSubtitles={() => setCallSubtitlesOn((prev) => !prev)}
+            onHangup={handleHangupCall}
+            onUseTyping={handleUseTyping}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

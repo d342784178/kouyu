@@ -37,12 +37,15 @@ export async function POST(request: Request) {
 
     console.log('[对话生成流式] 开始:', { round, maxRounds, aiRole })
 
-    return createSSEResponse(async (write) => {
+    return createSSEResponse(async (write, signal) => {
       let fullText = ''
+      // request.signal 由 createSSEResponse 透传：客户端断开时中止上游 LLM，
+      // 避免没人消费的生成继续计费。
       await callLLMStreamForScene('dialogue-generation', messages, (chunk) => {
         fullText += chunk
         write.sendText('delta', chunk)
-      }, 0.7, 500)
+      }, 0.7, 500, signal)
+      if (signal.aborted) return
 
       const content = fullText.trim()
       if (!content) {
@@ -70,7 +73,7 @@ export async function POST(request: Request) {
         isComplete,
         round: Number(round) + 1,
       })
-    })
+    }, { signal: request.signal })
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : '对话生成API错误'
     console.error('[对话生成流式] 处理错误:', errorMessage)

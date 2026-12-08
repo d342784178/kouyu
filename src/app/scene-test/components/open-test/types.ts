@@ -129,6 +129,8 @@ export interface ActiveChatViewProps extends ViewProps {
   onStopRecording: () => void
   onPlayAudio: (audioUrl: string, messageId: string) => void
   onSendText: (text: string) => void
+  /** 打开语音通话 Overlay（P5）；不传则入口不渲染，半双工路径完全不变 */
+  onStartVoiceCall?: () => void
   onSubmitEvaluation: () => void
   messagesEndRef: React.RefObject<HTMLDivElement>
   interimTranscript?: string

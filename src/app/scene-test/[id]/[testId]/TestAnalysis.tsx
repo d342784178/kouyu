@@ -58,6 +58,9 @@ interface TestAnalysis {
   conversationFlow: string
 }
 
+/** 报告接口的客户端硬超时：超过即中止请求，避免界面无限 loading。 */
+const ANALYSIS_TIMEOUT_MS = 40_000
+
 interface TestAnalysisProps {
   sceneId: string
   testId: string
@@ -94,9 +97,18 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   }, [])
 
   // 获取测试分析
+  // 健壮性：客户端 40s 硬超时（AbortController）。超时即给出可点击重试的错误页，
+  // 不自动重试：自动重试会把用户等待翻倍到 80s，违背「40s 内出报告或给出可重试错误」。
   const fetchAnalysis = async () => {
     setLoading(true)
     setError('')
+
+    const controller = new AbortController()
+    let timedOut = false
+    const timeoutId = globalThis.setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, ANALYSIS_TIMEOUT_MS)
 
     try {
       const response = await fetch('/api/open-test/conversation-analysis', {
@@ -108,6 +120,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
           conversation,
           rounds,
         }),
+        signal: controller.signal,
       })
 
       if (!response.ok) {
@@ -117,11 +130,17 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       const data = await response.json()
       setAnalysis(data)
     } catch (err) {
+      const aborted =
+        timedOut ||
+        (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'))
       console.error('获取分析结果失败:', err)
-      setError('获取分析结果失败，请重试')
-      // 使用模拟数据
-      setAnalysis(generateMockAnalysis(conversation))
+      setError(
+        aborted
+          ? '生成报告超时（40 秒），请点击重试'
+          : '获取分析结果失败，请点击重试',
+      )
     } finally {
+      globalThis.clearTimeout(timeoutId)
       setLoading(false)
     }
   }
@@ -415,7 +434,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
           <p className="text-red-500 mb-6">{error}</p>
           <button
             className="px-8 py-3 bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-xl font-medium hover:shadow-lg transition-shadow"
-            onClick={fetchAnalysis}
+            onClick={() => void fetchAnalysis()}
           >
             重新生成
           </button>

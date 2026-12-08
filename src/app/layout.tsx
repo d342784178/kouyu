@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import '../styles/globals.css'
 import BottomNav from '../components/BottomNav'
 import { VConsoleInit } from '../components/VConsoleInit'
@@ -10,6 +10,14 @@ import '@fortawesome/fontawesome-free/css/all.min.css'
 export const metadata: Metadata = {
   title: '语习集',
   description: '聚焦日常常用英文短语学习的AI驱动型移动端APP',
+}
+
+// viewport-fit=cover 是 env(safe-area-inset-*) 生效的前提（iOS 刘海 / Home Indicator）。
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#F5F6FA',
 }
 
 export default function RootLayout({

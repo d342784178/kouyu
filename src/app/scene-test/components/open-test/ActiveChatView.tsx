@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useEffect, useState } from 'react'
-import { Play, Pause, CheckCircle, Volume2, Languages } from 'lucide-react'
+import { Play, Pause, CheckCircle, Volume2, Languages, PhoneCall } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { ActiveChatViewProps } from './types'
 import AudioInputBar from '@/components/AudioInputBar'
@@ -35,6 +35,7 @@ export default function ActiveChatView({
   onStopRecording,
   onPlayAudio,
   onSendText,
+  onStartVoiceCall,
   onSubmitEvaluation,
   messagesEndRef,
   onBack,
@@ -192,8 +193,19 @@ export default function ActiveChatView({
       )}
 
       <div className="shrink-0 border-t border-gray-100 px-2 py-3 pb-4">
-        <div className="text-center text-xs text-gray-500 mb-3">
+        <div className="relative text-center text-xs text-gray-500 mb-3">
           第 {currentRound} / {maxRounds} 轮
+          {onStartVoiceCall && !isRoundLimitReached && (
+            <button
+              type="button"
+              onClick={onStartVoiceCall}
+              className="absolute right-0 -top-2 flex h-8 items-center gap-1.5 rounded-full border border-[#4F7CF0]/30 bg-white px-3 text-xs font-medium text-[#4F7CF0] shadow-sm transition-colors hover:bg-[#4F7CF0]/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CF0]/40"
+              aria-label="进入语音通话模式"
+            >
+              <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+              语音通话
+            </button>
+          )}
         </div>
 
         {isRoundLimitReached ? (

@@ -153,6 +153,14 @@ export function getProviderConfig(
  * @param model 模型名称 (可选，覆盖默认模型)
  * @returns 模型响应
  */
+/**
+ * 非流式 LLM 调用的硬超时。
+ *
+ * 上游悬挂时 fetch 默认可以等几分钟；这里必须在 60s 内抛错，
+ * 让调用方（如对话分析路由）走已有兜底，而不是把请求挂死。
+ */
+const LLM_TIMEOUT_MS = 60_000
+
 export async function callLLM(
   messages: Message[],
   temperature: number = 0.7,
@@ -189,6 +197,11 @@ export async function callLLM(
     console.log('[LLM] 请求 URL:', apiUrl)
     console.log('[LLM] 请求消息:', messages)
 
+    const timeoutSignal =
+      typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(LLM_TIMEOUT_MS)
+        : undefined
+
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: {
@@ -196,6 +209,7 @@ export async function callLLM(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
+      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
     })
 
     if (!response.ok) {
@@ -260,7 +274,12 @@ export async function callLLMStream(
   temperature: number = 0.7,
   maxTokens: number = 1000,
   provider?: LLMProvider,
-  model?: string
+  model?: string,
+  /**
+   * 调用方取消信号。客户端断开（SSE cancel / request.signal）时必须传导到这里，
+   * 由 fetch 断开上游连接，避免已经没人要的生成继续计费。
+   */
+  signal?: AbortSignal
 ): Promise<void> {
   console.log('[LLM Stream] 开始流式调用:', new Date().toISOString())
 
@@ -296,6 +315,7 @@ export async function callLLMStream(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
+      signal,
     })
 
     if (!response.ok) {
@@ -309,30 +329,37 @@ export async function callLLMStream(
     }
 
     const decoder = new TextDecoder()
+    const cancelReader = () => { void reader.cancel().catch(() => {}) }
+    signal?.addEventListener('abort', cancelReader, { once: true })
 
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
+    try {
+      while (true) {
+        if (signal?.aborted) break
+        const { done, value } = await reader.read()
+        if (done) break
 
-      const chunk = decoder.decode(value)
-      const lines = chunk.split('\n')
+        const chunk = decoder.decode(value)
+        const lines = chunk.split('\n')
 
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6)
-          if (data === '[DONE]') continue
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6)
+            if (data === '[DONE]') continue
 
-          try {
-            const parsed = JSON.parse(data)
-            const content = parsed.choices?.[0]?.delta?.content || ''
-            if (content) {
-              onChunk(content)
+            try {
+              const parsed = JSON.parse(data)
+              const content = parsed.choices?.[0]?.delta?.content || ''
+              if (content) {
+                onChunk(content)
+              }
+            } catch (e) {
+              // 忽略解析错误
             }
-          } catch (e) {
-            // 忽略解析错误
           }
         }
       }
+    } finally {
+      signal?.removeEventListener('abort', cancelReader)
     }
 
     console.log('[LLM Stream] 流式调用完成')
@@ -471,13 +498,14 @@ export async function callLLMStreamForScene(
   messages: Message[],
   onChunk: (chunk: string) => void,
   temperature: number = 0.7,
-  maxTokens: number = 1000
+  maxTokens: number = 1000,
+  signal?: AbortSignal
 ): Promise<void> {
   const config = getModelForScene(sceneType)
 
   console.log(`[LLM Stream] 场景: ${sceneType}, 使用模型: ${config.model} (${config.quality})`)
 
-  return callLLMStream(messages, onChunk, temperature, maxTokens, config.provider, config.model)
+  return callLLMStream(messages, onChunk, temperature, maxTokens, config.provider, config.model, signal)
 }
 
 // ==================== 便捷函数 ====================

@@ -62,10 +62,10 @@ function createRecognizer(
       send({ type: 'interim', transcript: e.result.text || '' })
     }
   }
-  ;(recognizer as any).canceled = (_s: unknown, e: any) => {
-    if (e?.reason === sdk.CancellationReason.Error) {
-      send({ type: 'error', error: e.errorDetails || '识别已取消' })
-    }
+  ;(recognizer as any).canceled = () => {
+    // 取消只说明“这个识别器结束”，不代表整通识别结束：
+    // 会话层会在同一 id 下重建识别器（见 attachRecognizer）。
+    // 这里不发 error，否则 SSE 终态会关流、客户端只能降级。
     onTerminal()
   }
 
@@ -188,11 +188,34 @@ interface AsrSession {
   closeStream: (() => void) | null
   closed: boolean
   dropEvents: boolean
+  /** 客户端已经显式 end：识别器结束不再重建。 */
+  ending: boolean
+  /** 识别器重建次数（会话 id 不变）。 */
+  restarts: number
   lastSeen: number
 }
 
-const sessions = new Map<string, AsrSession>()
+/**
+ * 会话表必须挂在 globalThis 上，不能是模块作用域变量。
+ *
+ * 根因证据（Next dev + 真机验收）：通话进行到约 11s 时按需编译另一条路由
+ * （/api/open-test/speech），Next 重建服务端模块图并把本模块重新求值，
+ * 日志出现同 pid 的第二条 module-init，紧接着同一个会话的 chunk 就 404。
+ * 模块级 Map 随模块实例归零，而客户端手里的会话 id 没有变。
+ *
+ * 推论（第一性原理）：会话的归属单位必须是“进程”，不是“模块实例”。
+ * 生产里同样可能有多个 bundle 副本（route / middleware / 灰度实例），
+ * 单进程用 globalThis 兜住；跨进程由客户端 onSessionLost 自愈。
+ */
+interface AsrGlobals {
+  __asrSessions?: Map<string, AsrSession>
+  __asrSweeper?: ReturnType<typeof setInterval> | null
+}
+const asrGlobals = globalThis as unknown as AsrGlobals
+const sessions = (asrGlobals.__asrSessions ??= new Map<string, AsrSession>())
 const SESSION_IDLE_TTL_MS = 30000
+/** 识别器被上游取消后的重建上限：只换识别器，不换会话 id。 */
+const MAX_RECOGNIZER_RESTARTS = 5
 
 /**
  * 会话终态的唯一出口。
@@ -200,7 +223,7 @@ const SESSION_IDLE_TTL_MS = 30000
  * 每条都要同时做四件事——关 SSE、关 pushStream、关 recognizer、从表里摘掉。
  * 之前散在四处各写一半，空闲超时那条只摘表不关流，于是响应永远挂着。
  */
-function terminate(session: AsrSession) {
+function terminate(session: AsrSession, _why = 'unknown') {
   session.dropEvents = true
   session.closed = true
   // 先断 SSE，再关底层：反过来会让 emit 撞上一个已 close 的 controller
@@ -209,20 +232,24 @@ function terminate(session: AsrSession) {
   try { session.handle?.close() } catch (_) {}
   sessions.delete(session.id)
 }
-let sweeper: ReturnType<typeof setInterval> | null = null
-
 function ensureSweeper() {
-  if (sweeper) return
-  sweeper = setInterval(() => {
+  // 同样挂在 globalThis：模块重建后不得再起第二个 sweeper（否则旧表被扫、
+  // 新表没人扫；两个 interval 还会互相清理各自的句柄）。
+  if (asrGlobals.__asrSweeper) return
+  const timer = setInterval(() => {
     const now = Date.now()
-    for (const [id, s] of sessions) {
+    for (const s of sessions.values()) {
       if (now - s.lastSeen < SESSION_IDLE_TTL_MS) continue
-      terminate(s)
+      terminate(s, 'sweeper')
     }
-    if (!sessions.size && sweeper) { clearInterval(sweeper); sweeper = null }
+    if (!sessions.size && asrGlobals.__asrSweeper === timer) {
+      clearInterval(timer)
+      asrGlobals.__asrSweeper = null
+    }
   }, 10000)
   // 不要让定时器把 Node 进程钉住
-  ;(sweeper as any)?.unref?.()
+  ;(timer as any)?.unref?.()
+  asrGlobals.__asrSweeper = timer
 }
 
 function startSession(request: NextRequest): Response {
@@ -230,7 +257,8 @@ function startSession(request: NextRequest): Response {
   const id = (globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(16).slice(2))
 
   const session: AsrSession = {
-    id, handle: null, events: [], flush: null, closeStream: null, closed: false, dropEvents: false, lastSeen: Date.now(),
+    id, handle: null, events: [], flush: null, closeStream: null, closed: false, dropEvents: false,
+    ending: false, restarts: 0, lastSeen: Date.now(),
   }
   const send = (obj: Record<string, unknown>) => {
     if (session.closed || session.dropEvents) return
@@ -238,20 +266,33 @@ function startSession(request: NextRequest): Response {
     else session.events.push(obj)
   }
 
-  let finished = false
-  const finish = () => {
-    if (finished) return
-    finished = true
-    if (!session.closed) send({ type: 'done' })
-    session.handle?.close()
-    // done 已经推给 SSE 端，emit 会自己关流；这里只负责延后摘表。
-    // 为什么要延后：极短音频可能在客户端 attachEvents 之前就跑完（start 与 events
-    // 是两次请求），立刻删表会让它收到"会话不存在"，把一次成功的识别报成错误。
-    // 5s 足够覆盖这个窗口，而流已经由 emit 关掉，不存在泄漏。
-    setTimeout(() => sessions.delete(id), 5000)
+  /**
+   * 识别器装配：可重建，会话 id 不变（D3-A 常驻）。
+   *
+   * 不变量：HTTP 会话的生命周期 = 一次通话的生命周期，只由 endSession 或
+   * 空闲 TTL 结束；Azure recognizer 只是会话内的可替换部件。
+   * 因此“识别器结束”绝不能删表 —— 删表正是 404 的来源。
+   */
+  const attachRecognizer = () => {
+    let finished = false
+    const onTerminal = () => {
+      if (finished) return
+      finished = true
+      try { session.handle?.close() } catch (_) {}
+      session.handle = null
+      // 客户端已挂断 / 已 end：不再重建。
+      if (session.closed || session.dropEvents || session.ending) return
+      if (session.restarts >= MAX_RECOGNIZER_RESTARTS) {
+        send({ type: 'error', error: '识别服务多次中断' })
+        return
+      }
+      session.restarts += 1
+      attachRecognizer()
+    }
+    session.handle = createRecognizer(lang, segmentationMs, sampleRate, send, onTerminal)
   }
 
-  session.handle = createRecognizer(lang, segmentationMs, sampleRate, send, finish)
+  attachRecognizer()
   if (!session.handle) return NextResponse.json({ error: 'Azure Speech 密钥未配置' }, { status: 500 })
 
   sessions.set(id, session)
@@ -262,12 +303,14 @@ function startSession(request: NextRequest): Response {
 async function pushChunk(request: NextRequest): Promise<Response> {
   const id = request.nextUrl.searchParams.get('id') || ''
   const session = sessions.get(id)
-  if (!session) return NextResponse.json({ error: '会话不存在或已过期' }, { status: 404 })
+  if (!session) { return NextResponse.json({ error: '会话不存在或已过期' }, { status: 404 }) }
   session.lastSeen = Date.now()
   const buf = Buffer.from(await request.arrayBuffer())
   if (!buf.length) return NextResponse.json({ ok: true, bytes: 0 })
+  // 识别器重建的空窗期：这一片丢掉即可，会话仍在、客户端不会降级。
+  if (!session.handle) return NextResponse.json({ ok: true, bytes: buf.length, dropped: true })
   try {
-    session.handle!.pushStream.write(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+    session.handle.pushStream.write(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }
@@ -280,9 +323,10 @@ async function endSession(request: NextRequest): Promise<Response> {
   const session = sessions.get(id)
   if (!session) return NextResponse.json({ ok: true, note: '会话已回收' })
 
-  try { session.handle!.pushStream.close() } catch (_) {}
+  session.ending = true
+  try { session.handle?.pushStream.close() } catch (_) {}
   const settle = () => {
-    session.handle!.stop(() => {
+    session.handle?.stop(() => {
       // flush 存在 = SSE 还连着，直接把 done 推给它；不存在 = 客户端还没订阅，
       // 留在 events 里等它来取。
       // 这里不能写 `session.flush?.(...) || events.push(...)`：flush 返回 undefined，
@@ -295,7 +339,7 @@ async function endSession(request: NextRequest): Promise<Response> {
       setTimeout(() => sessions.delete(id), 5000)
     })
   }
-  setTimeout(settle, session.handle!.hasFinal() ? 0 : segmentationMs + 400)
+  setTimeout(settle, session.handle?.hasFinal() ? 0 : segmentationMs + 400)
   return NextResponse.json({ ok: true })
 }
 
@@ -331,7 +375,7 @@ function attachEvents(request: NextRequest): Response {
       },
       cancel() {
         // 客户端断开：本会话已经没有接收方，直接收摊（不留在表里等超时）
-        terminate(session)
+        terminate(session, 'sse-cancel')
       },
     }),
     { headers: sseHeaders }

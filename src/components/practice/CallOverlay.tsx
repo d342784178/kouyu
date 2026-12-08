@@ -1,0 +1,349 @@
+'use client'
+
+/**
+ * CallOverlay —— 语音通话全屏沉浸层（P5，纯展示）。
+ *
+ * 所有权边界：会话由页面持有（useVoiceCall 在 route 组件里），本组件不 start、不 hangup、
+ * 不订阅适配器。它只接收状态与动作，因此 StrictMode 的 mount→cleanup→mount 不会误杀通话。
+ *
+ * 视觉语言取自练习页：`#4F7CF0 → #7B5FE8` 主渐变、`#1F2937/#6B7280` 文本层级；
+ * 深色半透明 + 模糊压住页面，注意力收敛到声波与字幕。
+ *
+ * 键位：Esc 挂断，空格切换字幕。所有可操作元素都是原生 button，Tab 可遍历。
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Captions, PhoneOff, Timer, TriangleAlert } from 'lucide-react'
+import type { VoiceCallState } from '@/hooks/useVoiceCall'
+
+export interface CallOverlayProps {
+  state: VoiceCallState
+  level: number
+  partialText: string
+  assistantText: string
+  elapsedMs: number
+  degraded: boolean
+  error: string | null
+  sceneName: string
+  aiRoleName: string
+  subtitlesOn: boolean
+  /** 慢网轻提示：ASR 久无 final 或回合请求超时阈值后展示，不改变状态机。 */
+  slowHint: boolean
+  onToggleSubtitles: () => void
+  onHangup: () => void
+  onUseTyping: () => void
+}
+
+// 验收要求的状态文案：只保留这 7 种，避免同一状态出现两套措辞。
+const STATUS_TEXT: Record<VoiceCallState, string> = {
+  idle: '正在接通',
+  connecting: '正在接通',
+  listening: '正在听',
+  userSpeaking: '正在听',
+  thinking: '思考中',
+  speaking: '说话中',
+  reconnecting: '重连中',
+  closing: '正在挂断',
+  ended: '正在挂断',
+  degraded: '连接受限',
+}
+
+const BAR_WEIGHTS = [0.45, 0.72, 1, 0.86, 0.62, 0.42] as const
+
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+function VoiceBars({ level, active, speaking }: { level: number; active: boolean; speaking: boolean }) {
+  const live = active && level > 2
+  return (
+    <div className="flex h-16 items-center justify-center gap-1.5" aria-hidden="true">
+      {BAR_WEIGHTS.map((weight, index) => {
+        const target = 8 + (level / 100) * 52 * weight
+        return (
+          <motion.span
+            key={index}
+            className={`w-1.5 rounded-full ${speaking ? 'bg-white' : 'bg-white/[0.85]'}`}
+            animate={
+              live
+                ? { height: target, opacity: 0.55 + weight * 0.45 }
+                : { height: [8 + weight * 6, 16 + weight * 22, 8 + weight * 6], opacity: [0.35, 0.7, 0.35] }
+            }
+            transition={
+              live
+                ? { duration: 0.12, ease: 'easeOut' }
+                : { duration: 2.2 + index * 0.18, repeat: Infinity, ease: 'easeInOut', delay: index * 0.12 }
+            }
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+export default function CallOverlay({
+  state,
+  level,
+  partialText,
+  assistantText,
+  elapsedMs,
+  degraded,
+  error,
+  sceneName,
+  aiRoleName,
+  subtitlesOn,
+  slowHint,
+  onToggleSubtitles,
+  onHangup,
+  onUseTyping,
+}: CallOverlayProps) {
+  const [visibleChars, setVisibleChars] = useState(0)
+  const hangupRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    hangupRef.current?.focus()
+  }, [])
+
+  // Esc 挂断；空格切换字幕。capture 阶段拦截，避免按钮聚焦时空格被当成点击。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onHangup()
+        return
+      }
+      if (event.key === ' ' || event.code === 'Space') {
+        event.preventDefault()
+        onToggleSubtitles()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onHangup, onToggleSubtitles])
+
+  // AI 逐字字幕：以 28ms/字的节奏追赶完整文本；文本重置时同步归零。
+  useEffect(() => {
+    if (assistantText.length < visibleChars) {
+      setVisibleChars(0)
+      return
+    }
+    if (visibleChars >= assistantText.length) return
+    const timer = globalThis.setTimeout(() => {
+      setVisibleChars((prev) => Math.min(prev + 1, assistantText.length))
+    }, 28)
+    return () => globalThis.clearTimeout(timer)
+  }, [assistantText, visibleChars])
+
+  const speaking = state === 'speaking'
+  const listening = state === 'listening' || state === 'userSpeaking'
+  const showTypewriter = assistantText.length > 0
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.24 }}
+      data-state={state}
+      data-call-state={state}
+      className="fixed inset-0 flex flex-col overflow-hidden overscroll-none text-white backdrop-blur-2xl"
+      style={{
+        backgroundColor: 'rgba(11, 18, 32, 0.95)',
+        // 用内联 z-index：全局 tabbar 是 z-50 且后渲染，必须确保通话层压过它。
+        zIndex: 100,
+        // 刘海/灵动岛与底部 Home Indicator：fixed inset-0 不会自动避让安全区。
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`与 ${aiRoleName} 的语音通话`}
+    >
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(60% 45% at 50% 28%, rgba(79,124,240,0.28) 0%, rgba(11,18,32,0) 70%), radial-gradient(45% 35% at 78% 88%, rgba(123,95,232,0.22) 0%, rgba(11,18,32,0) 70%)',
+        }}
+        aria-hidden="true"
+      />
+
+      <header
+        className="relative z-10 flex items-center justify-between px-5"
+        // 安全区只在根容器统一避让一次，这里不再叠加，避免真机上双重留白。
+        style={{ paddingTop: '1.25rem' }}
+      >
+        <div className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm tabular-nums text-white/80">
+          <Timer className="h-4 w-4" aria-hidden="true" />
+          <span aria-label={`通话时长 ${formatElapsed(elapsedMs)}`}>{formatElapsed(elapsedMs)}</span>
+        </div>
+        <button
+          type="button"
+          onClick={onToggleSubtitles}
+          aria-pressed={subtitlesOn}
+          aria-label={subtitlesOn ? '关闭字幕（空格）' : '打开字幕（空格）'}
+          className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white/80 transition-colors hover:bg-white/[0.15] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        >
+          <Captions className="h-4 w-4" aria-hidden="true" />
+          <span>{subtitlesOn ? '字幕开' : '字幕关'}</span>
+        </button>
+      </header>
+
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6">
+        <div className="relative flex flex-col items-center">
+          <motion.span
+            className="absolute top-0 h-28 w-28 rounded-full border border-white/20"
+            animate={speaking || listening ? { scale: [1, 1.35, 1], opacity: [0.5, 0, 0.5] } : { scale: 1, opacity: 0.18 }}
+            transition={
+              speaking || listening
+                ? { duration: 2.4, repeat: Infinity, ease: 'easeOut' }
+                : { duration: 0.3 }
+            }
+            aria-hidden="true"
+          />
+          <motion.div
+            className="relative flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[#4F7CF0] to-[#7B5FE8] shadow-[0_18px_50px_-12px_rgba(79,124,240,0.75)]"
+            animate={speaking ? { scale: [1, 1.04, 1] } : { scale: 1 }}
+            transition={speaking ? { duration: 0.7, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
+          >
+            <span className="text-4xl font-semibold tracking-wide text-white/[0.95]">
+              {aiRoleName.trim().charAt(0) || 'AI'}
+            </span>
+          </motion.div>
+        </div>
+
+        <h1 className="mt-6 text-lg font-semibold text-white">{aiRoleName}</h1>
+        <p className="mt-1 text-xs text-white/50">{sceneName}</p>
+
+        <div className="mt-3 flex items-center gap-2 text-sm text-white/75" aria-live="polite">
+          <motion.span
+            className={`h-1.5 w-1.5 rounded-full ${
+              state === 'reconnecting' || degraded
+                ? 'bg-amber-400'
+                : speaking
+                  ? 'bg-[#9FB6FF]'
+                  : 'bg-emerald-400'
+            }`}
+            animate={state === 'thinking' || state === 'connecting' ? { opacity: [0.3, 1, 0.3] } : { opacity: 1 }}
+            transition={state === 'thinking' || state === 'connecting' ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
+            aria-hidden="true"
+          />
+          <span>{STATUS_TEXT[state]}</span>
+          {(state === 'thinking' || state === 'connecting' || state === 'reconnecting') && (
+            <span className="flex gap-0.5" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <motion.span
+                  key={i}
+                  className="h-1 w-1 rounded-full bg-white/70"
+                  animate={{ opacity: [0.2, 1, 0.2] }}
+                  transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.16 }}
+                />
+              ))}
+            </span>
+          )}
+        </div>
+
+        {slowHint && (
+          <p className="mt-1 text-xs text-amber-200/90" role="status">
+            网络较慢，仍在处理…
+          </p>
+        )}
+
+        <div className="mt-2 h-16 w-full max-w-sm">
+          <VoiceBars level={level} active={state !== 'idle' && state !== 'ended'} speaking={speaking} />
+        </div>
+
+        <AnimatePresence mode="wait">
+          {degraded ? (
+            <motion.div
+              key="degraded"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mt-2 w-full max-w-sm rounded-2xl border border-amber-300/25 bg-amber-400/10 p-4 text-left"
+              role="alert"
+            >
+              <div className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium text-amber-100">麦克风或识别不可用</p>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-100/70">
+                    {error ?? '请检查浏览器麦克风权限，或直接改用打字继续练习。'}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={onUseTyping}
+                  className="h-9 flex-1 rounded-full bg-white text-sm font-medium text-[#1F2937] transition-colors hover:bg-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  改用打字
+                </button>
+                <button
+                  type="button"
+                  onClick={onHangup}
+                  className="h-9 rounded-full border border-white/20 px-4 text-sm text-white/80 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                >
+                  挂断
+                </button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="subtitles"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="mt-1 min-h-[96px] w-full max-w-sm text-center"
+            >
+              {subtitlesOn ? (
+                <div className="space-y-3">
+                  <p className={`text-[15px] leading-relaxed ${partialText ? 'text-white/[0.85]' : 'text-white/[0.35]'}`}>
+                    {partialText || (listening ? '请开始说话…' : ' ')}
+                  </p>
+                  <p className="min-h-[48px] text-[15px] leading-relaxed text-[#DCE4FF]">
+                    {showTypewriter ? assistantText.slice(0, visibleChars) : state === 'thinking' ? '正在组织语言…' : ' '}
+                    {showTypewriter && visibleChars < assistantText.length && (
+                      <motion.span
+                        className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-[#9FB6FF]"
+                        animate={{ opacity: [1, 0.1, 1] }}
+                        transition={{ duration: 0.9, repeat: Infinity }}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-white/[0.35]">字幕已关闭（空格开启）</p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      <footer
+        className="relative z-10 flex flex-col items-center gap-3"
+        // 同上：底部安全区由根容器统一处理。
+        style={{ paddingBottom: '2.5rem' }}
+      >
+        <motion.button
+          ref={hangupRef}
+          type="button"
+          onClick={onHangup}
+          whileTap={{ scale: 0.94 }}
+          aria-label="挂断通话（Esc）"
+          className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EF4444] text-white shadow-[0_14px_36px_-8px_rgba(239,68,68,0.8)] transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1220]"
+        >
+          <PhoneOff className="h-6 w-6" aria-hidden="true" />
+        </motion.button>
+        <p className="text-[11px] text-white/[0.35]">Esc 挂断 · 空格切换字幕</p>
+      </footer>
+    </motion.div>
+  )
+}
