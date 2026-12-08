@@ -6,7 +6,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     // 不包含 playwright e2e 测试
-    include: ['tests/unit/**/*.test.ts', 'src/lib/scene-learning/call/transport/**/*.test.ts', 'src/lib/scene-learning/call/adapters/**/*.test.ts', 'src/lib/scene-learning/call/*.test.ts', 'src/lib/scene-learning/conversation/*.test.ts'],
+    include: ['tests/unit/**/*.test.ts', 'src/lib/scene-learning/call/transport/**/*.test.ts', 'src/lib/scene-learning/call/adapters/**/*.test.ts', 'src/lib/scene-learning/call/*.test.ts', 'src/lib/scene-learning/conversation/*.test.ts', 'src/lib/scene-learning/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/lib/llm.ts'],

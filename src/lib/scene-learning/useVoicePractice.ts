@@ -83,14 +83,20 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     // 播放 key 必须每次播放唯一：speech-player 对「同 key 且正在播」执行 toggle 暂停，
     // 一句重复台词（同一 URL）用 URL 当 key 会被当成暂停，第二遍就不出声。
     let playSeq = 0
-    /** 按句序收集的合成结果。 */
-    const segments: string[] = []
+    /**
+     * 按句序落位的合成结果：下标就是句子序号。
+     *
+     * 不能用 push —— 合成是并发的（maxConcurrent=3），完成顺序 ≠ 句子顺序，
+     * push 会把后合成完的句子排到前面，重听时语序整个乱掉。
+     * 落位后过滤空洞，得到「按播放顺序」的清单。
+     */
+    const segments: Array<string | null> = []
     const narration = createNarration({
-      synthesize: async (sentence) => {
+      synthesize: async (sentence, seq) => {
         const url = await ensureSpeechUrl(sentence, { voice, difficultyLevel })
         if (url) {
-          segments.push(url)
-          onSegments?.([...segments])
+          segments[seq] = url
+          onSegments?.(segments.filter((s): s is string => typeof s === 'string'))
         }
         return url
       },
@@ -118,13 +124,18 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     narrationRef.current?.abort()
     narrationRef.current = null
     stopSpeech()
+    let index = 0
     const queue = createSpeechQueue({
-      play: (url, onDone) => playAudioUrl(url, {
-        // key 带序号：同一段被重复合成也不会被当成 toggle 暂停。
-        key: id + ':' + url,
-        onDone,
-        onStateChange: setPlayingId,
-      }),
+      play: (url, onDone) => {
+        index += 1
+        return playAudioUrl(url, {
+          // key 用「消息 id + 段序号」而不是 url：同一句话在一条回复里出现两次时
+          // url 相同，会被 speech-player 当成对同一条的 toggle 而暂停掉第二段。
+          key: id + ':' + index,
+          onDone,
+          onStateChange: setPlayingId,
+        })
+      },
       clearCurrent: () => { stopSpeech(); setPlayingId(null) },
     })
     for (const url of list) queue.enqueue(url)

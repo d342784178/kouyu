@@ -33,8 +33,14 @@ import { createSpeechQueue } from './speech-queue'
 const DEFAULT_MAX_CONCURRENT = 3
 
 export interface NarrationOptions {
-  /** 一句文本 → 可播放 URL；返回 null 表示合成失败（跳过该句）。 */
-  synthesize: (sentence: string) => Promise<string | null>
+  /**
+   * 一句文本 → 可播放 URL；返回 null 表示合成失败（跳过该句）。
+   *
+   * seq 是这句话在本段回复中的序号（从 0 起，与播放顺序一致），必须传给合成方：
+   * 合成是并发的（maxConcurrent=3），完成顺序 ≠ 句子顺序。
+   * 任何「按完成顺序记录」的收集都会把第 2 句排到第 1 句前面。
+   */
+  synthesize: (sentence: string, seq: number) => Promise<string | null>
   /** 播放一个 URL，播完调用 onDone；返回是否开始播放。 */
   play: (url: string, onDone: () => void) => boolean
   /** 中止当前播放。 */
@@ -105,7 +111,7 @@ export function createNarration(options: NarrationOptions): Narration {
         let url: string | null = null
         if (!aborted) {
           try {
-            url = await options.synthesize(task.sentence)
+            url = await options.synthesize(task.sentence, task.id)
           } catch (err) {
             console.warn('[narration] 句子合成失败，跳过:', task.sentence, err)
             url = null
