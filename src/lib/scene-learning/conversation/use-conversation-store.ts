@@ -23,8 +23,6 @@ export function useConversationStore(store: ConversationStore) {
     appendUser: store.appendUser,
     appendAssistant: store.appendAssistant,
     patch: store.patch,
-    setRound: store.setRound,
-    incrementRound: store.incrementRound,
     reset: store.reset,
     historyForLLM: store.historyForLLM,
     roundForRequest: store.roundForRequest,

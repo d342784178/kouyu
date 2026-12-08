@@ -114,6 +114,15 @@ export interface CallSessionOptions {
   backchannelWords?: readonly string[]
   initialHistory?: readonly HistoryItem[]
   /**
+   * 历史真源提供者。给了就以它为准，每回合实时读取，不再用构造期快照。
+   *
+   * 为什么需要：通话可以被暂停、期间用户切回打字继续聊，那些轮次只写进
+   * ConversationStore，不会进 CallSession 的私有副本。若只在构造时拷一次，
+   * resume 后首个回合送给 LLM 的历史就少了打字那几轮（E2E 4.6 复现）。
+   * store 是唯一真源，编排层不该再持有第二份会过期的副本。
+   */
+  historyProvider?: () => readonly HistoryItem[]
+  /**
    * 回合准入闸门（业务上限）。
    *
    * 返回 false 时，新的 user final 一律丢弃：不 bump epoch、不记 history、
@@ -159,7 +168,8 @@ const DEFAULT_BACKCHANNEL: readonly string[] = [
  * 不变量：suspended 不在其中——暂停期间既不该把帧送进 ASR，也不该让 VAD
  * 参与 barge-in 判定，否则「切回打字」后打字的按键声会变成打断候选。
  */
-const ACTIVE_STATES: ReadonlySet<CallState> = new Set<CallState>([
+/** 正在消费音频帧的状态集合（suspended/closing 不在内）。供呈现层复用，避免语义副本。 */
+export const ACTIVE_STATES: ReadonlySet<CallState> = new Set<CallState>([
   'connecting',
   'listening',
   'userSpeaking',
@@ -277,6 +287,8 @@ export class CallSession {
   private reopening = false
   private started = false
   private endedEmitted = false
+  /** suspend/resume 交错代次：关闭动作的收尾只属于发起它的那次暂停。 */
+  private suspendToken = 0
   private closePromise: Promise<void> | null = null
   private inBargeInCycle = false
 
@@ -295,6 +307,7 @@ export class CallSession {
   private lastFrameTMs: number | null = null
 
   private readonly history: HistoryItem[]
+  private readonly historyProvider?: () => readonly HistoryItem[]
   private utteranceChunks: Int16Array[] = []
   private utteranceSamples = 0
 
@@ -328,6 +341,7 @@ export class CallSession {
       (options.backchannelWords ?? DEFAULT_BACKCHANNEL).map(normalizeBackchannel),
     )
     this.history = [...(options.initialHistory ?? [])]
+    this.historyProvider = options.historyProvider
     this.canStartTurn = options.canStartTurn ?? (() => true)
   }
 
@@ -472,22 +486,30 @@ export class CallSession {
    *  - 在途 turn / TTS 一律中止：暂停后继续播放是错的，用户已经离开通话界面。
    */
   async suspend(reason = 'user-suspend'): Promise<void> {
-    if (this.isTerminal() || this.state === 'closing') return
+    if (!this.started || this.isTerminal() || this.state === 'closing') return
     if (this.state === 'suspended') return
 
     this.transition('suspended', reason)
     this.bumpEpoch('suspend')
+    const token = ++this.suspendToken
     this.cancelBargeCandidate()
     this.cancelBargeTimer()
     this.inBargeInCycle = false
 
     this.abortTurn()
-    await Promise.all([this.closeAsrSafe(), this.abortTtsSafe()])
+    // 先停采集再关 ASR：麦克风红点必须立即熄灭，不等 ASR 的 closeGraceMs。
     try {
       this.audioSource?.stop()
     } catch {
       // 释放麦克风失败不改变「已暂停」的事实。
     }
+    // 暂停时残留的半句不属于下一轮发音评估，也不应作为 resume 的 seed。
+    this.resetUtterance()
+    this.clearPreRoll()
+    await Promise.all([this.closeAsrSafe(), this.abortTtsSafe()])
+    // 交错防护：期间若已 resume（或再次 suspend），本次收尾不再是当前会话的事实。
+    // 没有这道代次守卫，慢 close 的收尾会关掉新会话的麦克风。
+    if (token !== this.suspendToken) return
   }
 
   /**
@@ -498,6 +520,8 @@ export class CallSession {
    */
   async resume(): Promise<void> {
     if (this.state !== 'suspended') return
+    // 作废尚未完成的 suspend 收尾：它不能再触碰 resume 后新开的麦克风与 ASR。
+    this.suspendToken++
     this.transition('listening', 'resume')
     this.bumpEpoch('resume')
 
@@ -668,6 +692,9 @@ export class CallSession {
 
   private onAsrStatus(status: AsrStatus): void {
     if (this.isTerminal() || this.state === 'closing') return
+    // 暂停期识别会话是我方主动关闭的：此后上报的任何状态都是旧会话残响，
+    // 既不能判死通话，也不能触发重连。resume() 会重新打开会话并产出新的 open。
+    if (this.state === 'suspended') return
 
     switch (status) {
       case 'reconnecting': {
@@ -696,12 +723,11 @@ export class CallSession {
         return
       }
       case 'closed': {
-        // 暂停期关闭 ASR 是我们自己要求的（suspend → closeAsrSafe），
-        // 它的 'closed' 只是「那条识别连接已关」的事实，不是「通话结束」。
-        // 这里若照常 finishEnded，切回打字会立刻把整通电话判死——
-        // 状态与动作的因果必须由状态机拥有，不能由端口的收尾回执决定。
-        if (this.state === 'suspended') return
-        this.finishEnded('asr-closed')
+        // 'closed' = 某一代识别会话正常封口（服务端 done），不是通话结束。
+        // 通话的生死由状态机自己决定（stop/hangup/degrade）；端口只报告
+        // 「这条路断了」，对应的动作是像会话丢失那样重开，而不是判死整通。
+        if (this.state === 'reconnecting') return
+        void this.reopenFromStatus(this.snapshotPreRoll())
         return
       }
       default:
@@ -719,6 +745,8 @@ export class CallSession {
    */
   private onAsrSessionLost(info: AsrSessionLost): void {
     if (this.isTerminal() || this.state === 'closing') return
+    // 暂停期的会话丢失是主动关闭的副作用，不是传输故障：不 bumpEpoch、不重开。
+    if (this.state === 'suspended') return
     this.telemetryEvent('asrLost', {
       reason: info.reason,
       status: info.status ?? 0,
@@ -891,6 +919,24 @@ export class CallSession {
 
   // ───────────────────────── TTS / TurnRunner ─────────────────────────
 
+  /**
+   * 本轮送给 TurnRunner 的历史。有 provider 就以它为唯一真源（store 已含
+   * 通话外的打字轮次），没有才退回私有副本——保证不出现两份互不同步的历史。
+   */
+  private resolveHistory(): HistoryItem[] {
+    if (this.historyProvider) {
+      try {
+        return [...this.historyProvider()]
+      } catch (error) {
+        this.telemetryEvent('portError', {
+          port: 'history',
+          message: toError(error, 'history provider failed').message,
+        })
+      }
+    }
+    return this.history.slice()
+  }
+
   private startTurn(text: string, epoch: number): void {
     let handle: TtsHandle
     try {
@@ -929,7 +975,7 @@ export class CallSession {
       const full: string[] = []
       try {
         for await (const event of this.turn.run(
-          { text, history: this.history.slice() },
+          { text, history: this.resolveHistory() },
           controller.signal,
         )) {
           if (!this.accept(epoch, 'turn', event.type)) break

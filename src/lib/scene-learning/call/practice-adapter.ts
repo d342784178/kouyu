@@ -104,6 +104,13 @@ export class PracticeCallAdapter {
 
   private session: CallSession | null = null
   private practice: PracticeTurn | null = null
+  /**
+   * 采集端口引用：采样率是「音频流真正开始后」才成立的事实（ports.ts 契约：
+   * sampleRate 在 start() 之后读取才可靠），因此这里只持引用，在用到时读实时值。
+   * 早期版本在构造阶段读一次快照，拿到的还是初始值 0；0 传给 Azure
+   * getWaveFormatPCM 会让 SDK 内部无界扩张，直接耗尽进程堆。
+   */
+  private audioSource: AudioSource | null = null
   private startOptions: PracticeCallStartOptions | null = null
   private unsubSession: Unsub | null = null
   private endedEmitted = false
@@ -167,6 +174,7 @@ export class PracticeCallAdapter {
     const vad = this.deps.vad ?? createVad()
     const preRoll = this.deps.preRoll ?? new PcmPreRoll(16000, 1500)
     const audioSource = this.deps.audioSource ?? new WebAudioSource()
+    this.audioSource = audioSource
     const clock = this.deps.clock ?? systemClock
     const telemetry = this.deps.telemetry ?? noopTelemetry
 
@@ -184,9 +192,10 @@ export class PracticeCallAdapter {
       // 轮次闭环的上游闸门：PracticeTurn 一旦判定结束，CallSession 直接拒绝
       // 新 final（不 emit user / 不启动 turn），用户发言数不会超过 maxRounds。
       canStartTurn: () => !practice.isEnded(),
-      // 继承文字练习已发生的对话：首个回合就能引用前文，
-      // 而不是从一个空上下文重新自我介绍。
-      initialHistory: practice.getHistory(),
+      // 历史以 PracticeTurn（即 ConversationStore）为唯一真源，每回合实时读取。
+      // 不用 initialHistory 快照：暂停期间切回打字产生的轮次只进 store，
+      // 快照会漏掉它们，resume 后首个回合就引用不全前文（E2E 4.6）。
+      historyProvider: () => practice.getHistory(),
     })
     this.session = session
     this.unsubSession = session.onEvent((event) => this.handleSessionEvent(event))
@@ -258,11 +267,19 @@ export class PracticeCallAdapter {
         if (practice.isEnded()) return
         // 先 recordUser，再由 CallSession 内部启动 TurnRunner（同一次 final 的
         // 事件同步顺序保证：user 事件先于 startTurn 发出）。
-        const recorded = practice.recordUser({
-          text: event.text,
-          pcm: event.pcm,
-          sampleRate: this.deps.audioSource?.sampleRate || 16000,
-        })
+        // 写入侧硬约束（store 超限）以异常表达拒收；CallSession.emit 会吞掉
+        // 订阅者异常，这里必须显式转成 error 事件，否则用户发言会被静默丢弃。
+        let recorded: ReturnType<PracticeTurn['recordUser']>
+        try {
+          recorded = practice.recordUser({
+            text: event.text,
+            pcm: event.pcm,
+            sampleRate: this.resolveSampleRate(),
+          })
+        } catch (error) {
+          this.emit({ type: 'error', error: error instanceof Error ? error : new Error(String(error)), scope: 'asr' })
+          return
+        }
         this.emit({ type: 'user', text: event.text, pcm: event.pcm, message: recorded.message })
         void recorded.settled.then((message) => {
           this.emit({ type: 'analysis', message })
@@ -319,6 +336,18 @@ export class PracticeCallAdapter {
       default:
         return
     }
+  }
+
+  /**
+   * 发音评估采样率：读采集端口的实时值，而不是构造期快照。
+   *
+   * 采样率在 AudioContext 真正建立后才有意义（浏览器可能忽略 16k 请求，
+   * 实际是 44.1k/48k）。读不到（未 start / 已 stop / 端口未实现）时退回 16000，
+   * 绝不能把 0 传下去——0 会让 Azure getWaveFormatPCM 内部无界扩张，撑爆进程堆。
+   */
+  private resolveSampleRate(): number {
+    const rate = this.audioSource?.sampleRate
+    return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : 16000
   }
 
   private emit(event: PracticeCallEvent): void {

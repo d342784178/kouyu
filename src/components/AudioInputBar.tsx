@@ -16,6 +16,8 @@ export interface AudioInputBarProps {
   interimTranscript?: string
   audioLevel?: number
   defaultMode?: 'voice' | 'text'
+  /** 用户手动切换输入形态时通知外部真源（页面持有 inputMode）。 */
+  onModeChange?: (mode: 'voice' | 'text') => void
   disabledReason?: string
   className?: string
 }
@@ -68,6 +70,7 @@ export default function AudioInputBar({
   interimTranscript,
   audioLevel,
   defaultMode = 'voice',
+  onModeChange,
   disabledReason,
   className = '',
 }: AudioInputBarProps) {
@@ -106,10 +109,12 @@ export default function AudioInputBar({
 
   const handleToggleVoice = () => {
     setShowTextInput(false)
+    onModeChange?.('voice')
   }
 
   const handleToggleText = () => {
     setShowTextInput(true)
+    onModeChange?.('text')
   }
 
   const handleMainButtonClick = () => {

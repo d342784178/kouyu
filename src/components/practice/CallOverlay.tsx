@@ -34,8 +34,6 @@ export interface CallOverlayProps {
   onHangup: () => void
   /** 切回打字：暂停通话（保留会话），不是挂断。 */
   onUseTyping: () => void
-  /** 从暂停态继续语音：同一通会话接着聊。 */
-  onResume?: () => void
 }
 
 // 验收要求的状态文案：只保留这 7 种，避免同一状态出现两套措辞。
@@ -47,7 +45,8 @@ const STATUS_TEXT: Record<VoiceCallState, string> = {
   thinking: '思考中',
   speaking: '说话中',
   reconnecting: '重连中',
-  // 暂停不是挂断：文案必须让用户知道「会话还在，点一下就能回来」。
+  // 仅为 Record<VoiceCallState, string> 类型完备保留；切回打字会立即卸载 Overlay，
+  // 实际不会渲染到这一态（继续语音入口在页面输入栏）。
   suspended: '已切回打字',
   closing: '正在挂断',
   ended: '正在挂断',
@@ -105,7 +104,6 @@ export default function CallOverlay({
   onToggleSubtitles,
   onHangup,
   onUseTyping,
-  onResume,
 }: CallOverlayProps) {
   const [visibleChars, setVisibleChars] = useState(0)
   const hangupRef = useRef<HTMLButtonElement>(null)
@@ -340,14 +338,16 @@ export default function CallOverlay({
         style={{ paddingBottom: '2.5rem' }}
       >
         <div className="flex items-center gap-6">
-          {/* 切回打字：暂停而非挂断，回来还是这一通。暂停态下反向变「继续语音」。 */}
+          {/* 切回打字：暂停而非挂断，回来还是这一通。
+              「继续语音」入口在页面输入栏（inputMode==='text' 时），不在此 Overlay：
+              切回打字会立即卸载 Overlay，这里的按钮永远不可达。 */}
           <button
             type="button"
-            onClick={suspended ? onResume : onUseTyping}
-            aria-label={suspended ? '继续语音通话' : '切回打字，保留通话'}
+            onClick={onUseTyping}
+            aria-label="切回打字，保留通话"
             className="flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            {suspended ? '继续语音' : '切回打字'}
+            切回打字
           </button>
 
           <motion.button

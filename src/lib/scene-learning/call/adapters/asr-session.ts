@@ -175,7 +175,10 @@ export class TransportAsrSession implements AsrSession {
       })
       handle.dispose()
     }
-    this.emitStatus('closed')
+    // 主动 close() 不上报 'closed'：关闭是我们自己发起的动作，再向编排层
+    // 回执一次「已关闭」会把「我方主动关闭」与「服务端自然 done」混成同一个事件，
+    // 编排层只能靠 state==='suspended' 这类补丁去猜来源。'closed' 仅由服务端
+    // done 上报，编排层收到即可安全判定为识别会话自然终结。
   }
 
   onEvent(cb: (e: AsrEvent) => void): Unsub {

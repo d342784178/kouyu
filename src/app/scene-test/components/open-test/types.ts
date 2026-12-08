@@ -136,8 +136,12 @@ export interface ActiveChatViewProps extends ViewProps {
   interimTranscript?: string
   /** 场景交际目标：替代表达生成时的语境，没有就不传 */
   sceneGoal?: string
-  /** 输入栏默认形态：切回打字（通话暂停）时必须是 'text'，否则用户还要再点一次键盘 */
+  /** 输入栏形态：由页面持有真源。只决定输入栏渲染成按住说话还是打字框，不表达通话是否暂停 */
   inputMode?: 'voice' | 'text'
+  /** 用户手动切换输入形态（键盘/麦克风按钮）时通知页面更新真源 */
+  onInputModeChange?: (mode: 'voice' | 'text') => void
+  /** 通话会话是否已被暂停（切回打字但未挂断）。只决定语音入口按钮表达「继续」还是「进入」 */
+  voiceSuspended?: boolean
 }
 
 export interface CompletedViewProps extends ViewProps {

@@ -42,6 +42,8 @@ export default function ActiveChatView({
   interimTranscript,
   sceneGoal,
   inputMode = 'voice',
+  onInputModeChange,
+  voiceSuspended = false,
 }: ActiveChatViewProps & { interimTranscript?: string }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [activeAnalysis, setActiveAnalysis] = useState<import('@/types').UtteranceAnalysis | null>(null)
@@ -201,10 +203,11 @@ export default function ActiveChatView({
               type="button"
               onClick={onStartVoiceCall}
               className="absolute right-0 -top-2 flex h-8 items-center gap-1.5 rounded-full border border-[#4F7CF0]/30 bg-white px-3 text-xs font-medium text-[#4F7CF0] shadow-sm transition-colors hover:bg-[#4F7CF0]/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CF0]/40"
-              aria-label="进入语音通话模式"
+              data-testid="voice-entry-button"
+              aria-label={voiceSuspended ? '继续语音通话' : '进入语音通话模式'}
             >
               <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-              语音通话
+              {voiceSuspended ? '继续语音' : '语音通话'}
             </button>
           )}
         </div>
@@ -236,6 +239,7 @@ export default function ActiveChatView({
             interimTranscript={interimTranscript}
             disabledReason={error}
             defaultMode={inputMode}
+            onModeChange={onInputModeChange}
           />
         )}
       </div>

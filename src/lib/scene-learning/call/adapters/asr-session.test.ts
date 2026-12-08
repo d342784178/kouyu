@@ -210,7 +210,7 @@ describe('TransportAsrSession', () => {
     expect(events.some((e) => e.type === 'error')).toBe(false)
   })
 
-  it('close 上报 closed 并封口会话', async () => {
+  it('close 封口会话且不向编排层伪报 closed', async () => {
     const { clock, transport, session, statuses } = setup()
     await session.open({ language: 'zh-CN' })
     const handle = transport.handles[0]
@@ -220,6 +220,8 @@ describe('TransportAsrSession', () => {
     await closing
 
     expect(handle.ended).toBe(true)
-    expect(statuses[statuses.length - 1]).toBe('closed')
+    // 主动 close 是我方动作，不是服务端 done；上报 closed 会让编排层
+    // 把「切回打字」误判成识别会话自然终结，进而判死整通电话。
+    expect(statuses).not.toContain('closed')
   })
 })

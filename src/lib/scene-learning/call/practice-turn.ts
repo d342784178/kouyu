@@ -113,7 +113,10 @@ export class PracticeTurn {
   private readonly pending: Promise<unknown>[] = []
 
   constructor(options: PracticeTurnOptions = {}) {
-    this.maxRounds = options.maxRounds ?? DEFAULT_MAX_ROUNDS
+    // maxRounds 只有唯一真源：传了 store 就以 store 为准，不保留第二份配置。
+    // 否则「闸门用 options.maxRounds、写入用 store.maxRounds」会在两者不等时
+    // 出现「闸门放行但写入抛错」的静默丢句。
+    this.maxRounds = options.store?.snapshot().maxRounds ?? options.maxRounds ?? DEFAULT_MAX_ROUNDS
     this.sceneContext = options.sceneContext
     this.analyze = options.analyze ?? analyzeUtterance
     this.assess = options.assess ?? assessPronunciationFromAudio
@@ -300,5 +303,13 @@ function pcmToBlob(pcm: Int16Array): Blob {
 }
 
 function cloneMessage(message: PracticeMessage): PracticeMessage {
-  return { ...message }
+  // 分析对象是可变嵌套结构：报告与 store 不能共享引用，否则报告生成期间的
+  // patch 会静默改写已发出的报告快照。
+  return {
+    ...message,
+    ...(message.utteranceAnalysis ? { utteranceAnalysis: { ...message.utteranceAnalysis } } : {}),
+    ...(message.pronunciationAssessment
+      ? { pronunciationAssessment: { ...message.pronunciationAssessment } }
+      : {}),
+  }
 }

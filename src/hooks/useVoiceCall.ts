@@ -23,7 +23,7 @@ import type {
   PracticeCallStartOptions,
 } from '@/lib/scene-learning/call/practice-adapter'
 import type { PracticeMessage } from '@/lib/scene-learning/call/practice-turn'
-import type { CallState } from '@/lib/scene-learning/call/call-session'
+import { ACTIVE_STATES, type CallState } from '@/lib/scene-learning/call/call-session'
 import { describeCallError } from '@/lib/scene-learning/call/describe-call-error'
 import type { ConversationStore } from '@/lib/scene-learning/conversation/conversation-store'
 
@@ -69,16 +69,6 @@ export interface UseVoiceCallResult {
   reset: () => void
 }
 
-const ACTIVE_STATES: ReadonlySet<VoiceCallState> = new Set<VoiceCallState>([
-  'connecting',
-  'listening',
-  'userSpeaking',
-  'thinking',
-  'speaking',
-  'reconnecting',
-  'closing',
-])
-
 /** 暂停超过该时长自动结束通话，避免麦克风权限被长期占住。 */
 const SUSPEND_TIMEOUT_MS = 90_000
 
@@ -121,6 +111,10 @@ export function useVoiceCall(): UseVoiceCallResult {
       if (hangupTimerRef.current !== null) {
         globalThis.clearTimeout(hangupTimerRef.current)
         hangupTimerRef.current = null
+      }
+      if (suspendTimerRef.current !== null) {
+        globalThis.clearTimeout(suspendTimerRef.current)
+        suspendTimerRef.current = null
       }
       try {
         // 同步异常与异步 reject 都必须自行收口，不能冒泡成 unhandled rejection。
@@ -323,10 +317,15 @@ export function useVoiceCall(): UseVoiceCallResult {
     } catch {
       // 暂停失败不改变本地状态：下一次 resume 会重新走采集与 ASR 的启动路径。
     }
-    if (suspendTimerRef.current !== null) globalThis.clearTimeout(suspendTimerRef.current)
+    // 重复 suspend 不续期：只在首次进入暂停时布点，避免长期占麦的本意被反过来破坏。
+    if (suspendTimerRef.current !== null) return
+    // 代次捕获：React StrictMode 的 mount→cleanup→mount 会让 mountedRef 在第二次
+    // 挂载时重新变 true；若定时器闭包引用全局 adapterRef，上一代的 90s 定时器
+    // 会挂断用户刚打开的新通话。用闭包捕获的 adapter 比对当前实例即可隔离。
+    const captured = adapter
     suspendTimerRef.current = globalThis.setTimeout(() => {
       suspendTimerRef.current = null
-      if (!mountedRef.current) return
+      if (!mountedRef.current || adapterRef.current !== captured) return
       // 长时间不回：主动结束，释放可能被系统回收的麦克风权限与识别会话。
       hangup()
     }, SUSPEND_TIMEOUT_MS)

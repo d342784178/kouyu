@@ -81,10 +81,8 @@ describe('createConversationStore', () => {
     store.appendAssistant({ role: 'assistant', content: 'x' })
     expect(store.snapshot().round).toBe(3)
 
-    store.setRound(99)
+    // round 是 user 消息条数的派生量，没有任何写入口可以绕过。
     expect(store.snapshot().round).toBe(3)
-    store.setRound(-5)
-    expect(store.snapshot().round).toBe(0)
   })
 
   it('超过 maxRounds 的 appendUser 抛错，会话里不会多出第 8 条', () => {
@@ -96,21 +94,23 @@ describe('createConversationStore', () => {
     expect(store.snapshot().round).toBe(7)
   })
 
-  it('appendUser 计轮与手动 incrementRound 不会双计（幂等口径一致）', () => {
+  it('round 不可绕过：patch 不能改 role，reset 从消息派生 round', () => {
     const store = createConversationStore({ maxRounds: 7 })
-    store.appendUser({ role: 'user', content: 'a' })
+    const user = store.appendUser({ role: 'user', content: 'a' })
+    // patch({role}) 必须被忽略（否则 round ≡ 用户发言数会被绕过）
+    store.patch(user.id, { role: 'assistant' } as never)
+    expect(store.snapshot().messages[0].role).toBe('user')
     expect(store.snapshot().round).toBe(1)
-    // 兼容旧调用方：incrementRound 仍可用，但语义是「再进一轮」，不会被 append 覆盖
-    expect(store.incrementRound()).toBe(2)
-    expect(store.snapshot().round).toBe(2)
-  })
 
-  it('setRound 相同值不产生新快照', () => {
-    const store = createConversationStore()
-    store.setRound(2)
-    const stable = store.snapshot()
-    store.setRound(2)
-    expect(store.snapshot()).toBe(stable)
+    // reset 传入 round:0 但消息里有两条 user → round 必须是 2
+    store.reset({
+      messages: [
+        { id: 'a', role: 'user', content: 'x', timestamp: 1 },
+        { id: 'b', role: 'user', content: 'y', timestamp: 2 },
+      ],
+      round: 0,
+    } as never)
+    expect(store.snapshot().round).toBe(2)
   })
 
   it('subscribe 在每次变更后通知，取消订阅后不再通知', () => {
@@ -121,13 +121,10 @@ describe('createConversationStore', () => {
     store.appendUser({ role: 'user', content: 'a' })
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // setRound 只在值真的变化时提交（appendUser 已把 round 推到 1）
-    store.setRound(2)
-    expect(listener).toHaveBeenCalledTimes(2)
-
     unsubscribe()
     store.appendUser({ role: 'user', content: 'b' })
-    expect(listener).toHaveBeenCalledTimes(2)
+    // 取消订阅后不再通知：round 是派生量，不能靠 setRound 制造额外通知
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('快照在变更前保持同一引用，变更后换新引用', () => {
@@ -144,9 +141,8 @@ describe('createConversationStore', () => {
   it('reset 恢复初始消息与轮次，默认保留 maxRounds', () => {
     const store = createConversationStore({ maxRounds: 5 })
     store.appendUser({ role: 'user', content: 'a' })
-    store.setRound(3)
 
-    store.reset({ messages: [], round: 0 })
+    store.reset({ messages: [] })
 
     expect(store.snapshot()).toEqual({ messages: [], round: 0, maxRounds: 5 })
   })

@@ -51,16 +51,15 @@ export interface ConversationStore {
   appendUser(message: ConversationMessageInput): ConversationMessage
   appendAssistant(message: ConversationMessageInput): ConversationMessage
   patch(id: string, patch: Partial<ConversationMessage>): void
-  setRound(round: number): void
-  incrementRound(): number
   subscribe(callback: () => void): () => void
-  reset(init?: Partial<ConversationSnapshot>): void
+  reset(init?: { messages?: ConversationMessage[]; maxRounds?: number }): void
 }
 
 export const DEFAULT_MAX_ROUNDS = 7
 
 export interface ConversationStoreInit {
   messages?: ConversationMessage[]
+  /** 兼容旧调用方传入；round 实际从 messages 派生，此字段被忽略。 */
   round?: number
   maxRounds?: number
 }
@@ -73,20 +72,21 @@ function createMessageId(): string {
   return `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-function clampRound(round: number, maxRounds: number): number {
-  if (!Number.isFinite(round)) return 0
-  return Math.max(0, Math.min(maxRounds, Math.trunc(round)))
+/**
+ * round 不是可写状态，而是 messages 的派生量：数 user 发言条数。
+ * 这样 setRound/incrementRound/patch({role}) 都不可能绕过不变量——
+ * 唯一能改变轮次的入口就是 appendUser（它唯一能增加 user 消息）。
+ */
+function countUserRounds(messages: ConversationMessage[]): number {
+  return messages.reduce((n, m) => n + (m.role === 'user' ? 1 : 0), 0)
 }
 
 function normalize(init: ConversationStoreInit | undefined, fallbackMaxRounds: number): ConversationSnapshot {
   const maxRounds = Number.isFinite(init?.maxRounds) && (init!.maxRounds as number) > 0
     ? Math.trunc(init!.maxRounds as number)
     : fallbackMaxRounds
-  return {
-    messages: [...(init?.messages ?? [])],
-    round: clampRound(init?.round ?? 0, maxRounds),
-    maxRounds,
-  }
+  const messages = [...(init?.messages ?? [])]
+  return { messages, round: Math.min(countUserRounds(messages), maxRounds), maxRounds }
 }
 
 export function createConversationStore(init?: ConversationStoreInit): ConversationStore {
@@ -123,9 +123,7 @@ export function createConversationStore(init?: ConversationStoreInit): Conversat
     if (role === 'user' && state.round >= state.maxRounds) {
       throw new RangeError('ConversationStore.appendUser: 已达到轮次上限，拒绝收录新发言')
     }
-    const nextRound = role === 'user'
-      ? clampRound(state.round + 1, state.maxRounds)
-      : state.round
+    const nextRound = Math.min(countUserRounds([...state.messages, message]), state.maxRounds)
     commit({ ...state, messages: [...state.messages, message], round: nextRound })
     return message
   }
@@ -147,22 +145,23 @@ export function createConversationStore(init?: ConversationStoreInit): Conversat
       const index = state.messages.findIndex((message) => message.id === id)
       if (index < 0) return
       const current = state.messages[index]
-      const nextMessage: ConversationMessage = { ...current, ...patch, id: current.id }
+      // 身份与角色是消息的不变量，不允许补丁改写（否则 round ≡ 用户发言数
+      // 会被 patch({role}) 绕过；id 改写会让历史引用失效）。
+      const { id: _ignoredId, role: _ignoredRole, ...allowed } = patch as Partial<ConversationMessage>
+      const nextMessage: ConversationMessage = { ...current, ...allowed }
+      if (
+        nextMessage.id === current.id &&
+        nextMessage.role === current.role &&
+        Object.keys(allowed).every((key) =>
+          Object.is(
+            (nextMessage as unknown as Record<string, unknown>)[key],
+            (current as unknown as Record<string, unknown>)[key],
+          ),
+        )
+      ) return
       const messages = state.messages.slice()
       messages[index] = nextMessage
-      commit({ ...state, messages })
-    },
-
-    setRound: (round) => {
-      const nextRound = clampRound(round, state.maxRounds)
-      if (nextRound === state.round) return
-      commit({ ...state, round: nextRound })
-    },
-
-    incrementRound: () => {
-      const nextRound = clampRound(state.round + 1, state.maxRounds)
-      if (nextRound !== state.round) commit({ ...state, round: nextRound })
-      return nextRound
+      commit({ ...state, messages, round: Math.min(countUserRounds(messages), state.maxRounds) })
     },
 
     subscribe: (callback) => {

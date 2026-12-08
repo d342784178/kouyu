@@ -136,7 +136,14 @@ class FakeAsr implements AsrSession {
   readonly pushCalls: Int16Array[] = []
   closeCalls = 0
   failOpen = false
+  /** 可控的慢关闭：resolveClose() 后才完成，用来模拟 200ms closeGraceMs 窗口。 */
   closeHangs = false
+  private resolveClose: (() => void) | null = null
+
+  finishClose(): void {
+    this.resolveClose?.()
+    this.resolveClose = null
+  }
 
   private readonly eventListeners = new Set<(e: AsrEvent) => void>()
   private readonly statusListeners = new Set<(s: AsrStatus) => void>()
@@ -154,7 +161,9 @@ class FakeAsr implements AsrSession {
 
   close(): Promise<void> {
     this.closeCalls += 1
-    if (this.closeHangs) return new Promise<void>(() => undefined)
+    if (this.closeHangs) {
+      return new Promise<void>((resolve) => { this.resolveClose = resolve })
+    }
     return Promise.resolve()
   }
 
@@ -379,6 +388,8 @@ function setup(options: {
   bargeInMinMs?: number
   closeTimeoutMs?: number
   canStartTurn?: () => boolean
+  initialHistory?: { role: 'system' | 'user' | 'assistant'; content: string }[]
+  historyProvider?: () => { role: 'system' | 'user' | 'assistant'; content: string }[]
 } = {}): Env {
   const clock = new FakeClock()
   const telemetry = new FakeTelemetry()
@@ -807,6 +818,86 @@ describe('CallSession 状态机与竞态', () => {
     expect(env.session.getState()).toBe('listening')
   })
 
+  it('T21 suspend 收尾未完成时 resume 不得停掉新会话的麦克风', async () => {
+    const env = setup()
+    await env.session.start()
+    env.asr.closeHangs = true
+
+    const suspending = env.session.suspend()
+    await flush()
+    // 用户立刻点「继续语音」：resume 不应被上一次 suspend 的迟到收尾打断。
+    await env.session.resume()
+    const stopsBefore = env.audioSource.stopCalls
+
+    await flush()
+    expect(env.session.getState()).toBe('listening')
+    expect(env.audioSource.stopCalls).toBe(stopsBefore)
+    env.asr.finishClose()
+    await suspending
+  })
+
+  it('T22 resume 后迟到的 closed 不得判死整通电话', async () => {
+    const env = setup()
+    await env.session.start()
+    env.asr.closeHangs = true
+
+    const suspending = env.session.suspend()
+    await flush()
+    await env.session.resume()
+    // 旧代次识别会话的关闭回执在 resume 之后才到。
+    env.asr.emitStatus('closed')
+    await flush()
+
+    // 关键不变量：迟到的 closed 不得把通话判死（不得产生 ended 事件）。
+    expect(env.session.getState()).toBe('listening')
+    expect(env.events.some((e) => e.type === 'ended')).toBe(false)
+    expect(stateReasons(env.events)).not.toContain('asr-closed')
+    // 真实 TransportAsrSession 在 close() 后设 closing 标志，服务端迟到的 done
+    // 根本不会上报；这里手动注入是为了验证状态机的健壮性——即便收到，也只是
+    // 多换一次识别会话（不丢上下文），绝不能结束通话。
+    expect(env.asr.openCalls.length).toBeGreaterThan(1)
+    env.asr.finishClose()
+    await suspending
+  })
+
+  it('T23 suspend 清理残留 PCM，下一句发音评估不带暂停前音频', async () => {
+    const env = setup()
+    await env.session.start()
+    // 暂停前说了半句：既进 PreRoll 也进当前 utterance 缓冲。
+    env.session.ingestFrame(frame(7, 0.9, 64))
+    await flush()
+    expect(env.preRoll.snapshot().length).toBeGreaterThan(0)
+
+    await env.session.suspend()
+    // suspend 必须清空 PreRoll 与 utterance 缓冲：否则残留音频会混进下一句评估。
+    expect(env.preRoll.snapshot().length).toBe(0)
+
+    await env.session.resume()
+    // resume 是一次新的 ASR open，seed 应为空（暂停前的半句不继承）。
+    const resumeSeed = env.asr.openCalls.at(-1)?.seedPcm
+    expect(resumeSeed?.length ?? 0).toBe(0)
+
+    env.asr.emitFinal('新一句')
+    await flush()
+    const userEvent = env.events.find((e) => e.type === 'user')
+    expect(userEvent && userEvent.type === 'user' ? userEvent.pcm.length : -1).toBe(0)
+  })
+
+  it('T24 暂停期迟到的会话丢失不得重开 ASR、不得推进 epoch', async () => {
+    const env = setup()
+    await env.session.start()
+    await env.session.suspend()
+    const epochBefore = env.session.getEpoch()
+    const openCallsBefore = env.asr.openCalls.length
+
+    env.asr.emitLost({ reason: 'late-404', status: 404 })
+    await flush()
+
+    expect(env.session.getState()).toBe('suspended')
+    expect(env.session.getEpoch()).toBe(epochBefore)
+    expect(env.asr.openCalls.length).toBe(openCallsBefore)
+  })
+
   it('T12 旧 epoch 的 delta 不得进入新轮', async () => {
     const env = setup()
     await env.session.start()
@@ -832,6 +923,58 @@ describe('CallSession 状态机与竞态', () => {
     expect(env.session.getEpoch()).toBe(newEpoch)
     const dropped = env.telemetry.find('droppedEvents') ?? []
     expect(dropped.some((data) => data?.source === 'turn')).toBe(true)
+  })
+
+  it('T25 historyProvider 是唯一真源：暂停期间新增的历史必须进入下一回合', async () => {
+    // 场景：进通话 → 暂停 → 用户切回打字聊了一轮（只写 store）→ 恢复 → 说话。
+    // 若历史只用构造期快照，打字那轮会丢，LLM 拿到的是过期上下文（E2E 4.6）。
+    const store: { role: 'user' | 'assistant'; content: string }[] = [
+      { role: 'assistant', content: '开场白' },
+      { role: 'user', content: '语音第一句' },
+    ]
+    const env = setup({ historyProvider: () => store })
+    await env.session.start()
+
+    // 暂停期间打字：只改 store，不经过 CallSession。
+    store.push({ role: 'user', content: '打字这一轮' })
+    store.push({ role: 'assistant', content: '打字这一轮的回答' })
+
+    await env.session.suspend()
+    await env.session.resume()
+
+    env.asr.emitFinal('恢复后的一句')
+    await flush()
+
+    const sent = env.turn.calls.at(-1)
+    expect(sent).toBeDefined()
+    const contents = sent!.input.history.map((m) => m.content)
+    expect(contents).toContain('打字这一轮')
+    expect(contents).toContain('打字这一轮的回答')
+    // 当前轮文本走 input.text（TurnRunner 内部才把它拼到 conversation 尾部），
+    // 因此断言 history 里不含它、且 input.text 就是它。
+    expect(sent!.input.text).toBe('恢复后的一句')
+    expect(contents).not.toContain('恢复后的一句')
+    // 顺序必须保持：store 顺序 = 对话发生顺序。
+    expect(contents.indexOf('语音第一句')).toBeLessThan(contents.indexOf('打字这一轮'))
+  })
+
+  it('T26 historyProvider 抛错时退回私有副本，不中断回合', async () => {
+    const env = setup({
+      initialHistory: [{ role: 'assistant', content: '开场白' }],
+      historyProvider: () => {
+        throw new Error('store unavailable')
+      },
+    })
+    await env.session.start()
+
+    env.asr.emitFinal('你好')
+    await flush()
+
+    const sent = env.turn.calls.at(-1)
+    expect(sent).toBeDefined()
+    expect(sent!.input.history.map((m) => m.content)).toContain('你好')
+    const portError = env.telemetry.find('portError') ?? []
+    expect(portError.some((data) => data?.port === 'history')).toBe(true)
   })
 })
 

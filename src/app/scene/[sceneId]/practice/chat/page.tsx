@@ -22,7 +22,7 @@ import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-
 import { newMessageId } from '@/lib/chat/message'
 import CallOverlay from '@/components/practice/CallOverlay'
 import { DEFAULT_SPEECH_VOICE } from '@/lib/scene-learning/tts-client'
-import { useVoiceCall, type CallTranscriptMessage, type VoiceCallProfile } from '@/hooks/useVoiceCall'
+import { useVoiceCall, type VoiceCallProfile } from '@/hooks/useVoiceCall'
 
 interface SceneInfo {
   id: string
@@ -80,7 +80,6 @@ export default function ChatPage() {
     appendUser,
     appendAssistant,
     patch: patchMessage,
-    incrementRound,
     reset: resetConversation,
   } = useConversationStore(conversation)
   const messages = conversationSnapshot.messages
@@ -100,6 +99,9 @@ export default function ChatPage() {
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)
   // 通话 Overlay：profile 在开启瞬间冻结，避免通话中 messages 变化触发重开会话
   const [isCallOpen, setIsCallOpen] = useState(false)
+  // 输入形态是用户显式意图，由页面持有真源；不从通话状态反推
+  // （suspend 可能因 adapter 为空而没进 suspended，反推会让输入框消失）。
+  const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice')
   const [callProfile, setCallProfile] = useState<VoiceCallProfile | null>(null)
   const [callSubtitlesOn, setCallSubtitlesOn] = useState(true)
   // 收尾幂等标记：同一通会话只收尾一次。挂断可能由多处触发（用户挂断 / 轮次上限 /
@@ -329,7 +331,7 @@ export default function ChatPage() {
         timestamp: Date.now(),
       }
 
-      resetConversation({ messages: [initialMessage], round: 0 })
+      resetConversation({ messages: [initialMessage] })
       setStatus('active')
 
       if (initialMessage.audioUrl && voiceEnabled) {
@@ -346,7 +348,7 @@ export default function ChatPage() {
           content: data.testContent.suggested_opening,
           timestamp: Date.now(),
         }
-        resetConversation({ messages: [initialMessage], round: 0 })
+        resetConversation({ messages: [initialMessage] })
         setStatus('active')
       }
     }
@@ -465,6 +467,7 @@ export default function ChatPage() {
     // 前一轮的 TTS/ASR 代次全部作废，用户会听到开场白。
     if (voiceCall.state === 'suspended') {
       setIsCallOpen(true)
+      setInputMode('voice')
       callClosedRef.current = false
       voiceCall.resume()
       return
@@ -498,6 +501,7 @@ export default function ChatPage() {
     setCallProfile(profile)
     setCallSubtitlesOn(true)
     setIsCallOpen(true)
+    setInputMode('voice')
     callClosedRef.current = false
     // store 引用透传给通话层（唯一真源）：Step 3 由适配器据此继承文字轮次与历史，
     // 页面不复制任何一份 messages/round；当前 hook 仅持有引用、尚未向下传递。
@@ -511,31 +515,28 @@ export default function ChatPage() {
    * 这里不再「并回」任何消息、也不再自造轮次相加——那两件事本身就是两份状态的产物。
    * 唯一残留职责是补齐分析：适配器的分析请求可能晚于挂断返回，缺失的补跑一次。
    */
-  const handleCallClose = useCallback((transcript: CallTranscriptMessage[], limitReached: boolean) => {
+  const handleCallClose = useCallback((limitReached: boolean) => {
     if (callClosedRef.current) return
     callClosedRef.current = true
     setIsCallOpen(false)
     setCallProfile(null)
     if (limitReached) setIsRoundLimitReached(true)
-    if (transcript.length === 0) return
 
-    if (conversation.snapshot().round >= maxRounds) setIsRoundLimitReached(true)
+    const snapshot = conversation.snapshot()
+    if (snapshot.round >= maxRounds) setIsRoundLimitReached(true)
 
-    // 适配器已产出分析时直接复用；只有缺失（分析晚于挂断）才补跑，避免重复计费。
-    const snapshot = conversation.snapshot().messages
-    for (const message of transcript) {
+    // 一律从唯一真源读：hook 的 transcript 含临时 id（打字机容器），
+    // 用它补分析会触发真实计费却 patch 到一个不存在的消息上。
+    // 已有分析或在途分析（isAnalyzing）都不补跑，避免重复计费。
+    for (const message of snapshot.messages) {
       if (message.role !== 'user') continue
-      const stored = snapshot.find((m) => m.id === message.id)
-      if (stored?.utteranceAnalysis || message.utteranceAnalysis) {
-        if (stored?.isAnalyzing) patchMessage(message.id, { isAnalyzing: false })
-        continue
-      }
+      if (message.utteranceAnalysis || message.isAnalyzing) continue
       analyzeUtterance({
         userText: message.content,
         sceneContext: practiceContent
           ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
           : undefined,
-        conversationHistory: snapshot.map((m) => ({ role: m.role, content: m.content })),
+        conversationHistory: snapshot.messages.map((m) => ({ role: m.role, content: m.content })),
       })
         .then((analysis) => {
           patchMessage(message.id, { utteranceAnalysis: analysis ?? undefined, isAnalyzing: false })
@@ -551,8 +552,8 @@ export default function ChatPage() {
   // 否则轮次上限不会传导到页面（通话结束后停在输入框，与文字路径不一致）。
   useEffect(() => {
     if (voiceCall.state !== 'ended') return
-    handleCallClose(voiceCall.messages, voiceCall.limitReached)
-  }, [handleCallClose, voiceCall.limitReached, voiceCall.messages, voiceCall.state])
+    handleCallClose(voiceCall.limitReached)
+  }, [handleCallClose, voiceCall.limitReached, voiceCall.state])
 
   const handleHangupCall = useCallback(() => {
     voiceCall.hangup()
@@ -568,10 +569,11 @@ export default function ChatPage() {
   const handleUseTyping = useCallback(() => {
     if (voiceCall.degraded) {
       voiceCall.hangup()
-      handleCallClose(voiceCall.messages, voiceCall.limitReached)
+      handleCallClose(voiceCall.limitReached)
       return
     }
     setIsCallOpen(false)
+    setInputMode('text')
     voiceCall.suspend()
   }, [handleCallClose, voiceCall.degraded, voiceCall.hangup, voiceCall.limitReached, voiceCall.messages, voiceCall.suspend])
 
@@ -675,7 +677,9 @@ export default function ChatPage() {
               messagesEndRef={messagesEndRef}
               interimTranscript={interimTranscript}
               sceneGoal={practiceContent?.testContent.description}
-              inputMode={voiceCall.state === 'suspended' ? 'text' : 'voice'}
+              inputMode={inputMode}
+              onInputModeChange={setInputMode}
+              voiceSuspended={voiceCall.state === 'suspended'}
               onBack={handleBack}
             />
           )}
@@ -722,7 +726,6 @@ export default function ChatPage() {
             onToggleSubtitles={() => setCallSubtitlesOn((prev) => !prev)}
             onHangup={handleHangupCall}
             onUseTyping={handleUseTyping}
-            onResume={() => voiceCall.resume()}
           />
         )}
       </AnimatePresence>
