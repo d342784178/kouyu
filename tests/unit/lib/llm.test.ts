@@ -169,46 +169,70 @@ describe('callLLM', () => {
 
 describe('getModelForScene', () => {
   beforeEach(() => {
+    // 两套 provider 都要注入：question-evaluation / dialogue-generation 走 GLM，
+    // open-ended-test / scene-analysis 走 NVIDIA。只设一套，另一半断言会读到默认值。
+    process.env.GLM_MODEL_EVALUATION = 'test/glm-eval-model'
+    process.env.GLM_MODEL_DIALOGUE = 'test/glm-dialogue-model'
     process.env.NVIDIA_MODEL_DIALOGUE = 'test/fast-model'
     process.env.NVIDIA_MODEL_EVALUATION = 'test/quality-model'
   })
 
   afterEach(() => {
+    delete process.env.GLM_MODEL_EVALUATION
+    delete process.env.GLM_MODEL_DIALOGUE
     delete process.env.NVIDIA_MODEL_DIALOGUE
     delete process.env.NVIDIA_MODEL_EVALUATION
   })
 
-  const qualityScenes: SceneType[] = ['question-evaluation', 'open-ended-test']
-  const fastScenes: SceneType[] = ['dialogue-generation']
+  // 路由契约（对应 src/lib/llm.ts 的 getModelForScene）：
+  // 交互式场景（问答题评测、对话生成）走 GLM 非推理模型——NVIDIA 池内可用模型
+  // 已全部是推理模型，reasoning_tokens 会吃满 max_tokens 让 content 返回空，
+  // 空内容会被下游误判成「评测为差」；批量评测场景（开放式测试、场景分析）仍走 NVIDIA。
+  const glmScenes: SceneType[] = ['question-evaluation', 'dialogue-generation']
+  const nvidiaQualityScenes: SceneType[] = ['open-ended-test', 'scene-analysis']
 
-  it.each(qualityScenes)('场景 %s 使用高质量模型', (scene) => {
+  it.each(glmScenes)('场景 %s 走 GLM 非推理模型', (scene) => {
     const config = getModelForScene(scene)
+    expect(config.provider).toBe('glm')
+    expect(config.quality).toBe('fast')
+    expect(config.model).toMatch(/^test\/glm-/)
+  })
+
+  it.each(nvidiaQualityScenes)('场景 %s 走 NVIDIA 高质量模型', (scene) => {
+    const config = getModelForScene(scene)
+    expect(config.provider).toBe('nvidia')
     expect(config.model).toBe('test/quality-model')
     expect(config.quality).toBe('quality')
   })
 
-  it.each(fastScenes)('场景 %s 使用快速模型', (scene) => {
-    const config = getModelForScene(scene)
-    expect(config.model).toBe('test/fast-model')
-    expect(config.quality).toBe('fast')
+  it('评测模型与对话模型可分别配置', () => {
+    expect(getModelForScene('question-evaluation').model).toBe('test/glm-eval-model')
+    expect(getModelForScene('dialogue-generation').model).toBe('test/glm-dialogue-model')
   })
 
-  it('scene-analysis 使用评测模型', () => {
-    const config = getModelForScene('scene-analysis')
-    expect(config.model).toBe('test/quality-model')
+  it('GLM_MODEL_DIALOGUE 未配置时回落到评测模型', () => {
+    delete process.env.GLM_MODEL_DIALOGUE
+
+    const config = getModelForScene('dialogue-generation')
+    expect(config.model).toBe('test/glm-eval-model')
   })
 
   it('环境变量变更后，模型配置随之变更（换模型验证）', () => {
     process.env.NVIDIA_MODEL_EVALUATION = 'test/new-quality-model'
+    expect(getModelForScene('open-ended-test').model).toBe('test/new-quality-model')
 
-    const config = getModelForScene('question-evaluation')
-    expect(config.model).toBe('test/new-quality-model')
+    process.env.GLM_MODEL_EVALUATION = 'test/new-glm-model'
+    expect(getModelForScene('question-evaluation').model).toBe('test/new-glm-model')
   })
 
   it('EOL 模型自动迁移到当前可用模型', () => {
+    // 迁移表只作用于 NVIDIA 路径，所以用仍走 NVIDIA 的场景断言；
+    // 同时覆盖评测位与对话位（default 分支）两个入口。
     process.env.NVIDIA_MODEL_EVALUATION = 'qwen/qwen3-next-80b-a3b-instruct'
-    const config = getModelForScene('question-evaluation')
-    expect(config.model).toBe('z-ai/glm-5.3-flash')
+    expect(getModelForScene('open-ended-test').model).toBe('z-ai/glm-5.3-flash')
+
+    process.env.NVIDIA_MODEL_DIALOGUE = 'meta/llama-3.1-8b-instruct'
+    expect(getModelForScene('general').model).toBe('z-ai/glm-5.3-flash')
   })
 
   it('所有场景类型都返回 provider 字段', () => {
@@ -263,6 +287,11 @@ describe('getProviderConfig', () => {
 
 describe('callLLMForScene', () => {
   beforeEach(() => {
+    // 两个 provider 的 key 都要在：场景路由按 sceneType 分流到 glm 或 nvidia，
+    // 缺任一个都会在 callLLM 的 API Key 校验处抛错，测不到路由本身。
+    process.env.GLM_API_KEY = 'test-glm-key'
+    process.env.GLM_MODEL_EVALUATION = 'test/glm-eval-model'
+    process.env.GLM_MODEL_DIALOGUE = 'test/glm-dialogue-model'
     process.env.NVIDIA_API_KEY = 'test-nvidia-key'
     process.env.NVIDIA_MODEL_DIALOGUE = 'test/fast-model'
     process.env.NVIDIA_MODEL_EVALUATION = 'test/quality-model'
@@ -272,29 +301,45 @@ describe('callLLMForScene', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    delete process.env.GLM_API_KEY
+    delete process.env.GLM_MODEL_EVALUATION
+    delete process.env.GLM_MODEL_DIALOGUE
     delete process.env.NVIDIA_API_KEY
     delete process.env.NVIDIA_MODEL_DIALOGUE
     delete process.env.NVIDIA_MODEL_EVALUATION
   })
 
-  it('question-evaluation 场景调用高质量模型', async () => {
+  it('question-evaluation 场景调用 GLM 评测模型', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(makeFetchResponse('{"isCorrect":true}'))
 
     await callLLMForScene('question-evaluation', TEST_MESSAGES)
 
-    const [, options] = vi.mocked(fetch).mock.calls[0]
+    const [url, options] = vi.mocked(fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('test/quality-model')
+    expect(body.model).toBe('test/glm-eval-model')
+    expect(url as string).toContain('bigmodel.cn')
   })
 
-  it('dialogue-generation 场景调用快速模型', async () => {
+  it('dialogue-generation 场景调用 GLM 对话模型', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(makeFetchResponse('Hello!'))
 
     await callLLMForScene('dialogue-generation', TEST_MESSAGES)
 
-    const [, options] = vi.mocked(fetch).mock.calls[0]
+    const [url, options] = vi.mocked(fetch).mock.calls[0]
     const body = JSON.parse((options as RequestInit).body as string)
-    expect(body.model).toBe('test/fast-model')
+    expect(body.model).toBe('test/glm-dialogue-model')
+    expect(url as string).toContain('bigmodel.cn')
+  })
+
+  it('open-ended-test 场景调用 NVIDIA 评测模型', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeFetchResponse('ok'))
+
+    await callLLMForScene('open-ended-test', TEST_MESSAGES)
+
+    const [url, options] = vi.mocked(fetch).mock.calls[0]
+    const body = JSON.parse((options as RequestInit).body as string)
+    expect(body.model).toBe('test/quality-model')
+    expect(url as string).toContain('nvidia')
   })
 
   it('返回结构与 callLLM 一致', async () => {
