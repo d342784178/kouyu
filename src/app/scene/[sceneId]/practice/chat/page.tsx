@@ -76,7 +76,7 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const isInitializedRef = useRef<boolean>(false)
   // 语音捕获的 PCM 按识别文本缓存（发音评估异步，用文本对上 analysis）
-  const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string }>>(new Map())
+  const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string; sampleRate?: number }>>(new Map())
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -97,9 +97,9 @@ export default function ChatPage() {
     const currentRoundValue = currentRoundRef.current
 
     // 该句若有语音捕获，异步补做发音评估（自对齐），结果与文本分析合并。
-    // hook 在 onResult 之后同一个同步栈里才调用 onAudioCaptured，故延后一个微任务再取，避免竞态。
+    // hook 保证 onAudioCaptured 在 onResult 之前、同一个同步栈里完成，所以这里直接取；
+    // 延后微任务只会掩盖顺序问题，顺序必须由生产侧保证。
     const pronunciationPromise = (async () => {
-      await Promise.resolve()
       const audio = audioByTextRef.current.get(transcript)
       if (!audio) return null
       audioByTextRef.current.delete(transcript)
@@ -181,8 +181,8 @@ export default function ChatPage() {
   }, [])
 
   // 语音识别捕获到 PCM：按文本缓存，handleVoiceInput 里取用做发音评估
-  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string) => {
-    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl })
+  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string, sampleRate?: number) => {
+    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl, sampleRate })
   }, [])
 
   const {

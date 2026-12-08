@@ -38,6 +38,13 @@ export interface PronunciationAudioInput {
   playableUrl?: string
   /** 跟读目标句列表；为空时用识别文本自对齐（自由回答）。 */
   references?: string[]
+  /**
+   * 这段 PCM 的实际采样率（默认 16000）。
+   * 必须由采集端上报：AudioContext({sampleRate:16000}) 只是"请求"，浏览器可以忽略，
+   * 真实值可能是 48000/44100。按 16k 解释 48k 字节 = 时长变 1/3、音高变 3 倍，
+   * 评估分数会全错，而接口仍然是 200 —— 静默错误比报错更难发现。
+   */
+  sampleRate?: number
 }
 
 /**
@@ -101,7 +108,7 @@ export function toPronunciationAssessment(result: any): PronunciationAssessmentR
 export async function assessPronunciationFromAudio(
   input: PronunciationAudioInput
 ): Promise<Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null> {
-  const { pcmBlob, transcript, playableUrl, references = [] } = input
+  const { pcmBlob, transcript, playableUrl, references = [], sampleRate = 16000 } = input
   const base = { recordingUrl: playableUrl }
   if (pcmBlob.size < MIN_PCM_BYTES_FOR_ASSESSMENT) {
     console.log('[assessPronunciation] 音频过短，跳过发音评估:', pcmBlob.size)
@@ -109,7 +116,7 @@ export async function assessPronunciationFromAudio(
   }
   const { text: referenceText, basis } = pickPronunciationReference(transcript, references)
   try {
-    const { assessment } = await requestPronunciationAssessment(pcmBlob, referenceText, 16000)
+    const { assessment } = await requestPronunciationAssessment(pcmBlob, referenceText, sampleRate)
     if (!assessment) return base
     return { pronunciation: assessment, pronunciationBasis: basis, recordingUrl: playableUrl }
   } catch (err) {

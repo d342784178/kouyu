@@ -40,6 +40,8 @@ type RecordingState = 'idle' | 'recording' | 'recognizing' | 'error'
 interface CapturedAudio {
   pcmBlob: Blob
   playableUrl?: string
+  /** 采集实际采样率：评估接口必须按它解释 PCM，否则时长/音高整体失真 */
+  sampleRate?: number
 }
 
 function genId() {
@@ -55,6 +57,10 @@ interface MessageBubbleProps {
 function MessageBubble({ message, analysisStatus, onOpenAnalysis }: MessageBubbleProps) {
   const isAI = message.role === 'ai'
   const tone: ChatTone = message.isGoalHint ? 'goal' : message.isHint ? 'hint' : 'default'
+  // 只有图标/符号的按钮必须有 aria-label：title 只做悬停提示，
+  // 读屏软件与自动化都靠 aria-label 识别，缺了它这个入口在无障碍树上等于不存在。
+  const analysisLabel =
+    analysisStatus === 'pass' ? '查看单句分析' : analysisStatus === 'unknown' ? '查看本轮原话' : '查看纠错建议'
   const actions = !isAI && analysisStatus && onOpenAnalysis ? (
     <motion.button
       type="button"
@@ -63,6 +69,7 @@ function MessageBubble({ message, analysisStatus, onOpenAnalysis }: MessageBubbl
       animate={{ scale: 1 }}
       whileTap={{ scale: 0.85 }}
       className={'w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-sm font-bold shadow-sm ' + (analysisStatus === 'pass' ? 'bg-green-100 text-green-600 border border-green-200' : analysisStatus === 'unknown' ? 'bg-gray-100 text-gray-500 border border-gray-200' : 'bg-amber-100 text-amber-600 border border-amber-200')}
+      aria-label={analysisLabel}
       title={analysisStatus === 'pass' ? '查看这句的分析' : analysisStatus === 'unknown' ? '本轮未生成分析，点开查看原话' : '这句需要改进，点开看看'}
     >
       {analysisStatus === 'pass' ? '✓' : analysisStatus === 'unknown' ? '?' : '!'}
@@ -171,7 +178,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const coveredAfterHintRef = useRef<Set<string>>(new Set())
   const wasHintedRef = useRef(false)
   const handleUserSubmitRef = useRef((_: string) => {})
-  const handleAudioCapturedRef = useRef((_: Blob, __: string, ___?: string) => {})
+  const handleAudioCapturedRef = useRef((_: Blob, __: string, ___?: string, ____?: number) => {})
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -212,7 +219,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   // 卸载时中止在途 SSE 并停掉朗读队列，避免切页后继续读取/合成/播放与 setState 泄漏。
   useEffect(() => () => { abortRef.current?.abort(); stopSpeech() }, [stopSpeech])
 
-  const assessPronunciation = useCallback(async (analysisId: string, pcmBlob: Blob, transcript: string, playableUrl?: string, covered: string[] = []) => {
+  const assessPronunciation = useCallback(async (analysisId: string, pcmBlob: Blob, transcript: string, playableUrl?: string, covered: string[] = [], sampleRate?: number) => {
     const analysis = utteranceRef.current.get(analysisId)
     if (!analysis || analysis.pronunciation) return
     updateUtterance(analysisId, { recordingUrl: playableUrl })
@@ -221,14 +228,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       transcript,
       playableUrl,
       references: collectTargets(covered),
+      // 采样率必须跟着音频走：AudioContext 请求 16k 只是请求，浏览器可给 48k
+      sampleRate,
     })
     if (result) updateUtterance(analysisId, result)
   }, [collectTargets, updateUtterance, assess])
 
-  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string) => {
-    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl })
+  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string, sampleRate?: number) => {
+    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl, sampleRate })
     const existing = Array.from(utteranceRef.current.values()).find((a) => a.userText === transcript && !a.pronunciation)
-    if (existing) assessPronunciation(existing.id, pcmBlob, transcript, playableUrl, Array.from(coveredOnceRef.current))
+    if (existing) assessPronunciation(existing.id, pcmBlob, transcript, playableUrl, Array.from(coveredOnceRef.current), sampleRate)
   }, [assessPronunciation])
   useEffect(() => { handleAudioCapturedRef.current = handleAudioCaptured }, [handleAudioCaptured])
 
@@ -347,7 +356,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       setMessages((prev) => prev.map((m) => (m.id === userMsgId ? { ...m, analysisId: userMsgId } : m)))
 
       const captured = audioByTextRef.current.get(userMessage)
-      if (captured) assessPronunciation(userMsgId, captured.pcmBlob, userMessage, captured.playableUrl, data.coveredQaIds)
+      if (captured) assessPronunciation(userMsgId, captured.pcmBlob, userMessage, captured.playableUrl, data.coveredQaIds, captured.sampleRate)
 
       const nextTurn = turnCount + 1
       setTurnCount(nextTurn)
@@ -394,7 +403,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const { isRecording, isRecognizing, interimTranscript, startRecording: startVoiceRecording, stopRecording: stopVoiceRecording, audioLevel } = useSpeechRecognition({
     onResult: handleVoiceResult,
     onError: handleVoiceError,
-    onAudioCaptured: (blob, transcript, url) => handleAudioCapturedRef.current(blob, transcript, url),
+    onAudioCaptured: (blob, transcript, url, rate) => handleAudioCapturedRef.current(blob, transcript, url, rate),
     lang: 'en-US',
     silenceTimeout: 800,
     enablePronunciationAssessment: false,

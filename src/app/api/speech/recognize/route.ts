@@ -2,19 +2,360 @@ import { NextRequest, NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 
 export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 /**
- * 语音识别 API
- * 接收前端用 AudioContext 解码后的原始 PCM 数据（16kHz 单声道 Int16）
- * 通过 Azure SDK push stream 进行识别，无需 GStreamer
+ * 流式语音识别。两种传输形态，共用同一套识别器：
+ *
+ *  A. duplex（stream=1）：请求体本身就是 PCM 流，适合 HTTP/2+。浏览器只允许在
+ *     h2/h3 上发送 ReadableStream 请求体；在 HTTP/1.1 上 fetch 直接 TypeError:
+ *     Failed to fetch，连一个字节都到不了服务端。所以它不能是唯一路径。
+ *
+ *  B. session（action=start/chunk/end + action=events）：把"一条长连接"拆成
+ *     "一个会话 + 多次短 POST + 一条 SSE GET"。HTTP/1.1 下同样能做真流式——
+ *     chunk 每 200ms 上推，SSE 并行回推 interim/final。
+ *
+ * 采样率不做转换：浏览器给什么就报什么，SDK 的 getWaveFormatPCM 接受任意采样率。
+ * 手写降采样是无抗混叠抽取，会把高频能量折叠进语音带，属于净损失。
+ */
+
+interface RecognizerHandle {
+  pushStream: sdk.PushAudioInputStream
+  hasFinal: () => boolean
+  stop: (cb: () => void) => void
+  close: () => void
+}
+
+function createRecognizer(
+  lang: string,
+  segmentationMs: number,
+  sampleRate: number,
+  send: (obj: Record<string, unknown>) => void,
+  onTerminal: () => void
+): RecognizerHandle | null {
+  const subscriptionKey = process.env.AZURE_SPEECH_KEY
+  const serviceRegion = process.env.AZURE_SPEECH_REGION || 'eastus'
+  if (!subscriptionKey) return null
+
+  const speechConfig = sdk.SpeechConfig.fromSubscription(subscriptionKey, serviceRegion)
+  speechConfig.speechRecognitionLanguage = lang
+  speechConfig.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, String(segmentationMs))
+
+  const pushStream = sdk.AudioInputStream.createPushStream(
+    sdk.AudioStreamFormat.getWaveFormatPCM(sampleRate, 16, 1)
+  ) as unknown as sdk.PushAudioInputStream
+  const audioConfig = sdk.AudioConfig.fromStreamInput(pushStream)
+  const recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig)
+
+  let sawFinal = false
+  ;(recognizer as any).recognized = (_s: unknown, e: any) => {
+    if (e?.result?.reason === sdk.ResultReason.RecognizedSpeech) {
+      const text = (e.result.text || '').trim()
+      if (text) {
+        sawFinal = true
+        send({ type: 'final', transcript: text })
+      }
+    }
+  }
+  ;(recognizer as any).recognizing = (_s: unknown, e: any) => {
+    if (e?.result?.reason === sdk.ResultReason.RecognizingSpeech) {
+      send({ type: 'interim', transcript: e.result.text || '' })
+    }
+  }
+  ;(recognizer as any).canceled = (_s: unknown, e: any) => {
+    if (e?.reason === sdk.CancellationReason.Error) {
+      send({ type: 'error', error: e.errorDetails || '识别已取消' })
+    }
+    onTerminal()
+  }
+
+  ;(recognizer as any).startContinuousRecognitionAsync(
+    () => send({ type: 'started' }),
+    (err: unknown) => {
+      send({ type: 'error', error: String(err) })
+      onTerminal()
+    }
+  )
+
+  return {
+    pushStream,
+    hasFinal: () => sawFinal,
+    stop: (cb) => { try { (recognizer as any).stopContinuousRecognitionAsync(cb, cb) } catch (_) { cb() } },
+    close: () => { try { recognizer.close() } catch (_) {} },
+  }
+}
+
+/**
+ * 采样率边界。三个入口（query 的 rate、formData 的 sampleRate、SDK 构造）必须是同一套规则。
+ * Number('abc') === NaN，而 Math.min/max 会把 NaN 原样透传，
+ * 最终 getWaveFormatPCM(NaN, 16, 1) 在 SDK 里抛错，表现为 400/500 而不是可读的错误。
+ */
+function clampSampleRate(raw: unknown): number {
+  const n = Number(raw)
+  return Number.isFinite(n) ? Math.max(8000, Math.min(48000, n)) : 16000
+}
+
+function readParams(request: NextRequest) {
+  const lang = request.nextUrl.searchParams.get('lang') || 'en-US'
+  // Speech_SegmentationSilenceTimeoutMs 的服务端合法区间是 100~5000ms
+  const rawSeg = Number(request.nextUrl.searchParams.get('segmentationMs'))
+  const segmentationMs = Number.isFinite(rawSeg) ? Math.max(100, Math.min(5000, rawSeg)) : 800
+  const sampleRate = clampSampleRate(request.nextUrl.searchParams.get('rate'))
+  return { lang, segmentationMs, sampleRate }
+}
+
+const sseHeaders = {
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-cache, no-transform',
+  Connection: 'keep-alive',
+  'X-Accel-Buffering': 'no',
+}
+
+function errorStream(message: string) {
+  return new Response('data: ' + JSON.stringify({ type: 'error', error: message }) + '\n\n', {
+    status: 200,
+    headers: sseHeaders,
+  })
+}
+
+/** A：duplex 直连（仅 h2/h3 可用） */
+function handleDuplex(request: NextRequest): Response {
+  const { lang, segmentationMs, sampleRate } = readParams(request)
+  const encoder = new TextEncoder()
+  let closed = false
+  let bodyReader: ReadableStreamDefaultReader<Uint8Array> | null = null
+  let handle: RecognizerHandle | null = null
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (obj: Record<string, unknown>) => {
+        if (closed) return
+        try { controller.enqueue(encoder.encode('data: ' + JSON.stringify(obj) + '\n\n')) } catch (_) {}
+      }
+      const finish = () => {
+        if (closed) return
+        closed = true
+        try { controller.close() } catch (_) {}
+        handle?.close()
+      }
+
+      handle = createRecognizer(lang, segmentationMs, sampleRate, send, finish)
+      if (!handle) { send({ type: 'error', error: 'Azure Speech 密钥未配置' }); finish(); return }
+
+      ;(async () => {
+        try {
+          const reader = request.body?.getReader()
+          if (!reader) throw new Error('请求体为空')
+          bodyReader = reader
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (value && value.byteLength) {
+              handle!.pushStream.write(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
+            }
+          }
+          handle!.pushStream.close()
+          // 留一段尾巴让 Azure 完成端点检测；已出 final 则立即收尾
+          setTimeout(() => {
+            handle!.stop(() => { send({ type: 'done' }); finish() })
+          }, handle!.hasFinal() ? 0 : segmentationMs + 400)
+        } catch (err) {
+          send({ type: 'error', error: err instanceof Error ? err.message : String(err) })
+          finish()
+        }
+      })()
+    },
+    cancel() {
+      // 客户端断开：先断读循环，再关 pushStream，最后停识别。
+      closed = true
+      try { bodyReader?.cancel() } catch (_) {}
+      try { handle?.pushStream.close() } catch (_) {}
+      handle?.stop(() => {})
+      handle?.close()
+    },
+  })
+
+  return new Response(stream, { headers: sseHeaders })
+}
+
+/** B：会话式分片上传（HTTP/1.1 也能真流式） */
+interface AsrSession {
+  id: string
+  handle: RecognizerHandle | null
+  events: Array<Record<string, unknown>>
+  flush: ((obj: Record<string, unknown>) => void) | null
+  /** SSE 端的强制关闭口：超时回收时由它把挂着的响应断掉 */
+  closeStream: (() => void) | null
+  closed: boolean
+  dropEvents: boolean
+  lastSeen: number
+}
+
+const sessions = new Map<string, AsrSession>()
+const SESSION_IDLE_TTL_MS = 30000
+
+/**
+ * 会话终态的唯一出口。
+ * 为什么必须收敛成一个函数：会话有三条终止路径（正常 done / 客户端断开 / 空闲超时），
+ * 每条都要同时做四件事——关 SSE、关 pushStream、关 recognizer、从表里摘掉。
+ * 之前散在四处各写一半，空闲超时那条只摘表不关流，于是响应永远挂着。
+ */
+function terminate(session: AsrSession) {
+  session.dropEvents = true
+  session.closed = true
+  // 先断 SSE，再关底层：反过来会让 emit 撞上一个已 close 的 controller
+  try { session.closeStream?.() } catch (_) {}
+  try { session.handle?.pushStream.close() } catch (_) {}
+  try { session.handle?.close() } catch (_) {}
+  sessions.delete(session.id)
+}
+let sweeper: ReturnType<typeof setInterval> | null = null
+
+function ensureSweeper() {
+  if (sweeper) return
+  sweeper = setInterval(() => {
+    const now = Date.now()
+    for (const [id, s] of sessions) {
+      if (now - s.lastSeen < SESSION_IDLE_TTL_MS) continue
+      terminate(s)
+    }
+    if (!sessions.size && sweeper) { clearInterval(sweeper); sweeper = null }
+  }, 10000)
+  // 不要让定时器把 Node 进程钉住
+  ;(sweeper as any)?.unref?.()
+}
+
+function startSession(request: NextRequest): Response {
+  const { lang, segmentationMs, sampleRate } = readParams(request)
+  const id = (globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(16).slice(2))
+
+  const session: AsrSession = {
+    id, handle: null, events: [], flush: null, closeStream: null, closed: false, dropEvents: false, lastSeen: Date.now(),
+  }
+  const send = (obj: Record<string, unknown>) => {
+    if (session.closed || session.dropEvents) return
+    if (session.flush) session.flush(obj)
+    else session.events.push(obj)
+  }
+
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    if (!session.closed) send({ type: 'done' })
+    session.handle?.close()
+    // done 已经推给 SSE 端，emit 会自己关流；这里只负责延后摘表。
+    // 为什么要延后：极短音频可能在客户端 attachEvents 之前就跑完（start 与 events
+    // 是两次请求），立刻删表会让它收到"会话不存在"，把一次成功的识别报成错误。
+    // 5s 足够覆盖这个窗口，而流已经由 emit 关掉，不存在泄漏。
+    setTimeout(() => sessions.delete(id), 5000)
+  }
+
+  session.handle = createRecognizer(lang, segmentationMs, sampleRate, send, finish)
+  if (!session.handle) return NextResponse.json({ error: 'Azure Speech 密钥未配置' }, { status: 500 })
+
+  sessions.set(id, session)
+  ensureSweeper()
+  return NextResponse.json({ id })
+}
+
+async function pushChunk(request: NextRequest): Promise<Response> {
+  const id = request.nextUrl.searchParams.get('id') || ''
+  const session = sessions.get(id)
+  if (!session) return NextResponse.json({ error: '会话不存在或已过期' }, { status: 404 })
+  session.lastSeen = Date.now()
+  const buf = Buffer.from(await request.arrayBuffer())
+  if (!buf.length) return NextResponse.json({ ok: true, bytes: 0 })
+  try {
+    session.handle!.pushStream.write(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
+  }
+  return NextResponse.json({ ok: true, bytes: buf.length })
+}
+
+async function endSession(request: NextRequest): Promise<Response> {
+  const { segmentationMs } = readParams(request)
+  const id = request.nextUrl.searchParams.get('id') || ''
+  const session = sessions.get(id)
+  if (!session) return NextResponse.json({ ok: true, note: '会话已回收' })
+
+  try { session.handle!.pushStream.close() } catch (_) {}
+  const settle = () => {
+    session.handle!.stop(() => {
+      // flush 存在 = SSE 还连着，直接把 done 推给它；不存在 = 客户端还没订阅，
+      // 留在 events 里等它来取。
+      // 这里不能写 `session.flush?.(...) || events.push(...)`：flush 返回 undefined，
+      // 右侧永远会执行，done 会被推两遍（客户端 settledDone 兜住了，但语义是错的）。
+      if (!session.dropEvents) {
+        if (session.flush) session.flush({ type: 'done' })
+        else session.events.push({ type: 'done' })
+      }
+      session.handle?.close()
+      setTimeout(() => sessions.delete(id), 5000)
+    })
+  }
+  setTimeout(settle, session.handle!.hasFinal() ? 0 : segmentationMs + 400)
+  return NextResponse.json({ ok: true })
+}
+
+function attachEvents(request: NextRequest): Response {
+  const id = request.nextUrl.searchParams.get('id') || ''
+  const session = sessions.get(id)
+  if (!session) return errorStream('会话不存在或已过期')
+
+  const encoder = new TextEncoder()
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        let ended = false
+        const close = () => {
+          if (ended) return
+          ended = true
+          session.closed = true
+          session.closeStream = null
+          try { controller.close() } catch (_) {}
+        }
+        session.closeStream = close
+        const emit = (obj: Record<string, unknown>) => {
+          if (ended) return
+          try { controller.enqueue(encoder.encode('data: ' + JSON.stringify(obj) + '\n\n')) } catch (_) {}
+          // done / error 是事件流的终态，终态之后必须关流。
+          // 不关的话客户端 reader.read() 永久挂起：实测 done 1525ms 到达，
+          // 流 90s 后仍未结束 —— 每录一次泄漏一条连接，h1 同域 6 条上限，第 7 次全站卡住。
+          if (obj.type === 'done' || obj.type === 'error') close()
+        }
+        session.flush = emit
+        for (const evt of session.events) emit(evt)
+        session.events.length = 0
+      },
+      cancel() {
+        // 客户端断开：本会话已经没有接收方，直接收摊（不留在表里等超时）
+        terminate(session)
+      },
+    }),
+    { headers: sseHeaders }
+  )
+}
+
+/**
+ * 语音识别 API（非流式，兼容原有调用）
  * POST /api/speech/recognize
  * Body: FormData { audio: Blob(.pcm), sampleRate: string }
  */
 export async function POST(request: NextRequest) {
+  const action = request.nextUrl.searchParams.get('action')
+  if (action === 'start') return startSession(request)
+  if (action === 'chunk') return pushChunk(request)
+  if (action === 'end') return endSession(request)
+  if (request.nextUrl.searchParams.get('stream') === '1') return handleDuplex(request)
+
+  const { lang } = readParams(request)
+
   try {
     const formData = await request.formData()
     const audioFile = formData.get('audio') as File | null
-    const sampleRate = parseInt(formData.get('sampleRate') as string || '16000', 10)
+    const sampleRate = clampSampleRate(formData.get('sampleRate'))
 
     if (!audioFile) {
       return NextResponse.json({ error: '音频数据不能为空' }, { status: 400 })
@@ -30,18 +371,19 @@ export async function POST(request: NextRequest) {
     const pcmBuffer = Buffer.from(await audioFile.arrayBuffer())
     console.log('[语音识别] 收到 PCM 数据，大小:', pcmBuffer.length, 'bytes，采样率:', sampleRate)
 
-    // 验证音频数据大小（最大 10MB，约 5 分钟录音）
     const maxAudioSize = 10 * 1024 * 1024
     if (pcmBuffer.length > maxAudioSize) {
       console.error('[语音识别] 音频数据过大:', pcmBuffer.length)
       return NextResponse.json({ error: '音频数据过大，请录制更短的内容' }, { status: 400 })
     }
 
-    // 创建 SDK 配置
     const speechConfig = sdk.SpeechConfig.fromSubscription(subscriptionKey, serviceRegion)
-    speechConfig.speechRecognitionLanguage = 'en-US'
+    // 语言必须跟着调用方走：这条分支此前硬编码 en-US，
+    // 发音评估/整段识别一旦用于其它语种会静默识别成英文乱码（结果非空、但完全不对）。
+    // 优先用 FormData 显式声明的 lang，其次用 query，最后才回落 en-US。
+    const formLang = (formData.get('lang') as string | null)?.trim()
+    speechConfig.speechRecognitionLanguage = formLang || lang
 
-    // 创建 push stream，接收原始 PCM（16kHz 单声道 16bit）
     const pushStream = sdk.AudioInputStream.createPushStream(
       sdk.AudioStreamFormat.getWaveFormatPCM(sampleRate, 16, 1)
     )
@@ -71,10 +413,14 @@ export async function POST(request: NextRequest) {
         { status: 422 }
       )
     }
-
   } catch (error) {
     console.error('[语音识别] 服务异常:', error)
     const errorMessage = error instanceof Error ? error.message : '语音识别服务不可用'
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
+}
+
+export async function GET(request: NextRequest) {
+  if (request.nextUrl.searchParams.get('action') === 'events') return attachEvents(request)
+  return NextResponse.json({ error: '未知操作' }, { status: 400 })
 }

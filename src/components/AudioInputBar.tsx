@@ -164,7 +164,7 @@ export default function AudioInputBar({
                 : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white hover:shadow-xl'
             }`}
             onClick={handleMainButtonClick}
-            disabled={isDisabled || isRecognizing || showAssessing}
+            disabled={isDisabled || (!isRecording && (isRecognizing || showAssessing))}
           >
             {isRecording ? (
               <>
@@ -202,6 +202,15 @@ export default function AudioInputBar({
           >
             <Keyboard className="h-5 w-5 text-gray-600" />
           </motion.button>
+        </div>
+      )}
+
+      {/* 实时字幕：ASR 的 interim 只是草稿，绝不进正文；录音态或识别态才显示 */}
+      {interimTranscript && (isRecording || isRecognizing) && (
+        <div className="mt-2 px-3 text-center">
+          <p className="text-sm leading-relaxed text-gray-500 italic break-words">
+            {interimTranscript}
+          </p>
         </div>
       )}
 
