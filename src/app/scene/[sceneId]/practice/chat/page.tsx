@@ -16,6 +16,8 @@ import {
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
+import { createConversationStore, DEFAULT_MAX_ROUNDS } from '@/lib/scene-learning/conversation/conversation-store'
+import { useConversationStore } from '@/lib/scene-learning/conversation/use-conversation-store'
 import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-client'
 import { newMessageId } from '@/lib/chat/message'
 import CallOverlay from '@/components/practice/CallOverlay'
@@ -72,9 +74,23 @@ export default function ChatPage() {
   const [error, setError] = useState<string | null>(null)
   const [practiceContent, setPracticeContent] = useState<PracticeContent | null>(null)
   const [status, setStatus] = useState<ChatStatus>('loading')
-  const [messages, setMessages] = useState<Message[]>([])
-  const [currentRound, setCurrentRound] = useState(0)
-  const [maxRounds] = useState(7)
+  const [conversation] = useState(() => createConversationStore({ maxRounds: DEFAULT_MAX_ROUNDS }))
+  const {
+    snapshot: conversationSnapshot,
+    appendUser,
+    appendAssistant,
+    patch: patchMessage,
+    incrementRound,
+    reset: resetConversation,
+  } = useConversationStore(conversation)
+  const messages = conversationSnapshot.messages
+  // store 的 round 是「用户已发言轮次」，开场白不计轮（改造前 currentRound 是
+  // 「含开场白的轮次」，初始 1、每发一句 +1）。因此：
+  //  - 报告与轮次判定用 currentRound（=已发言数，与通话层 D4-A 口径一致）；
+  //  - 界面「第 N / 7 轮」用 displayRound = round + 1，与改造前观感完全一致。
+  const currentRound = conversationSnapshot.round
+  const maxRounds = conversationSnapshot.maxRounds
+  const displayRound = Math.min(maxRounds, currentRound + 1)
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
   const { playUrl, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
   // 通话会话所有权在页面：组件挂载/卸载 ≠ 会话生死，StrictMode 的模拟卸载不会误杀通话。
@@ -86,31 +102,29 @@ export default function ChatPage() {
   const [isCallOpen, setIsCallOpen] = useState(false)
   const [callProfile, setCallProfile] = useState<VoiceCallProfile | null>(null)
   const [callSubtitlesOn, setCallSubtitlesOn] = useState(true)
+  // 收尾幂等标记：同一通会话只收尾一次。挂断可能由多处触发（用户挂断 / 轮次上限 /
+  // 暂停超时），重复收尾会重复补跑分析（重复计费），必须收敛成一次。
+  const callClosedRef = useRef(false)
 
-  const messagesRef = useRef<Message[]>([])
-  const currentRoundRef = useRef<number>(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const isInitializedRef = useRef<boolean>(false)
   // 语音捕获的 PCM 按识别文本缓存（发音评估异步，用文本对上 analysis）
   const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string; sampleRate?: number }>>(new Map())
   const abortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    messagesRef.current = messages
-  }, [messages])
-
-  useEffect(() => {
-    currentRoundRef.current = currentRound
-  }, [currentRound])
-
   // 卸载时中止在途 SSE 请求并停掉朗读队列，避免切页后继续读取/Audio/setState 泄漏。
   useEffect(() => () => { abortRef.current?.abort(); stopSpeech() }, [stopSpeech])
 
   const handleVoiceInput = async (transcript: string) => {
     if (!transcript.trim()) return
+    // 轮次闸门必须在「收录发言」之前判定：上限是不变量，不是回复完成后的结论。
+    // 旧实现把判定放在 await 回复之后，第 7 句流式期间仍可发出第 8 句（E2E 7.8 复现）。
+    if (isRoundLimitReached || conversation.snapshot().round >= maxRounds) {
+      setIsRoundLimitReached(true)
+      return
+    }
 
-    const currentMessages = messagesRef.current
-    const currentRoundValue = currentRoundRef.current
+    const currentMessages = conversation.snapshot().messages
 
     // 该句若有语音捕获，异步补做发音评估（自对齐），结果与文本分析合并。
     // hook 保证 onAudioCaptured 在 onResult 之前、同一个同步栈里完成，所以这里直接取；
@@ -129,8 +143,18 @@ export default function ChatPage() {
       timestamp: Date.now(),
       isAnalyzing: true,
     }
-    const updatedMessages = [...currentMessages, userMessage]
-    setMessages(updatedMessages)
+    // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数），这里只读结果：
+    // 请求 round、界面「第 N / 7 轮」、报告轮次三者永远同源，调用方漏调也不会脱节。
+    try {
+      appendUser(userMessage)
+    } catch {
+      // store 是上限的最终防线：超出 maxRounds 的发言被拒，这里只做收束。
+      setIsRoundLimitReached(true)
+      return
+    }
+    const nextRound = conversation.snapshot().round
+    // 计轮即收束：第 7 句一落地就锁定输入，不依赖回复是否回来、也不依赖服务端 isEnd。
+    if (nextRound >= maxRounds) setIsRoundLimitReached(true)
 
     // 单句文本分析并行发起，不阻塞 AI 回复生成
     const analysisPromise = analyzeUtterance({
@@ -145,18 +169,12 @@ export default function ChatPage() {
     setIsGeneratingResponse(true)
 
     try {
-      const nextRound = currentRoundValue + 1
-      const { message: assistantMessage, isEnd, isComplete } = await generateAssistantMessage(
-        transcript,
-        updatedMessages,
-        nextRound
-      )
+      const { message: assistantMessage, isEnd, isComplete } = await generateAssistantMessage()
 
       // assistant 消息已由 generateAssistantMessage 以打字机容器插入并逐字更新，
       // 此处不再追加，避免同一条消息出现两次。
-      setCurrentRound(nextRound)
 
-      // 合并文本分析 + 发音评估到对应用户消息（函数式更新避免与 setMessages 竞态）
+      // 合并文本分析 + 发音评估到对应用户消息（按 id patch，避免与流式打字机互相覆盖）
       const [analysis, pronunciationResult] = await Promise.all([analysisPromise, pronunciationPromise])
       const merged = analysis ? {
         ...analysis,
@@ -164,14 +182,11 @@ export default function ChatPage() {
         pronunciationBasis: pronunciationResult?.pronunciationBasis ?? analysis.pronunciationBasis,
         recordingUrl: pronunciationResult?.recordingUrl ?? analysis.recordingUrl,
       } : null
-      setMessages((prev) => prev.map((m) => (
-        m.id === userMessage.id ? {
-          ...m,
-          pronunciationAssessment: pronunciationResult?.pronunciation ?? m.pronunciationAssessment,
-          utteranceAnalysis: merged || undefined,
-          isAnalyzing: false,
-        } : m
-      )))
+      patchMessage(userMessage.id, {
+        pronunciationAssessment: pronunciationResult?.pronunciation,
+        utteranceAnalysis: merged || undefined,
+        isAnalyzing: false,
+      })
 
       if (assistantMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
@@ -186,7 +201,7 @@ export default function ChatPage() {
       console.error('处理语音输入失败:', err)
       const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
       setError(errorMessage)
-      setMessages((prev) => prev.map((m) => m.id === userMessage.id ? { ...m, isAnalyzing: false } : m))
+      patchMessage(userMessage.id, { isAnalyzing: false })
     } finally {
       setIsGeneratingResponse(false)
     }
@@ -314,8 +329,7 @@ export default function ChatPage() {
         timestamp: Date.now(),
       }
 
-      setMessages([initialMessage])
-      setCurrentRound(1)
+      resetConversation({ messages: [initialMessage], round: 0 })
       setStatus('active')
 
       if (initialMessage.audioUrl && voiceEnabled) {
@@ -332,8 +346,7 @@ export default function ChatPage() {
           content: data.testContent.suggested_opening,
           timestamp: Date.now(),
         }
-        setMessages([initialMessage])
-        setCurrentRound(1)
+        resetConversation({ messages: [initialMessage], round: 0 })
         setStatus('active')
       }
     }
@@ -342,19 +355,12 @@ export default function ChatPage() {
   /**
    * 流式生成助手消息：LLM 逐字 → 打字机上屏 → 按句 TTS → 按序播放，三段重叠。
    */
-  const generateAssistantMessage = async (
-    prompt: string,
-    conversationHistory: Message[],
-    round: number
-  ): Promise<{ message: Message; isEnd: boolean; isComplete?: boolean }> => {
+  const generateAssistantMessage = async (): Promise<{ message: Message; isEnd: boolean; isComplete?: boolean }> => {
     setIsGeneratingResponse(true)
     const messageId = newMessageId()
 
     try {
-      const updatedHistory = conversationHistory.map(msg => ({
-        role: msg.role,
-        content: msg.content
-      }))
+      const updatedHistory = conversation.historyForLLM()
 
       const selectedRoleIndex = parseInt(selectedRole.replace('role_', ''))
       const aiRoleIndex = selectedRoleIndex === 0 ? 1 : 0
@@ -364,7 +370,7 @@ export default function ChatPage() {
         sceneId,
         testId: `practice_${sceneId}`,
         conversation: updatedHistory,
-        round,
+        round: conversation.roundForRequest(),
         maxRounds,
         scene: practiceContent?.scene.category || practiceContent?.testContent.topic,
         aiRole: aiRoleName,
@@ -379,13 +385,11 @@ export default function ChatPage() {
       const resultBox: { value: { message: string; isEnd: boolean; isComplete?: boolean } | null } = { value: null }
 
       // 先插入空 assistant 消息作为打字机容器
-      setMessages(prev => [...prev, {
-        id: messageId, role: 'assistant', content: '', timestamp: Date.now(),
-      }])
+      appendAssistant({ id: messageId, role: 'assistant', content: '', timestamp: Date.now() })
 
       const updateText = (fullText: string) => {
         streamedText = fullText
-        setMessages(prev => prev.map(m => m.id === messageId ? { ...m, content: fullText } : m))
+        patchMessage(messageId, { content: fullText })
       }
 
       const narration = voiceEnabled ? startStreaming(updateText) : null
@@ -429,9 +433,7 @@ export default function ChatPage() {
     } catch (err) {
       console.error('生成助手消息失败:', err)
       // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
-      setMessages(prev => prev.map(m => m.id === messageId
-        ? { ...m, content: '抱歉，回复生成失败，请再试一次。' }
-        : m))
+      patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
       throw err
     } finally {
       setIsGeneratingResponse(false)
@@ -458,6 +460,16 @@ export default function ChatPage() {
     if (isRecording) hookStopRecording()
     stopSpeech()
 
+    // 已暂停的通话：恢复同一条会话，不重播开场、不重置历史与轮次。
+    // 这是「切回打字 → 再点语音」的唯一正确路径——重开 start() 会换会话 id，
+    // 前一轮的 TTS/ASR 代次全部作废，用户会听到开场白。
+    if (voiceCall.state === 'suspended') {
+      setIsCallOpen(true)
+      callClosedRef.current = false
+      voiceCall.resume()
+      return
+    }
+
     const selectedRoleIndex = parseInt(selectedRole.replace('role_', ''), 10)
     const aiRoleIndex = selectedRoleIndex === 0 ? 1 : 0
     const roles = practiceContent.testContent.roles
@@ -465,7 +477,7 @@ export default function ChatPage() {
     const userName = roles[selectedRoleIndex]?.name || '用户'
     // 开场白必须固定为本次练习的初始开场（第一条 assistant），不能取最后一条：
     // 二次通话时最后一条是上一通的收尾台词，会把旧字幕/旧音频带进新通话（P2）。
-    const openingMessage = messagesRef.current.find((m) => m.role === 'assistant')
+    const openingMessage = conversation.snapshot().messages.find((m) => m.role === 'assistant')
 
     // role 用 role_0/role_1（适配器据此拼继续对话请求），aiRole 才是展示名，两者不能混用。
     const profile: VoiceCallProfile = {
@@ -486,43 +498,36 @@ export default function ChatPage() {
     setCallProfile(profile)
     setCallSubtitlesOn(true)
     setIsCallOpen(true)
-    void voiceCall.start(profile)
-  }, [difficultyLevel, hookStopRecording, isGeneratingResponse, isRecording, isRoundLimitReached, maxRounds, practiceContent, sceneId, selectedRole, stopSpeech, voiceCall.start])
+    callClosedRef.current = false
+    // store 引用透传给通话层（唯一真源）：Step 3 由适配器据此继承文字轮次与历史，
+    // 页面不复制任何一份 messages/round；当前 hook 仅持有引用、尚未向下传递。
+    void voiceCall.start(profile, conversation)
+  }, [conversation, difficultyLevel, hookStopRecording, isGeneratingResponse, isRecording, isRoundLimitReached, maxRounds, practiceContent, sceneId, selectedRole, stopSpeech, voiceCall.resume, voiceCall.start, voiceCall.state])
 
   /**
-   * 通话结束：把通话定稿消息并回现有 messages，复用同一套气泡与报告。
-   * 只做追加；已存在的同角色同内容消息去重，避免开场白出现两次。
+   * 通话结束：只做收尾。
+   *
+   * Step 4：通话与文字共用同一个 ConversationStore，通话期间每条消息已实时写入，
+   * 这里不再「并回」任何消息、也不再自造轮次相加——那两件事本身就是两份状态的产物。
+   * 唯一残留职责是补齐分析：适配器的分析请求可能晚于挂断返回，缺失的补跑一次。
    */
   const handleCallClose = useCallback((transcript: CallTranscriptMessage[], limitReached: boolean) => {
+    if (callClosedRef.current) return
+    callClosedRef.current = true
     setIsCallOpen(false)
     setCallProfile(null)
     if (limitReached) setIsRoundLimitReached(true)
     if (transcript.length === 0) return
 
-    const existing = messagesRef.current
-    const seen = new Set(existing.map((m) => `${m.role}::${m.content.trim()}`))
-    const additions: Message[] = []
-    for (const item of transcript) {
-      const content = item.content.trim()
-      const key = `${item.role}::${content}`
-      // 只与通话前已有消息去重（开场白）；通话内用户重复同一句必须保留。
-      if (!content || seen.has(key)) continue
-      // PracticeMessage 与页面 Message 结构兼容：分析/发音/录音字段原样带入报告。
-      additions.push({ ...item, isAnalyzing: item.role === 'user' && !item.utteranceAnalysis })
-    }
-    if (additions.length === 0) return
-
-    setMessages([...existing, ...additions])
-
-    const userMessages = additions.filter((m) => m.role === 'user')
-    const nextRound = Math.min(maxRounds, currentRoundRef.current + userMessages.length)
-    setCurrentRound(nextRound)
-    if (nextRound >= maxRounds) setIsRoundLimitReached(true)
+    if (conversation.snapshot().round >= maxRounds) setIsRoundLimitReached(true)
 
     // 适配器已产出分析时直接复用；只有缺失（分析晚于挂断）才补跑，避免重复计费。
-    for (const message of userMessages) {
-      if (message.utteranceAnalysis) {
-        setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, isAnalyzing: false } : m)))
+    const snapshot = conversation.snapshot().messages
+    for (const message of transcript) {
+      if (message.role !== 'user') continue
+      const stored = snapshot.find((m) => m.id === message.id)
+      if (stored?.utteranceAnalysis || message.utteranceAnalysis) {
+        if (stored?.isAnalyzing) patchMessage(message.id, { isAnalyzing: false })
         continue
       }
       analyzeUtterance({
@@ -530,34 +535,45 @@ export default function ChatPage() {
         sceneContext: practiceContent
           ? practiceContent.scene.name + '：' + (practiceContent.scene.description || practiceContent.testContent.topic)
           : undefined,
-        conversationHistory: existing.map((m) => ({ role: m.role, content: m.content })),
+        conversationHistory: snapshot.map((m) => ({ role: m.role, content: m.content })),
       })
         .then((analysis) => {
-          setMessages((prev) => prev.map((m) => (
-            m.id === message.id ? { ...m, utteranceAnalysis: analysis ?? undefined, isAnalyzing: false } : m
-          )))
+          patchMessage(message.id, { utteranceAnalysis: analysis ?? undefined, isAnalyzing: false })
         })
         .catch(() => {
-          setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, isAnalyzing: false } : m)))
+          patchMessage(message.id, { isAnalyzing: false })
         })
     }
-  }, [maxRounds, practiceContent])
+  }, [conversation, maxRounds, patchMessage, practiceContent])
 
-  // 适配器自然结束（含挂断回包、轮次上限）：以 report.messages 为终稿并回页面。
+  // 适配器自然结束（含挂断回包、轮次上限、暂停超时）：以 report.messages 为终稿收尾。
+  // 不以 isCallOpen 为前提：暂停态下超时挂断时 Overlay 早已关闭，但收尾仍必须发生，
+  // 否则轮次上限不会传导到页面（通话结束后停在输入框，与文字路径不一致）。
   useEffect(() => {
-    if (!isCallOpen || voiceCall.state !== 'ended') return
+    if (voiceCall.state !== 'ended') return
     handleCallClose(voiceCall.messages, voiceCall.limitReached)
-  }, [handleCallClose, isCallOpen, voiceCall.limitReached, voiceCall.messages, voiceCall.state])
+  }, [handleCallClose, voiceCall.limitReached, voiceCall.messages, voiceCall.state])
 
   const handleHangupCall = useCallback(() => {
     voiceCall.hangup()
   }, [voiceCall.hangup])
 
-  /** 降级出口：立即回页面，不等待适配器 ended；挂断只负责释放音频。 */
+  /**
+   * 切回打字：暂停通话（保留会话与麦克风释放），**不挂断**。
+   *
+   * 第一性原理：输入形态可以换，会话不该重开。挂断会产出 ended 与报告、
+   * 释放 CallSession；用户下一句打字接不上刚才的语音上下文。
+   * 降级（degraded）是例外：那条链路本身不可用，必须走结束。
+   */
   const handleUseTyping = useCallback(() => {
-    voiceCall.hangup()
-    handleCallClose(voiceCall.messages, voiceCall.limitReached)
-  }, [handleCallClose, voiceCall.hangup, voiceCall.limitReached, voiceCall.messages])
+    if (voiceCall.degraded) {
+      voiceCall.hangup()
+      handleCallClose(voiceCall.messages, voiceCall.limitReached)
+      return
+    }
+    setIsCallOpen(false)
+    voiceCall.suspend()
+  }, [handleCallClose, voiceCall.degraded, voiceCall.hangup, voiceCall.limitReached, voiceCall.messages, voiceCall.suspend])
 
   const endTest = () => {
     setStatus('completed')
@@ -618,7 +634,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-150px)] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col">
+    <div className="h-[calc(100vh-150px)] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col" >
       <div className="shrink-0 px-6 pt-6 pb-4 bg-[#F5F6FA]">
         <div className="flex items-center">
           <BackButton onClick={handleBack} />
@@ -641,7 +657,7 @@ export default function ChatPage() {
           {status === 'active' && (
             <ActiveChatView
               messages={messages}
-              currentRound={currentRound}
+              currentRound={displayRound}
               maxRounds={maxRounds}
               isRecording={isRecording}
               isRecognizing={isRecognizing}
@@ -659,6 +675,7 @@ export default function ChatPage() {
               messagesEndRef={messagesEndRef}
               interimTranscript={interimTranscript}
               sceneGoal={practiceContent?.testContent.description}
+              inputMode={voiceCall.state === 'suspended' ? 'text' : 'voice'}
               onBack={handleBack}
             />
           )}
@@ -675,7 +692,7 @@ export default function ChatPage() {
                 />
               ) : (
                 <CompletedView
-                  currentRound={currentRound}
+                  currentRound={displayRound}
                   sceneId={sceneId}
                   testId={`practice_${sceneId}`}
                   messages={messages}
@@ -705,6 +722,7 @@ export default function ChatPage() {
             onToggleSubtitles={() => setCallSubtitlesOn((prev) => !prev)}
             onHangup={handleHangupCall}
             onUseTyping={handleUseTyping}
+            onResume={() => voiceCall.resume()}
           />
         )}
       </AnimatePresence>

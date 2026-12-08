@@ -25,6 +25,7 @@ import type {
 import type { PracticeMessage } from '@/lib/scene-learning/call/practice-turn'
 import type { CallState } from '@/lib/scene-learning/call/call-session'
 import { describeCallError } from '@/lib/scene-learning/call/describe-call-error'
+import type { ConversationStore } from '@/lib/scene-learning/conversation/conversation-store'
 
 export type VoiceCallState = CallState
 
@@ -52,8 +53,19 @@ export interface UseVoiceCallResult {
   slowHint: boolean
   elapsedMs: number
   active: boolean
-  start: (profile: VoiceCallProfile) => Promise<void>
+  /**
+   * 启动通话。conversation 是页面持有的唯一真源，这里只做透传与保留引用：
+   * 通话层（practice-adapter / turn-runner）尚未消费它，Step 3 接上历史继承与 round 同步。
+   */
+  start: (profile: VoiceCallProfile, conversation?: ConversationStore) => Promise<void>
   hangup: () => void
+  /**
+   * 切回打字：释放麦克风与 ASR，但保留通话会话，可用 resume 回来。
+   * 与 hangup 的区别只在会话是否还活着——挂断会产出 ended 与报告。
+   */
+  suspend: () => void
+  /** 从打字切回语音：同一通会话继续，不重播开场。 */
+  resume: () => void
   reset: () => void
 }
 
@@ -66,6 +78,9 @@ const ACTIVE_STATES: ReadonlySet<VoiceCallState> = new Set<VoiceCallState>([
   'reconnecting',
   'closing',
 ])
+
+/** 暂停超过该时长自动结束通话，避免麦克风权限被长期占住。 */
+const SUSPEND_TIMEOUT_MS = 90_000
 
 export function useVoiceCall(): UseVoiceCallResult {
   const [state, setState] = useState<VoiceCallState>('idle')
@@ -80,6 +95,8 @@ export function useVoiceCall(): UseVoiceCallResult {
   const [elapsedMs, setElapsedMs] = useState(0)
 
   const adapterRef = useRef<PracticeCallAdapter | null>(null)
+  // 会话真源引用：只保存不改写。Step 3 由适配器据此读 historyForLLM/roundForRequest。
+  const conversationRef = useRef<ConversationStore | null>(null)
   const unsubRef = useRef<(() => void) | null>(null)
   const activeRef = useRef(false)
   const mountedRef = useRef(true)
@@ -89,6 +106,8 @@ export function useVoiceCall(): UseVoiceCallResult {
   const hangupTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null)
   // 慢网轻提示的观测点：只读时间，不参与任何通话决策。
   const slowTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null)
+  // 暂停超时：超过 SUSPEND_TIMEOUT_MS 未回来就结束通话，避免长期占用麦克风。
+  const suspendTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null)
 
   useEffect(() => {
     mountedRef.current = true
@@ -210,9 +229,11 @@ export function useVoiceCall(): UseVoiceCallResult {
     }
   }, [])
 
-  const start = useCallback(async (profile: VoiceCallProfile) => {
+  const start = useCallback(async (profile: VoiceCallProfile, conversation?: ConversationStore) => {
     if (activeRef.current) return
     activeRef.current = true
+    // 仅保留引用：本层不读快照、不写入，避免缓存出陈旧 messages/round（见计划 §9）。
+    conversationRef.current = conversation ?? null
     setState('connecting')
     setError(null)
     setDegraded(false)
@@ -249,7 +270,13 @@ export function useVoiceCall(): UseVoiceCallResult {
     unsubRef.current = adapter.onEvent(handleEvent)
 
     try {
-      await adapter.start({ ...profile, onEvent: handleEvent })
+      // 会话唯一真源下传：通话直接继承文字练习的历史与轮次（无缝切换的落点）。
+      // 只传引用，本层不读快照，避免缓存陈旧。
+      await adapter.start({
+        ...profile,
+        conversation: conversationRef.current ?? undefined,
+        onEvent: handleEvent,
+      })
     } catch (err) {
       if (!mountedRef.current) return
       setError(describeCallError(err instanceof Error ? err : new Error('无法开始语音通话')))
@@ -279,6 +306,48 @@ export function useVoiceCall(): UseVoiceCallResult {
     }, 2000)
   }, [])
 
+  /**
+   * 切回打字：只暂停，不结束。
+   *
+   * activeRef 保持 true——会话还活着，只是没有麦克风。若这里置 false，
+   * 页面再次点「语音通话」会走 start() 重开一整通（重播开场、丢当前回合）。
+   */
+  const suspend = useCallback(() => {
+    const adapter = adapterRef.current
+    if (!adapter) return
+    setPartialText('')
+    setAssistantText('')
+    assistantTempIdRef.current = null
+    try {
+      Promise.resolve(adapter.suspend()).catch(() => {})
+    } catch {
+      // 暂停失败不改变本地状态：下一次 resume 会重新走采集与 ASR 的启动路径。
+    }
+    if (suspendTimerRef.current !== null) globalThis.clearTimeout(suspendTimerRef.current)
+    suspendTimerRef.current = globalThis.setTimeout(() => {
+      suspendTimerRef.current = null
+      if (!mountedRef.current) return
+      // 长时间不回：主动结束，释放可能被系统回收的麦克风权限与识别会话。
+      hangup()
+    }, SUSPEND_TIMEOUT_MS)
+  }, [hangup])
+
+  /** 从打字切回语音：同一通会话继续，不重播开场、不重置历史与轮次。 */
+  const resume = useCallback(() => {
+    const adapter = adapterRef.current
+    if (!adapter) return
+    if (suspendTimerRef.current !== null) {
+      globalThis.clearTimeout(suspendTimerRef.current)
+      suspendTimerRef.current = null
+    }
+    setError(null)
+    try {
+      Promise.resolve(adapter.resume()).catch(() => {})
+    } catch {
+      // 恢复失败由适配器内部 degrade 上报，这里不再重复报错。
+    }
+  }, [])
+
   const reset = useCallback(() => {
     try {
       Promise.resolve(adapterRef.current?.hangup()).catch(() => {})
@@ -288,12 +357,17 @@ export function useVoiceCall(): UseVoiceCallResult {
     unsubRef.current?.()
     unsubRef.current = null
     adapterRef.current = null
+    conversationRef.current = null
     activeRef.current = false
     startedAtRef.current = null
     assistantTempIdRef.current = null
     if (hangupTimerRef.current !== null) {
       globalThis.clearTimeout(hangupTimerRef.current)
       hangupTimerRef.current = null
+    }
+    if (suspendTimerRef.current !== null) {
+      globalThis.clearTimeout(suspendTimerRef.current)
+      suspendTimerRef.current = null
     }
     setState('idle')
     setLevel(0)
@@ -385,6 +459,8 @@ export function useVoiceCall(): UseVoiceCallResult {
     active: ACTIVE_STATES.has(state),
     start,
     hangup,
+    suspend,
+    resume,
     reset,
   }
 }

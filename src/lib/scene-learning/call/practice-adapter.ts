@@ -41,6 +41,7 @@ import {
   type PracticeTurnReport,
 } from './practice-turn'
 import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+import type { ConversationStore } from '../conversation/conversation-store'
 
 export type PracticeCallEvent =
   | { type: 'state'; state: CallState; reason: string }
@@ -84,6 +85,11 @@ export interface PracticeCallStartOptions {
   testId?: string
   sceneContext?: string
   maxRounds?: number
+  /**
+   * 会话唯一真源。传入后通话直接继承文字练习的历史与轮次，
+   * 开场白是否重播也改由「store 里是否已有 assistant 消息」判定。
+   */
+  conversation?: ConversationStore
   onEvent?: (event: PracticeCallEvent) => void
 }
 
@@ -132,6 +138,7 @@ export class PracticeCallAdapter {
     this.practice = new PracticeTurn({
       maxRounds: options.maxRounds ?? DEFAULT_MAX_ROUNDS,
       sceneContext: options.sceneContext,
+      store: options.conversation,
     })
 
     const practice = this.practice
@@ -146,6 +153,7 @@ export class PracticeCallAdapter {
         difficultyLevel: options.difficulty,
         maxRounds: practice.maxRounds,
         // 服务端 round 语义：用户 final 已计入的轮次（D4-A）。
+        // 接 store 后依然成立：recordUser 先 incrementRound，再启动回合。
         round: () => practice.getRound(),
       }),
       onDone: (isEnd) => {
@@ -176,6 +184,9 @@ export class PracticeCallAdapter {
       // 轮次闭环的上游闸门：PracticeTurn 一旦判定结束，CallSession 直接拒绝
       // 新 final（不 emit user / 不启动 turn），用户发言数不会超过 maxRounds。
       canStartTurn: () => !practice.isEnded(),
+      // 继承文字练习已发生的对话：首个回合就能引用前文，
+      // 而不是从一个空上下文重新自我介绍。
+      initialHistory: practice.getHistory(),
     })
     this.session = session
     this.unsubSession = session.onEvent((event) => this.handleSessionEvent(event))
@@ -183,12 +194,21 @@ export class PracticeCallAdapter {
     await session.start()
 
     if (options.openingText) {
-      // D4-A：开场白也是「已生成的 assistant 文本」，进入报告素材。
-      const message = practice.recordAssistant(options.openingText, options.openingAudioUrl)
-      this.emit({ type: 'opening', message })
-      // 已有 mp3 时直接播，不重复走 TTS；没有就交给页面展示文本（不擅自合成）。
-      if (options.openingAudioUrl) {
-        playAudioUrl(options.openingAudioUrl, { key: 'opening-' + message.id, rate: 1 })
+      // 开场白只在「本次会话还没有 assistant 消息」时播：
+      //  - 首次进入：store 里只有页面 initiate 生成的那一条，仍要播一次；
+      //  - 从文字练习切进来 / 二次进入：store 已有 assistant 消息，不能重播，
+      //    否则会出现开场白重复字幕 + 重复音频（E2E 4.1/4.2）。
+      const alreadyOpened = practice
+        .getMessages()
+        .some((m) => m.role === 'assistant' && m.content.trim().length > 0)
+      if (!alreadyOpened) {
+        // D4-A：开场白也是「已生成的 assistant 文本」，进入报告素材。
+        const message = practice.recordAssistant(options.openingText, options.openingAudioUrl)
+        this.emit({ type: 'opening', message })
+        // 已有 mp3 时直接播，不重复走 TTS；没有就交给页面展示文本（不擅自合成）。
+        if (options.openingAudioUrl) {
+          playAudioUrl(options.openingAudioUrl, { key: 'opening-' + message.id, rate: 1 })
+        }
       }
     }
   }
@@ -196,6 +216,21 @@ export class PracticeCallAdapter {
   async hangup(reason = 'user-hangup'): Promise<void> {
     if (!this.session) return
     await this.session.stop(reason)
+  }
+
+  /**
+   * 切回打字：释放麦克风与 ASR，但保留会话（可 resume）。
+   * 与 hangup 的区别只在「会话是否还活着」，调用方按 UX 选择。
+   */
+  async suspend(reason = 'user-suspend'): Promise<void> {
+    if (!this.session) return
+    await this.session.suspend(reason)
+  }
+
+  /** 从打字切回语音：重开采集与识别，历史与轮次原样保留。 */
+  async resume(): Promise<void> {
+    if (!this.session) return
+    await this.session.resume()
   }
 
   private handleSessionEvent(event: CallEvent): void {

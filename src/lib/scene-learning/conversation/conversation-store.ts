@@ -1,0 +1,179 @@
+import type { PronunciationAssessmentResult, UtteranceAnalysis } from '@/types'
+
+/**
+ * ConversationStore —— 一次练习会话的唯一消息/轮次真源。
+ *
+ * 第一性原理：
+ *  - 文本输入与语音通话只是两种输入形态，消息与轮次不能各存一份；
+ *  - UI 通过 useSyncExternalStore 订阅，快照引用必须稳定到下一次变更；
+ *  - 所有写入（append/patch/round/reset）同步提交并通知，读侧永远拿到最新值。
+ *  - 本模块不依赖 React/DOM，可在页面、适配器、单测中复用。
+ */
+
+export interface ConversationMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: number
+  audioUrl?: string
+  /** 发音评估（仅用户语音消息有）；与页面 Message 结构保持一致。 */
+  pronunciationAssessment?: PronunciationAssessmentResult
+  /** 单句即时分析（表达 / 语义 / 发音）。 */
+  utteranceAnalysis?: UtteranceAnalysis
+  isAnalyzing?: boolean
+}
+
+export interface ConversationSnapshot {
+  messages: ConversationMessage[]
+  /** 已完成的用户轮次；开场白不计轮。 */
+  round: number
+  maxRounds: number
+}
+
+/** append 入参：id/timestamp 可省略，role 由方法决定。 */
+export type ConversationMessageInput = Omit<ConversationMessage, 'id' | 'timestamp'> & {
+  id?: string
+  timestamp?: number
+}
+
+export interface ConversationStore {
+  snapshot(): ConversationSnapshot
+  historyForLLM(): Array<{ role: 'user' | 'assistant'; content: string }>
+  /**
+   * 本次请求应携带的轮次。
+   *
+   * 不变量：用户发言即计一轮（与通话层 D4-A 同一口径），所以调用方必须在
+   * 「写入用户消息」时同步 incrementRound，再发请求。此时 state.round 就是
+   * 本轮序号，直接返回，不能再 +1——否则服务端会以为少了一轮，
+   * 7 轮上限会提前一轮触发（只能聊 6 轮）。
+   */
+  roundForRequest(): number
+  appendUser(message: ConversationMessageInput): ConversationMessage
+  appendAssistant(message: ConversationMessageInput): ConversationMessage
+  patch(id: string, patch: Partial<ConversationMessage>): void
+  setRound(round: number): void
+  incrementRound(): number
+  subscribe(callback: () => void): () => void
+  reset(init?: Partial<ConversationSnapshot>): void
+}
+
+export const DEFAULT_MAX_ROUNDS = 7
+
+export interface ConversationStoreInit {
+  messages?: ConversationMessage[]
+  round?: number
+  maxRounds?: number
+}
+
+function createMessageId(): string {
+  const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID()
+  }
+  return `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+function clampRound(round: number, maxRounds: number): number {
+  if (!Number.isFinite(round)) return 0
+  return Math.max(0, Math.min(maxRounds, Math.trunc(round)))
+}
+
+function normalize(init: ConversationStoreInit | undefined, fallbackMaxRounds: number): ConversationSnapshot {
+  const maxRounds = Number.isFinite(init?.maxRounds) && (init!.maxRounds as number) > 0
+    ? Math.trunc(init!.maxRounds as number)
+    : fallbackMaxRounds
+  return {
+    messages: [...(init?.messages ?? [])],
+    round: clampRound(init?.round ?? 0, maxRounds),
+    maxRounds,
+  }
+}
+
+export function createConversationStore(init?: ConversationStoreInit): ConversationStore {
+  let state = normalize(init, DEFAULT_MAX_ROUNDS)
+  const listeners = new Set<() => void>()
+
+  const emit = (): void => {
+    for (const listener of listeners) listener()
+  }
+
+  const commit = (next: ConversationSnapshot): void => {
+    state = next
+    emit()
+  }
+
+  const append = (
+    role: ConversationMessage['role'],
+    input: ConversationMessageInput,
+  ): ConversationMessage => {
+    const message: ConversationMessage = {
+      ...input,
+      role,
+      id: input.id ?? createMessageId(),
+      timestamp: input.timestamp ?? Date.now(),
+    }
+    // 不变量 1：round ≡ 用户发言条数（且夹在 [0, maxRounds]）。
+    // 计轮写在 appendUser 内部，而不是交给每个调用方——调用方漏调一次，
+    // round 就会与实际发言脱节，闸门（round >= maxRounds）随之失效，
+    // 第 8 句就会被收录（E2E 7.8 复现的正是这个脱节）。
+    //
+    // 不变量 2：上限是写入侧的硬约束，不是渲染侧的好意。第 maxRounds+1 条
+    // 用户发言直接抛错，任何 UI 分支漏判都无法把它写进会话（报告因此不会
+    // 出现 7/7 却 8 条发言）。
+    if (role === 'user' && state.round >= state.maxRounds) {
+      throw new RangeError('ConversationStore.appendUser: 已达到轮次上限，拒绝收录新发言')
+    }
+    const nextRound = role === 'user'
+      ? clampRound(state.round + 1, state.maxRounds)
+      : state.round
+    commit({ ...state, messages: [...state.messages, message], round: nextRound })
+    return message
+  }
+
+  return {
+    snapshot: () => state,
+
+    historyForLLM: () =>
+      state.messages
+        .filter((message) => message.content.trim().length > 0)
+        .map((message) => ({ role: message.role, content: message.content })),
+
+    roundForRequest: () => Math.max(1, state.round),
+
+    appendUser: (message) => append('user', message),
+    appendAssistant: (message) => append('assistant', message),
+
+    patch: (id, patch) => {
+      const index = state.messages.findIndex((message) => message.id === id)
+      if (index < 0) return
+      const current = state.messages[index]
+      const nextMessage: ConversationMessage = { ...current, ...patch, id: current.id }
+      const messages = state.messages.slice()
+      messages[index] = nextMessage
+      commit({ ...state, messages })
+    },
+
+    setRound: (round) => {
+      const nextRound = clampRound(round, state.maxRounds)
+      if (nextRound === state.round) return
+      commit({ ...state, round: nextRound })
+    },
+
+    incrementRound: () => {
+      const nextRound = clampRound(state.round + 1, state.maxRounds)
+      if (nextRound !== state.round) commit({ ...state, round: nextRound })
+      return nextRound
+    },
+
+    subscribe: (callback) => {
+      listeners.add(callback)
+      return () => {
+        listeners.delete(callback)
+      }
+    },
+
+    reset: (nextInit) => {
+      commit(normalize(nextInit, state.maxRounds))
+    },
+  }
+}

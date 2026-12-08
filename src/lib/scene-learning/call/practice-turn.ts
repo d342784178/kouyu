@@ -22,6 +22,7 @@ import {
   type PronunciationAudioInput,
 } from '../utterance-analysis-client'
 import { newMessageId } from '@/lib/chat/message'
+import { createConversationStore, type ConversationStore } from '../conversation/conversation-store'
 
 /** 与 open-test 的 Message 结构兼容，但不反向依赖页面组件。 */
 export interface PracticeMessage {
@@ -78,8 +79,13 @@ export interface PracticeTurnOptions {
   maxRounds?: number
   /** 场景上下文，供单句语义分析使用。 */
   sceneContext?: string
-  /** 开场白等已存在的 assistant 消息，会先进入历史。 */
+  /** 开场白等已存在的 assistant 消息，会先进入历史（仅在没有 store 时生效）。 */
   initialMessages?: PracticeMessage[]
+  /**
+   * 会话唯一真源。给了就以它为准：轮次、历史、消息都读写这里，
+   * 文字练习与语音通话因此共享同一份上下文（无缝切换的前提）。
+   */
+  store?: ConversationStore
   analyze?: (payload: AnalyzeUtterancePayload) => Promise<UtteranceAnalysis | null>
   assess?: (
     input: PronunciationAudioInput,
@@ -101,8 +107,7 @@ export class PracticeTurn {
   private readonly now: () => number
   private readonly newId: () => string
 
-  private readonly messages: PracticeMessage[]
-  private rounds = 0
+  private readonly store: ConversationStore
   private serverEnded = false
   /** 正在进行的分析 promise，挂断时用于汇总（不阻塞主流程）。 */
   private readonly pending: Promise<unknown>[] = []
@@ -114,32 +119,34 @@ export class PracticeTurn {
     this.assess = options.assess ?? assessPronunciationFromAudio
     this.now = options.now ?? (() => Date.now())
     this.newId = options.newId ?? newMessageId
-    this.messages = [...(options.initialMessages ?? [])]
+    // 没传 store 时自建一份（兼容老调用方），语义与传入 store 完全一致。
+    this.store = options.store ?? createConversationStore({
+      messages: (options.initialMessages ?? []) as never,
+      maxRounds: this.maxRounds,
+    })
   }
 
   getRound(): number {
-    return this.rounds
+    return this.store.snapshot().round
   }
 
   getMessages(): PracticeMessage[] {
-    return this.messages.map(cloneMessage)
+    return this.store.snapshot().messages.map((m) => cloneMessage(m as PracticeMessage))
   }
 
   /** 送入 TurnRunner 的历史（不含 system，assistant 只记已生成文本）。 */
   getHistory(): Array<{ role: 'user' | 'assistant'; content: string }> {
-    return this.messages
-      .filter((m) => m.content.trim().length > 0)
-      .map((m) => ({ role: m.role, content: m.content }))
+    return this.store.historyForLLM()
   }
 
   isEnded(): boolean {
-    return this.rounds >= this.maxRounds || this.serverEnded
+    return this.store.snapshot().round >= this.maxRounds || this.serverEnded
   }
 
   /** 结束原因；未结束返回 null（轮次与服务端同时成立时以服务端为准，便于诊断）。 */
   getEndReason(): PracticeEndReason | null {
     if (this.serverEnded) return 'server'
-    if (this.rounds >= this.maxRounds) return 'rounds'
+    if (this.store.snapshot().round >= this.maxRounds) return 'rounds'
     return null
   }
 
@@ -162,7 +169,7 @@ export class PracticeTurn {
       throw new RangeError('PracticeTurn.recordUser: 已达到轮次上限，拒绝收录新发言')
     }
 
-    const prior = this.messages.map(cloneMessage)
+    const prior = this.store.snapshot().messages.map((m) => cloneMessage(m as PracticeMessage))
     const lastAssistant = [...prior].reverse().find((m) => m.role === 'assistant')?.content
 
     const message: PracticeMessage = {
@@ -172,8 +179,9 @@ export class PracticeTurn {
       timestamp: this.now(),
       isAnalyzing: true,
     }
-    this.messages.push(message)
-    this.rounds += 1
+    // 先落 store（唯一真源）：页面与通话层读到的都是这一条，不存在第二份副本。
+    // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数，D4-A），这里不再自增。
+    this.store.appendUser(message as never)
 
     // 两条异步链路同时启动：语义分析只看文本，发音评估只看音频。
     const analysisPromise: Promise<UtteranceAnalysis | null> = this.analyze({
@@ -195,13 +203,14 @@ export class PracticeTurn {
 
     const settled = Promise.all([analysisPromise, pronunciationPromise])
       .then(([analysis, pronunciation]) => {
-        applyAnalysis(message, analysis, pronunciation)
-        return message
+        const patch = buildAnalysisPatch(message, analysis, pronunciation)
+        this.store.patch(message.id, patch as never)
+        return { ...message, ...patch }
       })
       .catch((error) => {
         console.warn('[PracticeTurn] 分析或评估失败，保留原话:', error)
-        message.isAnalyzing = false
-        return message
+        this.store.patch(message.id, { isAnalyzing: false })
+        return { ...message, isAnalyzing: false }
       })
 
     this.pending.push(settled)
@@ -222,39 +231,41 @@ export class PracticeTurn {
       timestamp: this.now(),
       ...(audioUrl ? { audioUrl } : {}),
     }
-    this.messages.push(message)
+    this.store.appendAssistant(message as never)
     return message
   }
 
   /** 报告素材：轮次、结束原因、逐轮用户/助手文本与评估结果。 */
   buildReport(endedBy?: PracticeTurnReport['endedBy']): PracticeTurnReport {
+    const messages = this.getMessages()
     return {
-      rounds: this.rounds,
+      rounds: this.getRound(),
       maxRounds: this.maxRounds,
       endedBy: endedBy ?? this.getEndReason() ?? 'hangup',
-      messages: this.messages.map(cloneMessage),
-      turns: buildTurns(this.messages),
+      messages,
+      turns: buildTurns(messages),
     }
   }
 }
 
-function applyAnalysis(
+function buildAnalysisPatch(
   message: PracticeMessage,
   analysis: UtteranceAnalysis | null,
   pronunciation: PronunciationPart,
-): void {
-  message.pronunciationAssessment =
+): Partial<PracticeMessage> {
+  const pronunciationAssessment =
     pronunciation?.pronunciation ?? analysis?.pronunciation ?? message.pronunciationAssessment
+  const patch: Partial<PracticeMessage> = { pronunciationAssessment, isAnalyzing: false }
   if (analysis) {
-    message.utteranceAnalysis = {
+    patch.utteranceAnalysis = {
       ...analysis,
-      pronunciation: message.pronunciationAssessment,
+      pronunciation: pronunciationAssessment,
       pronunciationBasis:
         pronunciation?.pronunciationBasis ?? analysis.pronunciationBasis,
       recordingUrl: pronunciation?.recordingUrl ?? analysis.recordingUrl,
     }
   }
-  message.isAnalyzing = false
+  return patch
 }
 
 function buildTurns(messages: PracticeMessage[]): PracticeTurnEntry[] {

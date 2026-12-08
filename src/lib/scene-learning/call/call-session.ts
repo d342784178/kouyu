@@ -37,6 +37,8 @@ export type CallState =
   | 'thinking'
   | 'speaking'
   | 'reconnecting'
+  /** 用户切回打字：会话仍在，但麦克风与 ASR 已释放，可 resume。 */
+  | 'suspended'
   | 'closing'
   | 'ended'
   | 'degraded'
@@ -151,6 +153,12 @@ const DEFAULT_BACKCHANNEL: readonly string[] = [
   'okay',
 ]
 
+/**
+ * 会消费音频帧的状态。
+ *
+ * 不变量：suspended 不在其中——暂停期间既不该把帧送进 ASR，也不该让 VAD
+ * 参与 barge-in 判定，否则「切回打字」后打字的按键声会变成打断候选。
+ */
 const ACTIVE_STATES: ReadonlySet<CallState> = new Set<CallState>([
   'connecting',
   'listening',
@@ -167,6 +175,7 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'userSpeaking',
     'thinking',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
@@ -176,6 +185,7 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'thinking',
     'speaking',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
@@ -185,6 +195,7 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'thinking',
     'speaking',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
@@ -195,6 +206,7 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'userSpeaking',
     'listening',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
@@ -204,6 +216,7 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'thinking',
     'userSpeaking',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
@@ -213,10 +226,13 @@ const ALLOWED: Record<CallState, readonly CallState[]> = {
     'thinking',
     'userSpeaking',
     'reconnecting',
+    'suspended',
     'closing',
     'degraded',
     'ended',
   ],
+  // 暂停是「可逆的离开」：进来后只能回到 listening（resume），或直接收尾。
+  suspended: ['listening', 'closing', 'degraded', 'ended'],
   closing: ['ended', 'degraded'],
   degraded: ['closing', 'ended'],
   ended: [],
@@ -442,6 +458,69 @@ export class CallSession {
     return this.closePromise
   }
 
+  /**
+   * 暂停（切回打字）：释放麦克风与 ASR，但**保留会话**。
+   *
+   * 第一性原理：切回打字不是结束，只是换了输入形态。所以这里不能走 stop()——
+   * stop() 会 bumpEpoch、关 ASR、进 closing 并最终 ended，等于把通话判死，
+   * 再回来只能重开一整通（用户会看到开场白、丢上下文）。
+   *
+   * 不变量：
+   *  - 暂停期间 state='suspended'，不在 ACTIVE_STATES 内 → 帧不进 ASR、VAD 不判打断；
+   *  - 音频端口 stop() 释放麦克风（浏览器地址栏的红点必须熄灭）；
+   *  - ASR 会话关闭但可重开；恢复时用 PreRoll 作 seed，避免漏掉刚说出的半句；
+   *  - 在途 turn / TTS 一律中止：暂停后继续播放是错的，用户已经离开通话界面。
+   */
+  async suspend(reason = 'user-suspend'): Promise<void> {
+    if (this.isTerminal() || this.state === 'closing') return
+    if (this.state === 'suspended') return
+
+    this.transition('suspended', reason)
+    this.bumpEpoch('suspend')
+    this.cancelBargeCandidate()
+    this.cancelBargeTimer()
+    this.inBargeInCycle = false
+
+    this.abortTurn()
+    await Promise.all([this.closeAsrSafe(), this.abortTtsSafe()])
+    try {
+      this.audioSource?.stop()
+    } catch {
+      // 释放麦克风失败不改变「已暂停」的事实。
+    }
+  }
+
+  /**
+   * 恢复（从打字切回语音）：重开采集与 ASR，不重播开场、不重置历史。
+   *
+   * PreRoll 在暂停期间没有新帧（采集已停），所以 seed 只可能来自暂停瞬间
+   * 残留的尾巴——这正是「刚开口就切走」时不该丢的那一小段。
+   */
+  async resume(): Promise<void> {
+    if (this.state !== 'suspended') return
+    this.transition('listening', 'resume')
+    this.bumpEpoch('resume')
+
+    if (this.audioSource) {
+      try {
+        await this.audioSource.start()
+      } catch (error) {
+        this.emitError('audio', toError(error, 'audio resume failed'))
+        this.degrade('audio-resume-failed')
+        return
+      }
+    }
+
+    if (this.getState() !== 'listening') return
+
+    try {
+      await this.openAsr(this.snapshotPreRoll())
+    } catch (error) {
+      this.emitError('asr', toError(error, 'asr resume failed'))
+      this.degrade('asr-resume-failed')
+    }
+  }
+
   // ───────────────────────── 状态机 ─────────────────────────
 
   private transition(next: CallState, reason: string): void {
@@ -617,6 +696,11 @@ export class CallSession {
         return
       }
       case 'closed': {
+        // 暂停期关闭 ASR 是我们自己要求的（suspend → closeAsrSafe），
+        // 它的 'closed' 只是「那条识别连接已关」的事实，不是「通话结束」。
+        // 这里若照常 finishEnded，切回打字会立刻把整通电话判死——
+        // 状态与动作的因果必须由状态机拥有，不能由端口的收尾回执决定。
+        if (this.state === 'suspended') return
         this.finishEnded('asr-closed')
         return
       }

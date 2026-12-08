@@ -40,7 +40,8 @@ export default function ActiveChatView({
   messagesEndRef,
   onBack,
   interimTranscript,
-  sceneGoal
+  sceneGoal,
+  inputMode = 'voice',
 }: ActiveChatViewProps & { interimTranscript?: string }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [activeAnalysis, setActiveAnalysis] = useState<import('@/types').UtteranceAnalysis | null>(null)
@@ -234,6 +235,7 @@ export default function ActiveChatView({
             isGeneratingResponse={isGeneratingResponse}
             interimTranscript={interimTranscript}
             disabledReason={error}
+            defaultMode={inputMode}
           />
         )}
       </div>

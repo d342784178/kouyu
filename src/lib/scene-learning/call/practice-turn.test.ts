@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PracticeTurn } from './practice-turn'
+import { createConversationStore } from '../conversation/conversation-store'
 import type { UtteranceAnalysis } from '@/types'
 
 function deferred<T>() {
@@ -47,6 +48,48 @@ describe('PracticeTurn', () => {
     expect(() => turn.recordUser({ text: 'eighth' })).toThrow(/轮次上限/)
     expect(turn.getRound()).toBe(7)
     expect(turn.getMessages()).toHaveLength(7)
+  })
+
+  it('继承 store 的历史与轮次：首个回合能引用文字练习的上下文', () => {
+    // 模拟页面已完成 3 轮文字练习
+    const store = createConversationStore({ maxRounds: 7 })
+    store.appendAssistant({ role: 'assistant', content: 'Good morning!', timestamp: 1 })
+    for (let i = 1; i <= 3; i++) {
+      // 计轮在 appendUser 内部完成，不再手动 incrementRound
+      store.appendUser({ role: 'user', content: 'text ' + i, timestamp: i * 2 })
+      store.appendAssistant({ role: 'assistant', content: 'reply ' + i, timestamp: i * 2 + 1 })
+    }
+    expect(store.snapshot().round).toBe(3)
+
+    const turn = new PracticeTurn({
+      store,
+      analyze: async () => null,
+      assess: async () => null,
+      newId: () => 'call-1',
+    })
+
+    expect(turn.getRound()).toBe(3)
+    // 通话层送入 LLM 的历史必须包含文字练习的 7 条（1 开场 + 3 组问答）
+    expect(turn.getHistory()).toHaveLength(7)
+    expect(turn.getHistory()[0]).toEqual({ role: 'assistant', content: 'Good morning!' })
+
+    turn.recordUser({ text: 'voice turn', pcm: pcm() })
+    expect(turn.getRound()).toBe(4)
+    // 同一条消息同时进入 store 与该回合历史，不存在两份副本
+    expect(store.snapshot().messages.at(-1)?.content).toBe('voice turn')
+    expect(turn.getMessages()).toHaveLength(store.snapshot().messages.length)
+  })
+
+  it('store 轮次达到上限即结束，且拒绝第 8 条', () => {
+    const store = createConversationStore({ maxRounds: 7 })
+    for (let i = 0; i < 7; i++) {
+      // 计轮在 appendUser 内部完成（round ≡ 用户发言数）
+      store.appendUser({ role: 'user', content: 'u' + i, timestamp: i })
+    }
+    const turn = new PracticeTurn({ store, analyze: async () => null, assess: async () => null })
+    expect(turn.isEnded()).toBe(true)
+    expect(turn.getEndReason()).toBe('rounds')
+    expect(() => turn.recordUser({ text: 'eighth' })).toThrow(/轮次上限/)
   })
 
   it('服务端 isEnd 独立触发结束', () => {

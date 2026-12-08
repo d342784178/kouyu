@@ -32,7 +32,10 @@ export interface CallOverlayProps {
   slowHint: boolean
   onToggleSubtitles: () => void
   onHangup: () => void
+  /** 切回打字：暂停通话（保留会话），不是挂断。 */
   onUseTyping: () => void
+  /** 从暂停态继续语音：同一通会话接着聊。 */
+  onResume?: () => void
 }
 
 // 验收要求的状态文案：只保留这 7 种，避免同一状态出现两套措辞。
@@ -44,6 +47,8 @@ const STATUS_TEXT: Record<VoiceCallState, string> = {
   thinking: '思考中',
   speaking: '说话中',
   reconnecting: '重连中',
+  // 暂停不是挂断：文案必须让用户知道「会话还在，点一下就能回来」。
+  suspended: '已切回打字',
   closing: '正在挂断',
   ended: '正在挂断',
   degraded: '连接受限',
@@ -100,6 +105,7 @@ export default function CallOverlay({
   onToggleSubtitles,
   onHangup,
   onUseTyping,
+  onResume,
 }: CallOverlayProps) {
   const [visibleChars, setVisibleChars] = useState(0)
   const hangupRef = useRef<HTMLButtonElement>(null)
@@ -141,6 +147,7 @@ export default function CallOverlay({
 
   const speaking = state === 'speaking'
   const listening = state === 'listening' || state === 'userSpeaking'
+  const suspended = state === 'suspended'
   const showTypewriter = assistantText.length > 0
 
   return (
@@ -255,7 +262,7 @@ export default function CallOverlay({
         )}
 
         <div className="mt-2 h-16 w-full max-w-sm">
-          <VoiceBars level={level} active={state !== 'idle' && state !== 'ended'} speaking={speaking} />
+          <VoiceBars level={level} active={state !== 'idle' && state !== 'ended' && !suspended} speaking={speaking} />
         </div>
 
         <AnimatePresence mode="wait">
@@ -305,7 +312,7 @@ export default function CallOverlay({
               {subtitlesOn ? (
                 <div className="space-y-3">
                   <p className={`text-[15px] leading-relaxed ${partialText ? 'text-white/[0.85]' : 'text-white/[0.35]'}`}>
-                    {partialText || (listening ? '请开始说话…' : ' ')}
+                    {partialText || (listening ? '请开始说话…' : suspended ? '通话已暂停，可切回打字继续' : ' ')}
                   </p>
                   <p className="min-h-[48px] text-[15px] leading-relaxed text-[#DCE4FF]">
                     {showTypewriter ? assistantText.slice(0, visibleChars) : state === 'thinking' ? '正在组织语言…' : ' '}
@@ -332,16 +339,28 @@ export default function CallOverlay({
         // 同上：底部安全区由根容器统一处理。
         style={{ paddingBottom: '2.5rem' }}
       >
-        <motion.button
-          ref={hangupRef}
-          type="button"
-          onClick={onHangup}
-          whileTap={{ scale: 0.94 }}
-          aria-label="挂断通话（Esc）"
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EF4444] text-white shadow-[0_14px_36px_-8px_rgba(239,68,68,0.8)] transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1220]"
-        >
-          <PhoneOff className="h-6 w-6" aria-hidden="true" />
-        </motion.button>
+        <div className="flex items-center gap-6">
+          {/* 切回打字：暂停而非挂断，回来还是这一通。暂停态下反向变「继续语音」。 */}
+          <button
+            type="button"
+            onClick={suspended ? onResume : onUseTyping}
+            aria-label={suspended ? '继续语音通话' : '切回打字，保留通话'}
+            className="flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            {suspended ? '继续语音' : '切回打字'}
+          </button>
+
+          <motion.button
+            ref={hangupRef}
+            type="button"
+            onClick={onHangup}
+            whileTap={{ scale: 0.94 }}
+            aria-label="挂断通话（Esc）"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EF4444] text-white shadow-[0_14px_36px_-8px_rgba(239,68,68,0.8)] transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1220]"
+          >
+            <PhoneOff className="h-6 w-6" aria-hidden="true" />
+          </motion.button>
+        </div>
         <p className="text-[11px] text-white/[0.35]">Esc 挂断 · 空格切换字幕</p>
       </footer>
     </motion.div>

@@ -75,6 +75,12 @@ export default function AudioInputBar({
   const [textInput, setTextInput] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // 输入形态由调用方决定，不是组件私有状态：用户点「切回打字」时外部把
+  // defaultMode 切到 'text'，这里必须跟着切，否则用户还要再点一次键盘按钮。
+  useEffect(() => {
+    setShowTextInput(defaultMode === 'text')
+  }, [defaultMode])
+
   useEffect(() => {
     if (showTextInput && inputRef.current) {
       inputRef.current.focus()

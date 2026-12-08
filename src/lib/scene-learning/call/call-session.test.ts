@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CallSession, type CallEvent, type CallState } from './call-session'
 import type {
   AsrEvent,
+  AudioSource,
   AsrSession,
   AsrSessionLost,
   AsrStatus,
@@ -263,6 +264,36 @@ class FakeTtsSink implements TtsSink {
   }
 }
 
+class FakeAudioSource implements AudioSource {
+  startCalls = 0
+  stopCalls = 0
+  startFails = false
+  readonly frames: Array<(f: AudioFrame) => void> = []
+  sampleRate = 16000
+
+  async start(): Promise<void> {
+    this.startCalls += 1
+    if (this.startFails) throw new Error('mic denied')
+  }
+
+  stop(): void {
+    this.stopCalls += 1
+  }
+
+  dispose(): void {
+    this.stop()
+  }
+
+  onFrame(cb: (f: AudioFrame) => void): Unsub {
+    this.frames.push(cb)
+    return () => undefined
+  }
+
+  onError(): Unsub {
+    return () => undefined
+  }
+}
+
 class FakeTurnCall {
   readonly input: {
     text: string
@@ -339,6 +370,7 @@ interface Env {
   asr: FakeAsr
   tts: FakeTtsSink
   turn: FakeTurnRunner
+  audioSource: FakeAudioSource
   events: CallEvent[]
 }
 
@@ -355,6 +387,7 @@ function setup(options: {
   const asr = new FakeAsr()
   const tts = new FakeTtsSink()
   const turn = new FakeTurnRunner()
+  const audioSource = new FakeAudioSource()
   const events: CallEvent[] = []
 
   const session = new CallSession({
@@ -365,11 +398,12 @@ function setup(options: {
     preRoll,
     clock,
     telemetry,
+    audioSource,
     ...options,
   })
   session.onEvent((event) => events.push(event))
 
-  return { session, clock, telemetry, vad, preRoll, asr, tts, turn, events }
+  return { session, clock, telemetry, vad, preRoll, asr, tts, turn, audioSource, events }
 }
 
 function frame(seed: number, rms = 0.2, tMs = 0): AudioFrame {
@@ -690,6 +724,87 @@ describe('CallSession 状态机与竞态', () => {
     expect(env.tts.handles[0].aborted).toBe(false)
     expect(env.session.getState()).toBe('speaking')
     expect(env.telemetry.count('bargeInSuppressed')).toBe(1)
+  })
+
+
+  it('T16 suspend 释放麦克风与 ASR，但保留会话且不进入 ended', async () => {
+    const env = setup()
+    await env.session.start()
+    expect(env.session.getState()).toBe('listening')
+    expect(env.audioSource.startCalls).toBe(1)
+
+    await env.session.suspend()
+
+    expect(env.session.getState()).toBe('suspended')
+    expect(env.audioSource.stopCalls).toBe(1)
+    expect(env.asr.closeCalls).toBe(1)
+    // 暂停不是结束：不得发 ended 事件，也不得进入 closing。
+    expect(env.session.getState()).not.toBe('ended')
+    expect(stateReasons(env.events)).toContain('user-suspend')
+  })
+
+  it('T17 暂停期间帧不进 ASR、VAD 不判打断', async () => {
+    const env = setup()
+    await env.session.start()
+    await toSpeaking(env)
+    const pushesBefore = env.asr.pushCalls.length
+
+    await env.session.suspend()
+    env.session.ingestFrame(frame(7, 0.9, 1000))
+    env.vad.emitStart(0.9, 1000)
+    env.clock.advance(500)
+    await flush()
+
+    expect(env.asr.pushCalls.length).toBe(pushesBefore)
+    expect(env.session.getState()).toBe('suspended')
+    // 暂停后不得再产生新的 barge-in 动作。
+    expect(env.telemetry.count('bargeIn')).toBe(0)
+  })
+
+  it('T18 resume 重开采集与 ASR 并带 PreRoll seed，轮次与 epoch 递增', async () => {
+    const env = setup()
+    await env.session.start()
+    const epochBefore = env.session.getEpoch()
+    const openCallsBefore = env.asr.openCalls.length
+
+    await env.session.suspend()
+    await env.session.resume()
+
+    expect(env.session.getState()).toBe('listening')
+    expect(env.audioSource.startCalls).toBe(2)
+    expect(env.asr.openCalls.length).toBe(openCallsBefore + 1)
+    expect(env.session.getEpoch()).toBeGreaterThan(epochBefore)
+    // resume 不得重播开场：会话内不存在任何 assistant 输出事件。
+    expect(env.events.some((e) => e.type === 'assistant-delta')).toBe(false)
+  })
+
+  it('T19 resume 时麦克风失败 → degraded，不静默留在 listening', async () => {
+    const env = setup()
+    await env.session.start()
+    await env.session.suspend()
+
+    env.audioSource.startFails = true
+    await env.session.resume()
+
+    expect(env.session.getState()).toBe('degraded')
+    expect(env.events.some((e) => e.type === 'error' && e.scope === 'audio')).toBe(true)
+  })
+
+  it('T20 暂停期 ASR 上报 closed 不得把通话判死', async () => {
+    const env = setup()
+    await env.session.start()
+    await env.session.suspend()
+
+    // suspend 内部会 closeAsrSafe()；真实适配器在关闭后如实上报 'closed'。
+    env.asr.emitStatus('closed')
+    await flush()
+
+    expect(env.session.getState()).toBe('suspended')
+    expect(stateReasons(env.events)).not.toContain('asr-closed')
+
+    // 仍可正常 resume，说明会话没被判死。
+    await env.session.resume()
+    expect(env.session.getState()).toBe('listening')
   })
 
   it('T12 旧 epoch 的 delta 不得进入新轮', async () => {
