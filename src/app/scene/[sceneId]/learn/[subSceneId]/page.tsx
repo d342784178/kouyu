@@ -155,7 +155,7 @@ export default function LearnPage({ params }: { params: { sceneId: string; subSc
                     failedQaIds={failedQaIds}
                     dialogueHistory={dialogueHistory}
                     utteranceAnalyses={utteranceAnalyses}
-                    onComplete={() => { router.push('/scene/' + data.subScene.sceneId) }}
+                    onComplete={() => { router.push('/scene/' + data.subScene.sceneId + '/overview') }}
                     onRetry={(ids) => { setFailedQaIds(ids); setCurrentStage(1) }}
                   />
                 )}

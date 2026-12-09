@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { callLLMForScene, Message } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
 import { generateInitiatePrompt } from '@/lib/prompts/role-play-prompts'
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     console.log('[对话初始化] 生成的提示词:\n', systemPrompt)
 
     // 构建消息历史 - GLM API 需要至少一条 user 消息
-    const messages: Message[] = [
+    const messages: LLMMessage[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: '请开始对话。' }
     ]

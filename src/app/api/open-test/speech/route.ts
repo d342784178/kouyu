@@ -22,16 +22,20 @@ export async function POST(request: Request) {
 
     if (!text || text.trim() === '') {
       return NextResponse.json(
-        { error: 'Text is required' },
+        { error: 'Text is required', code: 'EMPTY_TEXT' },
         { status: 400 }
       )
     }
 
     // 未知难度直接报错：静默回落到 medium 会让「难度选了没生效」再现一次。
+    //
+    // error 是给人看的，code 是给机器看的：客户端要把失败记进朗读诊断账本
+    // （tts-client.getSpeechFailure），只有把原因写成稳定标识，
+    // 「非法难度导致的整段静音」才不会被记成一句不可检索的自然语言。
     const difficultyLevel = parseDifficulty(body.difficultyLevel)
     if (!difficultyLevel) {
       return NextResponse.json(
-        { error: `Invalid difficultyLevel: ${body.difficultyLevel}` },
+        { error: `Invalid difficultyLevel: ${body.difficultyLevel}`, code: 'INVALID_DIFFICULTY' },
         { status: 400 }
       )
     }

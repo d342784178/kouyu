@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import Breadcrumb from '@/components/Breadcrumb'
+import BackButton from '@/components/ui/BackButton'
 
 // ============================================================
 // 类型定义
@@ -43,24 +44,6 @@ export interface SceneOverviewData {
 function formatDuration(minutes: number | null): string {
   if (!minutes) return '约 5 分钟'
   return `约 ${minutes} 分钟`
-}
-
-// ============================================================
-// 子组件：返回按钮
-// ============================================================
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="返回"
-      className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm border border-gray-100 text-gray-600 hover:bg-gray-50 transition-colors"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m15 18-6-6 6-6" />
-      </svg>
-    </button>
-  )
 }
 
 // ============================================================

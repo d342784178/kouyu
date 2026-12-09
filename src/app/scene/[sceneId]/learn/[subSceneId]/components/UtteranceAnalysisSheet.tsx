@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2 } from 'lucide-react'
 import type { BetterExpression, UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
+import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import type { DialogueContext } from '@/lib/scene-learning/utterance-context'
 
 interface UtteranceAnalysisSheetProps {
@@ -202,6 +203,28 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
   const [tab, setTab] = useState<Tab>('expression')
   const { expression, pronunciation } = analysis
   const { playTeacher, isLoading: isTeacherLoading } = useTeacherSpeech()
+  /**
+   * 「听自己」的播放由 speech-player 统一管理，不再直接 new Audio。
+   *
+   * 第一性原理：页面上所有声音都抢同一个输出口。裸 new Audio 不参与这套仲裁——
+   * 老师慢读还在播时点「听自己」会两层声音叠着响，且没有任何一处能停下来。
+   *
+   * 为什么 key 要带自增序号：speech-player 对「同一个 key 且正在播」执行 toggle 暂停。
+   * 这条录音重听时 URL 不变，若拿 URL 或固定 key 当身份，第二次点击就变成"暂停"，
+   * 用户以为按钮坏了。key 每点一次换一个，语义才是"再播一遍"。
+   * owner 用 analysis.id：界面据此知道"这一条在播"，切换条目前也能被正确收掉。
+   */
+  const selfPlaySeqRef = useRef(0)
+  const [playingSelf, setPlayingSelf] = useState(false)
+  const handlePlaySelf = () => {
+    if (!analysis.recordingUrl) return
+    selfPlaySeqRef.current += 1
+    playAudioUrl(analysis.recordingUrl, {
+      key: analysis.id + ':self:' + selfPlaySeqRef.current,
+      owner: analysis.id,
+      onStateChange: (owner) => setPlayingSelf(owner === analysis.id),
+    })
+  }
 
   // 替代表达不在对话主链路里生成：打开弹层时才按需请求，避免每轮多等 3-5 秒
   const [alternatives, setAlternatives] = useState(expression.alternatives || [])
@@ -567,7 +590,9 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
                       </button>
                       <button
                         type="button"
-                        onClick={() => analysis.recordingUrl && new Audio(analysis.recordingUrl).play()}
+                        aria-label="听自己的录音"
+                        aria-pressed={playingSelf}
+                        onClick={handlePlaySelf}
                         disabled={!analysis.recordingUrl}
                         className="py-2.5 rounded-xl bg-white/20 text-white text-xs font-medium hover:bg-white/30 disabled:opacity-40"
                       >

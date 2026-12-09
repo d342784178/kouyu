@@ -1,17 +1,10 @@
 import { NextResponse } from 'next/server'
-import { callLLMForScene, Message } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { db } from '@/lib/db'
 import { scenes } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 
 // ==================== 类型定义 ====================
-
-interface ConversationMessage {
-  role: 'user' | 'assistant'
-  content: string
-  audioUrl?: string
-  timestamp: number
-}
 
 interface QuestionAnalysisResult {
   scene: string
@@ -103,7 +96,7 @@ ${sceneName ? `- 参考场景名称："${sceneName}"，请结合这个场景名�
 }
 `.trim()
 
-  const messages: Message[] = [
+  const messages: LLMMessage[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: topic }
   ]

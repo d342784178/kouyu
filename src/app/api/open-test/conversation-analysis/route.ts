@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server'
-import { callLLM, Message } from '@/lib/llm'
+import { callLLM, LLMMessage } from '@/lib/llm'
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
 
 // ==================== 类型定义 ====================
 
-interface ConversationMessage {
+/**
+ * 报告接口的入参形状：既有 role/content，也带发音评估。
+ *
+ * 为什么不复用 store 的 ConversationMessage：API 层不该依赖场景学习模块，
+ * 而且这里只保留「报告算分真正会读的那些字段」，与界面模型不是同一集合。
+ * 名字避开 Message/ConversationMessage，是让这份边界形状不会在 grep 里
+ * 被误当成第二套消息模型。
+ */
+interface ConversationTurn {
   role: 'user' | 'assistant'
   content: string
   audioUrl?: string
@@ -42,7 +50,7 @@ interface ConversationAnalysisResult {
   }
   suggestions: string[]
   conversationFlow: string
-  transcript?: ConversationMessage[]
+  transcript?: ConversationTurn[]
   audioUrl?: string
 }
 
@@ -103,7 +111,7 @@ interface PronunciationData {
 /**
  * 从对话消息中提取发音评估数据
  */
-function extractPronunciationData(conversation: ConversationMessage[]): PronunciationData | null {
+function extractPronunciationData(conversation: ConversationTurn[]): PronunciationData | null {
   // 筛选有发音评估结果的用户消息
   const userMessagesWithAssessment = conversation.filter(
     msg => msg.role === 'user' && msg.pronunciationAssessment
@@ -183,7 +191,7 @@ function extractPronunciationData(conversation: ConversationMessage[]): Pronunci
  * 调用LLM分析对话
  */
 async function analyzeConversationWithLLM(
-  conversation: ConversationMessage[],
+  conversation: ConversationTurn[],
   rounds: number,
   pronunciationData: PronunciationData | null
 ): Promise<ConversationAnalysisResult> {
@@ -209,7 +217,7 @@ ${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}分${w.errorTy
 ` : ''}`
   }
   
-  const messages: Message[] = [
+  const messages: LLMMessage[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userContent }
   ]
@@ -353,7 +361,7 @@ function translateErrorType(errorType: string): string {
  * 注意：这是兜底数据，不代表真实评测结果
  */
 function generateMockAnalysis(
-  conversation: ConversationMessage[], 
+  conversation: ConversationTurn[],
   pronunciationData: PronunciationData | null
 ): ConversationAnalysisResult {
   // 使用真实发音评估分数（如果有）

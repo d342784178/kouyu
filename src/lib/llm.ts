@@ -17,7 +17,16 @@
 
 // ==================== 类型定义 ====================
 
-export interface Message {
+/**
+ * LLM 协议消息（OpenAI 兼容的 chat message）。
+ *
+ * 为什么叫 LLMMessage 而不是 Message：它与界面消息（UiMessage）不是一回事——
+ * 这里多一个 system 角色，content 是「发给模型的上下文」，不是「要渲染的一句话」。
+ * 同名会让两套东西在 grep 与类型补全里混成一体，于是有人把界面消息直接塞进
+ * messages 数组（少 system、字段名也不同），错误要等运行时才暴露。
+ * 名字里带 LLM 就是画边界：看到它就知道这不是界面消息。
+ */
+export interface LLMMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
 }
@@ -162,7 +171,7 @@ export function getProviderConfig(
 const LLM_TIMEOUT_MS = 60_000
 
 export async function callLLM(
-  messages: Message[],
+  messages: LLMMessage[],
   temperature: number = 0.7,
   maxTokens: number = 1000,
   provider?: LLMProvider,
@@ -269,7 +278,7 @@ export async function callLLM(
  * @param model 模型名称 (可选)
  */
 export async function callLLMStream(
-  messages: Message[],
+  messages: LLMMessage[],
   onChunk: (chunk: string) => void,
   temperature: number = 0.7,
   maxTokens: number = 1000,
@@ -479,7 +488,7 @@ export function getModelForScene(sceneType: SceneType): {
  */
 export async function callLLMForScene(
   sceneType: SceneType,
-  messages: Message[],
+  messages: LLMMessage[],
   temperature: number = 0.7,
   maxTokens: number = 1000
 ): Promise<LLMResponse> {
@@ -495,7 +504,7 @@ export async function callLLMForScene(
  */
 export async function callLLMStreamForScene(
   sceneType: SceneType,
-  messages: Message[],
+  messages: LLMMessage[],
   onChunk: (chunk: string) => void,
   temperature: number = 0.7,
   maxTokens: number = 1000,
@@ -517,55 +526,55 @@ export const llm = {
   /**
    * 使用 OpenAI
    */
-  openai: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  openai: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'openai', model),
 
   /**
    * 使用 Claude
    */
-  claude: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  claude: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'anthropic', model),
 
   /**
    * 使用 Gemini
    */
-  gemini: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  gemini: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'google', model),
 
   /**
    * 使用 Groq (高速推理)
    */
-  groq: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  groq: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'groq', model),
 
   /**
    * 使用 DeepSeek
    */
-  deepseek: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  deepseek: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'deepseek', model),
 
   /**
    * 使用 GLM
    */
-  glm: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  glm: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'glm', model),
 
   /**
    * 使用 NVIDIA
    */
-  nvidia: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  nvidia: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', model),
 
   /**
    * 使用高质量模型 (70B)
    */
-  quality: (messages: Message[], temperature?: number, maxTokens?: number) =>
+  quality: (messages: LLMMessage[], temperature?: number, maxTokens?: number) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', process.env.NVIDIA_MODEL_QUALITY || 'meta/llama-3.1-70b-instruct'),
 
   /**
    * 使用快速模型 (8B)
    */
-  fast: (messages: Message[], temperature?: number, maxTokens?: number) =>
+  fast: (messages: LLMMessage[], temperature?: number, maxTokens?: number) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', process.env.NVIDIA_MODEL_FAST || 'meta/llama-3.1-8b-instruct'),
 }
 

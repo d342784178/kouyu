@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { callLLMForScene, Message } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 
 // 情景再现评测 API
 export async function POST(request: Request) {
@@ -53,7 +53,7 @@ Output ONLY valid JSON, no other text:
     const userContent = `Dialogue goal: ${dialogueGoal}\n\nStudent's answer: ${userAnswer}`
 
     // 构建消息历史
-    const messages: Message[] = [
+    const messages: LLMMessage[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userContent }
     ]

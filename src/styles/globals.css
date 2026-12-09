@@ -32,6 +32,20 @@
   /* 边框颜色 */
   --border-light: #E5E7EB;
   --border-card: #F3F4F6;
+
+  /*
+   * 屏幕底部「归导航所有」的那一整条（唯一事实源）。
+   * 为什么要有它：外壳把这段空间定成了全局契约——in-flow 内容靠 main 的
+   * padding-bottom 自动让位；position: fixed 的元素脱离文档流，不会自动让位，
+   * 必须按同一个值自己声明偏移。之前 ReviewStage / test 页各写 bottom-0，
+   * 等于向导航要空间，必然被 z-50 的不透明导航压住，按钮点不到。
+   * 三个变量分工：导航内容高度 / 安全区 / 两者之和。安全区必须算进这条带子里
+   * （导航自己用 .safe-bottom 把安全区吃进了 padding），否则刘海机型上
+   * in-flow 内容和 fixed 条都会少让 34px，重新压在导航的白底上。
+   */
+  --bottom-nav-h: 5rem;
+  --bottom-nav-safe: env(safe-area-inset-bottom, 0px);
+  --bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
 }
 
 body {
@@ -49,6 +63,15 @@ body {
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * 页面级「固定底部操作条」：贴在全局导航之上，而不是压在导航身上。
+ * 偏移量直接复用 --bottom-reserve，和 main 的 padding-bottom 同一个数：
+ * 只要导航高度变了，两者一起变，不会出现「内容让了、按钮没让」。
+ */
+.bottom-above-nav {
+  bottom: var(--bottom-reserve);
 }
 
 /* 卡片样式 - 匹配原型图 */

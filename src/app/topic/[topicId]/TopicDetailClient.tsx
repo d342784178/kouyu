@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import Breadcrumb from '@/components/Breadcrumb'
+import BackButton from '@/components/ui/BackButton'
 
 interface SceneItem { id: string; name: string; description: string; difficulty: string; order: number; subSceneCount: number }
 interface TopicData {
@@ -10,14 +11,6 @@ interface TopicData {
   breadcrumb: { name: string }[]
   scenes: SceneItem[]
   nextSceneId: string | null
-}
-
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-label="返回" className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm border border-gray-100 text-gray-600">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 18-6-6 6-6"/></svg>
-    </button>
-  )
 }
 
 export default function TopicDetailClient({ data, topicId }: { data: TopicData; topicId: string }) {

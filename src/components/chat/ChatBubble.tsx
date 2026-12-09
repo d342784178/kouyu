@@ -24,7 +24,15 @@ const TONE_CLASS: Record<ChatTone, string> = {
 const USER_CLASS = 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white'
 
 export interface ChatBubbleProps {
-  role: 'ai' | 'user'
+  /**
+   * 说话人。取值与 UiMessage.role 完全一致（'assistant' | 'user'）。
+   *
+   * 为什么不再是 'ai' | 'user'：这是全仓最后一个还在用 'ai' 做角色词汇的地方，
+   * 于是每个调用点都得写一次 `role === 'assistant' ? 'ai' : 'user'` 的翻译。
+   * 一次翻译就是一次可能漏改的映射，而且它让「两套角色命名」看起来仍然合法。
+   * 词汇与能力层对齐后，调用方直接透传 message.role，不再有中间层。
+   */
+  role: 'assistant' | 'user'
   text: string
   /** 语义色调：普通 / 提示 / 目标 / 识别中占位 */
   tone?: ChatTone
@@ -80,7 +88,7 @@ export function BubbleShell({
 }
 
 export function ChatBubble({ role, text, tone = 'default', actions, children, label }: ChatBubbleProps) {
-  const isAI = role === 'ai'
+  const isAI = role === 'assistant'
   return (
     <BubbleShell
       side={isAI ? 'left' : 'right'}
@@ -119,47 +127,3 @@ export function InterimBubble({ text, label = '识别中...' }: { text: string; 
   )
 }
 
-export type ChatActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio'
-
-const ACTION_TONE: Record<ChatActionTone, string> = {
-  neutral: 'bg-gray-50 text-gray-500 hover:bg-gray-100',
-  primary: 'bg-[#4F7CF0] text-white',
-  pass: 'bg-green-100 text-green-600 border border-green-200',
-  warn: 'bg-amber-100 text-amber-600 border border-amber-200',
-  audio: 'bg-blue-50 text-[#4F7CF0] hover:bg-blue-100',
-}
-
-/**
- * 气泡动作条上的圆形按钮。
- * ariaLabel 必填：这些按钮只有图标，读屏软件需要文字才知道它是什么。
- */
-export function ChatActionButton({
-  ariaLabel,
-  onClick,
-  tone = 'neutral',
-  disabled,
-  loading,
-  title,
-  children,
-}: {
-  ariaLabel: string
-  onClick: () => void
-  tone?: ChatActionTone
-  disabled?: boolean
-  loading?: boolean
-  title?: string
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      title={title || ariaLabel}
-      onClick={onClick}
-      disabled={disabled}
-      className={'w-7 h-7 rounded-full flex items-center justify-center shadow-sm transition-colors disabled:opacity-50 ' + ACTION_TONE[tone]}
-    >
-      {loading ? <span className="w-3 h-3 border-2 border-gray-300 border-t-current rounded-full animate-spin" /> : children}
-    </button>
-  )
-}

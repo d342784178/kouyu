@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
-import { callLLMForScene, Message as LLMMessage } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
 import { generateInitiatePrompt, generateContinuePrompt, generateAnalysisPrompt } from '@/lib/prompts'
 
-// 定义消息类型
-interface Message {
+// HTTP 入参形状（不是消息模型）：服务端只读 role/content 两件，
+// 界面字段（audioUrls、分析结果）不参与请求，也不该被当成契约的一部分。
+interface ConversationTurn {
   role: 'user' | 'assistant'
   content: string
 }
@@ -13,7 +14,7 @@ interface Message {
 interface ChatRequest {
   sceneId: string
   testId: string
-  conversation: Message[]
+  conversation: ConversationTurn[]
   round: number
   maxRounds: number
   isInitialization?: boolean
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
     
     // 添加对话历史（如果有的话）
     if (conversation && conversation.length > 0) {
-      messages = [...messages, ...conversation.map((msg: Message) => ({
+      messages = [...messages, ...conversation.map((msg: ConversationTurn) => ({
         role: msg.role as 'user' | 'assistant',
         content: msg.content
       }))]

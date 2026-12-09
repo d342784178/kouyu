@@ -65,7 +65,10 @@ export function selectHistoryWindow<T extends { role: string }>(
 
 /** 历史里的角色名：AI 一方用 aiRole，学习者一方用 userRole，缺失时退回中性称呼。 */
 export function labelForRole(role: string, context: DialogueContext): string {
-  const isAssistant = role === 'assistant' || role === 'ai'
+  // 只认 'assistant'：界面与 store 现在共用一套角色词汇，协议里的 'ai'
+  // 在适配器组装请求体时就被转掉了（见 goalDialogueTransport），不会流到这里。
+  // 保留第二套判断只会让"这条历史到底是哪种词汇"永远说不清。
+  const isAssistant = role === 'assistant'
   if (isAssistant) return context.aiRole ? 'AI（' + context.aiRole + '）' : 'AI'
   return context.userRole ? '学习者（' + context.userRole + '）' : '学习者'
 }
@@ -102,7 +105,7 @@ export interface BuildPayloadInput {
 function lastAssistant<T extends { role: string; content: string }>(list: T[]): T | undefined {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]
-    if (m.role === 'assistant' || m.role === 'ai') return m
+    if (m.role === 'assistant') return m
   }
   return undefined
 }
@@ -154,7 +157,7 @@ export function buildPayloadForMessage(
   const target = messages[index]
   const before = messages.slice(0, index)
   const after = messages.slice(index + 1)
-  const reply = after.find((m) => m.role === 'assistant' || m.role === 'ai')
+  const reply = after.find((m) => m.role === 'assistant')
   return buildAnalyzePayload({
     userText: target.content,
     context,

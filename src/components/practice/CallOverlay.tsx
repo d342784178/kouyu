@@ -328,7 +328,7 @@ export default function CallOverlay({
                 {messages.map((message) => (
                   <div key={message.id} data-msg-id={message.id} data-msg-role={message.role}>
                     <ChatBubble
-                      role={message.role === 'assistant' ? 'ai' : 'user'}
+                      role={message.role}
                       text={message.content}
                     />
                   </div>

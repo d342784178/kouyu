@@ -124,7 +124,7 @@ export default function ReviewStage({
   }
 
   return (
-    <div className="flex flex-col gap-4 px-4 pb-36">
+    <div className="flex flex-col gap-4 px-4 pb-[calc(var(--bottom-reserve)_+_9.5rem)]">
       <div className="pt-4">
         <h2 className="text-base font-semibold text-gray-900">先看建议，再重练</h2>
         <p className="text-xs text-gray-400 mt-0.5">无论分数高低，先给你能用的改进建议</p>
@@ -167,13 +167,14 @@ export default function ReviewStage({
         </>
       )}
 
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-4 pb-6 pt-3 bg-gradient-to-t from-white via-white/95 to-transparent space-y-2">
+      <div className="fixed bottom-above-nav left-1/2 -translate-x-1/2 w-full max-w-[430px] px-4 pb-6 pt-3 bg-gradient-to-t from-white via-white/95 to-transparent space-y-2">
         {retryIds.length > 0 && (
           <button type="button" onClick={() => onRetry(retryIds)} className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors">
             重练这几句（{retryIds.length} 个）
           </button>
         )}
-        <button type="button" onClick={() => router.push('/scene/' + sceneId)} className="w-full py-3 rounded-card bg-gray-100 text-gray-600 text-sm font-medium hover:bg-gray-200 transition-colors">
+        {/* 完成后回场景大纲而非 /scene/{id}：后者没有对应页面，直接拼出来只会 404 */}
+        <button type="button" onClick={() => router.push('/scene/' + sceneId + '/overview')} className="w-full py-3 rounded-card bg-gray-100 text-gray-600 text-sm font-medium hover:bg-gray-200 transition-colors">
           完成学习
         </button>
       </div>

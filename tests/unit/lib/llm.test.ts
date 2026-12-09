@@ -16,7 +16,7 @@ import {
   callLLMForScene,
   getModelForScene,
   getProviderConfig,
-  type Message,
+  type LLMMessage,
   type LLMProvider,
   type SceneType,
 } from '../../../src/lib/llm'
@@ -44,7 +44,7 @@ function makeErrorResponse(status: number, body = 'API Error') {
   } as unknown as Response
 }
 
-const TEST_MESSAGES: Message[] = [
+const TEST_MESSAGES: LLMMessage[] = [
   { role: 'system', content: '你是一个助手' },
   { role: 'user', content: '你好' },
 ]

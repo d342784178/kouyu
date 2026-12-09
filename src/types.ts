@@ -40,13 +40,6 @@ export interface AnalysisResult {
   suggestedTopics: string[];
 }
 
-export interface Message {
-  id: string;
-  role: 'assistant' | 'user';
-  text: string;
-  timestamp: number;
-}
-
 export interface PerformanceAnalysis {
   score: number;
   fluency: number;
@@ -304,7 +297,13 @@ export interface DialogueRubricItem {
 export interface AIDialogueRequest {
   /** 用户本轮输入的文字 */
   userMessage: string
-  /** 本轮对话历史 */
+  /**
+   * 本轮对话历史。
+   *
+   * role 用 'ai' | 'user' 是**线上协议词汇**（服务端按 role === 'ai' 判断谁说的一句），
+   * 不是界面消息模型——界面统一用 UiMessage.role = 'assistant' | 'user'。
+   * 转换只发生在 goalDialogueTransport 组装请求体那一处。
+   */
   conversationHistory: { role: 'ai' | 'user'; text: string }[]
   /** 场景总目标（中文） */
   sceneGoal: string

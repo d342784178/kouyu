@@ -30,8 +30,8 @@ export default function RootLayout({
       <body className="bg-[#F5F6FA]">
         <VConsoleInit />
         <GlobalAudioController />
-        {/* 主要内容 */}
-        <main className="pb-20">
+        {/* 主要内容：底部留出整条导航带（--bottom-reserve 含安全区，见 globals.css） */}
+        <main className="pb-[var(--bottom-reserve)]">
           {children}
         </main>
         

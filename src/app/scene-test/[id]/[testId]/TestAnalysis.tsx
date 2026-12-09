@@ -4,14 +4,16 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import Loading from '@/components/Loading'
+import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
+import type { OpenTestMessage } from '@/lib/chat/types'
 
-// 定义消息类型
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-  audioUrl?: string
-  timestamp: number
-}
+// 消息模型只有一份真源（src/lib/chat/types.ts）：报告页曾经自己定义了第二份
+// 「Message」，字段一改就要两处同步，漏改的表现是报告里少一条或时间显示为空。
+// 所以这里直接用共享模型的别名，不再重复声明接口。
+// 报告接口每条消息都带时间戳（它是回放顺序与显示时间的唯一依据），
+// 而共享模型把 timestamp 标成可选——那是给其他链路用的。报告页据此收窄，
+// 不做「没有时间戳就用 0 兜底」：那会让所有消息同时刻，排序与 owner 身份都会撞。
+type Message = OpenTestMessage & { timestamp: number }
 
 // 定义维度类型
 interface Dimension {
@@ -61,6 +63,19 @@ interface TestAnalysis {
 /** 报告接口的客户端硬超时：超过即中止请求，避免界面无限 loading。 */
 const ANALYSIS_TIMEOUT_MS = 40_000
 
+/**
+ * 一条消息在播放器里的稳定身份。
+ *
+ * 第一性原理：播放态回答的是「哪一条在响」，不是「第几行在响」。用数组下标当身份，
+ * 列表一旦重排（成绩回来、Tab 切换触发重渲染）高亮就会挪到别的行上——
+ * 用户点的是 A，亮的是 B。所以身份由内容本身给出：角色 + 时间戳 + 音频地址。
+ *
+ * 三者组合在真实报告里唯一；同一条被重复播放时身份不变，才能按它做 toggle。
+ */
+function messageOwnerId(message: Message): string {
+  return message.role + ':' + message.timestamp + ':' + (message.audioUrl ?? '')
+}
+
 interface TestAnalysisProps {
   sceneId: string
   testId: string
@@ -73,22 +88,34 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   const [analysis, setAnalysis] = useState<TestAnalysis | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
+  /** 正在播放的界面实体（消息 owner id），由播放器 onStateChange 驱动。 */
+  const [playingOwner, setPlayingOwner] = useState<string | null>(null)
+  /** 「播放全部」是否在跑：整段循环与单条播放互斥，二者共用一个播放槽。 */
   const [isPlaying, setIsPlaying] = useState(false)
-  const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null)
-  const [playingMessageIndex, setPlayingMessageIndex] = useState<number | null>(null)
-  const [messageAudioElement, setMessageAudioElement] = useState<HTMLAudioElement | null>(null)
   const [expandedDimension, setExpandedDimension] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'dimensions' | 'conversation' | 'suggestions'>('dimensions')
 
-  // 使用 ref 来跟踪播放状态，避免闭包问题
+  // 播放态必须在事件里同步读到：state 在同一个同步块里仍是渲染时的旧值，
+  // 「再点一次暂停」这类判断晚一拍就会变成叠音或点不动，所以另存一份 ref。
   const isPlayingRef = useRef(false)
-  const stopPlaybackRef = useRef(false)
+  /** 整段循环的代数：开始/停止都 +1，旧循环据此自行退出，不会播到下一条。 */
+  const sequenceRunRef = useRef(0)
+  /** 让在途 await 立刻落地的取消口：被打断时播放器不会回调 onDone。 */
+  const segmentCancelRef = useRef<(() => void) | null>(null)
+  /** 播放 key 的自增序号：同一句重复播放是「再播一遍」，不能被当成 toggle 停掉自己。 */
+  const playKeyRef = useRef(0)
   // 防止重复调用分析 API（React StrictMode 双调用 / 组件重渲染）
   const hasFetchedRef = useRef(false)
 
+  // 离开报告页必须停声：音频实例的生命周期不随组件销毁结束，
+  // 否则切走页面后声音继续播放，用户只能去关系统音量。
   useEffect(() => {
-    isPlayingRef.current = isPlaying
-  }, [isPlaying])
+    return () => {
+      sequenceRunRef.current += 1
+      segmentCancelRef.current = null
+      stopSpeech()
+    }
+  }, [])
 
   useEffect(() => {
     if (hasFetchedRef.current) return
@@ -145,115 +172,113 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
     }
   }
 
+  /**
+   * 把播放器状态写进界面。
+   *
+   * 只在「清空」且当前展示的就是自己时才清：一段结束与另一段开始可能落在同一任务里，
+   * 无条件的 setPlayingOwner(null) 会把刚开始的那条一起熄灭——表现是「点下去没高亮」。
+   */
+  const applyPlayingOwner = (owner: string) => {
+    return (playing: string | null) => {
+      setPlayingOwner((current) => {
+        if (playing !== null) return playing
+        return current === owner ? null : current
+      })
+    }
+  }
+
+  /**
+   * 播放一条消息并等待它结束（整段回放用）。
+   *
+   * 为什么必须等：整段回放是「播完一条再播下一条」，不等就会把所有音频同时启动——
+   * 而播放器本身有互斥，后启动的会把前一条掐掉，最终只有最后一条出声。
+   * 取消时不靠播放器回调（它不会回调），由 cancel 直接落地这个 Promise。
+   */
+  const playSegmentAndWait = (message: Message, owner: string): Promise<void> => {
+    return new Promise<void>((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        if (segmentCancelRef.current === cancel) segmentCancelRef.current = null
+        resolve()
+      }
+      const cancel = () => {
+        finish()
+      }
+      segmentCancelRef.current = cancel
+
+      // key 每次自增：同一句重复播放是「再放一遍」，不能被播放器判成 toggle 暂停。
+      playKeyRef.current += 1
+      const started = playAudioUrl(message.audioUrl!, {
+        key: owner + '#' + playKeyRef.current,
+        owner,
+        onStateChange: applyPlayingOwner(owner),
+        onDone: finish,
+      })
+      // 没播起来（地址失效/被切换）也要落地，否则整段循环停在这一条上再也不动。
+      if (!started) finish()
+    })
+  }
+
+  /** 停止整段回放：代数自增让循环退出，取消口让在途 await 立刻落地。 */
+  const stopFullConversation = () => {
+    sequenceRunRef.current += 1
+    segmentCancelRef.current?.()
+    isPlayingRef.current = false
+    setIsPlaying(false)
+    setPlayingOwner(null)
+    stopSpeech()
+  }
+
   // 播放全量对话 - 依次播放每条消息的音频
   const playFullConversation = async () => {
-    // 如果正在播放全量对话，则停止
     if (isPlayingRef.current) {
-      stopPlaybackRef.current = true
-      if (audioElement) {
-        audioElement.pause()
-      }
-      setIsPlaying(false)
-      setPlayingMessageIndex(null)
+      stopFullConversation()
       return
     }
 
-    // 获取所有有音频的消息
     const messagesWithAudio = analysis?.transcript.filter(msg => msg.audioUrl) || []
     if (messagesWithAudio.length === 0) {
       setError('没有可播放的音频')
       return
     }
 
-    // 暂停单条消息播放
-    if (messageAudioElement) {
-      messageAudioElement.pause()
-      setPlayingMessageIndex(null)
-      setMessageAudioElement(null)
-    }
-
-    setIsPlaying(true)
-    stopPlaybackRef.current = false
     setError('')
+    sequenceRunRef.current += 1
+    const token = sequenceRunRef.current
+    isPlayingRef.current = true
+    setIsPlaying(true)
 
-    // 依次播放每条消息的音频
-    for (let i = 0; i < messagesWithAudio.length; i++) {
-      if (stopPlaybackRef.current) break // 如果用户暂停了，停止播放
-
-      const message = messagesWithAudio[i]
-      const originalIndex = analysis?.transcript.findIndex(m => m === message) || 0
-
-      try {
-        await playAudioSequentially(message.audioUrl!, originalIndex)
-      } catch (error) {
-        console.error('播放音频失败:', error)
-        continue
-      }
+    for (const message of messagesWithAudio) {
+      // 用户中途暂停或点了单条：代数已变，整段循环必须立刻停手。
+      if (sequenceRunRef.current !== token) break
+      await playSegmentAndWait(message, messageOwnerId(message))
     }
 
-    setIsPlaying(false)
-    setPlayingMessageIndex(null)
-  }
-
-  // 顺序播放单个音频
-  const playAudioSequentially = (audioUrl: string, index: number): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      const audio = new Audio(audioUrl)
-      setAudioElement(audio)
-      setPlayingMessageIndex(index)
-
-      audio.onended = () => {
-        setPlayingMessageIndex(null)
-        resolve()
-      }
-
-      audio.onerror = () => {
-        setPlayingMessageIndex(null)
-        reject(new Error('音频播放失败'))
-      }
-
-      audio.play().catch(reject)
-    })
-  }
-
-  // 播放单条消息语音
-  const playMessageAudio = (audioUrl: string | undefined, index: number) => {
-    if (!audioUrl) return
-
-    // 如果点击的是正在播放的消息，则暂停
-    if (playingMessageIndex === index && messageAudioElement) {
-      messageAudioElement.pause()
-      setPlayingMessageIndex(null)
-      setMessageAudioElement(null)
-      return
-    }
-
-    // 暂停全量对话播放
-    if (audioElement) {
-      audioElement.pause()
+    // 只有本代循环负责收尾：被用户打断时状态已由 stopFullConversation 写好。
+    if (sequenceRunRef.current === token) {
+      isPlayingRef.current = false
       setIsPlaying(false)
+      setPlayingOwner(null)
     }
+  }
 
-    // 暂停其他正在播放的单条消息
-    if (messageAudioElement) {
-      messageAudioElement.pause()
-    }
+  // 播放单条消息语音：同一条再点一次即暂停（播放器按 owner 做 toggle）
+  const playMessageAudio = (message: Message) => {
+    if (!message.audioUrl) return
+    const owner = messageOwnerId(message)
 
-    const audio = new Audio(audioUrl)
-    setMessageAudioElement(audio)
-    setPlayingMessageIndex(index)
+    // 点单条就是接管播放：不停掉整段循环，下一条会在一秒后把本条掐掉，用户以为点击无效。
+    if (isPlayingRef.current) stopFullConversation()
 
-    audio.play()
-
-    audio.onended = () => {
-      setPlayingMessageIndex(null)
-      setMessageAudioElement(null)
-    }
-
-    audio.onerror = () => {
-      setPlayingMessageIndex(null)
-      setMessageAudioElement(null)
-    }
+    playKeyRef.current += 1
+    const started = playAudioUrl(message.audioUrl, {
+      key: owner + '#' + playKeyRef.current,
+      owner,
+      onStateChange: applyPlayingOwner(owner),
+    })
+    if (!started) setPlayingOwner(null)
   }
 
   // 获取评分等级 - 托福标准
@@ -809,7 +834,9 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
               <div className="space-y-3">
                 {analysis.transcript.map((message, index) => (
                   <motion.div
-                    key={index}
+                    // key 用内容身份而不是下标：报告重新排序或追加时，下标会让 React
+                    // 复用同一个 DOM 节点，表现为「高亮跟着行号走」而内容已经换人。
+                    key={messageOwnerId(message)}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.05 }}
@@ -845,18 +872,18 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              playMessageAudio(message.audioUrl, index)
+                              playMessageAudio(message)
                             }}
                             className={`absolute top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-all ${
                               message.role === 'assistant' ? '-right-10' : '-left-10'
                             } ${
-                              playingMessageIndex === index
+                              playingOwner === messageOwnerId(message)
                                 ? 'bg-rose-100 text-rose-500'
                                 : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                             }`}
                           >
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              {playingMessageIndex === index ? (
+                              {playingOwner === messageOwnerId(message) ? (
                                 <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
                               ) : (
                                 <path d="M8 5v14l11-7z" />

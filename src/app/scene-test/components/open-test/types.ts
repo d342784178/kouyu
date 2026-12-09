@@ -1,38 +1,14 @@
-import type { PronunciationAssessmentResult } from '@/types'
+import type { OpenTestMessage } from '@/lib/chat/types'
 
-// 定义消息类型
-export interface Message {
-  /** 稳定身份：列表 key、译文、播放态都按它索引，不用数组下标 */
-  id: string
-  role: 'assistant' | 'user'
-  content: string
-  /** 单段音频（开场白由 initiate 直接给出）。 */
-  audioUrl?: string
-  /**
-   * 这条回复被 TTS 切成的多段音频，按播放顺序排列。
-   *
-   * 为什么必须有：流式朗读是逐句合成、逐句播放的，一条回复天然对应多个 mp3。
-   * 只在消息上留一个 audioUrl 会丢掉其余段——用户点「播放」只能听到开头一句；
-   * 而按需重新合成整段又是在重复已经付过的合成费用。合成过一次就把段落地址
-   * 按顺序记下来，重听时直接按序播这些现成录音。
-   */
-  audioUrls?: string[]
-  timestamp: number
-  // 发音评估结果（仅用户语音消息有）
-  pronunciationAssessment?: PronunciationAssessmentResult
-  /**
-   * 这一轮的录音地址（仅语音输入有）。
-   *
-   * 挂在消息上而不是分析对象上：分析改为点击才请求后，消息在点击之前
-   * 根本没有 utteranceAnalysis，但"听自己"这件事与有没有分析无关。
-   */
-  recordingUrl?: string
-  // 单句即时分析（表达 / 语义 / 发音），由 utterance-analysis API 产出
-  utteranceAnalysis?: import('@/types').UtteranceAnalysis
-  // 该分析是否仍在生成中
-  isAnalyzing?: boolean
-}
-
+// 页面消息直接取能力层的模型，不再自己声明一份。
+//
+// 第一性原理：这份接口曾与 src/lib/chat/types.ts 的 OpenTestMessage 逐字段相同
+// （id/role/content/audioUrl/audioUrls/recordingUrl/发音/分析/isAnalyzing）。
+// 两处各写一份的代价不是「多几行」，而是字段只加在一侧：audioUrls 曾经只加在
+// 页面这份上，能力层映射出来就是空数组，表现是「重听只剩第一句」。
+// 能力层不能反向依赖页面，所以方向只能是页面取能力层的类型——这里给别名，
+// 页面里既有的 Message 写法与 props 全部不变。
+export type Message = OpenTestMessage
 // 定义测试状态类型
 export type TestStatus = 'idle' | 'analyzing' | 'role-selection' | 'initializing' | 'active' | 'completed'
 
@@ -78,27 +54,6 @@ export interface OpenDialogueContent {
   scenario_context: string
   suggested_opening: string
   analysis: string
-}
-
-// 场景信息
-export interface SceneInfo {
-  id: string
-  name: string
-  category: string
-  description: string
-}
-
-// OpenTestDialog 组件 Props
-export interface OpenTestDialogProps {
-  sceneId: string
-  testId: string
-  testContent: OpenDialogueContent
-  scene?: SceneInfo
-  currentIndex?: number
-  totalTests?: number
-  onComplete: () => void
-  autoStart?: boolean
-  onStatusChange?: (status: TestStatus) => void
 }
 
 // 子组件共享的 Props 类型
@@ -160,7 +115,14 @@ export interface ActiveChatViewProps extends ViewProps {
   /** 打开语音通话 Overlay（P5）；不传则入口不渲染，半双工路径完全不变 */
   onStartVoiceCall?: () => void
   onSubmitEvaluation: () => void
-  messagesEndRef: React.RefObject<HTMLDivElement>
+  /**
+   * 识别中的临时文本（草稿气泡）。
+   *
+   * 曾经还要求页面传一个 messagesEndRef 哨兵：滚到底由组件自己改 scrollTop 完成。
+   * 那样做等于让页面声明「消息挂在哪个容器上」——它并不知道，于是 AI 对话页
+   * 把整页当宿主、这页把列表容器当宿主，两种实现对「到底了吗」给出两个答案。
+   * 现在滚动归 ChatSurface（它才是滚动宿主），这个 prop 连同哨兵节点一起消失。
+   */
   interimTranscript?: string
   /** 场景交际目标：替代表达生成时的语境，没有就不传 */
   sceneGoal?: string

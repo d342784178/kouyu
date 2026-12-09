@@ -1,0 +1,1473 @@
+# 语习集 - 公共组件与共享能力清单
+
+> 版本: v1.6
+> 最后更新: 2026-12-09
+> 优先级: P1
+> 阅读时间: 30分钟
+
+---
+
+## 文档简介
+
+本文档把仓库里**已经存在**的共享层逐个写清楚：每个条目的路径、一句话职责、真实签名、什么时候该复用它、以及什么时候不该用（反例）。目标是让新增的对话类 UI 与语音能力**直接复用**现有件，而不是在页面里再写一份。
+
+本文档只描述现状，不描述愿景。状态分三档：**已接入**（页面已在用）、**已落地待接入**（文件存在、已过类型检查与单测，但页面还没 import）、**待落地**（文件尚不存在）。
+
+**当前分布（v1.6）**：L0/L1/L2/L3 **全部为「已接入」，「已落地待接入」与「待落地」两档均为空**。`components/ui/BackButton` 已于 v1.6 落地并被 4 个页面接入（`SceneOverviewClient.tsx:6`、`practice/chat/page.tsx:7`、`practice/role-selection/page.tsx:7`、`TopicDetailClient.tsx:6` 均为 `import BackButton from '@/components/ui/BackButton'`），页面内的 4 份局部函数已删除。逐项状态见「已知重复与迁移中目标」——看到名字先确认属于哪一档，不要照着名字 import。
+
+---
+
+## 目录
+
+- [分层模型速查](#分层模型速查)
+- [L2 语义组件](#l2-语义组件)
+- [L3 组合容器与 chat 能力层（已落地）](#l3-组合容器与-chat-能力层已落地)
+- [L1 能力 Hook](#l1-能力-hook)
+- [L0 纯能力层（scene-learning）](#l0-纯能力层scene-learning)
+- [全局基础组件](#全局基础组件)
+- [分层边界](#分层边界)
+- [已知重复与迁移中目标](#已知重复与迁移中目标)
+- [新增代码复用检查清单](#新增代码复用检查清单)
+- [相关文档](#相关文档)
+- [变更日志](#变更日志)
+
+---
+
+## 分层模型速查
+
+| 层 | 定义 | 判定标准 | 现有代表 |
+|----|------|----------|----------|
+| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message` |
+| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn` |
+| L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay` |
+| L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
+| L4 页面编排 | 轮次上限、目标覆盖、完成报告等业务策略 | 有分支、有业务状态机 | `practice/chat/page.tsx` + 视图 `ActiveChatView.tsx`、`AIDialogueStage.tsx` |
+
+判断一段逻辑该放哪一层，只问一个问题：**换个页面它还一样吗？** 一样就往下降一层，不一样就留在 L4。
+
+---
+
+## L2 语义组件
+
+### 1. `src/components/chat/ChatBubble.tsx`
+
+**职责**：对话气泡的唯一外观真源。圆角、阴影、左右对齐、说话人标签、动作条位置只在这里定义一次；两个练习（自主练习 / AI 对话）都组合它，不允许各写一份 class 字符串。
+
+**导出与契约**
+
+```ts
+export type ChatTone = 'default' | 'hint' | 'goal' | 'interim'
+
+export interface ChatBubbleProps {
+  role: 'ai' | 'user'
+  text: string
+  /** 语义色调：普通 / 提示 / 目标 / 识别中占位 */
+  tone?: ChatTone
+  /** 气泡下方的动作按钮，与气泡同侧对齐 */
+  actions?: ReactNode
+  /** 气泡内额外内容（如译文），渲染在正文下方 */
+  children?: ReactNode
+  /** 覆盖说话人名字（默认 AI 助手 / 我） */
+  label?: string
+}
+
+export function BubbleShell(props: {
+  side: 'left' | 'right'
+  tone?: ChatTone
+  /** tone 用语义色调，user 用品牌渐变（学习者自己的话） */
+  surface?: 'tone' | 'user'
+  label?: string
+  actions?: ReactNode
+  children: ReactNode
+}): JSX.Element
+
+export function ChatBubble({ role, text, tone = 'default', actions, children, label }: ChatBubbleProps): JSX.Element
+
+export function TypingBubble({ label }: { label?: string }): JSX.Element
+
+export function InterimBubble({ text, label = '识别中...' }: { text: string; label?: string }): JSX.Element
+
+// 兼容别名：实现与类型都已迁到 src/components/chat/MessageAction.tsx，本文件只 re-export。
+// 仓库内已无调用点，新代码直接用 MessageAction（见第 2 条）。
+export type ChatActionTone = MessageActionTone
+export { MessageAction as ChatActionButton }
+```
+
+**语义色调的实际含义**
+
+| tone | 视觉 | 用途 |
+|------|------|------|
+| `default` | 白底细边 | 普通对话 |
+| `hint` | `#FFF8EE` 暖底，气泡内前缀「💡 提示」 | 系统给出的提示句 |
+| `goal` | `#E8F5E9` 绿底，气泡内前缀「🎯 对话目标」 | 目标句 / 待达成表达 |
+| `interim` | 灰底虚线 | 语音识别未定稿占位 |
+
+**何时复用它**
+- 任何「谁说了什么」的对话气泡，包括全屏通话字幕（`CallOverlay` 已这么做）。
+- 需要动作按钮时用 `MessageAction` 挂在 `actions`，不要自写圆形按钮：它已带 `ariaLabel` 强制位、`disabled:opacity-50`、loading 转圈。`ChatActionButton` 只是它的旧别名。
+
+**反例**
+- 不要用 `ChatBubble` 承载**流式打字机容器**：占位消息文本为空时，页面必须先 `return null`，否则空气泡与 `TypingBubble` 同时出现（屏幕上两个「AI 助手」）。这条判定已收进 `ChatSurface.tsx:92`（空占位不渲染）与 `ChatSurface.tsx:106`（打字指示只在「占位存在且仍为空」时出现），页面不需要再判一次。
+- 不要把 `BubbleShell` 当通用卡片用（它固定了 `max-w-[80%]`、说话人标签与气泡内边距）。
+- 不要只写图标、不传 `ariaLabel`：`ariaLabel` 是必填字段，读屏与自动化都靠它。
+
+---
+
+### 2. `src/components/chat/message/MessageAction.tsx`（实现体在 `src/components/chat/MessageAction.tsx`）
+
+**职责**：动作条上的单个按钮（L2 最小单元）。外壳、尺寸、三态、无障碍名只定义一次。
+
+**两个路径的分工（改 import 前先看这张表）**
+
+| 路径 | 角色 | 现状 |
+|------|------|------|
+| `src/components/chat/MessageAction.tsx` | **实现体**：组件与 `MessageActionProps` / `MessageActionTone` 的真实定义 | `AiMessage.tsx:7`、`UserMessage.tsx:7`、`message/index.ts:27` 都直接引这里 |
+| `src/components/chat/message/MessageAction.tsx` | **过渡垫片**：只有 `:12`–`:14` 三行 re-export | 当前零调用点 |
+
+垫片存在的唯一理由是让语义层（`message/`）的模块面看起来齐备；实现之所以落在 `chat/MessageAction.tsx`，是因为基础件 `ChatBubble` 也要用它，实现若放进 `message/` 就会形成「基础件 → 语义层」的反向依赖。**新代码引实现体路径**，不要新增对垫片的引用。
+
+```ts
+export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio'
+
+export interface MessageActionProps {
+  /** 无障碍名：图标按钮的唯一可读文本（必填，title 读屏不读）。 */
+  ariaLabel: string
+  onClick?: () => void
+  tone?: MessageActionTone
+  disabled?: boolean
+  loading?: boolean
+  /** 该动作已处于生效状态（正在播放 / 译文已展开）。 */
+  active?: boolean
+  /** 可见文字；不传则渲染成只有图标的圆形按钮。 */
+  label?: string
+  title?: string
+  className?: string
+  children?: ReactNode
+}
+
+export default function MessageAction(props: MessageActionProps): JSX.Element
+export { MessageAction }
+```
+
+**三态契约（互不替代，改之前先分清）**
+
+| 状态 | 含义 | 实现 |
+|------|------|------|
+| `loading` | 「正在做」：请求/合成就绪中，必须挡住重复点击（否则重复计费） | 转圈，且 `disabled={disabled \|\| loading}` |
+| `disabled` | 「当前不可用」：视觉降透明度，但仍留在无障碍树里 | `disabled:opacity-50` |
+| `active` | 「已经是这个状态」：正在播放 / 译文已展开 | `ring-2 ring-[#4F7CF0]/30` + `aria-pressed` |
+
+**形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 固定 `w-7 h-7` 圆形，保证两页动作条纵向居中、间距一致。
+
+**与 `ChatActionButton` 的关系**：`ChatBubble.tsx` 仍导出 `ChatActionButton`（`MessageAction` 的别名）以兼容旧 import，但**仓库里已无调用点**（`grep ChatActionButton` 只剩定义与 re-export）。`MessageAction` 多 `active` 态与 `label` 胶囊形态、带 `aria-pressed`。**新代码用 `MessageAction`**，不要再新增 `ChatActionButton` 调用点。
+
+**何时复用它**：气泡动作条、需要「图标 + 可选文字 + 三态」的按钮。
+
+**反例**
+- 不要把 `loading` 与 `active` 合并成一个布尔：一个是「正在做」，一个是「已经是」，合并后按钮会在播放中变成不可点。
+- 不要自写 `w-7 h-7 rounded-full` 的按钮：尺寸与色调档位就在这里，重复实现必然漂移。
+
+---
+
+### 3. `src/components/chat/message/AiMessage.tsx`
+
+**职责**：一条 AI 回复（L2 语义组件）。外观与可用动作在两条链路上是同一件事——谁说的、说了什么、能不能重听、能不能翻译。只接三类输入：已算好的消息（`UiMessage`）、已算好的状态（`replayState / translating / isStreaming`）、动作回调。
+
+```ts
+/** 重听的三种状态。loading 是"正在现合成"，与 playing 不是同一件事：前者没有声音。 */
+export type ReplayState = 'idle' | 'loading' | 'playing'
+
+export interface AiMessageProps {
+  message: UiMessage
+  /** 这条回复仍在流式输出：只影响光标与"空占位不渲染"。 */
+  isStreaming?: boolean
+  onReplay?: (message: UiMessage) => void
+  replayState?: ReplayState
+  onTranslate?: (message: UiMessage) => void
+  /** 已拿到的译文；undefined 表示未翻译（而不是"翻译成空"）。 */
+  translation?: string
+  translating?: boolean
+  /** 页面额外要挂的动作（AI 对话的目标/提示相关操作等） */
+  actions?: ReactNode
+  /** 覆盖说话人名字（如角色扮演里的对方身份） */
+  label?: string
+}
+
+export default function AiMessage(props: AiMessageProps): JSX.Element | null
+```
+
+**三条必须保持的判定**
+- **空占位不渲染**：`if (!hasText && (isStreaming || message.streaming)) return null`。页面会先插一条空 AI 消息当打字机容器，「正在输入」由 `TypingBubble` 表达；这里若照画空气泡，用户会同时看到两个对话框。判定要 `isStreaming` 与内容为空**同时**成立，避免吞掉用户手动发的空串。
+- **tone 必须透传**：`goal/hint` 的边框、底色、角标都挂在 tone 上；组件自己归一成 `default`，AI 对话的目标卡与提示语会退化成普通白气泡。
+- **重听门槛是「这条消息说过话」**，不是「有没有现成音频」：有 `text` 就说明能播（没有分段时由页面现合成）。按音频存在与否判断，会出现「已经在播却按钮消失」。
+
+**动作顺序固定**：`actions`（页面额外）→ 译文 → 重听，挂在气泡下方动作条。
+
+**何时复用它**：任何 AI 回复气泡。译文与重听实现分别由 `useTranslation` / `useMessageReplay` 注入。
+
+**反例**
+- 不要在组件里发翻译请求或 `new Audio`：连点两次扣两次费的问题就会在每个调用点各修一次。
+- 不要加 `isPractice / isAIDialogue` 之类的布尔开关：差异只经 `actions` 插槽与回调表达。
+- 不要用它承载流式打字机动画：拿到多少字画多少字，自己再补动画会和 L1 抢节奏。
+
+---
+
+### 4. `src/components/chat/message/UserMessage.tsx`
+
+**职责**：一条用户发言（L2）。能做的动作只有两件——看这句的分析、听自己的录音，且两者都必须「随时可见」。
+
+```ts
+/** 分析动作的四种已算好的状态。 */
+export type AnalysisState = 'idle' | 'requesting' | 'ready' | 'failed'
+
+export interface UserMessageProps {
+  message: UiMessage
+  /** 点击分析按钮。语义由页面决定（已有结论则打开，没有则请求），组件不区分。 */
+  onOpenAnalysis?: (message: UiMessage) => void
+  analysisState?: AnalysisState
+  onPlayRecording?: (message: UiMessage) => void
+  playingRecording?: boolean
+  actions?: ReactNode
+  label?: string
+}
+
+export default function UserMessage(props: UserMessageProps): JSX.Element
+```
+
+**四种状态的表现**
+
+| analysisState | 按钮 | 理由 |
+|---------------|------|------|
+| `idle` | 圆形 `?`，neutral | 还没结论，点下去由页面决定「打开还是请求」 |
+| `requesting` | 圆形 + `loading`（`message.isAnalyzing` 也等效） | 请求在途，挡住重复点击=挡住重复扣费 |
+| `ready` | 按 `status` 分档：`pass` → ✓ 绿 / `warn` → ! 黄 / 其它 → ? neutral | 色调与字符由「已算好的结论」决定，组件不判分 |
+| `failed` | **带文字的胶囊**「分析失败，重试」 | 只画一个黄色 `!` 会被理解成「这句有问题」，与「分析没拿到」是两件完全不同的事 |
+
+**录音地址两个来源**：`message.recordingUrl`（点分析之前就该能听自己）与 `analysis.recordingUrl`（老数据只挂在分析上）。没有录音（打字输入）时不渲染按钮——点了没声音比没按钮更糟。
+
+**何时复用它**：任何学习者发言气泡，分析动作由 `useTurnAnalysis` 注入。
+
+**反例**
+- 不要在组件里判 `evaluated === false` 才显示按钮：未评估必须显示 `?`，没有依据的判定比不判定更误导。
+- 不要把 `failed` 与 `warn` 合并：一个是「没拿到结论」，一个是「拿到了且需要改进」。
+- 不要在组件里建 `Audio` 播录音：播放实现由页面注入（`speech-player`），组件只表达「现在是不是在播」。
+
+---
+
+### 5. `src/components/AudioInputBar.tsx`
+
+**职责**：输入栏的原子组件——按住说话 / 键盘输入两种形态，加上录音波形、识别中、发音评估中、AI 思考中四种忙碌态。它**只负责呈现与转发动作**，麦克风与识别状态全部来自外部。
+
+```ts
+export interface AudioInputBarProps {
+  isRecording: boolean
+  isRecognizing: boolean
+  onStartRecording: () => void
+  onStopRecording: () => void
+  onSendText: (text: string) => void
+  isGeneratingResponse: boolean
+  isAssessing?: boolean
+  audioLevel?: number
+  defaultMode?: 'voice' | 'text'
+  /** 用户手动切换输入形态时通知外部真源（页面持有 inputMode）。 */
+  onModeChange?: (mode: 'voice' | 'text') => void
+  disabledReason?: string
+  className?: string
+}
+
+export default function AudioInputBar(props: AudioInputBarProps): JSX.Element
+```
+
+**与 `useSpeechRecognition` 的关系**
+
+| AudioInputBar 的 prop | 来自 `useSpeechRecognition` 的字段 |
+|---|---|
+| `isRecording` | `isRecording` |
+| `isRecognizing` | `isRecognizing` |
+| `isAssessing` | `isAssessing` |
+| `audioLevel` | `audioLevel`（0–100，驱动波形条高度） |
+| `onStartRecording` / `onStopRecording` | `startRecording` / `stopRecording` |
+| `onSendText` | 不来自 hook——键盘输入是纯文本路径，由页面直接处理 |
+
+**输入形态由外部决定**：组件内部 `showTextInput` 只是镜像，`useEffect(() => setShowTextInput(defaultMode === 'text'), [defaultMode])` 会在外部改 `defaultMode` 时跟着切。为什么：用户点「切回打字」时页面把 `defaultMode` 切到 `'text'`，若组件不同步，用户还要再点一次键盘按钮。
+
+**何时复用它**
+- 任何「语音 + 键盘」二选一的对话输入区。
+- 需要通话入口、轮次提示时，**包在外层插槽里**（`InputDock` 的 `leading / voiceEntry`），不要往本组件的 props 里塞布尔开关。
+
+**反例**
+- 不要在本组件里加「轮次 N/7」「语音通话入口」「提交评测」这类业务元素——它们由 `InputDock` 的 `leading / voiceEntry / notice` 三个插槽承载（`ActiveChatView.tsx:175-238`、`AIDialogueStage.tsx:541-554` 是现有接法），属于 L3/L4。
+- 不要在页面里复制它的录音按钮样式做「停止录音」自定义按钮：四种忙碌态文案（停止录音 / 识别中 / 发音评估中 / AI 思考中）是验收口径，重复实现必然漂移。
+
+---
+
+### 6. `src/components/practice/CallOverlay.tsx`
+
+**职责**：语音通话全屏沉浸层，**纯展示**。它不 start、不 hangup、不订阅适配器——会话所有权在页面（`useVoiceCall` 在 route 组件里）。因此 StrictMode 的 mount→cleanup→mount 不会误杀通话。
+
+```ts
+export interface CallOverlayProps {
+  state: VoiceCallState
+  level: number
+  /** 用户实时字幕（ASR partial）：未定稿，渲染成虚线气泡。 */
+  partialText: string
+  /** AI 当前正在说的完整文本（delta 累积）：未定稿，与已提交气泡同形。 */
+  assistantText: string
+  /** 已提交的对话（与页面同一真源），字幕开启时按左右气泡呈现。 */
+  messages: CallTranscriptMessage[]
+  elapsedMs: number
+  degraded: boolean
+  error: string | null
+  sceneName: string
+  aiRoleName: string
+  subtitlesOn: boolean
+  /** 慢网轻提示：ASR 久无 final 或回合请求超时阈值后展示，不改变状态机。 */
+  slowHint: boolean
+  onToggleSubtitles: () => void
+  onHangup: () => void
+  /** 切回打字：暂停通话（保留会话），不是挂断。 */
+  onUseTyping: () => void
+}
+
+export default function CallOverlay(props: CallOverlayProps): JSX.Element
+```
+
+**行为要点（改动前必须知道）**
+- 状态文案只保留 7 种（`STATUS_TEXT`）：`idle/connecting → 正在接通`、`listening/userSpeaking → 正在听`、`thinking → 思考中`、`speaking → 说话中`、`reconnecting → 重连中`、`closing/ended → 正在挂断`、`degraded → 连接受限`。新增状态必须同时补这张表，否则类型检查会失败——这是有意为之。
+- 字幕区**只读 `messages`**：`assistantText` 只用于判断「回复是否已开始出字」（`streamingStarted`），不参与渲染。原因：delta 阶段正文已经写进 `messages` 的临时消息，再读 `assistantText` 会让同一条回复出现两个气泡。
+- 键位：Esc 挂断、空格切换字幕，均在 capture 阶段拦截（避免按钮聚焦时空格被当成点击）。
+- `zIndex: 100` 是内联样式：全局 tabbar 是 `z-50` 且后渲染，必须压过它。
+
+**何时复用它**
+- 任何需要「沉浸式全屏通话」的页面。当前只有 `practice/chat/page.tsx:796` 在用。
+- AI 对话要接通话时，直接复用，不要新建一套 Overlay。
+
+**反例**
+- 不要在 Overlay 内部 `useVoiceCall()` 或 `adapter.start()`：会话会被卸载路径误杀，且无法与文字练习共享同一份 `conversation-store`。
+- 不要在 Overlay 里放「继续语音」入口：`onUseTyping` 会立刻卸载 Overlay，那个按钮永远不可达。继续语音的入口在页面的输入栏（`inputMode === 'text'` 时）。
+- 不要自己 `scrollIntoView` 到字幕底部之外的地方，也不要改字幕容器为 `flex-col-reverse`——底部锚点 `subtitlesEndRef` 与滚动逻辑是一对。
+
+---
+
+## L3 组合容器与 chat 能力层（已落地）
+
+> 本节描述的是**已经写进仓库、且已被页面 import** 的文件（`ActiveChatView` 与 `AIDialogueStage` 都已接上）。接入位置见「已知重复与迁移中目标」；容器内部契约与页面无关，改之前先读 `stage/index.ts` 的文件头。
+
+### 7. `src/components/chat/stage/`（`ChatSurface` / `InputDock` / `ConversationStage`）
+
+**统一导出**：`src/components/chat/stage/index.ts` 具名导出三个组件与三个 Props 类型（`ChatSurface`、`InputDock`、`ConversationStage`）。
+
+**职责**：只排布局。容器里出现「第几轮」「上限」「是否达成目标」这类词，说明业务漏进来了；页面里出现「滚动到底」「打字指示要不要让步」这类词，说明布局语义漏上去了。这条判据写在 `index.ts` 的文件头，改这三个组件前先读它。
+
+```ts
+export interface ChatSurfaceProps {
+  messages: UiMessage[]
+  /** 单条消息的渲染器：由上层注入 AiMessage / UserMessage */
+  renderMessage: (message: UiMessage) => ReactNode
+  /** 是否正在生成回复：驱动 data-generating 与打字指示 */
+  isStreaming?: boolean
+  /** 语音识别中的临时文本；有值且 isCapturing 时显示草稿气泡 */
+  interimTranscript?: string
+  /** 录音中或收尾识别中：草稿气泡的显示条件之一 */
+  isCapturing?: boolean
+  /** 空态文案（各页措辞不同，但"空列表要说话"这一点相同） */
+  emptyHint?: string
+  /** 列表末尾的补充内容：完成卡片、总结卡等 */
+  footerSlot?: ReactNode
+  className?: string
+}
+
+export interface InputDockProps {
+  /** 输入栏本体：按住说话 / 键盘输入 */
+  input?: ReactNode
+  /** 状态行（居中）：如「第 3 / 7 轮」。不传则整行不渲染 */
+  leading?: ReactNode
+  /** 状态行右侧的入口（如语音通话）：绝对定位在行右端 */
+  voiceEntry?: ReactNode
+  /** 收束提示：有值时替换输入栏本体（轮次到顶时输入已不可能生效） */
+  notice?: ReactNode
+  /** 直接透传给 AudioInputBar 的输入态与回调（不传 input 时生效） */
+  inputBarProps?: Omit<AudioInputBarProps, 'className'>
+  className?: string
+}
+
+export interface ConversationStageProps {
+  /** 顶部区域：返回键 + 标题等，由页面决定内容与高度 */
+  headerSlot?: ReactNode
+  /** 消息区之上的可选卡片（如 AI 对话的目标覆盖卡） */
+  goalSlot?: ReactNode
+  /** 主体：通常是 <ChatSurface> */
+  children: ReactNode
+  /** 贴底输入区：通常是 <InputDock> */
+  inputSlot?: ReactNode
+  /** 覆盖层：通话全屏、分析弹层等，渲染在骨架之上但不参与布局 */
+  overlaySlot?: ReactNode
+  className?: string
+}
+```
+
+**三个容器各自承担哪条「固有语义」**
+
+| 容器 | 收进容器的判断 | 为什么不能留给页面 |
+|------|----------------|--------------------|
+| `ChatSurface` | 空列表空态；流式占位气泡不渲染（改由 `TypingBubble` 表达，二者互斥）；草稿气泡与定稿消息同区不同样式；`data-generating` 机器可读信号；**自动滚动**（内部 `useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true })`） | 两页曾各修一次同一个坑：一处漏 `data-generating` 让 E2E 抓到半句话，一处漏互斥让同一条回复出现两个对话框；滚动宿主也只有这里知道（列表挂在 `overflow-y-auto` 容器而非 window），交给页面就会重演「一个用 scrollTop、一个用 scrollIntoView」 |
+| `InputDock` | 状态行有无决定整行是否渲染；`notice` 替换而非叠加输入栏 | 用布尔开关（`isPractice`/`showRound`）表达差异，明天就会多出「要不要显示通话」「要不要显示目标」，组件最后变成两张页面的并集 |
+| `ConversationStage` | `flex-1 min-h-0` 主体（否则内部 `overflow-y-auto` 永不触发，长对话把输入区顶出视口） | 这是移动端聊天最常见的布局事故，属于骨架职责，不该每页复制一遍 |
+
+**何时复用它**：新写任何对话页。`renderMessage` 注入单条消息组件（AI 用 `AiMessage`、用户用 `UserMessage`），`InputDock` 用插槽表达轮次与通话入口。
+
+**滚动不需要页面操心**：`ChatSurface` 自己调用 `useAutoScroll` 并固定 `container: true`（它知道宿主是 `overflow-y-auto` 容器）。页面**不要**再挂第二个 `useAutoScroll`，也不要自己 `scrollIntoView`——那会把「用户正在读历史时不打扰」这条判据拆成两份。
+
+**反例**
+- 不要给 `ChatSurface` 传「是否要显示打字指示」这类开关：它由 `isStreaming + 是否存在空 assistant 占位` 推导，多一个开关就会多一种互相矛盾的状态。
+- 不要用 `InputDock` 的 `leading` 承载非状态内容（如目标卡）：它固定居中且行高很小。
+- 不要绕过 `ConversationStage` 自己写 `<div className="flex flex-col">` 骨架：`min-h-0` 一旦漏掉，滚动就失效。
+
+---
+
+### 8. `src/lib/chat/types.ts`（`UiMessage` / `TurnResult`）
+
+**职责**：界面层唯一消息模型与「一轮结论」的统一形状。三种历史消息（`ConversationMessage` / open-test `Message` / AI 对话 `ChatMessage`）只在这里做一次映射。
+
+```ts
+export type MessageTone = 'default' | 'hint' | 'goal'
+
+export interface UiMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  tone?: MessageTone
+  audioUrl?: string
+  audioUrls?: string[]
+  recordingUrl?: string
+  pronunciationAssessment?: PronunciationAssessmentResult
+  utteranceAnalysis?: UtteranceAnalysis
+  isAnalyzing?: boolean
+  /** 已排队：对方回应落地后自动触发分析（此时还没有结论）。 */
+  pendingAnalysis?: boolean
+  /** 这条回复还在流式输出中。 */
+  streaming?: boolean
+  timestamp?: number
+}
+
+export interface TurnResult {
+  text: string
+  complete: boolean
+  /** 服务端自报的完成标记（仅 open-test 协议有，与 isEnd 语义不同）。 */
+  serverComplete?: boolean
+  /** 已覆盖的功能点 id（仅目标驱动协议有）。 */
+  coverage?: string[]
+  nextFocus?: { id: string; hint: string }
+  evaluation?: EvaluationResult
+}
+
+export function toUiMessage(message: ConversationMessage): UiMessage
+export function toUiMessage(message: OpenTestMessage): UiMessage
+export function toUiMessage(message: ChatStageMessage): UiMessage
+export function toUiMessages(
+  messages: readonly (ConversationMessage | OpenTestMessage | ChatStageMessage)[],
+): UiMessage[]
+```
+
+**为什么 `streaming` 必须由消息自己携带**：用 `text.trim() === ''` 推断「还在说」，第一个 delta 一到就变成 false，同一条回复在上屏过程中半程没有生成指示——E2E 抓到的正是半句话。
+
+**边界**：本文件不 import 任何 `src/app/**`。两条来源链路用镜像接口（`OpenTestMessage` / `ChatStageMessage`）表达，由单测锁定字段对齐；能力层反向依赖页面会让分层失效。
+
+**反例**：不要在页面里另写一套 `{ content | text }` 映射——这正是「有文字没译文」「重听只播第一句」这类随机缺陷的来源。
+
+---
+
+### 9. `src/lib/chat/transports.ts`（协议适配）
+
+**职责**：两条链路真正不同的只有两件事——请求体字段名、done 事件字段名。把它们收在一个文件，页面只剩「什么时候发、拿到之后按业务怎么用」。
+
+```ts
+export interface TurnTransport<TDone> {
+  request: (signal: AbortSignal) => Promise<Response>
+  parseDone: (data: TDone) => TurnResult
+}
+
+export function openTestTransport(options: OpenTestTransportOptions): TurnTransport<OpenTestDone>
+// POST /api/open-test/continue；parseDone: message→text, isEnd→complete, isComplete→serverComplete
+
+export function goalDialogueTransport(
+  options: GoalDialogueTransportOptions,
+): TurnTransport<GoalDialogueDone>
+// POST /api/sub-scenes/[subSceneId]/ai-dialogue；parseDone: aiMessage→text, isComplete→complete,
+// coveredQaIds→coverage, nextFocus, evaluation
+```
+
+**边界**：不做任何业务判定。`isEnd` 是否等价于「轮次到顶」、`evaluation` 是否算分，都属于 L4；适配器只保证「协议说什么就传什么」。`request` 接收 `AbortSignal` 而不是自建 controller——中止的生命周期在 Hook 手里。
+
+**反例**：不要在页面里 `fetch` 后自己 `JSON.parse` done 再拼 `TurnResult`：字段语义（`isEnd` vs `isComplete`）的差别只有这里有记录。
+
+---
+
+### 10. `src/lib/chat/useChatStreamTurn.ts`
+
+```ts
+export interface ChatStreamTurnOptions<TDone> {
+  request: (signal: AbortSignal) => Promise<Response>
+  /** 朗读流水线；不传/{null} 表示只打字机上屏 */
+  narration?: SegmentCapableNarration | Narration | null
+  /** 每个 delta 到达时回调累积全文；也是打字机唯一的驱动口 */
+  onText: (fullText: string) => void
+  onSegments?: (urls: readonly string[]) => void
+  /** 解释 done 载荷。协议差异全部收敛在 transports.ts */
+  parseDone: (data: TDone) => TurnResult
+}
+
+export interface ChatStreamTurn {
+  /** 跑一轮；被 abort 时返回 null（中止是用户意图，不是错误）；失败/无 done 事件抛 Error */
+  run: () => Promise<TurnResult | null>
+  abort: () => void
+  isStreaming: boolean
+}
+
+export function useChatStreamTurn<TDone>(options: ChatStreamTurnOptions<TDone>): ChatStreamTurn
+```
+
+**关键不变量**
+- **同一轮只允许一条流**：`run()` 开头会 abort 上一条——并发两条会让打字机互相覆盖，且 done 归属无法确定。
+- **卸载必 abort**：cleanup 里 `abortRef.current?.abort()`，避免切页后继续读流、继续合成、继续 setState。
+- **无朗读时不另写 SSE**：`createTextOnlyNarration` 把 delta 累加成全文，让「有朗读/无朗读」走同一条 `runStreamingNarration` 路径。
+- **done 全文是权威定稿**：流末尾可能丢半个 chunk，所以 `parseDone` 之后要再 `onText(result.text)` 覆盖一次。
+- **只 delta 没有 done 视为失败**（抛错）：半截文本会让对话带着残缺继续。
+
+**反例**：不要把 `request`/`onText` 直接放进依赖数组去驱动 `run` 的身份——它们是每次渲染的新闭包，会让调用方 effect 反复触发；Hook 内部已用 ref 保存。
+
+---
+
+### 11. `src/lib/chat/useTurnAnalysis.ts`
+
+```ts
+export type AnalysisDecision = 'analyze' | 'reuse' | 'skip'
+export function decideAnalysis(message: {
+  role?: 'user' | 'assistant'
+  utteranceAnalysis?: UtteranceAnalysis
+}): AnalysisDecision
+
+export async function analyzeCompletedTurn(input: {
+  messages: readonly AnalysisMessageView[]
+  targetId: string
+  context: DialogueContext
+  patch: (id: string, patch: { utteranceAnalysis?: UtteranceAnalysis; isAnalyzing?: boolean }) => void
+  getPronunciation?: (message: AnalysisMessageView) => Promise<{
+    pronunciation?: UtteranceAnalysis['pronunciation']
+    recordingUrl?: string
+  } | null>
+}): Promise<UtteranceAnalysis | null>
+
+export function useTurnAnalysis(options: {
+  context: DialogueContext
+  getMessages: () => readonly AnalysisMessageView[]
+  patchMessage: AnalyzeCompletedTurnInput['patch']
+  getPronunciation?: AnalyzeCompletedTurnInput['getPronunciation']
+}): {
+  analyze: (messageId: string) => Promise<UtteranceAnalysis | null>
+  isAnalyzing: (messageId: string) => boolean
+}
+```
+
+**幂等口径（`decideAnalysis` 是唯一闸门，三个分支必须有单测）**
+
+| 输入 | 结论 | 理由 |
+|------|------|------|
+| `role !== 'user'` | `skip` | AI 的台词没有「该不该这么说」，请求等于花钱买空结论 |
+| 无 `utteranceAnalysis` | `analyze` | 第一次分析，或上次请求失败没写回 |
+| `utteranceAnalysis.evaluated === false` | `analyze` | 上次没算出结论，允许重试 |
+| 其余（已有真实结论） | `reuse` | 直接复用，不重复请求 |
+
+**顺序不可调**：先 `getPronunciation`（音频是瞬时资源，采集那一刻就该送评估），再 `analyzeUtterance`（文本要等对方回应落地才有判据），最后 `attachPronunciation` 合并并一次 `patch`。失败不写回——「没拿到结论」不能被缓存成永久结论。
+
+**并发去重**：`inflightRef` 按 messageId 存 Promise，连点两次只发一次请求（用 ref 而非 state，因为要在同一同步块立刻生效）。
+
+**反例**：不要在页面里再判一次「有没有结论」——两处判据必然漂移，漂移的代价是重复计费。
+
+---
+
+### 12. `src/lib/chat/useMessageReplay.ts`
+
+```ts
+export type ReplaySource = { kind: 'sequence'; urls: string[] } | { kind: 'text'; text: string }
+export function selectReplaySource(message: ReplayableMessage): ReplaySource
+
+export function useMessageReplay(options: {
+  playSequence: (urls: readonly string[], owner: string) => void
+  speak: (text: string, owner: string) => Promise<void> | void
+}): {
+  replay: (message: ReplayTarget) => Promise<void>
+  playingId: string | null
+  loadingId: string | null
+}
+```
+
+**来源优先级（唯一规则，不允许调用方各自判断）**：`audioUrls` → 按序播现成录音 → `audioUrl`（单段，开场白由 initiate 给） → 只有 `text` 才现合成兜底。重听问的是「这条回复原来是什么声音」，不是「再念一遍这段文字」；按文本重合成既重复付费，又可能因切句边界/参数变化听起来不一样。
+
+**反例**：不要在这里对 `urls` 重新排序——分段清单已由合成侧按 `seq` 落位，重排等于替合成侧猜语义。
+
+---
+
+### 13. `src/lib/chat/useTranslation.ts`
+
+```ts
+export function useTranslation(options: { request?: (text: string) => Promise<string> } = {}): {
+  translate: (text: string, id: string) => Promise<string | null>
+  toggle: (text: string, id: string) => Promise<boolean>
+  translations: Record<string, string>
+  translatingId: string | null
+  isTranslated: (id: string) => boolean
+}
+```
+
+**三条行为约定**：按 id 缓存（同一条只翻一次）；再点收起（缓存仍在，重开不重新请求）；失败不写缓存并返回 `false`（把失败当成功会让气泡显示空译文）。所有「要不要发请求」的判断读 ref 而不是 state——setState 的 updater 不同步执行，靠它决定流程等于让判断晚一拍，连点两次就发两次请求、扣两次费用。
+
+**反例**：不要用数组下标做译文键：列表一变（插入系统提示、流式占位落地）译文就串到别的气泡上。
+
+---
+
+### 14. `src/lib/chat/useAutoScroll.ts`
+
+```ts
+export function useAutoScroll(
+  ref: RefObject<HTMLElement | null>,
+  deps: readonly unknown[],
+  options?: { container?: boolean; enabled?: boolean; behavior?: ScrollBehavior },
+): void
+```
+
+**两种宿主，一份行为**：`container: false`（默认）把 `ref` 当底部哨兵、滚 `window`；`container: true` 把 `ref` 当滚动容器自己滚。**跟随判据是「距底部 ≤ 64px」**（`STICK_THRESHOLD_PX`），不是像素级相等——用户往上翻历史时，新消息不该把他拽回底部。
+
+**反例**：不要在页面里裸写 `scrollIntoView`：两页各写一种，于是「到底了吗」没有统一答案，也各自漏掉「用户正在读历史」这个边界。
+
+---
+
+### 15. `src/lib/chat/message.ts`
+
+```ts
+export function newMessageId(): string
+```
+
+消息的不可变身份（`'m' + Date.now().toString(36) + '_' + seq.toString(36)`）。列表、译文、播放态全部按 id 索引。**反例**：用数组下标当 key，插入/删除后第 N 条的身份会变成「新第 N 条」，React 复用它的 DOM 与状态——表现为译文串到别的气泡、动画乱播。
+
+---
+
+## L1 能力 Hook
+
+### 16. `src/hooks/useSpeechRecognition.ts`（1299 行，**只允许调用，不重写**）
+
+**职责**：麦克风采集 + 语音识别的唯一入口。内部按能力自动选三条路径：浏览器原生 `SpeechRecognition`、服务端流式 ASR（`streaming-asr`）、发音评估（`/api/speech/pronunciation-assessment`）。
+
+```ts
+export interface UseSpeechRecognitionOptions {
+  onResult: (transcript: string) => void
+  onError?: (error: string) => void
+  lang?: string
+  /** 收尾窗口（毫秒），默认 800：ASR 判完一句后，再等多久没有下一句就认为这轮说完了 */
+  silenceTimeout?: number
+  /** 云端 ASR 自身的断句阈值（毫秒），默认 400，直传 Speech_SegmentationSilenceTimeoutMs */
+  asrEndpointMs?: number
+  maxRecordingTime?: number
+  /** 是否启用发音评估模式 */
+  enablePronunciationAssessment?: boolean
+  /** 发音评估的目标文本 */
+  referenceText?: string
+  /** 发音评估结果回调 */
+  onPronunciationResult?: (result: PronunciationAssessmentResult) => void
+  /** 捕获到的 16kHz Int16 PCM 音频回调（供外部做发音评估/分析） */
+  onAudioCaptured?: (pcmBlob: Blob, transcript: string, playableUrl?: string, sampleRate?: number) => void
+}
+
+export interface UseSpeechRecognitionReturn {
+  isSupported: boolean
+  isRecording: boolean
+  isRecognizing: boolean
+  /** 本轮实际使用的采集/识别模式：'native' | 'streaming' | 'assessment' */
+  recordingMode: 'native' | 'streaming' | 'assessment'
+  interimTranscript: string
+  startRecording: () => Promise<void>
+  stopRecording: () => void
+  error: string | null
+  audioLevel: number
+  browserCompatibility: BrowserCompatibility
+  permissionStatus: PermissionStatus
+  checkPermission: () => Promise<PermissionStatus>
+  requestPermission: () => Promise<boolean>
+  useAzureFallback: boolean
+  pronunciationResult: PronunciationAssessmentResult | null
+  isAssessing: boolean
+  recordingUrl: string | null
+  isPlaying: boolean
+  playRecording: () => void
+  pauseRecording: () => void
+}
+```
+
+**顺序保证：`onAudioCaptured` 一定在 `onResult` 之前，且在同一个同步栈内**
+
+`commitStreaming()`（约 1036–1070 行）的顺序是：
+
+```ts
+const pcmBytes = live ? live.takePcmBytes() : new Uint8Array(0)
+if (pcmBytes.byteLength > 0) {
+  pcmBlob = pcmBytesToBlob(pcmBytes)
+  playableUrl = URL.createObjectURL(pcmBytesToWav(pcmBytes, rate)) // 同步打包
+  setRecordingUrl(playableUrl)
+}
+onAudioCapturedRef.current?.(pcmBlob, trimmed, playableUrl, rate)  // 先：音频就绪
+onResultRef.current(trimmed)                                        // 后：文本交给业务层
+```
+
+为什么必须这样：调用方按识别文本建索引取 PCM（`practice/chat/page.tsx` 的 `audioByTextRef`；AI 对话已改为按消息 id 的 `audioByMessageIdRef`，取用即删），若先 `onResult` 再异步补音频，业务层查的时候映射还没写入 → 该句永远没有发音评估，下一句才把上一句的音频塞进去（错位）。**调用方不得用 `setTimeout`/`queueMicrotask` 去「修复」顺序**，顺序是生产侧保证的。
+
+**`enablePronunciationAssessment` 的两种分支**
+
+| 分支 | 条件 | 行为 |
+|------|------|------|
+| 发音评估模式 | `enablePronunciationAssessment && referenceText` | 录完整段 PCM → `requestPronunciationAssessment` 一次拿 `{success, recognizedText, assessment}`；成功后先 `onPronunciationResult`，再 `onResult(recognizedText)` + `onAudioCaptured`；`isAssessing` 为 `true` |
+| 普通识别模式 | 其余情况 | `POST /api/speech/recognize`（FormData: audio + sampleRate）；成功后 `onResult(result.transcript)` + `onAudioCaptured`；`isRecognizing` 为 `true` |
+
+补充：只要注册了 `onAudioCaptured`，即使 `enablePronunciationAssessment` 为 false 也会走服务端流式（`needsAudioRef`），因为拿整段 PCM 需要服务端流式路径。所以「要不要音频」与「要不要就地评估」是**两个独立开关**——AI 对话正是「要音频、不要就地评估」。
+
+**何时复用它**
+- 任何要麦克风的地方。**对话类页面不要再直调本 hook**——它们已经统一经 `useVoiceTurn`（本 hook 现在的唯一内部调用点：`useVoiceTurn.ts:209`）。当前直调 4 处：`PracticeStage.tsx:436`、`SpeakingPractice.tsx:284`、`SpeakingPracticeEmpty.tsx:282`、`test-speech/page.tsx:50`。
+- 需要「说一句 → 拿文本 + 拿音频 + 拿发音分」时，一次调用就能拿齐，不要自己写 `getUserMedia`。
+
+**反例**
+- 不要为了「显示引擎标签」去读 `useAzureFallback`：它只表达「原生引擎不可用」，与实际分支可以不一致。要看真实模式请用 `recordingMode`。
+- 不要在页面里再建第二个 `AudioContext` 算电平：`audioLevel` 已由内部复用同一路 `MediaStream` 产出，二次采集会多占一路麦克风。
+- 不要在 `onResult` 里 `await` 网络请求再继续：该回调在收尾同步栈内，阻塞会拖住 `finish()`。
+
+---
+
+### 17. `src/lib/chat/useVoiceTurn.ts`
+
+**职责**：语音轮次的机制层——采集 → 归档 → 一句只评估一次 → 释放。改造前两个页面各写一份 `Map<key, pcm>` 与「取用即删」，真正不同的只有两件事，都留在页面：**键是什么**、**参考表达从哪来**。其余收在这里，否则两边迟早写歪（历史事实：AI 对话曾因按文本查找而把同一段音频评估两次）。
+
+```ts
+export interface CapturedAudio {
+  pcmBlob: Blob
+  playableUrl?: string
+  /** 采集实际采样率：评估接口必须按它解释 PCM，否则时长/音高整体失真。 */
+  sampleRate?: number
+}
+
+export interface VoiceTurnBuffer {
+  capture(audio: CapturedAudio, key?: string): void
+  bindPending(key: string): CapturedAudio | null
+  /** 取用即删：同一 key 只可能取到一次。 */
+  take(key: string): CapturedAudio | undefined
+  clear(): void
+  size(): number
+}
+
+export function createVoiceTurnBuffer(): VoiceTurnBuffer
+
+export async function assessCapturedOnce(
+  buffer: VoiceTurnBuffer,
+  key: string,
+  input: {
+    transcript: string
+    references?: string[]
+    assess: (input: PronunciationAudioInput) => Promise<PronunciationResult | null>
+    isAlive?: () => boolean
+  },
+): Promise<PronunciationResult | null>
+
+export interface VoiceTurn {
+  captured: VoiceTurnBuffer
+  assessOnce: (
+    key: string,
+    input: { transcript: string; references?: string[] },
+  ) => Promise<PronunciationResult | null>
+}
+
+export interface UseVoiceTurnOptions {
+  lang?: string
+  /** 键语义必须显式声明，没有默认值。 */
+  captureKey: 'transcript' | 'pending'
+  onTurn: (text: string, turn: VoiceTurn) => void
+  onError?: (error: string) => void
+  enablePronunciationAssessment?: boolean
+}
+
+export function useVoiceTurn(options: UseVoiceTurnOptions): {
+  voice: VoiceTurn
+  isSupported: boolean
+  isRecording: boolean
+  isRecognizing: boolean
+  isAssessing: boolean
+  interimTranscript: string
+  audioLevel: number
+  startRecording: () => void
+  stopRecording: () => void
+}
+```
+
+**三条不变量（写死在本文件，不给开关）**
+
+| 不变量 | 具体行为 | 破坏后的现象 |
+|--------|----------|--------------|
+| 取用即删 | `take(key)` 取到后立刻从表里删掉，同一 key 第二次取返回 `undefined` | 同一句话的第二遍拿到第一遍的录音，评估结果与这次发音对不上，而接口仍返回 200——静默错误最难发现 |
+| 采集先于消费 | `capture` 只做同步写入，绝不排微任务 | 排了微任务，AI 对话在 `bindPending` 时拿到空音频，整句没有发音评估 |
+| 卸载即清空 | cleanup 里把存活标记置 false 并 `clear()` 缓冲，在途评估结果直接丢弃 | 页面会写回一条已经离开的消息，React 侧表现为对已卸载组件 patch |
+
+**两页的键语义差异（唯一真正的分叉，必须显式声明）**
+
+| 页面 | `captureKey` | 归档时机 | 取用方式 |
+|------|--------------|----------|----------|
+| 自主练习 `practice/chat/page.tsx:322` | `'transcript'` | 采集时已知道这一句的文本，直接按 transcript 归档 | `voice.assessOnce(transcript, { transcript })`（`:212`），用识别文本自对齐 |
+| AI 对话 `AIDialogueStage.tsx:190` | `'pending'` | 音频先到、消息后建，先挂 pending | `voice.captured.bindPending(userMessage.id)`（`:392`）钉到消息 id，再由 `voice.assessOnce(message.id, { transcript, references })`（`:255`）取用，`references` 来自已覆盖功能点的目标句 |
+
+`captureKey` **没有默认值**：给默认值会让两个页面在不知情的情况下共用一种键，而键语义正是两者唯一真正的差异。
+
+**何时复用它**：任何「说一句 → 拿文本 → 顺带拿发音分」的页面。页面只声明键语义与 `references` 来源，其余机制收在 hook 里。
+
+**反例**
+- 不要在页面里再写一份 `Map<pcmBlob>` / `pendingAudioRef` / `audioByTextRef` / `audioByMessageIdRef`：那就是抽出本 hook 之前的形态，两页各写一份的代价已经出现过一次。
+- 不要在页面里直接调 `assessPronunciationFromAudio`：会绕过「取用即删」，同一句重听一次就多一次计费。
+- 不要把 `enablePronunciationAssessment` 当成「要不要评估」的开关：它只影响识别引擎是否走服务端录音路径以拿到 PCM，是否真的评估由页面调不调 `assessOnce` 决定。两页取值相反（练习页 `true`、AI 对话 `false`）而都在评估，正是这个原因。
+
+---
+### 18. `src/hooks/useVoiceCall.ts`
+
+**职责**：把通话适配器（`PracticeCallAdapter`）的事件流映射成可渲染状态。React 只做「订阅 + 映射」，不参与通话决策；唯一事实源是适配器。
+
+```ts
+export type VoiceCallState = CallState
+// CallState = 'idle' | 'connecting' | 'listening' | 'userSpeaking' | 'thinking'
+//           | 'speaking' | 'reconnecting' | 'suspended' | 'closing' | 'ended' | 'degraded'
+
+export type CallTranscriptMessage = PracticeMessage
+export type VoiceCallProfile = Omit<PracticeCallStartOptions, 'onEvent'>
+
+export interface UseVoiceCallResult {
+  state: VoiceCallState
+  level: number
+  partialText: string
+  assistantText: string
+  messages: CallTranscriptMessage[]
+  error: string | null
+  degraded: boolean
+  limitReached: boolean
+  slowHint: boolean
+  elapsedMs: number
+  active: boolean
+  start: (profile: VoiceCallProfile, conversation?: ConversationStore) => Promise<void>
+  hangup: () => void
+  /** 切回打字：释放麦克风与 ASR，但保留通话会话，可用 resume 回来。 */
+  suspend: () => void
+  resume: () => void
+  reset: () => void
+}
+
+export function useVoiceCall(): UseVoiceCallResult
+```
+
+**状态机与页面持有边界**
+
+```
+idle ──start()──▶ connecting ──▶ listening ⇄ userSpeaking
+                                   │            │
+                                   ├──▶ thinking ──▶ speaking ──▶ listening
+                                   ├──▶ suspended ──resume()──▶ listening
+                                   └──▶ closing ──▶ ended
+任意态 ──error(scope=audio|asr)──▶ degraded
+```
+
+- **会话只在 `start()` 回调里创建**，render 期零副作用。
+- **页面持有**：`conversation-store` 引用由 `start(profile, conversation)` 透传，本层只保存引用、不读快照、不写入——避免缓存出陈旧的 messages/round。
+- **卸载必须收敛**：`useEffect` cleanup 会退订、hangup、清掉 hangup/suspend 定时器。
+- `suspend()` 保持 `activeRef = true`：会话还活着，只是没有麦克风。若置 false，页面再点「语音通话」会重开一整通（重播开场、丢当前回合）。
+- `SUSPEND_TIMEOUT_MS = 90_000`：暂停超时自动挂断，避免长期占麦；定时器用闭包捕获 adapter 做代次隔离（StrictMode 下上一代的定时器不得挂断新通话）。
+- `level` 是**状态包络**，不是真实电平：适配器不转发 rms，UI 用 `state` 驱动 6 根竖条。不要为此另开 `AnalyserNode`。
+
+**何时复用它**
+- 需要「全屏语音通话」时：页面 `useVoiceCall()` + `<CallOverlay {...voiceCall} />`，参考 `practice/chat/page.tsx:135,787`。
+
+**反例**
+- 不要把通话消息与页面消息各存一份：`hangup` 后应以 `event.report.messages` 整体替换并并入页面真源，否则同一句话在报告与列表里各有一份。
+- 不要在 `CallOverlay` 内部调用本 hook（会话会被 StrictMode 的模拟卸载杀掉）。
+- 不要用 `level` 做任何业务判定（它是动画包络）。
+
+---
+
+### 19. `src/lib/scene-learning/useVoicePractice.ts`
+
+**职责**：语音练习能力层——朗读（单条 / 句子级流式 / 分段重听）与发音评估。两个练习共用同一个 hook，行为完全一致；覆盖判定、证据核实等编排逻辑不进这里。
+
+```ts
+export function useVoicePractice(profile: SpeechProfile = {}): {
+  /** 播放服务端已生成音频的 AI 回复（单条）。 */
+  playUrl: (audioUrl: string, id: string, rate?: number) => void
+  /** 文本 → TTS 合成 → 自动播放（未预生成音频的链路）。 */
+  speak: (text: string, id: string, rate?: number) => Promise<void>
+  /** 按序播放一条消息已合成好的分段录音（重听），完全不碰合成。 */
+  playSequence: (urls: readonly string[], id: string) => void
+  /** 启动句子级流式朗读流水线，返回 Narration 控制器交给 runStreamingNarration 驱动。 */
+  startStreaming: (
+    onText: (fullText: string) => void,
+    options?: {
+      onSegments?: (urls: readonly string[]) => void
+      owner?: string
+    },
+  ) => Narration
+  stop: () => void
+  /** 发音评估：references 为空时用识别文本自对齐，有值时按跟读目标对齐。 */
+  assess: (input: PronunciationAudioInput & { references?: string[] }) => Promise<
+    Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null
+  >
+  playingId: string | null
+  loadingId: string | null
+}
+
+// SpeechProfile 来自 ./tts-client，此处复用而非重定义：
+//   voice?: string; difficultyLevel?: DifficultyLevel
+```
+
+**四个播放入口各自负责什么（选错就是「重听只有第一句」这类 bug）**
+
+| 入口 | 何时用 | 是否合成 | 身份（key / owner） |
+|------|--------|----------|---------------------|
+| `playUrl(url, id, rate)` | 服务端已给 `audioUrl`（如开场白） | 否 | `key = owner = id` |
+| `speak(text, id, rate)` | 只有文本、没有预生成音频 | 是（`ensureSpeechUrl`，命中缓存不再请求） | `key = owner = id` |
+| `startStreaming(onText, { owner, onSegments })` | LLM 流式回复，边出字边朗读 | 是（逐句并发合成，上限 3） | `key = owner + ':' + playSeq`，`owner` 恒定 |
+| `playSequence(urls, id)` | 消息已持有 `audioUrls`，点重听 | **否** | `key = id + ':' + index`，`owner = id` |
+
+**为什么 key 与 owner 必须分开**：`speech-player` 用 `owner` 判 toggle（同一条消息正在播 → 再点=停），用 `key` 判「这是不是一个新播放实例」。一条消息切成多段 mp3 时，每段要有独立 key 才能各播各的；但它们整体只归属同一条消息。用 key 当 UI 身份，多段播放期间界面就永远对不上——这正是「点了没反应」的由来。
+
+**profile 必须由页面显式传入**：难度决定语速，属于「这次练习的属性」而不是文本属性。`useVoicePractice({ difficultyLevel })` 一路传到合成请求与缓存键（`speechProfileKey`），缺了它切难度会命中旧语速的音频。
+
+**挂载即预热**：`useEffect(() => void warmUpSpeech(voice), [voice])`。Azure 合成耗时几乎全在握手（首包 1.3–7.7s，复用连接 0.27–0.47s），页面刚打开是纯空档。
+
+**何时复用它**
+- 任何「AI 说一句 / 说一段 / 让用户重听 / 给用户打发音分」的场景。
+
+**反例**
+- 不要在页面里 `new Audio(...)` 播 AI 语音：会绕过 `GlobalAudioController` 的全局互斥与 `speech-player` 的缓存，导致两段声音叠放、同一句反复合成。
+- 不要在 `startStreaming` 之外自己切句再逐句 `speak`：并发度、乱序重排、abort 语义都在 `createNarration` 里，自己拼必然漏掉其中一条。
+- 不要把 `onSegments` 的结果丢掉：丢掉的直接后果是「重听只能听到第一句」，且下次重听会重新合成（重复付费）。
+
+---
+
+### 20. `src/lib/scene-learning/conversation/use-conversation-store.ts`
+
+**职责**：把 `ConversationStore` 接进 React（`useSyncExternalStore`）。快照引用稳定性由 store 保证。
+
+```ts
+export function useConversationStore(store: ConversationStore): {
+  snapshot: ConversationSnapshot
+  appendUser: (message: ConversationMessageInput) => ConversationMessage
+  appendAssistant: (message: ConversationMessageInput) => ConversationMessage
+  patch: (id: string, patch: Partial<ConversationMessage>) => void
+  reset: (init?: { messages?: ConversationMessage[]; maxRounds?: number }) => void
+  historyForLLM: () => Array<{ role: 'user' | 'assistant'; content: string }>
+  roundForRequest: () => number
+}
+```
+
+**何时复用它**：页面需要「消息 + 轮次」时。用 `useState` + 同名 ref 各存一份是本轮重构要消除的核心缺陷。
+
+**反例**：不要在页面再维护 `messagesRef` 镜像——`historyForLLM()` 与 `snapshot()` 已经是同一真源的两种视图。
+
+---
+
+## L0 纯能力层（scene-learning）
+
+### 21. `src/lib/scene-learning/speech-player.ts`
+
+**职责**：单条音频播放的唯一真源——合成 URL 缓存、全局播放互斥、播放状态归属。模块级状态（非组件 state），所以切页不丢缓存、不需要每个页面重写一份 `playAudio`。
+
+```ts
+export function getCachedSpeechUrl(text: string, profile?: SpeechProfile): string | null
+export async function ensureSpeechUrl(text: string, profile?: SpeechProfile): Promise<string | null>
+export function stopSpeech(): void
+export function isPlayingOwner(owner: string): boolean
+
+export interface PlayAudioOptions {
+  /** 播放实例身份：同一 key 再次播放视为 toggle 暂停。 */
+  key?: string
+  /** 界面归属身份：这条音频属于哪条消息 / 哪个条目。 */
+  owner?: string
+  rate?: number
+  onStateChange?: (playingOwner: string | null) => void
+  onDone?: () => void
+}
+
+export function playAudioUrl(url: string, options?: PlayAudioOptions): boolean
+export function resetSpeechPlayerForTest(): void
+```
+
+**owner 与 key 的身份区别**
+
+| 概念 | 回答的问题 | 默认值 | toggle 判据 |
+|------|-----------|--------|-------------|
+| `key` | 「这是不是同一个播放实例」 | `url` | 否 |
+| `owner` | 「这条音频属于哪个界面实体」 | `key` | **是** |
+
+`playAudioUrl` 的 toggle 判据是 `activeOwner === owner && activeAudio && !activeAudio.paused`：同一归属正在播 → `stopCurrentAudio()` 并返回 `false`（表示「本次没有开始播放」）。
+
+**为什么 toggle 必须能在启动队列之前问出来**：`isPlayingOwner(owner)` 是给 `playSequence` 用的。重听一条消息是「先建队列再播」，若等到 `playAudioUrl` 内部才判，队列的 `stopSpeech()` 早已把身份清掉，第二次点击就变成「从头再播一遍」而不是「停下来」。
+
+**缓存键**：`speechProfileKey(profile) + '\u0000' + text.trim()`——声音属性（音色 + 难度）+ 文本。难度不进键，切难度就会命中旧语速的音频。
+
+**何时复用它**：所有音频播放。包括用户自己的录音回放（`recordingUrl`）——同样应该走这里以获得互斥。
+
+**反例**
+- **不要 `new Audio(url)`**。页面侧已全部收敛：`ActiveChatView` / `TestAnalysis` / `UtteranceAnalysisSheet` 都改走 `playAudioUrl`。仅剩两处实现本体内部的实例化——`speech-player.ts:125`（本模块自己）与 `useSpeechRecognition.ts:1245`（录音回放自持），不要拿它们当页面范例。
+- 不要在这里做排队：多句按序播放是 `createNarration` / `createSpeechQueue` 的职责，本模块只管单条。
+
+---
+
+### 22. `src/lib/scene-learning/speech-queue.ts`
+
+**职责**：多段 URL 的按序调度（入队 / 自动接续 / 清空）。与 `speech-player` 的「怎么播」正交；纯逻辑 + 依赖注入，无 DOM 依赖。
+
+```ts
+export interface QueuePlayerOptions {
+  play: (url: string, onDone: () => void) => boolean
+  clearCurrent: () => void
+  /** 队列自然播完（待播为空且最后一段已结束）时调用一次。 */
+  onDrained?: () => void
+}
+
+export interface SpeechQueue {
+  enqueue: (url: string) => void
+  clear: () => void
+  size: () => number
+  isPlaying: () => boolean
+}
+
+export function createSpeechQueue(options: QueuePlayerOptions): SpeechQueue
+```
+
+**为什么需要 `onDrained`**：逐段回调只知道「这一段完了」，说不出「整条消息播完了」。上层要维持「这条消息正在播」这一个状态跨越所有分段，就必须有整体终点。
+
+**代数隔离**：`clear()` 会让 `generation++`，旧 `onDone` 回调因此失效——防止上一轮队列的迟到回调提前推进新队列。
+
+**何时复用它**：一条消息有多段音频需要连续播放时。当前 `useVoicePractice.playSequence` 与 `createNarration` 内部各建一个。
+
+**反例**：不要用 `await play(); await play()` 串行手写队列——没有 clear 语义，切页/打断后会继续播下一段。
+
+---
+
+### 23. `src/lib/scene-learning/streaming-narration.ts`
+
+**职责**：流式朗读编排层。把「LLM 文本流 → 句子 → TTS → 播放」的依赖方向固定下来：**合成并发（上限 3）、入队严格按句序**。
+
+```ts
+export interface NarrationOptions {
+  /** 一句文本 → 可播放 URL；返回 null 表示合成失败（跳过该句）。seq 是句子序号（从 0 起）。 */
+  synthesize: (sentence: string, seq: number) => Promise<string | null>
+  play: (url: string, onDone: () => void) => boolean
+  clear: () => void
+  onDrained?: () => void
+  /** 打字机上屏：参数是累积全文。 */
+  onText?: (fullText: string) => void
+  segmenter?: SegmenterOptions
+  /** 并行合成上限；1 等价于旧的串行行为。 */
+  maxConcurrent?: number
+}
+
+export interface Narration {
+  push: (chunk: string) => void
+  finish: () => Promise<void>
+  abort: () => void
+  isAborted: () => boolean
+}
+
+export function createNarration(options: NarrationOptions): Narration
+```
+
+**为什么合成必须并发**：实测单句合成耗时与本句播放时长同量级（短句 0.9–3.3s 合成 / 1.9s 播放，中句 1.1–3.7s / 2.7s，长句 2.0–7.7s / 5.4s）。串行时第 N 句只能在第 N-1 句合成完后才开始，余量只剩「播放时长 − 合成耗时」，Azure 首包抖动一吃就断流。并发后所有句子在文本到达时同时开始合成，第 1 句开播时后面几句通常已就绪。
+
+**并发带来的乱序如何解决**：`seq` 是入队顺序的唯一真源，`ready: Map<seq, url>` 做 reorder buffer，`flushInOrder()` 在缺口处停下等前一句。**任何按完成顺序记录的收集都会把第 2 句排到第 1 句前面。**
+
+**`DEFAULT_MAX_CONCURRENT = 3`**：一次 AI 回复通常 1–3 句；再高只会让服务端连接池排队，把首句挤到后面。
+
+**何时复用它**：任何「边出字边朗读」的流式回复。
+
+**反例**
+- 不要用 `synthesize` 的 `seq` 之外的下标（比如 `push` 计数）记录顺序：`push` 在 abort 后仍可能到达。
+- 不要跳过 `abort()` 直接切页面：`abort` 会清 waiting/ready/queue 并释放 `finish` 的等待者。
+
+---
+
+### 24. `src/lib/scene-learning/streaming-narration-client.ts`
+
+**职责**：客户端胶水——读 SSE 文本流、喂给 `Narration` 流水线、回调页面。只处理 React 生命周期，不重复实现切句/合成/播放。
+
+```ts
+export interface StreamCallbacks<T = { message: string; isEnd: boolean; isComplete?: boolean; round?: number }> {
+  onDone: (result: T) => void
+  onError?: (message: string) => void
+}
+
+export async function runStreamingNarration<T = { message: string; isEnd: boolean; isComplete?: boolean; round?: number }>(
+  response: Response,
+  callbacks: StreamCallbacks<T>,
+  narration: Narration,
+  signal?: AbortSignal,
+): Promise<void>
+```
+
+**事件契约**：`delta` 的 `event.data` 是**原始文本**（不是 JSON），直接 `narration.push(event.data)`；`done` 与 `error` 的 data 是 JSON，分别 `parseEventData` 后回调。流结束后 `await narration.finish()`；若 `signal.aborted` 则 `narration.abort()`。
+
+**何时复用它**：拿到任意 SSE `Response` 后驱动朗读。页面不再直接调用——统一经 `useChatStreamTurn`（`src/lib/chat/useChatStreamTurn.ts:77`）间接使用。
+
+**反例**：不要自己 `response.body.getReader()` + 手写 `\n\n` 切分——多字节中文会被 chunk 边界切断，见下一条。
+
+---
+
+### 25. `src/lib/scene-learning/sse-client.ts`
+
+**职责**：SSE 协议解析（纯函数 + 流读取）。HTTP chunk 会在任意位置切断文本，所以解析必须是有状态的：累积 buffer → 提取完整事件 → 保留残片。
+
+```ts
+export interface SSEEvent { event: string; data: string }
+export interface SSEParseResult { events: SSEEvent[]; rest: string }
+
+export function parseSSEChunk(buffer: string, chunk: string): SSEParseResult
+export async function readSSEStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: SSEEvent) => void,
+  signal?: AbortSignal,
+): Promise<void>
+export function parseEventData<T = unknown>(data: string): T | null
+```
+
+**实现要点**：`\r\n` 与 `\r` 先归一化为 `\n`，再按 `\n\n` 切事件；`:` 开头的行为心跳注释被忽略；流结束时 `decoder.decode()` 冲刷尾部被切断的多字节字符（中文标点），最后一段无空行结尾的 buffer 也会被解析。
+
+**何时复用它**：任何 SSE 消费方。**页面里不要出现 `getReader()` 或 `fetch` 后手写流解析。**
+
+**反例**：不要用 `response.text()` 等整段——流式的意义就是逐字上屏；也不要在 `onEvent` 里做重活，它跑在读循环里。
+
+---
+
+### 26. `src/lib/scene-learning/conversation/conversation-store.ts`
+
+**职责**：一次练习会话的唯一消息/轮次真源。不依赖 React/DOM，可在页面、适配器、单测中复用。
+
+```ts
+export interface ConversationMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: number
+  audioUrl?: string
+  audioUrls?: string[]
+  pronunciationAssessment?: PronunciationAssessmentResult
+  recordingUrl?: string
+  utteranceAnalysis?: UtteranceAnalysis
+  isAnalyzing?: boolean
+}
+
+export interface ConversationSnapshot {
+  messages: ConversationMessage[]
+  /** 已完成的用户轮次；开场白不计轮。 */
+  round: number
+  maxRounds: number
+}
+
+export interface ConversationStore {
+  snapshot(): ConversationSnapshot
+  historyForLLM(): Array<{ role: 'user' | 'assistant'; content: string }>
+  roundForRequest(): number
+  appendUser(message: ConversationMessageInput): ConversationMessage
+  appendAssistant(message: ConversationMessageInput): ConversationMessage
+  patch(id: string, patch: Partial<ConversationMessage>): void
+  subscribe(callback: () => void): () => void
+  reset(init?: { messages?: ConversationMessage[]; maxRounds?: number }): void
+}
+
+export const DEFAULT_MAX_ROUNDS = 7
+export function createConversationStore(init?: ConversationStoreInit): ConversationStore
+```
+
+**不变量 1：`round ≡ 用户发言条数`（且夹在 `[0, maxRounds]`）**
+
+`round` 不是可写状态，而是 `messages` 的派生量：
+
+```ts
+function countUserRounds(messages: ConversationMessage[]): number {
+  return messages.reduce((n, m) => n + (m.role === 'user' ? 1 : 0), 0)
+}
+```
+
+这样 `setRound`/`incrementRound`/`patch({role})` 都不可能绕过不变量——唯一能改变轮次的入口就是 `appendUser`（它唯一能增加 user 消息）。`patch` 内部显式剔除 `id` 与 `role`。
+
+**不变量 2：`appendUser` 有写入侧硬上限**
+
+```ts
+if (role === 'user' && state.round >= state.maxRounds) {
+  throw new RangeError('ConversationStore.appendUser: 已达到轮次上限，拒绝收录新发言')
+}
+```
+
+上限是**写入侧硬约束**，不是渲染侧的好意：第 `maxRounds + 1` 条用户发言直接抛错，任何 UI 分支漏判都无法把它写进会话（报告因此不会出现 7/7 却 8 条发言）。
+
+**`roundForRequest()` 返回 `Math.max(1, state.round)`**：调用方必须「先 `appendUser`（同步计轮）再发请求」，此时 `round` 就是本轮序号，**不能再 +1**——否则服务端以为少了一轮，7 轮上限提前一轮触发（只能聊 6 轮）。
+
+**何时复用它**：任何多轮对话。文字输入与语音通话只是两种输入形态，消息与轮次不能各存一份。
+
+**反例**
+- 不要在 `appendUser` 外面再判一次上限就当安全了：判完到写入之间还有 await，第 7 句流式期间仍可能发出第 8 句。
+- 不要用 `reset` 做「重新加载同一会话」——它是彻底替换，会丢分析/发音等补丁字段。
+- 不要用 `patch` 改 `role` 或 `id`：会被静默忽略（不报错），排查时极易误判。
+
+---
+
+### 27. `src/lib/scene-learning/utterance-context.ts`
+
+**职责**：单句分析的**上下文唯一真源**——判断一句话得不得体、说清楚了没有，只取决于五件事：说话人是谁、对方是谁、要达成什么交际目的、在什么场景、对方听到后的反应。三条入口（子场景 / 自由练习 / 开放测试）必须用同一份结构，否则口径漂移。
+
+```ts
+export interface DialogueContext {
+  sceneContext?: string
+  userRole?: string
+  aiRole?: string
+  dialogueGoal?: string
+  difficultyLevel?: string
+}
+
+export interface AnalyzeUtterancePayload extends DialogueContext {
+  userText: string
+  aiMessage?: string
+  aiResponse?: string
+  conversationHistory?: { role: string; content: string }[]
+  pronunciation?: PronunciationAssessmentResult
+  pronunciationBasis?: 'self' | 'target'
+  recordingUrl?: string
+}
+
+export interface HistoryWindowOptions { recent?: number; keepLeading?: number }
+
+export function selectHistoryWindow<T extends { role: string }>(messages: T[], options?: HistoryWindowOptions): T[]
+export function labelForRole(role: string, context: DialogueContext): string
+export function formatDialogueForPrompt(history: { role: string; content: string }[], context: DialogueContext): string
+export function buildAnalyzePayload(input: BuildPayloadInput): AnalyzeUtterancePayload
+export function buildPayloadForMessage(input: BuildPayloadForMessageInput): AnalyzeUtterancePayload | null
+export function difficultyRubric(level?: string): string
+```
+
+**载荷组装口径**
+- `buildPayloadForMessage`：上下文 = 「它之前的全部历史」+「它之后对方的第一句回应」。`aiMessage` 取历史里最后一条 assistant，`aiResponse` 取之后第一条 assistant。
+- `selectHistoryWindow`：默认 `recent = 8`、`keepLeading = 1`。**两端都保留**——身份通常在第一条开场白里交代，而「刚才聊到哪」在末尾。旧实现只 `slice(-4)`，第 5 轮起开场白被切掉，模型再也看不到身份。
+- `formatDialogueForPrompt`：历史带角色名（`AI（前台）` / `学习者（顾客）`），而不是「用户/AI」两个干瘪标签。
+- `difficultyRubric`：三档不同尺子（easy 只要求听懂；medium 要求语法正确、表达自然；hard 要求语域得体、接近母语者）。
+
+**何时复用它**：任何要发起单句分析的地方。页面**不允许**自己拼 `sceneContext`、自己截历史。
+
+**反例**
+- 不要传已截好的窗口进 `buildAnalyzePayload`：窗口策略是这一层的唯一真源，`history` 要传全量。
+- 不要用 `ai-dialogue` 返回的内联 `evaluation` 冒充分析结果：那是覆盖判定用的，不是单句分析。它经 `TurnResult.evaluation` 搬运到 L4，单句分析一律走 `analyzeUtterance`。
+
+---
+
+### 28. `src/lib/scene-learning/utterance-analysis-client.ts`
+
+**职责**：单句分析与发音评估的网络能力层（单一真源）。formData 拼装 + 结果解析只在这里做一次。
+
+```ts
+export type { AnalyzeUtterancePayload }
+
+export async function analyzeUtterance(payload: AnalyzeUtterancePayload): Promise<UtteranceAnalysis | null>
+
+export interface PronunciationAudioInput {
+  pcmBlob: Blob
+  transcript: string
+  playableUrl?: string
+  /** 跟读目标句列表；为空时用识别文本自对齐（自由回答）。 */
+  references?: string[]
+  /** 这段 PCM 的实际采样率（默认 16000）。 */
+  sampleRate?: number
+}
+
+export async function requestPronunciationAssessment(
+  pcmBlob: Blob,
+  referenceText: string,
+  sampleRate = 16000,
+): Promise<{ success: boolean; recognizedText?: string; assessment: PronunciationAssessmentResult | null; error?: string; status?: number }>
+
+export function toPronunciationAssessment(result: any): PronunciationAssessmentResult | null
+
+export async function assessPronunciationFromAudio(
+  input: PronunciationAudioInput,
+): Promise<Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null>
+```
+
+**幂等与降级口径**
+- `analyzeUtterance`：失败返回 `null`（不抛），调用方据此决定是否降级，保证主对话流程不被分析接口拖垮。
+- 幂等由**调用方**保证：已有真实结论不重复请求；`evaluated === false` 允许重试。能力层不做缓存。
+- `assessPronunciationFromAudio`：`pcmBlob.size < MIN_PCM_BYTES_FOR_ASSESSMENT`（`10 * 1024`）时跳过评估，只回 `{ recordingUrl }`；接口失败也只 `console.warn` 并返回 base——发音评估永远不能阻塞主流程。
+- 对齐基准：`references` 为空 → 用识别文本自对齐（`basis='self'`）；非空 → `pickPronunciationReference` 选词级重合率 ≥ 0.8 的目标句（`basis='target'`）。
+- `sampleRate` **必须由采集端上报**：`AudioContext({sampleRate:16000})` 只是「请求」，浏览器可忽略，真实值可能是 48000/44100。按 16k 解释 48k 字节 = 时长变 1/3、音高变 3 倍，评估分全错而接口仍返回 200——静默错误比报错更难发现。
+
+**何时复用它**：所有单句分析与发音评估请求。页面里不应出现 `fetch('/api/utterance-analysis')` 或 `fetch('/api/speech/pronunciation-assessment')`。
+
+**反例**：不要在页面里重新拼 `FormData` 调评估接口——`useSpeechRecognition` 的评估分支与这里共用 `requestPronunciationAssessment`，两条路径的字段名必须一致。
+
+---
+
+## 全局基础组件
+
+| 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
+|------|-----------|-----------|--------|------|
+| `src/components/Loading.tsx` | 双环旋转加载（含文案与进度点）；另导出 `LoadingSpinner` 与 `InlineLoading` | `Loading`: `message?/subMessage?/size?: 'sm'\|'md'\|'lg'/variant?: 'primary'\|'purple'\|'green'\|'orange'/fullScreen?/className?`；`LoadingSpinner`: `size?/variant?/className?`；`InlineLoading`: `message?/size?: 'sm'\|'md'` | 页面/整屏等待用 `Loading`，按钮内联用 `LoadingSpinner`（`AudioInputBar` 就用它） | 不要在页面里手写 `animate-spin` 的 div：尺寸与配色档位已经统一，重复实现会出现两种转圈 |
+| `src/components/BottomNav.tsx` | 底部四项导航（首页/短语库/场景学习/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀）改动会影响全局 |
+| `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
+| `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
+| `src/components/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
+
+---
+
+## 分层边界
+
+### 新增一个 UI，按这个顺序找复用
+
+```
+要加一块对话 UI
+  ├─ 它是一整屏对话吗？      → L3：ConversationStage（header/goal/input/overlay 插槽）
+  ├─ 它是消息列表？          → L3：ChatSurface（空态 + 占位互斥 + data-generating + 滚动）
+  ├─ 它是贴底输入区？        → L3：InputDock（leading/voiceEntry/notice 插槽）
+  ├─ 它是一条 AI 回复？      → L2：AiMessage（重听/译文由 useMessageReplay / useTranslation 注入）
+  ├─ 它是一条用户发言？      → L2：UserMessage（分析由 useTurnAnalysis 注入）
+  ├─ 它是动作按钮？          → L2：MessageAction（三态：loading/disabled/active）
+  ├─ 它是气泡外壳/占位？     → L2：ChatBubble / TypingBubble / InterimBubble
+  ├─ 它是输入栏本体？        → L2：AudioInputBar
+  ├─ 它是一屏通话吗？        → L2：CallOverlay
+  ├─ 它要播音频吗？          → L1：useVoicePractice（playUrl / speak / playSequence / startStreaming）
+  │                            单条消息重听优先用 L1：useMessageReplay
+  ├─ 它要麦克风吗？          → L1：useSpeechRecognition
+  ├─ 它要「说一句 → 文本 + 发音分」吗？ → L1：useVoiceTurn（内部用 useSpeechRecognition）
+  ├─ 它要通话状态吗？        → L1：useVoiceCall
+  ├─ 它要拉一轮流式回复吗？  → L1：useChatStreamTurn + L0：transports
+  ├─ 它要消息+轮次吗？       → L0+L1：createConversationStore + useConversationStore（+ toUiMessages）
+  ├─ 它要单句分析吗？        → L1：useTurnAnalysis（内部 L0：buildPayloadForMessage + analyzeUtterance）
+  ├─ 它要译文吗？            → L1：useTranslation
+  ├─ 它要自动滚动吗？        → L1：useAutoScroll
+  └─ 以上都不覆盖            → 先问「是不是缺一层」，而不是在页面里写第三份实现
+```
+
+### 四条硬性禁止
+
+| 禁止 | 为什么 | 正确做法 | 现存违规点 |
+|------|--------|----------|--------------------|
+| 页面里 `new Audio(...)` | 绕过 `speech-player` 的缓存与 `GlobalAudioController` 的互斥，两段声音叠放、同句反复合成 | `useVoicePractice` 的 `playUrl/speak/playSequence`，或 `playAudioUrl` | 已收敛（页面侧 0 处；实现本体见 `speech-player.ts:125`） |
+| 页面里 `fetch` + `getReader()` 手写 SSE | chunk 会切断多字节中文；abort 语义要自己实现 | `readSSEStream` / `runStreamingNarration` | 无（已收敛） |
+| 页面里 `scrollIntoView` / 手改 `scrollTop` | 依赖顺序与「流式占位是否已出字」耦合，也漏掉「用户正在读历史」这个边界 | `ChatSurface` 内部自带 `useAutoScroll(container: true)`；页面不要另挂第二个 | 已收敛（唯一剩余 `CallOverlay.tsx:142`：字幕锚点跟随，属沉浸层自身职责） |
+| 页面里自己拼 `sceneContext` / 自己截历史 | 三条链路口径会漂移，判定退化成「像不像在聊天」 | `buildPayloadForMessage` / `buildAnalyzePayload` | 已收敛（两页均经 `useTurnAnalysis`；`done.evaluation` 只作覆盖判定） |
+
+### 层间依赖方向
+
+```
+L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook ──▶ L0 纯能力
+                    │                          │
+                    └────────── 只允许单向 ─────┘
+```
+
+反向依赖（L0 import L2、L2 import L4）一律视为分层破坏。L2 组件只接收「已经算好的数据」与回调：**不发起请求、不持有业务状态、不读 store**。需要 store 的是 L3/L4。
+
+### 判断某段逻辑该不该下沉
+
+- 换个页面还一样 → 下沉。
+- 只有一处调用、且未来不会第二处 → 留在页面（过早抽象与重复实现同样是债）。
+- 差异是**业务策略**（7 轮 vs 目标覆盖、完成去向、开场白来源）→ 留在 L4，**不要塞进组件 props 变成布尔开关堆**。
+
+---
+
+## 已知重复与迁移中目标
+
+> **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
+>
+> - **已接入**：`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
+> - **待落地**：只剩 `components/ui/BackButton`——仓库里只有 4 处页面内的局部函数（`SceneOverviewClient.tsx:51`、`practice/chat/page.tsx:44`、`practice/role-selection/page.tsx:22`、`TopicDetailClient.tsx:15`），没有共享文件。
+>
+> 因此：**不要**因为某个名字出现在本节就以为可以随便复制——**也不要在页面里重写一遍**。下面两表记录的是「谁取代了谁」，用于判断新代码该往哪一层落，而不是让你照着旧实现抄。
+
+### 两个页面的接入事实（改代码前先对一遍）
+
+| 页面 | 装配 | L1 / L0 使用 |
+|------|------|--------------|
+| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:157`）→ `ChatSurface`（`:240`）+ `InputDock`（`:175`）+ 分析弹层走 `overlaySlot` | `useChatStreamTurn`（page `:183`）、`useTurnAnalysis`（`:285`）、`useVoiceTurn`（`:322`，`captureKey: 'transcript'`）、`useVoiceCall`（`:135`）、`useTranslation`（`ActiveChatView.tsx:75`）、`selectReplaySource`（`:136`）、`playAudioUrl`（`:153`） |
+| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:512`）→ `ChatSurface`（`:554`）+ `InputDock`（`:523`）+ `UtteranceAnalysisSheet` 走 `overlaySlot` | `useChatStreamTurn`（`:272`）、`useTurnAnalysis`（`:239`）、`useVoiceTurn`（`:190`，`captureKey: 'pending'`）、`useMessageReplay`（`:462`）、`useTranslation`（`:471`）、`playAudioUrl`（`:468`） |
+
+两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
+
+### 取代关系（按层）
+
+| 目标 | 层 | 真实路径 | 取代的现有内联实现 | 关键约束 |
+|------|----|----------|----------------------|----------|
+| `ChatSurface` | L3 | `src/components/chat/stage/ChatSurface.tsx`（自 `chat/stage` 具名导出） | 改造前两页各写一份的「滚动容器 + 空态 + 列表 + 草稿气泡 + 打字指示 + `data-generating`」 | 单条消息由 `renderMessage` 注入；空 assistant 占位不渲染（`:92`），与 `TypingBubble`（`:106`）互斥；滚动固定在内部 `useAutoScroll(container: true)`（`:62`） |
+| `InputDock` | L3 | `src/components/chat/stage/InputDock.tsx` | 改造前两页各写一份的状态行 + 通话入口 + 提交评测 + `AudioInputBar` 条件渲染 | 差异用插槽 `leading/voiceEntry/notice` 表达，**不加布尔开关**；`notice` 替换输入栏而非叠加 |
+| `ConversationStage` | L3 | `src/components/chat/stage/ConversationStage.tsx` | 两个页面的整屏骨架 | `headerSlot/goalSlot/inputSlot/overlaySlot`；主体必须 `flex-1 min-h-0` |
+| `MessageAction` | L2 | `src/components/chat/MessageAction.tsx`（`message/MessageAction.tsx` 只做 re-export） | 各页裸 `motion.button`（`ChatBubble` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除） | 三态（loading/disabled/active）互不替代；`ariaLabel` 必填；名字只有 `MessageAction` 一个 |
+| `AiMessage` | L2 | `src/components/chat/message/AiMessage.tsx` | 两页各自的 AI 分支（翻译 + 重听 + 译文展开 + 气泡 tone） | 空占位在 `isStreaming` 时不渲染；tone 必须透传；重听门槛是「说过话」不是「有音频」 |
+| `UserMessage` | L2 | `src/components/chat/message/UserMessage.tsx` | 两页各自的「分析中三点 + 分析按钮 + 播放我的录音」 | 四态 `idle/requesting/ready/failed`；`failed` 必须是带文字的可重试按钮，不能只是一个 `!` |
+| `UiMessage` / `TurnResult` | L0 | `src/lib/chat/types.ts` | 三种消息模型各自映射 | 只在这里做字段映射；不 import `src/app/**` |
+| 协议适配器 | L0 | `src/lib/chat/transports.ts` | 两页各自的 `fetch` + done 解析 | `isEnd` 与 `isComplete` 语义不同，不可合并；不做业务判定 |
+| `newMessageId` | L0 | `src/lib/chat/message.ts` | 各页自写的 `msg_ + Date.now()` 等 | 消息身份不可变，禁止用下标当 key |
+| `useChatStreamTurn` | L1 | `src/lib/chat/useChatStreamTurn.ts` | 两页各自建 `AbortController` + 直调 `runStreamingNarration` + 空 Narration 兜底 | 一轮只允许一条流；卸载必 abort；只 delta 无 done 视为失败；abort 不抛错 |
+| `useTurnAnalysis` | L1 | `src/lib/chat/useTurnAnalysis.ts` | 两页各自的「组载荷 + 请求 + 合并发音 + 写回 + 幂等」 | 幂等闸门是 `decideAnalysis`；`inflightRef` 按 id 去重；失败不写回；`isAnalyzing` 必须 finally 收口 |
+| `useMessageReplay` | L1 | `src/lib/chat/useMessageReplay.ts` | 两页各自的播放态 + `audioUrls/audioUrl/text` 分支 | 来源优先级固定：`audioUrls` → `audioUrl` → `text`；空数组表示「请用 text 现合成」 |
+| `useTranslation` | L1 | `src/lib/chat/useTranslation.ts` | `ActiveChatView` 的 `toggleTranslation` 与 `fetch('/api/translate')` | 按 id 缓存；失败不写缓存；收起不删缓存 |
+| `useAutoScroll` | L1 | `src/lib/chat/useAutoScroll.ts` | 两页的 `scrollIntoView` / `scrollTop` effect | 宿主由 `container` 决定；贴底 64px 内才跟随；页面不要另挂第二个 |
+| `useVoiceTurn` | L1 | `src/lib/chat/useVoiceTurn.ts` | 两页各自的「采集缓冲 Map + 取用即删 + 一次评估」（原 `audioByTextRef` / `pendingAudioRef` / `audioByMessageIdRef` 与页面内直调 `assessPronunciationFromAudio`） | 三条不变量：取用即删、采集先于消费、卸载即清空；`captureKey` 必填且无默认值；页面只声明键语义与 `references` 来源 |
+| `BackButton` | L2 | `src/components/ui/BackButton.tsx` | 4 处拷贝的返回按钮：`SceneOverviewClient.tsx`、`practice/chat/page.tsx`、`practice/role-selection/page.tsx`、`TopicDetailClient.tsx`（四份局部函数，其中 `TopicDetailClient` 那份已悄悄少了 `shadow-sm` / `border` / `hover`） | 只接收 `onClick`，可选 `label`（默认「返回」）与 `className`（仅真需要变体时追加）；视觉只在此定义一次；新增页面若再写同名局部函数，`boundary-check.sh` 会 FAIL |
+
+### 待落地（文件尚不存在，不要 import）
+
+当前为空。任何新增条目必须同时写清「层 / 将取代的现有内联实现 / 关键约束」三列，否则下一个人只会照着名字猜。
+
+### 迁移期的写法约定（避免别人误用旧写法）
+
+1. **不要把本节的两页当成范本抄内联实现**。它们现在是「装配范例」：只该抄它们的接线方式（哪个 Hook 接哪个插槽），不该抄任何机制代码。
+2. 页面接入容器与 L1 Hook 时，只改页面（L4）与本文件，不改容器与 Hook 的内部契约；契约要改先在 PR 说明里写清原因。
+3. `normalizeExpressionAnalysis`（原 `src/lib/scene-learning/utterance.ts`）已于 v1.6 **删除**，连同一个只测它的 `describe` 块。它从来不该有单人版：真正在跑的是 `normalizeExpression`（`utterance.ts:53`，由 `utterance-analysis.ts:134` 的 `mergeExpression` 调用），而语用层字段由 `mergeExpression` 自己合并——旧函数虽然透传 `pragmatic*`，但**没有** `appropriate=true` 时的自洽裁剪，跑起来会与现网行为分叉。要用就调 `normalizeExpression`，不要再造第三份。
+4. 任何一项从「待落地」变「已落地」、或从「已落地」变「已接入」，都必须同步本节，否则文档会变成第二个真源。
+5. `ChatBubble` 里的 `ChatActionButton` / `ChatActionTone` 兼容 re-export 已于 v1.6 删除（当时调用点为 0）。动作按钮只有一条路径：`import MessageAction from '@/components/chat/MessageAction'`；`message/` 下的那份 `MessageAction.tsx` 只做 re-export，不是第二份实现。
+
+---
+
+## 新增代码复用检查清单
+
+提交前逐条自查：
+
+- [ ] AI 回复用 `AiMessage`、用户发言用 `UserMessage`、动作按钮用 `MessageAction`；没有新写一份 class 字符串或裸 `motion.button`。
+- [ ] 音频播放走 `useVoicePractice` / `playAudioUrl`，代码里没有 `new Audio(`。
+- [ ] SSE 走 `readSSEStream` / `runStreamingNarration`，代码里没有 `getReader()`。
+- [ ] 单句分析走 `buildPayloadForMessage` + `analyzeUtterance`，页面里没有 `fetch('/api/utterance-analysis')`。
+- [ ] 消息与轮次只有一个真源（`conversation-store`），没有 `useState` + 同名 `ref` 双份。
+- [ ] 轮次上限在**写入侧**拦截（`appendUser` 抛错），不是只在渲染侧藏按钮。
+- [ ] 滚动只出现在一处（`useAutoScroll` 或 `ChatSurface` 内），页面没有裸 `scrollIntoView`。
+- [ ] 流式请求走 `useChatStreamTurn` + `transports`，页面里没有自拼的 done 解析。
+- [ ] 分析走 `useTurnAnalysis`，页面里没有自己的幂等判断。
+- [ ] 语音轮次走 `useVoiceTurn`，页面里没有自己的 PCM 缓冲 Map，也没有直调 `assessPronunciationFromAudio`。
+- [ ] 页面（L4）只做装配：翻译、播放、滚动、分析请求都有对应的 L1 承接方；页面里出现的只剩「什么时候调、按业务怎么用」。
+- [ ] 只有图标的按钮都传了 `ariaLabel`。
+- [ ] 新组件没有把 L4 的业务策略变成 props 布尔开关。
+- [ ] 如果引入了本文档没有的新共享件，同步更新本文件与 `.trae/rules/project_rules.md` 第 2.1 节。
+
+---
+
+## 相关文档
+
+- [项目结构](../01-architecture/arch-project-structure-v1.0.md) — 目录划分与文件组织规范
+- [编码规范](../02-development/dev-coding-standards-v1.0.md) — 组件规范、TypeScript 规范、注释规范
+- [API 接口文档](../03-api/api-endpoints-v1.0.md) — `/api/utterance-analysis`、`/api/speech/*` 的请求/响应格式
+- [技术栈详解](../01-architecture/arch-tech-stack-v1.0.md) — Azure 语音服务与 TTS 选型
+- [测试说明](../tests/README.md) — 文档结构测试的运行方法
+
+---
+
+## 变更日志
+
+| 版本 | 日期 | 变更内容 | 作者 |
+|------|------|----------|------|
+| v1.6 | 2026-12-09 | 收尾清理：`components/ui/BackButton` 由「待落地」改为**已接入**（新建 `src/components/ui/BackButton.tsx`，4 个页面改 import，4 份页面内局部函数删除；`TopicDetailClient` 那份原本少了 `shadow-sm`/`border`/`hover` 的差异随抽取归零）；「待落地」表清空；删除死代码 `normalizeExpressionAnalysis`（连同只测它的 4 个用例）、`ChatBubble` 的 `ChatActionButton`/`ChatActionTone` re-export（调用点 0）、`open-test/types.ts` 的 `OpenTestDialogProps`（组件已删）；`PracticeMessage` 改为 `ConversationMessage` 的别名并去掉 `as never` 强转；`boundary-check.sh` 的消息唯一性检查由「永远 WARN」改成真正的 `[FAIL]`（白名单仅 `chat/types.ts` 与 `conversation-store.ts`，且只认带字段列表的声明，不把 import / 别名算违规），并新增「页面不得自定义 BackButton」硬规则 | AI |
+| v1.5 | 2026-12-09 | `useVoiceTurn`（L1）由「待落地」改为**已接入**：新增第 17 条（签名 + 三条不变量 + 两页键语义差异表），迁移节把它移入已接入并补取代关系；修正简介与状态块里未加限定的接入结论（原文同一句既说整层全接入、又把 `useVoiceTurn` 列为待落地，自相矛盾）：现按层逐项限定，只剩 `components/ui/BackButton` 未落地，且它仍是 4 处页面内局部函数、没有共享文件；`MessageAction` 补「实现体 `chat/MessageAction.tsx` / 过渡垫片 `message/MessageAction.tsx:12-14`」两路径分工与零调用点事实；按 t10 改动后重核两个页面的全部行号（AIDialogueStage 512/554/523/272/239/190/462/471/468，page 183/285/322/135，`CallOverlay` 787）；`useSpeechRecognition` 直调点由 6 处改为 4 处 + `useVoiceTurn` 内部 1 处；标题序号 17–27 顺延为 18–28 | AI |
+| v1.4 | 2026-12-09 | 状态回填：`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useMessageReplay` / `useTranslation` / `useAutoScroll` 由「已落地未接入」改为**已接入**，新增「两个页面的接入事实」表（含各 Hook 的真实行号）；四条硬性禁止的「现存违规点」按实测重写（`new Audio` 页面侧 0 处、`scrollIntoView` 仅剩 `CallOverlay` 字幕锚点）；`ChatActionButton` 已无调用点；`normalizeExpressionAnalysis` 页面侧已无调用点 | AI |
+| v1.3 | 2026-12-09 | 新增 `AiMessage`（L2）与 `UserMessage`（L2）条目：空占位判定、tone 透传、重听门槛、分析四态（含 failed 必须可重试）；迁移节改为「已接入 / 已落地未接入 / 待落地」三档，标注 `practice/chat/page.tsx` 已接入 `useChatStreamTurn`+`useTurnAnalysis`；选型决策树与检查清单同步 | AI |
+| v1.2 | 2026-12-09 | 新增 `MessageAction`（L2）条目与三态契约；`ChatSurface` 明确内含 `useAutoScroll(container: true)`；标题序号按文档顺序重排；迁移表补 `MessageAction` 已落地行 | AI |
+| v1.1 | 2026-12-09 | 新增「L3 组合容器与 chat 能力层（已落地）」一节：`src/components/chat/stage`（ChatSurface/InputDock/ConversationStage）与 `src/lib/chat`（types/transports/message/useChatStreamTurn/useTurnAnalysis/useMessageReplay/useTranslation/useAutoScroll）的真实签名与约束；「已知重复与迁移中目标」拆为「已落地（待接入）」与「待落地」两表，修正分层速查表与选型决策树 | AI |
+| v1.0 | 2026-12-09 | 初始版本：补齐公共组件与共享能力清单（L2 组件 3 项、L1 Hook 4 项、L0 能力 8 项、全局基础组件 5 项），新增「分层边界」与「已知重复与迁移中目标」 | AI |

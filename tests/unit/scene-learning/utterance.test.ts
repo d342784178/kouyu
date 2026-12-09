@@ -4,7 +4,6 @@
  * - normalizeForCompare 文本归一化
  * - wordOverlapRatio 词级重合率
  * - pickPronunciationReference 对齐基准选择（自对齐 vs 目标句）
- * - normalizeExpressionAnalysis 表达分析兜底
  * - MIN_PCM_BYTES_FOR_ASSESSMENT 极短音频阈值
  */
 
@@ -13,10 +12,8 @@ import {
   normalizeForCompare,
   wordOverlapRatio,
   pickPronunciationReference,
-  normalizeExpressionAnalysis,
   MIN_PCM_BYTES_FOR_ASSESSMENT,
 } from '@/lib/scene-learning/utterance'
-import type { ExpressionAnalysis } from '@/types'
 
 describe('normalizeForCompare', () => {
   it('小写化并去除标点', () => {
@@ -86,48 +83,6 @@ describe('pickPronunciationReference', () => {
     ])
     expect(result.basis).toBe('target')
     expect(result.text).toBe('a hot coffee please')
-  })
-})
-
-describe('normalizeExpressionAnalysis', () => {
-  it('无数据时不伪造语法/地道判定', () => {
-    const result = normalizeExpressionAnalysis(undefined)
-    expect(result.correct).toBeUndefined()
-    expect(result.natural).toBeUndefined()
-    expect(result.alternatives).toEqual([])
-  })
-
-  it('保留完整表达分析含地道表达列表', () => {
-    const raw: ExpressionAnalysis = {
-      correct: true,
-      natural: false,
-      issue: '不够地道',
-      betterExpression: 'I would like a coffee',
-      explanation: '更礼貌',
-      alternatives: [
-        { expression: 'Can I get a coffee', scenario: '日常口语' },
-      ],
-    }
-    const result = normalizeExpressionAnalysis(raw)
-    expect(result).toEqual(raw)
-  })
-
-  it('透传语用层字段（该不该这么说）', () => {
-    const raw: ExpressionAnalysis = {
-      appropriate: false,
-      pragmaticIssue: '对上级用了祈使句',
-      pragmaticFix: 'Could you please send it over?',
-      pragmaticExplanation: '请求上级办事需要留出拒绝余地',
-    }
-    const result = normalizeExpressionAnalysis(raw)
-    expect(result.appropriate).toBe(false)
-    expect(result.pragmaticFix).toBe('Could you please send it over?')
-  })
-
-  it('alternatives 非数组时兜底为空数组', () => {
-    const raw = { correct: true, natural: true, alternatives: 'bad' } as unknown as ExpressionAnalysis
-    const result = normalizeExpressionAnalysis(raw)
-    expect(result.alternatives).toEqual([])
   })
 })
 

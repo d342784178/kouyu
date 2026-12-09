@@ -54,7 +54,65 @@ export async function warmUpSpeech(voice?: string): Promise<boolean> {
   }
 }
 
-/** 调用 TTS API 生成老师发音，返回可播放的 audioUrl；失败返回 null */
+/**
+ * 朗读失败的诊断账本。
+ *
+ * 第一性原理：朗读是**增强能力**——它挂了对话照常可用，所以不能抛错把主流程打断；
+ * 但「整段朗读都不可用」与「这句话本来就没有音频」在返回值上完全一样（都是 null），
+ * 静默之后用户只听到没声音、开发者只看到一串 400，两边都不知道这属于同一件事。
+ * 所以失败必须留下可辨识的痕迹：计数 + 最后一次原因，并且只报一次摘要，不逐句刷屏。
+ *
+ * 计数放在模块作用域：一次 AI 回复会被切成多句、跨越多次 generateSpeech 调用，
+ * 「偶发一句失败」与「整段全失败」只能靠跨调用的累计次数区分。
+ */
+export interface SpeechFailure {
+  /** 失败原因：优先用服务端稳定 code（如 INVALID_DIFFICULTY），否则 HTTP 状态或网络错误。 */
+  reason: string
+  /** 累计失败次数（从 1 起）；同一段回复里持续增长说明是链路故障而非单句问题。 */
+  count: number
+  /** 触发失败的文本片段（截断），用于对照是谁在合成。 */
+  text: string
+}
+
+let speechFailureCount = 0
+let lastSpeechFailure: SpeechFailure | null = null
+
+/** 读最近一次朗读失败（无失败为 null）。仅用于排查与单测，渲染不依赖它。 */
+export function getSpeechFailure(): SpeechFailure | null {
+  return lastSpeechFailure
+}
+
+/** 仅供测试：清空失败账本。 */
+export function resetSpeechFailureForTest(): void {
+  speechFailureCount = 0
+  lastSpeechFailure = null
+}
+
+/**
+ * 记一次失败，并按「首句必报、之后每 10 次补一条进度」的密度打日志。
+ *
+ * 为什么不是每句都报：一次回复十几句时，整段失效会刷出十几条同样的 warn，
+ * 反而把真正的第一因（第一条 400 的 status/code）埋掉；
+ * 为什么不是只报一次：长会话里前后两次故障会被并成一条，排查时无法判断是否复发。
+ */
+function recordSpeechFailure(reason: string, text: string): void {
+  speechFailureCount += 1
+  lastSpeechFailure = { reason, count: speechFailureCount, text: text.slice(0, 60) }
+  if (speechFailureCount === 1 || speechFailureCount % 10 === 0) {
+    console.warn(
+      '[tts-client] 朗读合成失败（朗读是增强能力，对话继续）:',
+      JSON.stringify({ reason, count: speechFailureCount, text: lastSpeechFailure.text }),
+    )
+  }
+}
+
+/**
+ * 调用 TTS API 生成老师发音，返回可播放的 audioUrl；失败返回 null。
+ *
+ * 失败路径必须区分「服务端拒绝」（4xx/5xx，带稳定 code）与「网络/解析异常」：
+ * 前者通常是调用方把非法难度之类的东西带到了边界上，后者是链路抖动，
+ * 两者的排查方向完全不同，混成一个 null 就等于把线索丢掉。
+ */
 export async function generateSpeech(
   text: string,
   profile: SpeechProfile = {},
@@ -66,11 +124,21 @@ export async function generateSpeech(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, voice, difficultyLevel }),
     })
-    if (!res.ok) return null
+    if (!res.ok) {
+      // 服务端错误体是稳定结构 { error, code }；读不到就退回状态码，绝不静默。
+      const payload = await res.json().catch(() => null)
+      const code = typeof payload?.code === 'string' ? payload.code : `HTTP_${res.status}`
+      recordSpeechFailure(code, text)
+      return null
+    }
     const data = await res.json()
-    return data.audioUrl || null
+    if (!data?.audioUrl) {
+      recordSpeechFailure('MISSING_AUDIO_URL', text)
+      return null
+    }
+    return data.audioUrl
   } catch (err) {
-    console.warn('[tts-client] TTS 请求失败:', err)
+    recordSpeechFailure('NETWORK_' + (err instanceof Error ? err.message : String(err)), text)
     return null
   }
 }

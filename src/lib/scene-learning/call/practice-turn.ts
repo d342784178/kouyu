@@ -31,7 +31,11 @@ import {
   type PronunciationAudioInput,
 } from '../utterance-analysis-client'
 import { newMessageId } from '@/lib/chat/message'
-import { createConversationStore, type ConversationStore } from '../conversation/conversation-store'
+import {
+  createConversationStore,
+  type ConversationMessage,
+  type ConversationStore,
+} from '../conversation/conversation-store'
 import {
   buildAnalyzePayload,
   type AnalyzeUtterancePayload,
@@ -39,19 +43,16 @@ import {
 } from '../utterance-context'
 import { attachPronunciation } from '../utterance-analysis'
 
-/** 与 open-test 的 Message 结构兼容，但不反向依赖页面组件。 */
-export interface PracticeMessage {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  timestamp: number
-  audioUrl?: string
-  pronunciationAssessment?: PronunciationAssessmentResult
-  /** 本轮录音地址（评估落地时挂上；点击分析据此展示"听自己"）。 */
-  recordingUrl?: string
-  utteranceAnalysis?: UtteranceAnalysis
-  isAnalyzing?: boolean
-}
+/**
+ * 通话层的消息 = 会话 store 的消息。
+ *
+ * 第一性原理：通话与打字练习写的是同一个 store，读的也是同一份快照，
+ * 那就没有"通话的消息"和"练习的消息"之分。曾在这里各写一份接口的代价是
+ * 字段只加在一侧——store 早已有 audioUrls（分段朗读），这份没有，
+ * 于是通话里产生的消息掉字段要靠 `as never` 强转过去，编译器看不见。
+ * 这里只保留别名：调用点名字不变，模型只有 conversation-store 一份。
+ */
+export type PracticeMessage = ConversationMessage
 
 export interface PracticeUserInput {
   text: string
@@ -240,7 +241,7 @@ export class PracticeTurn {
     }
     // 先落 store（唯一真源）：页面与通话层读到的都是这一条，不存在第二份副本。
     // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数，D4-A），这里不再自增。
-    this.store.appendUser(message as never)
+    this.store.appendUser(message)
 
     const audio = input.audioBlob ?? (input.pcm && input.pcm.length > 0 ? pcmToBlob(input.pcm) : null)
     const pronunciationPromise: Promise<PronunciationPart> = audio
@@ -289,7 +290,7 @@ export class PracticeTurn {
       timestamp: this.now(),
       ...(audioUrl ? { audioUrl } : {}),
     }
-    this.store.appendAssistant(message as never)
+    this.store.appendAssistant(message)
     this.analyzeLastUserTurn(message.content)
     return message
   }

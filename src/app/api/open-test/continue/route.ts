@@ -1,8 +1,17 @@
-import { callLLMStreamForScene, Message } from '@/lib/llm'
+import { callLLMStreamForScene, LLMMessage } from '@/lib/llm'
 import { createSSEResponse } from '@/lib/scene-learning/sse-server'
 import { generateContinuePrompt } from '@/lib/prompts/role-play-prompts'
 
-interface ConversationMessage {
+/**
+ * HTTP 入参形状：请求体里的「一句对话」。
+ *
+ * 为什么不叫 ConversationMessage：那个名字属于自主练习的会话真源
+ * （src/lib/scene-learning/conversation/conversation-store.ts），带 audioUrls、
+ * 发音评估等界面字段。这里是边界另一侧——服务端只认 role/content，
+ * 多出来的字段既不会被读也不会被校验，写进类型只会诱使人以为它们有效。
+ * 名字分开，两边的字段演化就互不牵连。
+ */
+interface ConversationTurn {
   role: 'user' | 'assistant'
   content: string
 }
@@ -30,9 +39,9 @@ export async function POST(request: Request) {
       dialogueGoal || '顾客与服务员对话',
       difficultyLevel
     )
-    const messages: Message[] = [
+    const messages: LLMMessage[] = [
       { role: 'system', content: systemPrompt },
-      ...conversation.map((msg: ConversationMessage) => ({ role: msg.role, content: msg.content })),
+      ...conversation.map((msg: ConversationTurn) => ({ role: msg.role, content: msg.content })),
     ]
 
     console.log('[对话生成流式] 开始:', { round, maxRounds, aiRole })

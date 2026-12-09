@@ -46,7 +46,9 @@ describe('formatDialogueForPrompt', () => {
   })
 
   it('缺角色名时退回中性称呼', () => {
-    const text = formatDialogueForPrompt([{ role: 'ai', content: 'hello' }], {})
+    // 用 'assistant'：历史上的 'ai' 词汇已在适配器边界被转换，
+    // 这里若还喂 'ai'，等于把「两套角色词汇」当成受支持的行为钉下来。
+    const text = formatDialogueForPrompt([{ role: 'assistant', content: 'hello' }], {})
     expect(text).toBe('AI: hello')
   })
 

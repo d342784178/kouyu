@@ -4,23 +4,30 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import Loading from '@/components/Loading'
+import BackButton from '@/components/ui/BackButton'
 import TestAnalysis from '@/app/scene-test/[id]/[testId]/TestAnalysis'
 import {
   InitializingView,
   ActiveChatView,
   CompletedView,
-  Message,
-  DifficultyLevel,
   OpenDialogueContent
 } from '@/app/scene-test/components/open-test'
-import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
-import { analyzeUtterance, assessPronunciationFromAudio } from '@/lib/scene-learning/utterance-analysis-client'
-import { buildPayloadForMessage, type DialogueContext } from '@/lib/scene-learning/utterance-context'
-import { attachPronunciation } from '@/lib/scene-learning/utterance-analysis'
+import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
+import { type DialogueContext } from '@/lib/scene-learning/utterance-context'
+import { normalizeDifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
-import { createConversationStore, DEFAULT_MAX_ROUNDS } from '@/lib/scene-learning/conversation/conversation-store'
+import {
+  createConversationStore,
+  DEFAULT_MAX_ROUNDS,
+  type ConversationMessage,
+} from '@/lib/scene-learning/conversation/conversation-store'
 import { useConversationStore } from '@/lib/scene-learning/conversation/use-conversation-store'
-import { runStreamingNarration } from '@/lib/scene-learning/streaming-narration-client'
+// 页面不再自己读 SSE、不再自己拼分析载荷：机制在 lib/chat 的能力层，
+// 页面只决定「什么时候发、拿到之后按业务怎么用」。
+import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
+import { openTestTransport, type OpenTestDone } from '@/lib/chat/transports'
+import type { TurnResult } from '@/lib/chat/types'
+import { useTurnAnalysis } from '@/lib/chat/useTurnAnalysis'
 import { newMessageId } from '@/lib/chat/message'
 import CallOverlay from '@/components/practice/CallOverlay'
 import { DEFAULT_SPEECH_VOICE } from '@/lib/scene-learning/tts-client'
@@ -38,21 +45,6 @@ interface PracticeContent {
   testContent: OpenDialogueContent
 }
 
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="返回"
-      className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm border border-gray-100 text-gray-600 hover:bg-gray-50 transition-colors"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m15 18-6-6 6-6" />
-      </svg>
-    </button>
-  )
-}
-
 /**
  * 语音通话入口 feature flag。
  * 默认开启；线上若适配器异常，改为 false 即可整段回滚到半双工，
@@ -62,6 +54,9 @@ const VOICE_CALL_ENABLED = true
 
 type ChatStatus = 'loading' | 'initializing' | 'active' | 'completed'
 
+/** 中止标记：区分「用户主动中止」与「流式失败」，两者的界面收尾完全不同。 */
+const TURN_ABORTED = '__turn_aborted__'
+
 export default function ChatPage() {
   const params = useParams<{ sceneId: string }>()
   const router = useRouter()
@@ -69,7 +64,16 @@ export default function ChatPage() {
   const sceneId = params.sceneId || ''
 
   const selectedRole = searchParams.get('role') || 'role_0'
-  const difficultyLevel = (searchParams.get('difficulty') || 'medium') as DifficultyLevel
+  /**
+   * 难度必须从边界上就被归一，不能靠 as 断言。
+   *
+   * URL 是外部输入，history 里那份 ?difficulty=beginner 之类的旧链接依然会进来：
+   * 用 `as DifficultyLevel` 只是告诉编译器"相信我"，运行时它仍是那串字符串，
+   * 一路传到 /api/open-test/speech 才被严格校验打回 400——而 400 又被合成层吞成 null，
+   * 表现为"整段朗读没有声音、界面毫无提示"（这正是 audioUrls 恒为空的那次故障）。
+   * 归一放在入口，非法值落到默认档，链路下游拿到的永远是三档之一。
+   */
+  const difficultyLevel = normalizeDifficultyLevel(searchParams.get('difficulty'))
   const voiceEnabled = searchParams.get('voice') === 'true'
 
   const [isLoading, setIsLoading] = useState(true)
@@ -143,14 +147,52 @@ export default function ChatPage() {
   // 暂停超时），重复收尾会重复补跑分析（重复计费），必须收敛成一次。
   const callClosedRef = useRef(false)
 
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const isInitializedRef = useRef<boolean>(false)
-  // 语音捕获的 PCM 按识别文本缓存（发音评估异步，用文本对上 analysis）
-  const audioByTextRef = useRef<Map<string, { pcmBlob: Blob; playableUrl?: string; sampleRate?: number }>>(new Map())
-  const abortRef = useRef<AbortController | null>(null)
+  // 卸载时停掉朗读队列，避免切页后继续 Audio/setState 泄漏。
+  // 在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller），
+  // 页面再存一份 controller 就会出现「谁负责中止」两个答案。
+  useEffect(() => () => { stopSpeech() }, [stopSpeech])
 
-  // 卸载时中止在途 SSE 请求并停掉朗读队列，避免切页后继续读取/Audio/setState 泄漏。
-  useEffect(() => () => { abortRef.current?.abort(); stopSpeech() }, [stopSpeech])
+  /**
+   * 本轮流式请求的「现场」。
+   *
+   * 为什么用 ref 而不是直接给 Hook 传 options：request/narration 是点下去那一刻
+   * 才存在的（要带上本轮历史与刚启动的朗读流水线），而 Hook 的 options 只在渲染时刷新。
+   * 直接传会在「刚 append 消息、还没触发重渲染」的窗口里拿到上一轮的 request，
+   * 表现为带着旧历史再问一次。所以这里把每轮现场放进 ref，Hook 侧只放稳定的委托者。
+   */
+  const turnSpecRef = useRef<{
+    request: (signal: AbortSignal) => Promise<Response>
+    narration: ReturnType<typeof startStreaming> | null
+    onText: (fullText: string) => void
+    parseDone: (data: OpenTestDone) => TurnResult
+  } | null>(null)
+
+  // 朗读代理：始终转发到"当前这一轮"的流水线实例。
+  // 之所以不把 narration 直接传进 Hook：它每轮都是新对象，而 Hook 只在渲染时读 options；
+  // 代理对象身份稳定，方法内部再取现场，就不会漏掉「这一轮刚启动的朗读」。
+  const narrationProxyRef = useRef({
+    push: (chunk: string) => { turnSpecRef.current?.narration?.push(chunk) },
+    finish: () => turnSpecRef.current?.narration?.finish() ?? Promise.resolve(),
+    abort: () => { turnSpecRef.current?.narration?.abort() },
+    isAborted: () => turnSpecRef.current?.narration?.isAborted() ?? false,
+  })
+
+  const streamTurn = useChatStreamTurn<OpenTestDone>({
+    request: (signal) => {
+      const spec = turnSpecRef.current
+      // 没有现场说明是误调用（例如 abort 之后的残留回调），按中止处理即可。
+      if (!spec) return Promise.reject(new Error('本轮请求已失效'))
+      return spec.request(signal)
+    },
+    narration: narrationProxyRef.current,
+    onText: (fullText) => { turnSpecRef.current?.onText(fullText) },
+    parseDone: (data) => {
+      const spec = turnSpecRef.current
+      if (!spec) throw new Error('本轮请求已失效')
+      return spec.parseDone(data)
+    },
+  })
 
   const handleVoiceInput = async (transcript: string) => {
     if (!transcript.trim()) return
@@ -162,16 +204,14 @@ export default function ChatPage() {
     }
 
     // 该句若有语音捕获，异步补做发音评估（自对齐）。
-    // hook 保证 onAudioCaptured 在 onResult 之前、同一个同步栈里完成，所以这里直接取；
-    // 延后微任务只会掩盖顺序问题，顺序必须由生产侧保证。
-    const pronunciationPromise = (async () => {
-      const audio = audioByTextRef.current.get(transcript)
-      if (!audio) return null
-      audioByTextRef.current.delete(transcript)
-      return assessPronunciationFromAudio({ ...audio, transcript })
-    })()
+    // 采集在 onResult 之前、同一个同步栈里完成（见 useVoiceTurn），所以这里直接取；
+    // 键就是识别文本本身——自主练习此刻还没有消息 id，同一句话重说仍算同一句，
+    // 而取用即删保证它不会被评估第二次。
+    const pronunciationPromise = voice.assessOnce(transcript, { transcript })
 
-    const userMessage: Message = {
+    // 页面上这条消息的唯一归宿就是 store（appendUser），所以类型取 store 的那一份：
+    // 取视图层类型会引入一个"字段更宽/更窄"的中间态，只能靠断言抹平。
+    const userMessage: ConversationMessage = {
       id: newMessageId(),
       role: 'user',
       content: transcript,
@@ -222,56 +262,42 @@ export default function ChatPage() {
         setIsRoundLimitReached(true)
       }
     } catch (err) {
-      console.error('处理语音输入失败:', err)
-      const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
-      setError(errorMessage)
-      patchMessage(userMessage.id, { isAnalyzing: false })
+      // 中止不是错误：用户主动收回这一轮时，既不该弹错，也不该把发言写成"分析中"。
+      if (!(err instanceof Error && err.message === TURN_ABORTED)) {
+        console.error('处理语音输入失败:', err)
+        const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
+        setError(errorMessage)
+        patchMessage(userMessage.id, { isAnalyzing: false })
+      }
     } finally {
       setIsGeneratingResponse(false)
     }
   }
 
   /**
-   * 对某一句跑一次文本分析（语法 / 语用 / 表达）。
+   * 单句分析：机制（组载荷 / 请求 / 合并发音 / 写回 / 幂等）全部在 useTurnAnalysis。
    *
-   * 唯一入口：自动触发与点击重试都走这里，上下文只组装一次。
-   * 之所以能在 assistant 落地后调用：载荷里的 aiResponse 由
-   * buildPayloadForMessage 从"这句之后对方的第一句"取——只有这时
-   * "对方接没接住"才是可观测的事实，早一步只能靠猜。
+   * 页面只保留"什么时候调"这个策略：对方回应落地后自动调一次（见 handleVoiceInput），
+   * 气泡按钮点击时走同一个入口重试。为什么时机不能下沉：
+   * 判"这句该不该这么说、有没有达成目的"需要"对方接没接住"这个事实，
+   * 而对方回应是否已经落地，是编排层才知道的事。
    */
-  const runAnalysis = useCallback(async (messageId: string) => {
-    const snapshot = conversation.snapshot()
-    const message = snapshot.messages.find((m) => m.id === messageId)
-    if (!message) return null
-    // 已有真实结论就不再请求；evaluated === false 是"上次没算出来"，
-    // 必须允许重试，否则这句永远停在"无结论"。
-    if (message.utteranceAnalysis && message.utteranceAnalysis.evaluated !== false) {
-      return message.utteranceAnalysis
-    }
-
-    const payload = buildPayloadForMessage({
-      messages: snapshot.messages,
-      targetId: messageId,
-      context: dialogueContext,
-    })
-    if (!payload) return null
-
-    const analysis = await analyzeUtterance(payload)
-    // 没拿到结论就不写回：把"分析失败"缓存成一条 evaluated=false 的记录，
-    // 学生再点也只会看到同一句"没有结果"，而重试本来是可以成功的。
-    if (!analysis) return null
-
-    const merged = attachPronunciation(
-      analysis,
-      {
+  const turnAnalysis = useTurnAnalysis({
+    context: dialogueContext,
+    // store 的字段叫 content，分析层要的是 text：映射写在调用点而不是让能力层
+    // 认识两种命名——否则能力层就得同时兼容页面与 store 两套结构。
+    getMessages: () =>
+      conversation.snapshot().messages.map((message) => ({
+        id: message.id,
+        role: message.role,
+        text: message.content,
         pronunciationAssessment: message.pronunciationAssessment,
         recordingUrl: message.recordingUrl,
-      },
-      message.content,
-    )
-    patchMessage(messageId, { utteranceAnalysis: merged })
-    return merged
-  }, [conversation, dialogueContext, patchMessage])
+        utteranceAnalysis: message.utteranceAnalysis,
+      })),
+    patchMessage,
+  })
+  const runAnalysis = turnAnalysis.analyze
 
   /** 点击气泡上的分析按钮：已有结论直接返回，否则补跑一次（可能带上了对方回应）。 */
   const handleRequestAnalysis = runAnalysis
@@ -280,12 +306,12 @@ export default function ChatPage() {
     setError(errorMsg)
   }, [])
 
-  // 语音识别捕获到 PCM：按文本缓存，handleVoiceInput 里取用做发音评估
-  const handleAudioCaptured = useCallback((pcmBlob: Blob, transcript: string, playableUrl?: string, sampleRate?: number) => {
-    audioByTextRef.current.set(transcript, { pcmBlob, playableUrl, sampleRate })
-  }, [])
-
+  // 语音轮次机制（采集 → 归档 → 单次评估 → 释放）收在 useVoiceTurn：
+  // 本页只声明差异——按识别文本归档，因为此刻还没有消息 id 可当键。
+  // 强制走服务端录音路径以拿到 PCM（enablePronunciationAssessment），
+  // 页面自己用 PCM 做自对齐发音评估；文字输入与语音输入共用 handleVoiceInput。
   const {
+    voice,
     isSupported: recognitionSupported,
     isRecording,
     isRecognizing,
@@ -293,18 +319,12 @@ export default function ChatPage() {
     interimTranscript,
     startRecording: hookStartRecording,
     stopRecording: hookStopRecording,
-  } = useSpeechRecognition({
-    onResult: handleVoiceInput,
+  } = useVoiceTurn({
+    captureKey: 'transcript',
+    onTurn: (text) => { void handleVoiceInput(text) },
     onError: handleError,
-    // 强制走服务端录音路径以拿到 PCM（无 referenceText 时 hook 走普通识别分支并回调 onAudioCaptured）；
-    // 页面自己用 PCM 做自对齐发音评估
     enablePronunciationAssessment: true,
-    onAudioCaptured: handleAudioCaptured,
   })
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
 
   useEffect(() => {
     const fetchPracticeContent = async () => {
@@ -389,7 +409,7 @@ export default function ChatPage() {
         throw new Error(responseData.error || '初始化对话失败')
       }
 
-      const initialMessage: Message = {
+      const initialMessage: ConversationMessage = {
         id: newMessageId(),
         role: 'assistant',
         content: responseData.message || data.testContent.suggested_opening,
@@ -408,7 +428,7 @@ export default function ChatPage() {
     } catch (err) {
       console.error('初始化对话失败:', err)
       if (data) {
-        const initialMessage: Message = {
+        const initialMessage: ConversationMessage = {
           id: newMessageId(),
           role: 'assistant',
           content: data.testContent.suggested_opening,
@@ -422,8 +442,13 @@ export default function ChatPage() {
 
   /**
    * 流式生成助手消息：LLM 逐字 → 打字机上屏 → 按句 TTS → 按序播放，三段重叠。
+   *
+   * 页面在这里只做三件事：拼这一轮的业务入参（协议适配交给 openTestTransport）、
+   * 决定这一轮要不要朗读、把结果按业务含义解释（isEnd 是否等于轮次到顶）。
+   * 读流、打字机驱动、分段回收、abort 生命周期都在 useChatStreamTurn 里，
+   * 页面不再自己建 controller、不再自己解释 done。
    */
-  const generateAssistantMessage = async (): Promise<{ message: Message; isEnd: boolean; isComplete?: boolean }> => {
+  const generateAssistantMessage = async (): Promise<{ message: ConversationMessage; isEnd: boolean; isComplete?: boolean }> => {
     setIsGeneratingResponse(true)
     const messageId = newMessageId()
 
@@ -434,7 +459,8 @@ export default function ChatPage() {
       const aiRoleIndex = selectedRoleIndex === 0 ? 1 : 0
       const aiRoleName = practiceContent?.testContent.roles[aiRoleIndex]?.name || 'AI助手'
 
-      const apiRequest = {
+      // 协议适配器只做「请求体 + done 映射」，两条链路共用一份读取逻辑。
+      const transport = openTestTransport({
         sceneId,
         testId: `practice_${sceneId}`,
         conversation: updatedHistory,
@@ -444,21 +470,13 @@ export default function ChatPage() {
         aiRole: aiRoleName,
         userRole: selectedRole || '用户',
         dialogueGoal: practiceContent?.testContent.description,
-        difficultyLevel
-      }
-
-      let streamedText = ''
-      const errorBox: { message: string | null } = { message: null }
-      // 用对象容器承载结果：TS 不会把闭包内赋值收窄成 never
-      const resultBox: { value: { message: string; isEnd: boolean; isComplete?: boolean } | null } = { value: null }
+        difficultyLevel,
+      })
 
       // 先插入空 assistant 消息作为打字机容器
       appendAssistant({ id: messageId, role: 'assistant', content: '', timestamp: Date.now() })
 
-      const updateText = (fullText: string) => {
-        streamedText = fullText
-        patchMessage(messageId, { content: fullText })
-      }
+      const updateText = (fullText: string) => patchMessage(messageId, { content: fullText })
 
       // 分段录音清单要挂回这条消息：一条回复被切句后就是多段 mp3，
       // 只留一个地址会让「重听」只剩第一句；不写回则按钮干脆没有音频可播。
@@ -468,47 +486,32 @@ export default function ChatPage() {
             owner: messageId,
           })
         : null
-      const controller = new AbortController()
-      abortRef.current = controller
-      const response = await fetch('/api/open-test/continue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(apiRequest),
-        signal: controller.signal,
-      })
 
-      await runStreamingNarration(
-        response,
-        {
-          onDone: (data) => {
-            resultBox.value = data
-            updateText(data.message)
-          },
-          onError: (message) => {
-            errorBox.message = message
-            console.error('[chat] 流式生成失败:', message)
-          },
-        },
-        narration ?? {
-          push: (chunk: string) => updateText(streamedText + chunk),
-          finish: async () => {},
-          abort: () => {},
-          isAborted: () => false,
-        },
-        controller.signal
-      )
+      // 本轮请求与朗读实例按轮注入：Hook 的 options 只在渲染时刷新，
+      // 而这两样是「点下去的这一刻」才存在的，所以走每轮重建的 spec。
+      turnSpecRef.current = {
+        request: transport.request,
+        narration,
+        onText: updateText,
+        parseDone: transport.parseDone,
+      }
 
-      // 只有拿到有效 done 才算成功；半截 delta 不能当完整回复，否则对话会带着残缺文本继续。
-      if (!resultBox.value) throw new Error(errorBox.message || '未收到有效回复')
+      const result = await streamTurn.run()
+      // abort 是用户意图，不是失败：不产出结论，也不该把容器写成错误文案。
+      if (!result) throw new Error(TURN_ABORTED)
       return {
-        message: { id: messageId, role: 'assistant', content: resultBox.value.message, timestamp: Date.now() },
-        isEnd: resultBox.value.isEnd || false,
-        isComplete: resultBox.value.isComplete || false,
+        message: { id: messageId, role: 'assistant', content: result.text, timestamp: Date.now() },
+        isEnd: result.complete,
+        isComplete: result.serverComplete,
       }
     } catch (err) {
-      console.error('生成助手消息失败:', err)
-      // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
-      patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
+      // 中止不算失败：不写错误文案，打字机容器保持空内容由消息区跳过，
+      // 否则用户主动中止会收到一句"回复生成失败"，把意图说成了故障。
+      if (!(err instanceof Error && err.message === TURN_ABORTED)) {
+        console.error('生成助手消息失败:', err)
+        // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
+        patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
+      }
       throw err
     } finally {
       setIsGeneratingResponse(false)
@@ -743,7 +746,6 @@ export default function ChatPage() {
               onSendText={handleVoiceInput}
               onStartVoiceCall={VOICE_CALL_ENABLED ? handleStartVoiceCall : undefined}
               onSubmitEvaluation={endTest}
-              messagesEndRef={messagesEndRef}
               interimTranscript={interimTranscript}
               sceneGoal={practiceContent?.testContent.description}
               inputMode={inputMode}

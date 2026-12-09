@@ -337,7 +337,7 @@ export default function TestClientComponent() {
   }
   
   return (
-    <div id="main-content" className="min-h-screen pb-24 bg-bg-secondary">
+    <div id="main-content" className="min-h-screen pb-[calc(var(--bottom-reserve)_+_6.5rem)] bg-bg-secondary">
       {/* 状态栏 */}
       <div id="status-bar" className="bg-white safe-top">
         <div className="flex justify-between items-center px-6 py-2 text-sm font-medium text-gray-900">
@@ -640,7 +640,7 @@ export default function TestClientComponent() {
       </div>
       
       {/* 底部操作按钮 */}
-      <div id="bottom-actions" className="fixed bottom-0 left-0 right-0 bg-white border-t border-border-light p-6 safe-bottom">
+      <div id="bottom-actions" className="fixed bottom-above-nav left-0 right-0 bg-white border-t border-border-light p-6">
         {!testCompleted ? (
           currentQuestion < totalQuestions - 1 ? (
             <button 
