@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.3
+> 版本: v2.4
 > 最后更新: 2026-12-08
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -806,6 +806,32 @@ interface TranslateRequest {
 
 ---
 
+### 收尾策略：谁决定「这一轮说完了」
+
+**结论：Azure 的 `final` 只代表「一个分段结束」，不代表「用户这一轮说完」；一轮的收尾由采集端的人声/静音判定决定。**
+
+实测（同一条 8.1s 真语音，插入不同长度的句中停顿，比较是否在用户还没说完时就被定稿；满分 13 词）：
+
+| 策略 | 400ms 停顿 | 700ms 停顿 | 1000ms 停顿 | 文本完整度 | 定稿延迟 |
+|------|-----------|-----------|------------|-----------|---------|
+| Azure 分段 400ms + final 后 800ms | ❌ 提前 5.5s | ❌ 提前 5.9s | ❌ 提前 6.3s | 2/13 | — |
+| Azure 分段 800ms + final 后 800ms | ❌ 提前 4.8s | ❌ 提前 3.3s | ❌ 提前 5.4s | 2~8/13 | — |
+| Azure 分段 1200ms + final 后 800ms | ❌ 提前 2.1s | ❌ 提前 3.0s | ❌ 提前 3.1s | 8/13 | — |
+| Azure 分段 2000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 1.2s |
+| Azure 分段 3000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 2.3s |
+| **Azure 900ms 出字 + 静音 1600ms 收尾（当前）** | ✅ | ✅ | ✅ | **13/13** | **1.0s** |
+
+参数与职责（当前采用，见 `src/hooks/useSpeechRecognition.ts`）：
+
+| 参数 | 当前值 | 职责 |
+|------|--------|------|
+| `asrEndpointMs` | 900 | 透传为 `segmentationMs`，只决定 Azure 多快给定分段 `final`（出字节奏） |
+| `silenceTimeout` | 1600 | 采集端判定麦克风静音后，等多久把这一轮交给业务层（收尾权威） |
+
+为什么不能用 Azure 单独收尾：句中的自然停顿（0.4~0.7s）与「说完了」在 Azure 的端点检测里是同一个信号，阈值开到 1200ms 仍会在句中切段；要避免误切必须开到 2000ms 以上，代价是用户停下后要等 2s 才出 `final`、再 +800ms 才定稿。
+
+---
+
 ### POST /api/speech/recognize?action=start
 
 创建一个识别会话，返回会话 id。会话把「一条长连接」拆成「一个会话 + 多次短 POST + 一条 SSE GET」。
@@ -1155,6 +1181,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.4 | 2026-12-09 | 新增「收尾策略」章：Azure 分段只负责出字，一轮收尾改由采集端静音判定（900ms + 1600ms），附 A/B 实测数据 | AI |
 | v2.3 | 2026-12-08 | 新增语音识别API：`speech/recognize` 的 `action=start/chunk/end` 会话式分片上传与 `action=events` SSE 事件流、`stream=1` duplex 形态；补充采样率必须由采集端上报的原因、会话 30s 空闲回收与 done/error 必须关流 | AI |
 | v2.2 | 2026-12-07 | `open-test/continue` 与 `sub-scenes/.../ai-dialogue` 改为 SSE 流式响应，新增 delta/done/error 事件契约说明；更新 ai-dialogue 目标驱动请求/响应结构 | AI |
 | v2.1 | 2026-12-07 | 删除 /api/scenes/[id]/tests 接口（scene_tests 表已移除），接口清单同步更新 | AI |
