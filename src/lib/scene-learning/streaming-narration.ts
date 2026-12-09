@@ -45,6 +45,8 @@ export interface NarrationOptions {
   play: (url: string, onDone: () => void) => boolean
   /** 中止当前播放。 */
   clear: () => void
+  /** 整段回复的句子全部播完时调用一次（用于把「正在播」状态收尾）。 */
+  onDrained?: () => void
   /** 打字机上屏：参数是累积全文。 */
   onText?: (fullText: string) => void
   /** 切句参数。 */
@@ -82,6 +84,8 @@ export function createNarration(options: NarrationOptions): Narration {
   const queue = createSpeechQueue({
     play: (url, onDone) => options.play(url, onDone),
     clearCurrent: () => options.clear(),
+    // 句子全播完＝这段回复的朗读结束，上层据此收起「正在播」状态。
+    onDrained: () => options.onDrained?.(),
   })
 
   /** 按序把已就绪的句子送进播放队列；缺口处停下等前一句。 */

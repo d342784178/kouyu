@@ -140,6 +140,13 @@ export interface ActiveChatViewProps extends ViewProps {
   isGeneratingResponse: boolean
   /** 正在播放语音的消息 id（不用下标，列表变动后播放态不会错位） */
   playingMessageId: string | null
+  /**
+   * 正在为这条消息现合成音频的 id。
+   *
+   * 重听走现合成时，从点击到出声之间有一段真空档（Azure 首包 0.3–1s）。
+   * 没有这个状态，按钮在真空档里毫无反应，用户只会重复点。
+   */
+  loadingMessageId?: string | null
   error: string
   isRoundLimitReached: boolean
   onStartRecording: () => void

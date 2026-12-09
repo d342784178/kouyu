@@ -19,9 +19,10 @@ import { generateSpeech, speechProfileKey, type SpeechProfile } from './tts-clie
 /** text+voice → audioUrl。模块级缓存：同一句话只合成一次。 */
 const urlCache = new Map<string, string>()
 
-/** 当前正在播放的音频实例与其逻辑 key（消息 id / 条目 id）。 */
+/** 当前正在播放的音频实例、其逻辑 key，以及它归属的界面实体（消息 id）。 */
 let activeAudio: HTMLAudioElement | null = null
 let activeKey: string | null = null
+let activeOwner: string | null = null
 
 /**
  * 缓存键 = 声音属性（音色+难度，决定音频内容）+ 文本。
@@ -59,6 +60,7 @@ function stopCurrentAudio(): void {
     activeAudio = null
   }
   activeKey = null
+  activeOwner = null
 }
 
 /** 公开停止 API：停当前音频。多句队列的清空由 createNarration.abort 负责。 */
@@ -66,49 +68,81 @@ export function stopSpeech(): void {
   stopCurrentAudio()
 }
 
+/**
+ * 当前是否正在播放某个归属（消息 id）。
+ *
+ * toggle 必须能在「启动新一轮播放之前」问出来：重听一条消息是先建队列再播，
+ * 若等到 playAudioUrl 内部才判，队列的 stopSpeech() 早已把身份清掉，
+ * 第二次点击就变成了「从头再播一遍」而不是「停下来」。
+ */
+export function isPlayingOwner(owner: string): boolean {
+  return activeOwner === owner && activeAudio !== null && !activeAudio.paused
+}
+
 export interface PlayAudioOptions {
-  /** 逻辑 key：同一 key 再次播放视为 toggle 暂停。 */
+  /** 播放实例身份：同一 key 再次播放视为 toggle 暂停。 */
   key?: string
+  /**
+   * 界面归属身份：这条音频属于哪条消息 / 哪个条目。
+   *
+   * 与 key 分开是必须的：一条消息被切成多段 mp3 时，每段都需要独立的 key
+   * 才能各播各的（同 key 会被当成 toggle），但它们整体只归属同一条消息。
+   * 用 key 当 UI 身份，多段播放期间界面就永远对不上——这正是「点了没反应」的由来。
+   * 不传时退回 key，单段播放的两者本就相同。
+   */
+  owner?: string
   rate?: number
-  /** 播放状态变化回调（开始/暂停/结束/失败）。 */
-  onStateChange?: (playingKey: string | null) => void
+  /**
+   * 播放状态变化回调。
+   *
+   * 参数是「正在播的界面实体」而不是 key：调用方要的是「哪条消息在播」。
+   * 分段切换（第 1 段结束、第 2 段开始）不算状态变化，不重复回调。
+   */
+  onStateChange?: (playingOwner: string | null) => void
   /** 播放结束（含失败）回调，供播放队列推进下一句。 */
   onDone?: () => void
 }
 
 /**
  * 播放一个 audioUrl，自动暂停上一段。
- * 返回 true=开始播放，false=同一 key 被 toggle 暂停或播放失败。
+ *
+ * 返回 true=开始播放，false=同一归属被 toggle 暂停或播放失败。
+ *
+ * toggle 判据用 owner 而不是 key：一条消息的多段音频各有各的 key，
+ * 但「这条消息正在播」是一个整体事实——用户再点一次该按钮是要它停下来，
+ * 而不是把整条从头再播一遍。
  */
 export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boolean {
   if (typeof Audio === 'undefined' || !url) return false
-  const { key = url, rate = 1, onStateChange, onDone } = options
-  if (activeKey === key && activeAudio && !activeAudio.paused) {
+  const { key = url, owner = key, rate = 1, onStateChange, onDone } = options
+  if (activeOwner === owner && activeAudio && !activeAudio.paused) {
     stopCurrentAudio()
     onStateChange?.(null)
     return false
   }
+  const previousOwner = activeOwner
   stopCurrentAudio()
   const audio = new Audio(url)
   audio.playbackRate = rate
   activeAudio = audio
   activeKey = key
-  onStateChange?.(key)
-  audio.onended = () => {
-    if (activeAudio === audio) { activeAudio = null; activeKey = null }
+  activeOwner = owner
+  if (previousOwner !== owner) onStateChange?.(owner)
+  /**
+   * 单段收尾。
+   *
+   * 这里同步回调 null 也不会让界面在段间闪「未播放」：onDone 会当场把下一段
+   * 送进同一个播放槽，两次 setState 落在同一个任务里，React 18 会合并成一次渲染，
+   * 最终态仍是「这条在播」。
+   */
+  const settle = (): void => {
+    if (activeAudio === audio) { activeAudio = null; activeKey = null; activeOwner = null }
     onStateChange?.(null)
     onDone?.()
   }
-  audio.onerror = () => {
-    if (activeAudio === audio) { activeAudio = null; activeKey = null }
-    onStateChange?.(null)
-    onDone?.()
-  }
-  audio.play().catch(() => {
-    if (activeAudio === audio) { activeAudio = null; activeKey = null }
-    onStateChange?.(null)
-    onDone?.()
-  })
+  audio.onended = settle
+  audio.onerror = settle
+  audio.play().catch(settle)
   return true
 }
 

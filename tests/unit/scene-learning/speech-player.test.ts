@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   ensureSpeechUrl,
   getCachedSpeechUrl,
+  isPlayingOwner,
   playAudioUrl,
   stopSpeech,
   resetSpeechPlayerForTest,
@@ -120,6 +121,57 @@ describe('speech-player 能力层', () => {
     playAudioUrl('/a.mp3', { key: 'a' })
     stopSpeech()
     expect(MockAudio.instances[0].pause).toHaveBeenCalled()
+  })
+
+  /**
+   * 归属身份（owner）与播放实例身份（key）分离后的契约。
+   *
+   * 背景：一条 AI 回复被切句后是多段 mp3，每段要独立的 key 才能各播各的，
+   * 但它们整体只归属同一条消息。界面判的是「哪条消息在播」，
+   * 若让界面去对 key，多段播放期间就永远对不上——用户看到的是「点了没反应」。
+   */
+  describe('归属身份（owner）', () => {
+    it('多段各有各的 key，但状态上报的是同一条消息', () => {
+      const states: (string | null)[] = []
+      playAudioUrl('/s1.mp3', { key: 'msg:1', owner: 'msg', onStateChange: k => states.push(k) })
+      MockAudio.instances[0].onended?.()
+      playAudioUrl('/s2.mp3', { key: 'msg:2', owner: 'msg', onStateChange: k => states.push(k) })
+      // 第 1 段开始上报 msg，结束时清空，第 2 段开始再上报 msg。
+      expect(states).toEqual(['msg', null, 'msg'])
+    })
+
+    it('同一归属正在播时再次播放视为暂停，即使 key 不同', () => {
+      const states: (string | null)[] = []
+      playAudioUrl('/s1.mp3', { key: 'msg:1', owner: 'msg', onStateChange: k => states.push(k) })
+      // 用户再点同一条消息的按钮：要它停下来，而不是把整条从头再播一遍。
+      expect(playAudioUrl('/s2.mp3', { key: 'msg:2', owner: 'msg', onStateChange: k => states.push(k) })).toBe(false)
+      expect(MockAudio.instances).toHaveLength(1)
+      expect(states).toEqual(['msg', null])
+    })
+
+    it('不同归属互不影响：播另一条会暂停上一条并接管状态', () => {
+      const states: (string | null)[] = []
+      playAudioUrl('/a.mp3', { key: 'a:1', owner: 'a', onStateChange: k => states.push(k) })
+      playAudioUrl('/b.mp3', { key: 'b:1', owner: 'b', onStateChange: k => states.push(k) })
+      expect(MockAudio.instances[0].pause).toHaveBeenCalled()
+      expect(states).toEqual(['a', 'b'])
+    })
+
+    it('isPlayingOwner 只在当前归属真的在播时为真', () => {
+      expect(isPlayingOwner('a')).toBe(false)
+      playAudioUrl('/a.mp3', { key: 'a:1', owner: 'a' })
+      expect(isPlayingOwner('a')).toBe(true)
+      expect(isPlayingOwner('b')).toBe(false)
+      MockAudio.instances[0].onended?.()
+      expect(isPlayingOwner('a')).toBe(false)
+    })
+
+    it('不传 owner 时退回 key（单段播放两者本就相同）', () => {
+      const states: (string | null)[] = []
+      playAudioUrl('/a.mp3', { key: 'a', onStateChange: k => states.push(k) })
+      expect(states).toEqual(['a'])
+      expect(isPlayingOwner('a')).toBe(true)
+    })
   })
 
 })

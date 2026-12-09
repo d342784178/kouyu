@@ -13,6 +13,13 @@ export interface QueuePlayerOptions {
   play: (url: string, onDone: () => void) => boolean
   /** 停止当前播放（清空队列时调用）。 */
   clearCurrent: () => void
+  /**
+   * 队列自然播完（待播为空且最后一段已结束）时调用一次。
+   *
+   * 与逐段回调的分工：逐段只知道「这一段完了」，说不出「整条消息播完了」。
+   * 上层要维持「这条消息正在播」这一个状态跨越所有分段，就必须有这个整体终点。
+   */
+  onDrained?: () => void
 }
 
 export interface SpeechQueue {
@@ -27,7 +34,7 @@ export interface SpeechQueue {
 }
 
 export function createSpeechQueue(options: QueuePlayerOptions): SpeechQueue {
-  const { play, clearCurrent } = options
+  const { play, clearCurrent, onDrained } = options
   let pending: string[] = []
   let playing = false
   /** 代数：clear 后旧 onDone 回调失效，防止竞态提前推进。 */
@@ -36,7 +43,11 @@ export function createSpeechQueue(options: QueuePlayerOptions): SpeechQueue {
   const drain = (): void => {
     if (playing) return
     const next = pending.shift()
-    if (!next) return
+    if (!next) {
+      // 待播为空且没有在播的那条：整条队列真正结束。
+      onDrained?.()
+      return
+    }
     const gen = generation
     playing = true
     const started = play(next, () => {

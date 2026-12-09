@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ensureSpeechUrl, playAudioUrl, stopSpeech } from './speech-player'
+import { ensureSpeechUrl, isPlayingOwner, playAudioUrl, stopSpeech } from './speech-player'
 import { createNarration, type Narration } from './streaming-narration'
 import { createSpeechQueue } from './speech-queue'
 import { warmUpSpeech, type SpeechProfile } from './tts-client'
@@ -42,7 +42,7 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
 
   /** 播放服务端已生成音频的 AI 回复。 */
   const playUrl = useCallback((audioUrl: string, id: string, rate = 1) => {
-    playAudioUrl(audioUrl, { key: id, rate, onStateChange: setPlayingId })
+    playAudioUrl(audioUrl, { key: id, owner: id, rate, onStateChange: setPlayingId })
   }, [])
 
   /** 文本 → TTS 合成 → 自动播放（未预生成音频的链路用）。 */
@@ -53,7 +53,7 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     try {
       const url = await ensureSpeechUrl(key, { voice, difficultyLevel })
       if (!url) return
-      playAudioUrl(url, { key: id, rate, onStateChange: setPlayingId })
+      playAudioUrl(url, { key: id, owner: id, rate, onStateChange: setPlayingId })
     } catch (err) {
       console.warn('[useVoicePractice] 朗读失败:', err)
     } finally {
@@ -68,17 +68,27 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
    */
   const startStreaming = useCallback((
     onText: (fullText: string) => void,
-    /**
-     * 本段回复的「分段录音清单」回调，参数是按播放顺序排列的 audioUrl 数组。
-     *
-     * 第一性原理：一条回复被切句后就是多段 mp3，这是它的客观形态。
-     * 只在消息上留一个 audioUrl 等于丢掉其余段（点重听只能听到第一句）；
-     * 而按需重新合成整段又是在重复支付已完成的合成。
-     * 所以合成过一次就把这些地址按序交出来，由消息持有——
-     * 播放时直接按顺序播现成录音，不再触发任何合成。
-     */
-    onSegments?: (urls: readonly string[]) => void,
+    options: {
+      /**
+       * 本段回复的「分段录音清单」回调，参数是按播放顺序排列的 audioUrl 数组。
+       *
+       * 第一性原理：一条回复被切句后就是多段 mp3，这是它的客观形态。
+       * 只在消息上留一个 audioUrl 等于丢掉其余段（点重听只能听到第一句）；
+       * 而按需重新合成整段又是在重复支付已完成的合成。
+       * 所以合成过一次就把这些地址按序交出来，由消息持有——
+       * 播放时直接按顺序播现成录音，不再触发任何合成。
+       */
+      onSegments?: (urls: readonly string[]) => void
+      /**
+       * 这段朗读归属的消息 id。
+       *
+       * 流式朗读同样要能在界面上显示「这条在播」：否则朗读期间图标不亮，
+       * 用户以为没播出来，再点一次又叠一层播放。不传时界面状态不生效。
+       */
+      owner?: string
+    } = {},
   ): Narration => {
+    const { onSegments, owner } = options
     narrationRef.current?.abort()
     // 播放 key 必须每次播放唯一：speech-player 对「同 key 且正在播」执行 toggle 暂停，
     // 一句重复台词（同一 URL）用 URL 当 key 会被当成暂停，第二遍就不出声。
@@ -102,9 +112,16 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
       },
       play: (url, onDone) => {
         playSeq += 1
-        return playAudioUrl(url, { key: 'stream-' + playSeq, onDone, onStateChange: setPlayingId })
+        return playAudioUrl(url, {
+          key: (owner ?? 'stream') + ':' + playSeq,
+          owner: owner ?? 'stream',
+          onDone,
+          onStateChange: setPlayingId,
+        })
       },
       clear: () => { stopSpeech(); setPlayingId(null) },
+      // 整段回复播完：把「正在播」收掉，图标才会回到 Play。
+      onDrained: () => setPlayingId(null),
       onText,
     })
     narrationRef.current = narration
@@ -120,6 +137,14 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
    */
   const playSequence = useCallback((urls: readonly string[], id: string) => {
     const list = urls.filter(Boolean)
+    // 同一条消息再点一次＝要它停下来。
+    // 判据必须在这里问：下面为启动队列会先 stopSpeech()，
+    // 等进到 playAudioUrl 时身份已被清掉，只能判成「重新播一遍」。
+    if (isPlayingOwner(id)) {
+      stopSpeech()
+      setPlayingId(null)
+      return
+    }
     if (list.length === 0) return
     narrationRef.current?.abort()
     narrationRef.current = null
@@ -132,6 +157,9 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
           // key 用「消息 id + 段序号」而不是 url：同一句话在一条回复里出现两次时
           // url 相同，会被 speech-player 当成对同一条的 toggle 而暂停掉第二段。
           key: id + ':' + index,
+          // owner 恒为消息 id：多段各有各的 key，但整体只归属这一条消息，
+          // 界面按它显示播放态，用户再点也是按它判暂停。
+          owner: id,
           onDone,
           onStateChange: setPlayingId,
         })

@@ -285,7 +285,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         const h = conversationHistoryRef.current.find(m => m.id === aiMsg.id)
         if (h) h.text = fullText
       }
-      const narration = startStreaming(updateText)
+      // owner 取这条 AI 消息的 id：朗读期间界面据此显示「正在播」，
+      // 与重听按钮共用同一个身份，两者不会各说各话。
+      const narration = startStreaming(updateText, { owner: aiMsg.id })
       const controller = new AbortController()
       abortRef.current = controller
 

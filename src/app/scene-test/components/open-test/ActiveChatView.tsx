@@ -29,6 +29,7 @@ export default function ActiveChatView({
   isAssessing,
   isGeneratingResponse,
   playingMessageId,
+  loadingMessageId = null,
   error,
   isRoundLimitReached,
   onStartRecording,
@@ -225,12 +226,19 @@ export default function ActiveChatView({
                           只要这条消息说了话，它就该能被重听。 */}
                       {isAI && message.content.trim() !== '' && (
                         <ChatActionButton
-                          ariaLabel={playingMessageId === message.id ? '暂停 AI 语音' : '播放 AI 语音'}
+                          ariaLabel={
+                            loadingMessageId === message.id
+                              ? '正在准备 AI 语音'
+                              : playingMessageId === message.id
+                                ? '暂停 AI 语音'
+                                : '播放 AI 语音'
+                          }
                           onClick={() => onPlayAudio(
                             message.audioUrls ?? (message.audioUrl ? [message.audioUrl] : []),
                             message.content,
                             message.id,
                           )}
+                          loading={loadingMessageId === message.id}
                           tone="audio"
                         >
                           {playingMessageId === message.id ? (

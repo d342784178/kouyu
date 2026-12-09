@@ -64,4 +64,43 @@ describe('createSpeechQueue', () => {
     expect(play).toHaveBeenCalledTimes(2)
     expect(play).toHaveBeenLastCalledWith('/good.mp3', expect.any(Function))
   })
+
+  /**
+   * onDrained：整条队列播完的唯一终点。
+   *
+   * 逐段的 onDone 只说得出「这一段完了」，说不出「这条消息播完了」。
+   * 上层要维持「这条在播」这一个状态跨越所有分段，就必须有这个整体终点；
+   * 否则图标要么永不熄灭，要么在段间闪断。
+   */
+  describe('整体播完回调（onDrained）', () => {
+    it('最后一段播完时回调一次', () => {
+      const dones: (() => void)[] = []
+      const onDrained = vi.fn()
+      const play = vi.fn((_url: string, done: () => void) => { dones.push(done); return true })
+      const q = createSpeechQueue({ play, clearCurrent: vi.fn(), onDrained })
+      q.enqueue('/a.mp3'); q.enqueue('/b.mp3')
+      dones[0]()
+      expect(onDrained).not.toHaveBeenCalled() // 还有一段待播
+      dones[1]()
+      expect(onDrained).toHaveBeenCalledTimes(1)
+    })
+
+    it('单段播完也回调（不能只在多段时收尾）', () => {
+      const dones: (() => void)[] = []
+      const onDrained = vi.fn()
+      const play = vi.fn((_url: string, done: () => void) => { dones.push(done); return true })
+      const q = createSpeechQueue({ play, clearCurrent: vi.fn(), onDrained })
+      q.enqueue('/a.mp3')
+      dones[0]()
+      expect(onDrained).toHaveBeenCalledTimes(1)
+    })
+
+    it('clear 中止的队列不回调 onDrained（那是「停下」，不是「播完」）', () => {
+      const onDrained = vi.fn()
+      const q = createSpeechQueue({ play: () => true, clearCurrent: vi.fn(), onDrained })
+      q.enqueue('/a.mp3'); q.enqueue('/b.mp3')
+      q.clear()
+      expect(onDrained).not.toHaveBeenCalled()
+    })
+  })
 })

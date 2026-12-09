@@ -116,7 +116,15 @@ export default function ChatPage() {
     }
   }, [difficultyLevel, practiceContent, selectedRole])
   // 能力层：自动朗读（播放互斥与状态由 useVoicePractice 统一管理）
-  const { playUrl, speak, playSequence, startStreaming, stop: stopSpeech, playingId: playingMessageId } = useVoicePractice({ difficultyLevel })
+  const {
+    playUrl,
+    speak,
+    playSequence,
+    startStreaming,
+    stop: stopSpeech,
+    playingId: playingMessageId,
+    loadingId: loadingMessageId,
+  } = useVoicePractice({ difficultyLevel })
   // 通话会话所有权在页面：组件挂载/卸载 ≠ 会话生死，StrictMode 的模拟卸载不会误杀通话。
   const voiceCall = useVoiceCall()
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
@@ -456,7 +464,10 @@ export default function ChatPage() {
       // 分段录音清单要挂回这条消息：一条回复被切句后就是多段 mp3，
       // 只留一个地址会让「重听」只剩第一句；不写回则按钮干脆没有音频可播。
       const narration = voiceEnabled
-        ? startStreaming(updateText, (urls) => patchMessage(messageId, { audioUrls: [...urls] }))
+        ? startStreaming(updateText, {
+            onSegments: (urls) => patchMessage(messageId, { audioUrls: [...urls] }),
+            owner: messageId,
+          })
         : null
       const controller = new AbortController()
       abortRef.current = controller
@@ -523,7 +534,9 @@ export default function ChatPage() {
    *  3. text：兜底现合成（旧消息/合成失败过才有这种情况）。
    */
   const playAudio = (audioUrls: string[], text: string, messageId: string) => {
-    if (!voiceEnabled) return
+    // 不因 voiceEnabled=false 早退：那个开关管的是「AI 回复要不要自动朗读」，
+    // 而这里是一次明确的点击——用户的显式意图强于默认策略。
+    // 早退会让按钮变成死链：点了什么都没发生，也没有任何解释。
     if (audioUrls.length > 0) {
       playSequence(audioUrls, messageId)
       return
@@ -722,6 +735,7 @@ export default function ChatPage() {
               isAssessing={isAssessing}
               isGeneratingResponse={isGeneratingResponse}
               playingMessageId={playingMessageId}
+              loadingMessageId={loadingMessageId}
               error={error || ''}
               isRoundLimitReached={isRoundLimitReached}
               onStartRecording={startRecording}
