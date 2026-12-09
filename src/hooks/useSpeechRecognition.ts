@@ -179,12 +179,24 @@ async function createAudioLevelDetector(
 // 主 Hook
 // ============================================================
 
+/**
+ * 把「已定稿的句子」和「正在判定的半句」拼成一段连续草稿。
+ * 单空格连接是安全的：ASR 的 final/interim 都不带首尾空格，空串也不会留下多余分隔。
+ */
+function joinDraft(committed: string, draft: string): string {
+  const a = committed.trim()
+  const b = draft.trim()
+  if (!a) return b
+  if (!b) return a
+  return a + ' ' + b
+}
+
 export function useSpeechRecognition({
   onResult,
   onError,
   lang = 'en-US',
-  silenceTimeout = 800,
-  asrEndpointMs = 400,
+  silenceTimeout = 1600,
+  asrEndpointMs = 900,
   maxRecordingTime = 30000,
   enablePronunciationAssessment = false,
   referenceText = '',
@@ -241,10 +253,11 @@ export function useSpeechRecognition({
   const nativeSessionRef = useRef(0)
   // 上游中止句柄：卸载/重新起录时统一 abort，断开 fetch 与 SSE 读循环
   const abortRef = useRef<AbortController | null>(null)
-  // 句尾之后的收尾窗口：窗口内有新话音则继续，静默到底才结束本轮
+  // 收尾窗口：从「麦克风真正静下来」开始计时，窗口内又开口就作废。
+  // 计时起点必须是采集端的静音判定，不能是 ASR 的 final——见 onVoiceActivity 的说明。
   const finalSilenceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // 是否允许一轮多句（对话/练习场景需要，答题场景一句即可）
-  const continuousTurnRef = useRef(true)
+  // 当前是否有人在说话（逐帧 RMS，来自采集端）。收尾计时的唯一依据。
+  const voiceActiveRef = useRef(false)
   const onResultRef = useRef(onResult)
   const onErrorRef = useRef(onError)
   const onPronunciationResultRef = useRef(onPronunciationResult)
@@ -370,7 +383,7 @@ export function useSpeechRecognition({
           try {
             recognition.stop()
           } catch (_) {}
-        }, continuousTurnRef.current ? silenceTimeout : 0)
+        }, silenceTimeout)
       }
     }
 
@@ -991,6 +1004,19 @@ export function useSpeechRecognition({
       // 所有回调先过这道闸：只有当前会话还能改状态
       const isCurrent = () => activeSessionRef.current === mySession
 
+      /** 清掉收尾窗口（只清定时器，不提交）。 */
+      const cancelTurnTimer = () => {
+        if (finalSilenceRef.current) {
+          clearTimeout(finalSilenceRef.current)
+          finalSilenceRef.current = null
+        }
+      }
+      /** 从此刻起等 silenceTimeout；期间任何新话音都会把它作废（见 onVoiceActivity）。 */
+      const armTurnTimer = () => {
+        cancelTurnTimer()
+        finalSilenceRef.current = setTimeout(() => commitStreaming(), silenceTimeout)
+      }
+
       // 本会话的收尾出口。定时器与音频会话的释放都交给 cleanup()（它幂等地做同一批事），
       // 这里只补一件 cleanup() 做不到的事：abort 而不是 stop。
       // stop 还要把残留分片发完并等 done，而走到 finish 时这一轮已经定稿，继续上传只是浪费。
@@ -1047,38 +1073,40 @@ export function useSpeechRecognition({
         lang,
         segmentationMs: asrEndpointMs,
         signal: localAbort.signal,
+        // 气泡里显示「这一轮到目前为止的完整草稿」= 已定稿的句子 + 正在判定的半句。
+        // 只显示当前半句是不行的：Azure 一切句就 final，草稿瞬间清空，
+        // 界面看起来像「说到一半就断了」，而实际上这一轮远没结束。
         onInterim: (text) => {
           if (!isCurrent()) return
           interimTranscriptRef.current = text
-          setInterimTranscript(text)
-          // 用户又开口了：本次"说完"作废。原生路径本来就有这条，流式路径此前漏了，
-          // 结果是在收尾窗口内接着说第二句会被截断提交。
-          if (finalSilenceRef.current) {
-            clearTimeout(finalSilenceRef.current)
-            finalSilenceRef.current = null
-          }
+          setInterimTranscript(joinDraft(finalTranscriptRef.current, text))
+          // Azure 还在出字，说明人还在说：收尾窗口作废
+          cancelTurnTimer()
         },
-        // 每个 final 都是 ASR 判定的一个完整句子：先累积，
-        // 再等一个收尾窗口——窗口内没有新句才认定为"说完了"，避免一句一句往业务层抛。
+        // final 只代表「ASR 认定这一小段说完了」，不代表「用户这一轮说完了」。
+        // 所以这里只累积文本、不启动计时；计时交给采集端的静音判定（onVoiceActivity）。
         onFinal: (text) => {
           if (!isCurrent()) return
-          finalTranscriptRef.current = finalTranscriptRef.current
-            ? finalTranscriptRef.current + ' ' + text
-            : text
-          setInterimTranscript('')
-          if (finalSilenceRef.current) clearTimeout(finalSilenceRef.current)
-          finalSilenceRef.current = setTimeout(
-            () => commitStreaming(),
-            continuousTurnRef.current ? silenceTimeout : 0
-          )
+          finalTranscriptRef.current = joinDraft(finalTranscriptRef.current, text)
+          setInterimTranscript(finalTranscriptRef.current)
+          // 兜底：环境安静到触发不了人声判定（轻声/远场）时靠这条收尾，
+          // 否则这一轮永远等不到结束，只能手动停止。
+          if (!voiceActiveRef.current) armTurnTimer()
+        },
+        /**
+         * 采集端的静音判定，是收尾计时的唯一权威来源：
+         * 说→静：从这一刻起等 silenceTimeout；静→说：立刻作废。
+         */
+        onVoiceActivity: (speaking) => {
+          if (!isCurrent()) return
+          voiceActiveRef.current = speaking
+          if (speaking) cancelTurnTimer()
+          else if (finalTranscriptRef.current.trim()) armTurnTimer()
         },
         onDone: () => {
           if (!isCurrent()) return
           // 服务端收尾：还有未提交的文本就立刻交，别丢
-          if (finalSilenceRef.current) {
-            clearTimeout(finalSilenceRef.current)
-            finalSilenceRef.current = null
-          }
+          cancelTurnTimer()
           const pending = finalTranscriptRef.current.trim()
           if (pending && !hasResultRef.current) {
             commitStreaming()

@@ -260,7 +260,10 @@ export default function ActiveChatView({
               )
             })}
 
-            {isRecording && interimTranscript && <InterimBubble text={interimTranscript} />}
+            {/* 草稿气泡：录音中与收尾识别中都显示。
+                收尾那 1.6s 的窗口里 recording 已经变 false，若只按 isRecording 判断，
+                文字会在"刚说完"的瞬间消失，看起来像这一轮被丢掉了。 */}
+            {(isRecording || isRecognizing) && interimTranscript && <InterimBubble text={interimTranscript} />}
 
             <div ref={messagesEndRef} />
           </>
@@ -335,7 +338,6 @@ export default function ActiveChatView({
             onStopRecording={onStopRecording}
             onSendText={onSendText}
             isGeneratingResponse={isGeneratingResponse}
-            interimTranscript={interimTranscript}
             disabledReason={error}
             defaultMode={inputMode}
             onModeChange={onInputModeChange}

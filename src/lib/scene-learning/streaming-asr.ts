@@ -36,6 +36,15 @@ export interface StreamAsrHandlers {
   onStarted?: () => void
   onInterim?: (transcript: string) => void
   onFinal: (transcript: string) => void
+  /**
+   * 采集侧的「有没有人在说话」，来自逐帧 RMS，仅在状态翻转时回调。
+   *
+   * 为什么必须有这条信号：ASR 的 final 只意味着「Azure 判定这一小段说完了」，
+   * 它和「用户这一轮说完了」是两件事。用户停顿 400ms 思考时 Azure 就会切句，
+   * 若拿 final 当收轮依据，人还在说就会被判定为结束。
+   * 只有采集端知道麦克风此刻是不是真的静音，所以由它来驱动收尾计时。
+   */
+  onVoiceActivity?: (speaking: boolean) => void
   /** 服务端收尾完毕（无论是否出过 final） */
   onDone?: () => void
   onError?: (error: string) => void
@@ -135,6 +144,8 @@ export async function startStreamAsr(
   let pcmCursor = 0
   /** 传输句柄；建会话成功前为 null，release 可能在建会话失败时被调用 */
   let transport: AsrSessionHandle | null = null
+  /** 上一帧是否检测到人声：只在翻转时向调用方汇报（见 onVoiceActivity） */
+  let lastVoiceActive = false
 
   /**
    * 把已采集的帧拼成连续字节，跳过前 fromByte 字节。
@@ -225,6 +236,11 @@ export async function startStreamAsr(
     chunks.push(pcm)
     // 入队即返回：采集线程不能被网络背压拖慢
     session.pushChunk(pcm.buffer as ArrayBuffer, hasSpeech)
+    // 只在翻转时通知：每帧都回调会让调用方每 128ms 重置一次定时器，毫无意义。
+    if (hasSpeech !== lastVoiceActive) {
+      lastVoiceActive = hasSpeech
+      opts.onVoiceActivity?.(hasSpeech)
+    }
   }
 
   src.connect(processor)

@@ -296,7 +296,6 @@ export default function ChatPage() {
   } = useSpeechRecognition({
     onResult: handleVoiceInput,
     onError: handleError,
-    silenceTimeout: 800,
     // 强制走服务端录音路径以拿到 PCM（无 referenceText 时 hook 走普通识别分支并回调 onAudioCaptured）；
     // 页面自己用 PCM 做自对齐发音评估
     enablePronunciationAssessment: true,

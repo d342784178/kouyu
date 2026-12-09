@@ -13,7 +13,6 @@ export interface AudioInputBarProps {
   onSendText: (text: string) => void
   isGeneratingResponse: boolean
   isAssessing?: boolean
-  interimTranscript?: string
   audioLevel?: number
   defaultMode?: 'voice' | 'text'
   /** 用户手动切换输入形态时通知外部真源（页面持有 inputMode）。 */
@@ -67,7 +66,6 @@ export default function AudioInputBar({
   onSendText,
   isGeneratingResponse,
   isAssessing = false,
-  interimTranscript,
   audioLevel,
   defaultMode = 'voice',
   onModeChange,
@@ -213,15 +211,6 @@ export default function AudioInputBar({
           >
             <Keyboard className="h-5 w-5 text-gray-600" />
           </motion.button>
-        </div>
-      )}
-
-      {/* 实时字幕：ASR 的 interim 只是草稿，绝不进正文；录音态或识别态才显示 */}
-      {interimTranscript && (isRecording || isRecognizing) && (
-        <div className="mt-2 px-3 text-center">
-          <p className="text-sm leading-relaxed text-gray-500 italic break-words">
-            {interimTranscript}
-          </p>
         </div>
       )}
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import AudioInputBar from '@/components/AudioInputBar'
-import { ChatBubble, TypingBubble } from '@/components/chat/ChatBubble'
+import { ChatBubble, TypingBubble, InterimBubble } from '@/components/chat/ChatBubble'
 import type { ChatTone } from '@/components/chat/ChatBubble'
 import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
 import { normalizeExpressionAnalysis } from '@/lib/scene-learning/utterance'
@@ -411,7 +411,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     onError: handleVoiceError,
     onAudioCaptured: (blob, transcript, url, rate) => handleAudioCapturedRef.current(blob, transcript, url, rate),
     lang: 'en-US',
-    silenceTimeout: 800,
     enablePronunciationAssessment: false,
   })
 
@@ -477,6 +476,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
               const analysis = msg.analysisId ? utteranceAnalyses.find((a) => a.id === msg.analysisId) : undefined
               return <MessageBubble key={msg.id} message={msg} analysisStatus={analysis?.status} onOpenAnalysis={analysis ? () => setActiveAnalysisId(analysis.id) : undefined} />
             })}
+            {/* 草稿气泡取代了输入框下方的字幕条：说话内容只出现在对话流里，
+                定稿后直接由真正的消息气泡接管，位置不跳。 */}
+            {(isRecording || isRecognizing) && interimTranscript && <InterimBubble text={interimTranscript} />}
             {isAITyping && hasEmptyAiPlaceholder && <TypingBubble />}
             {isComplete && <DialogueSummary summaryText={summaryText} coverage={'已覆盖 ' + (coveredOnce.size + coveredAfterHint.size) + ' / ' + rubric.length + ' 个功能点'} onProceed={handleProceed} />}
             <div ref={messagesEndRef} />
@@ -507,7 +509,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
           onStopRecording={stopVoiceRecording}
           onSendText={handleUserSubmit}
           isGeneratingResponse={isAITyping || isProcessingRef.current}
-          interimTranscript={interimTranscript}
           audioLevel={audioLevel}
           className="border-t border-gray-200 bg-white"
         />

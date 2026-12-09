@@ -59,7 +59,6 @@ export default function TestSpeechPage() {
       push('event', 'audio bytes=' + blob.size + ' rate=' + rate + ' url=' + !!url + ' [seq=' + seqRef.current.join('>') + ']')
     },
     lang: 'en-US',
-    silenceTimeout: 800,
     asrEndpointMs: 500,
     maxRecordingTime: 30000,
     enablePronunciationAssessment: true,
@@ -133,7 +132,6 @@ export default function TestSpeechPage() {
           onStopRecording={stopRecording}
           onSendText={() => {}}
           isGeneratingResponse={false}
-          interimTranscript={interimTranscript}
           audioLevel={audioLevel}
         />
       </div>
