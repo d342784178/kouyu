@@ -191,14 +191,18 @@ export default function ChatPage() {
       // assistant 消息已由 generateAssistantMessage 以打字机容器插入并逐字更新，
       // 此处不再追加，避免同一条消息出现两次。
 
-      // 只落发音评估：文本分析改为点击触发（见 handleRequestAnalysis），
-      // 采集这一刻对方还没回应，"接没接住"这个最关键证据根本不存在。
+      // 发音与文本是两条时机不同的链路：音频必须在采集那一刻就送去评估，
+      // 文本则等对方回应落地后才有判据（见 runAnalysis）。
       const pronunciationResult = await pronunciationPromise
       patchMessage(userMessage.id, {
         pronunciationAssessment: pronunciationResult?.pronunciation,
         recordingUrl: pronunciationResult?.recordingUrl,
         isAnalyzing: false,
       })
+
+      // 对方已经回应，现在才具备判"这句该不该这么说、有没有达成目的"的全部事实。
+      // 不 await：分析失败不能拖住对话继续，气泡按钮仍可点击重试。
+      void runAnalysis(userMessage.id)
 
       if (assistantMessage.audioUrl && voiceEnabled) {
         setTimeout(() => {
@@ -220,16 +224,22 @@ export default function ChatPage() {
   }
 
   /**
-   * 按需分析某一句（点击气泡上的分析按钮时触发）。
+   * 对某一句跑一次文本分析（语法 / 语用 / 表达）。
    *
-   * 与采集时分析的区别不只是省一次调用：点击那一刻对方已经回应过，
-   * 于是"对方接没接住"从猜测变成了可观测的证据——这是判语义通过与否的根。
+   * 唯一入口：自动触发与点击重试都走这里，上下文只组装一次。
+   * 之所以能在 assistant 落地后调用：载荷里的 aiResponse 由
+   * buildPayloadForMessage 从"这句之后对方的第一句"取——只有这时
+   * "对方接没接住"才是可观测的事实，早一步只能靠猜。
    */
-  const handleRequestAnalysis = useCallback(async (messageId: string) => {
+  const runAnalysis = useCallback(async (messageId: string) => {
     const snapshot = conversation.snapshot()
     const message = snapshot.messages.find((m) => m.id === messageId)
     if (!message) return null
-    if (message.utteranceAnalysis) return message.utteranceAnalysis
+    // 已有真实结论就不再请求；evaluated === false 是"上次没算出来"，
+    // 必须允许重试，否则这句永远停在"无结论"。
+    if (message.utteranceAnalysis && message.utteranceAnalysis.evaluated !== false) {
+      return message.utteranceAnalysis
+    }
 
     const payload = buildPayloadForMessage({
       messages: snapshot.messages,
@@ -254,6 +264,9 @@ export default function ChatPage() {
     patchMessage(messageId, { utteranceAnalysis: merged })
     return merged
   }, [conversation, dialogueContext, patchMessage])
+
+  /** 点击气泡上的分析按钮：已有结论直接返回，否则补跑一次（可能带上了对方回应）。 */
+  const handleRequestAnalysis = runAnalysis
 
   const handleError = useCallback((errorMsg: string) => {
     setError(errorMsg)

@@ -14,19 +14,30 @@
  *  - assistant 记「已生成文本」，不要求已播完；
  *  - 结束 = 轮次达到上限 或 服务端 done.isEnd。
  *
- * 为什么这里不做文本分析：音频是瞬时资源（PCM 拿到就必须送去评估，过后没有），
- * 而文本分析永远可以后补。把它放在采集时刻意味着每说一句都自动扣一次模型费用，
- * 而且那一刻对方还没回应——"对方接没接住"这个最关键的证据根本不存在。
- * 文本分析因此改为点击触发，由页面按消息组装上下文（见 utterance-context）。
+ * 为什么发音与文本分析的时机不同：音频是瞬时资源（PCM 拿到就必须送去评估，
+ * 过后没有），文本却可以在任何时候重算。但"任何时候"不等于"用户点了才算"——
+ * 说完一句就该看到语法与语用判定，这是练习反馈的主体，不是可选附件。
+ *
+ * 真正的分层在这里：
+ *  - 语法 / 语用 / 表达判定：随本轮 assistant 回应落地自动跑一次（对方接没接住
+ *    只有这时才知道，而这句话的判定恰恰依赖它），一个回合只跑一次；
+ *  - "更多地道的表达"（alternatives）：只在用户打开弹层时按需加载，它是一次
+ *    独立的、更贵的生成，且属于"想多学一点"而非"必须知道"。
  */
 import type { PronunciationAssessmentResult, UtteranceAnalysis } from '@/types'
 import {
+  analyzeUtterance,
   assessPronunciationFromAudio,
   type PronunciationAudioInput,
 } from '../utterance-analysis-client'
 import { newMessageId } from '@/lib/chat/message'
 import { createConversationStore, type ConversationStore } from '../conversation/conversation-store'
-import type { DialogueContext } from '../utterance-context'
+import {
+  buildAnalyzePayload,
+  type AnalyzeUtterancePayload,
+  type DialogueContext,
+} from '../utterance-context'
+import { attachPronunciation } from '../utterance-analysis'
 
 /** 与 open-test 的 Message 结构兼容，但不反向依赖页面组件。 */
 export interface PracticeMessage {
@@ -101,6 +112,18 @@ export interface PracticeTurnOptions {
   assess?: (
     input: PronunciationAudioInput,
   ) => Promise<Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'> | null>
+  /**
+   * 文本分析能力（语法 / 语用 / 表达）。默认走 /api/utterance-analysis。
+   * 与本类解耦注入，单测可替换，页面不必知道请求形状。
+   */
+  analyze?: (payload: AnalyzeUtterancePayload) => Promise<UtteranceAnalysis | null>
+  /**
+   * 分析落地回调：适配器据此把结果推给上层。
+   *
+   * 为什么不复用 recordUser 的 settled：分析要等本轮 assistant 回应才成立，
+   * 而 settled 只等发音评估。两者的完成时机相差整整一个 LLM 回合。
+   */
+  onAnalysis?: (message: PracticeMessage) => void
   now?: () => number
   newId?: () => string
 }
@@ -114,6 +137,14 @@ export class PracticeTurn {
   readonly maxRounds: number
   private readonly context: DialogueContext
   private readonly assess: NonNullable<PracticeTurnOptions['assess']>
+  private readonly analyze: NonNullable<PracticeTurnOptions['analyze']>
+  private readonly onAnalysis?: (message: PracticeMessage) => void
+  /**
+   * 已排队的分析：messageId → promise。
+   * 存在的意义是幂等——同一句被重复触发（assistant 重放、适配器重连、
+   * 点击兜底）时复用同一次请求，不重复计费。
+   */
+  private readonly analyses = new Map<string, Promise<PracticeMessage | null>>()
   private readonly now: () => number
   private readonly newId: () => string
 
@@ -132,6 +163,8 @@ export class PracticeTurn {
       sceneContext: options.context?.sceneContext ?? options.sceneContext,
     }
     this.assess = options.assess ?? assessPronunciationFromAudio
+    this.analyze = options.analyze ?? analyzeUtterance
+    this.onAnalysis = options.onAnalysis
     this.now = options.now ?? (() => Date.now())
     this.newId = options.newId ?? newMessageId
     // 没传 store 时自建一份（兼容老调用方），语义与传入 store 完全一致。
@@ -169,6 +202,11 @@ export class PracticeTurn {
     if (isEnd) this.serverEnded = true
   }
 
+  /** store 里某条消息的最新快照；不存在时返回 undefined。 */
+  private latest(id: string): PracticeMessage | undefined {
+    return this.store.snapshot().messages.find((m) => m.id === id) as PracticeMessage | undefined
+  }
+
   /** 对话身份上下文：报告与点击分析共用，不在别处另拼一份。 */
   getContext(): DialogueContext {
     return { ...this.context }
@@ -178,8 +216,9 @@ export class PracticeTurn {
    * 用户 final 落地：立即上屏并计一轮；发音评估异步发起，不阻塞调用方继续跑 LLM。
    * 调用方拿到 `settled` 后可在完成时推送一次评估结果事件。
    *
-   * 这里不发文本分析请求：那一刻对方还没回应，判断"接没接住"缺证据；
-   * 而分析可以随时后补，音频不能。两条链路的时机差异决定了它们必须分开。
+   * 这里只发起发音评估：音频必须在采集这一刻就送去评估（过后拿不到），
+   * 文本分析则等本轮 assistant 回应落地后再跑（见 recordAssistant）——
+   * 判断"对方接没接住"需要对方的回应，早一步就只能靠猜。
    */
   recordUser(input: PracticeUserInput): RecordedUser {
     const text = input.text.trim()
@@ -217,7 +256,9 @@ export class PracticeTurn {
       .then((pronunciation) => {
         const patch = buildAssessmentPatch(message, pronunciation)
         this.store.patch(message.id, patch as never)
-        return { ...message, ...patch }
+        // 回读 store 的最新快照：文本分析可能已经先一步写入了 utteranceAnalysis，
+        // 用采集时的旧对象拼返回值会把它覆盖掉（上层 setMessages 是整条替换）。
+        return this.latest(message.id) ?? { ...message, ...patch }
       })
       .catch((error) => {
         console.warn('[PracticeTurn] 发音评估失败，保留原话:', error)
@@ -234,7 +275,12 @@ export class PracticeTurn {
     return { message, settled }
   }
 
-  /** assistant 文本落地（LLM done 之后调用）。 */
+  /**
+   * assistant 文本落地（LLM done 之后调用）。
+   *
+   * 同时触发"上一句用户发言"的文本分析：到这里对方已经回应过了，
+   * 判语用与语义所需的全部事实才齐（谁对谁说、想办成什么、对方怎么接的）。
+   */
   recordAssistant(text: string, audioUrl?: string): PracticeMessage {
     const message: PracticeMessage = {
       id: this.newId(),
@@ -244,7 +290,98 @@ export class PracticeTurn {
       ...(audioUrl ? { audioUrl } : {}),
     }
     this.store.appendAssistant(message as never)
+    this.analyzeLastUserTurn(message.content)
     return message
+  }
+
+  /**
+   * 分析"最近一条还没有结论的用户发言"，并把本轮的 assistant 回应作为证据带上。
+   *
+   * 幂等：同一 messageId 只发一次请求（analyses 里缓存 promise）。
+   * 失败静默：分析失败不能影响对话继续，下一次点击还会重试（不写空结论）。
+   */
+  private analyzeLastUserTurn(aiResponse: string): void {
+    const messages = this.getMessages()
+    let target: PracticeMessage | undefined
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i]
+      if (m.role !== 'user') continue
+      // 已经分析过的跳过：一个回合只分析一次，重放的 assistant 不该再计费。
+      if (m.utteranceAnalysis) return
+      target = m
+      break
+    }
+    if (!target) return
+    void this.analyzeTurn(target.id, aiResponse)
+  }
+
+  /**
+   * 对指定用户发言发起（或复用）一次文本分析。
+   *
+   * 供两条路径共用：本类内部在 assistant 落地时自动触发；页面在用户点击
+   * 分析按钮时兜底重试（失败或历史消息）。两者走同一份载荷组装逻辑，
+   * 不允许各拼一次上下文。
+   */
+  analyzeTurn(messageId: string, aiResponse?: string): Promise<PracticeMessage | null> {
+    const existing = this.analyses.get(messageId)
+    if (existing) return existing
+
+    const messages = this.getMessages()
+    const index = messages.findIndex((m) => m.id === messageId)
+    if (index < 0) return Promise.resolve(null)
+    const target = messages[index]
+    if (target.role !== 'user') return Promise.resolve(null)
+    // 已有真实结论就直接返回：evaluated === false 是"上次没算出来"，
+    // 必须允许重试，否则这句永远停在"无结论"。
+    if (target.utteranceAnalysis && target.utteranceAnalysis.evaluated !== false) {
+      return Promise.resolve(target)
+    }
+
+    const before = messages.slice(0, index)
+    const after = messages.slice(index + 1)
+    const reply = aiResponse ?? after.find((m) => m.role === 'assistant')?.content
+
+    const payload = buildAnalyzePayload({
+      userText: target.content,
+      context: this.getContext(),
+      history: before,
+      aiResponse: reply,
+    })
+
+    const task = this.analyze(payload)
+      .then((analysis) => {
+        // 没拿到结论就不写回：把"分析失败"缓存成 evaluated=false 会让
+        // 点击路径以为已有结果而拒绝重试，而重试本来是可以成功的。
+        if (!analysis) return null
+        const merged = attachPronunciation(
+          analysis,
+          {
+            pronunciationAssessment: target.pronunciationAssessment,
+            recordingUrl: target.recordingUrl,
+          },
+          target.content,
+        )
+        this.store.patch(messageId, { utteranceAnalysis: merged } as never)
+        const next = this.latest(messageId) ?? { ...target, utteranceAnalysis: merged }
+        this.onAnalysis?.(next)
+        return next
+      })
+      .catch((error) => {
+        console.warn('[PracticeTurn] 单句分析失败，保留原话:', error)
+        return null
+      })
+      .finally(() => {
+        // 失败的也要放掉，否则这一句永远无法重试。
+        this.analyses.delete(messageId)
+      })
+
+    this.analyses.set(messageId, task)
+    this.pending.push(task)
+    void task.then(() => {
+      const i = this.pending.indexOf(task)
+      if (i >= 0) this.pending.splice(i, 1)
+    })
+    return task
   }
 
   /** 报告素材：轮次、结束原因、逐轮用户/助手文本与评估结果。 */
@@ -266,10 +403,12 @@ function buildAssessmentPatch(
 ): Partial<PracticeMessage> {
   const pronunciationAssessment =
     pronunciation?.pronunciation ?? message.pronunciationAssessment
+  // isAnalyzing 只表示"这句还在等发音评估"。文本分析晚于对方回应才启动，
+  // 不并进这个标记：两者时机相差一个 LLM 回合，混用会让等待动画在
+  // 分析回来之前先消失（或反过来一直转不停）。
   return {
     pronunciationAssessment,
-    // 录音地址属于音频侧，与分析无关：文字分析改为点击触发后，
-    // 它必须在评估落地时就挂上，否则弹层里"听自己"永远没有音频。
+    // 录音地址属于音频侧：必须在评估落地时就挂上，否则弹层里"听自己"没有音频。
     recordingUrl: pronunciation?.recordingUrl ?? message.recordingUrl,
     isAnalyzing: false,
   }

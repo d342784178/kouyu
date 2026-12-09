@@ -266,6 +266,7 @@ export default function ActiveChatView({
 
       {activeAnalysis && (
         <UtteranceAnalysisSheet
+        key={activeAnalysis.id}
         analysis={activeAnalysis}
         onClose={() => setActiveAnalysis(null)}
         sceneGoal={sceneGoal}

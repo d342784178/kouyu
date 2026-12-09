@@ -49,6 +49,10 @@ export type PracticeCallEvent =
   | { type: 'user'; text: string; pcm: Int16Array; message: PracticeMessage }
   | { type: 'assistant-delta'; text: string }
   | { type: 'assistant'; text: string; message: PracticeMessage }
+  /**
+   * 某条用户消息已更新（发音评估落地 / 文本分析落地）。
+   * 两条链路时机不同但语义相同：都是"这一条的最新完整版本"。
+   */
   | { type: 'assessment'; message: PracticeMessage }
   | { type: 'opening'; message: PracticeMessage }
   | { type: 'barge-in' }
@@ -154,6 +158,10 @@ export class PracticeCallAdapter {
         difficultyLevel: options.difficulty,
       },
       store: options.conversation,
+      // 分析在 assistant 落地时自动跑（PracticeTurn 内部触发），结果经同一条
+      // assessment 事件回到页面：调用方只订阅一种"这句已更新"，不必分辨
+      // 这次更新来自发音还是文本。
+      onAnalysis: (message) => this.emit({ type: 'assessment', message }),
     })
 
     const practice = this.practice

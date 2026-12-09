@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2 } from 'lucide-react'
-import type { UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
+import type { BetterExpression, UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
 import type { DialogueContext } from '@/lib/scene-learning/utterance-context'
 
@@ -24,6 +24,43 @@ interface UtteranceAnalysisSheetProps {
 }
 
 type Tab = 'expression' | 'pronunciation'
+
+/**
+ * 替代表达的请求缓存：key = 请求体，value = 在途或已完成的 promise。
+ *
+ * 为什么必须在模块层去重：开发态 StrictMode 会把 effect 执行两次，组件重渲染
+ * 也可能再挂一次；两次请求都会真的打到模型上，白烧一份钱。用 cancelled 标记
+ * 只能让后到的结果不落 state，拦不住请求本身。去重必须发生在"发请求"这一层，
+ * 而不是"收结果"那一层。
+ *
+ * 失败即删：失败的 key 不能留下，否则重试按钮永远拿回同一个失败 promise。
+ */
+const alternativesCache = new Map<string, Promise<BetterExpression[]>>()
+
+function fetchAlternatives(body: Record<string, unknown>): Promise<BetterExpression[]> {
+  const key = JSON.stringify(body)
+  const cached = alternativesCache.get(key)
+  if (cached) return cached
+  const task = fetch('/api/expression-alternatives', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: key,
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error('status ' + res.status)
+      return res.json()
+    })
+    .then((data) => {
+      if (!Array.isArray(data.alternatives)) throw new Error('malformed alternatives')
+      return data.alternatives as BetterExpression[]
+    })
+    .catch((error) => {
+      alternativesCache.delete(key)
+      throw error
+    })
+  alternativesCache.set(key, task)
+  return task
+}
 
 function scoreColor(score: number): string {
   if (score >= 80) return '#22C55E'
@@ -179,26 +216,17 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
     let cancelled = false
     setAlternativesLoading(true)
     setAlternativesError(false)
-    fetch('/api/expression-alternatives', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: analysis.userText,
-        goal: sceneGoal ?? context?.dialogueGoal,
-        sceneContext: context?.sceneContext,
-        userRole: context?.userRole,
-        aiRole: context?.aiRole,
-        difficultyLevel: context?.difficultyLevel,
-      }),
+    fetchAlternatives({
+      text: analysis.userText,
+      goal: sceneGoal ?? context?.dialogueGoal,
+      sceneContext: context?.sceneContext,
+      userRole: context?.userRole,
+      aiRole: context?.aiRole,
+      difficultyLevel: context?.difficultyLevel,
     })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('status ' + res.status)
-        return res.json()
-      })
-      .then((data) => {
+      .then((list) => {
         if (cancelled) return
-        if (Array.isArray(data.alternatives)) setAlternatives(data.alternatives)
-        else setAlternativesError(true)
+        setAlternatives(list)
       })
       .catch(() => { if (!cancelled) setAlternativesError(true) })
       .finally(() => { if (!cancelled) setAlternativesLoading(false) })
@@ -342,13 +370,15 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
                       </span>
                     )}
                   </div>
-                  {expression.pragmaticIssue && (
+                  {/* 判定为"合适"时不再摆问题与改法：一行"符合身份与场合"下面
+                      跟着一句"更得体的说法"，学生不知道该听哪一句。 */}
+                  {expression.appropriate !== true && expression.pragmaticIssue && (
                     <div>
                       <span className="text-[10px] font-medium text-orange-500 uppercase tracking-wide">问题</span>
                       <p className="text-sm text-gray-700 mt-0.5">{expression.pragmaticIssue}</p>
                     </div>
                   )}
-                  {expression.pragmaticFix && (
+                  {expression.appropriate !== true && expression.pragmaticFix && (
                     <div className="bg-blue-50/60 rounded-xl p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-medium text-blue-600 uppercase tracking-wide">更得体的说法</span>
@@ -398,7 +428,12 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
                     <p className="text-sm text-gray-700 mt-0.5">{expression.issue}</p>
                   </div>
                 )}
-                {expression.betterExpression && (
+                {/* 语法层只改语言形式：语法正确时"更地道的说法"要么与原句相同、
+                    要么其实是语用建议（已在上一层给过），再列一遍只会自相矛盾
+                    ——上面写着"语法正确"，下面又给一个"更好的说法"。 */}
+                {expression.betterExpression
+                  && expression.betterExpression.trim() !== analysis.userText.trim()
+                  && (expression.correct !== true || expression.natural === false) && (
                   <div className="bg-green-50/60 rounded-xl p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-medium text-green-600 uppercase tracking-wide">更地道的说法</span>
@@ -422,6 +457,9 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
                       <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">{expression.explanation}</p>
                     )}
                   </div>
+                )}
+                {expression.correct === true && expression.natural === true && !expression.issue && (
+                  <p className="text-xs text-gray-400">这句的语法与措辞都没有问题。</p>
                 )}
               </div>
               )}

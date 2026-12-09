@@ -31,21 +31,17 @@ export function buildAnalysisSystemPrompt(context: DialogueContext): string {
     context.sceneContext ? '场景：' + context.sceneContext + '。' : '',
     difficultyRubric(context.difficultyLevel),
     '',
-    '请从三个层次分别判断，三层互不替代：',
-    '1) 语用层 pragmatic：这句话放在这个身份、这层关系和这个场合里，该不该这么说。',
-    '   - 对上级、陌生人、服务人员用祈使句/命令式/过于直接的说法 → appropriate=false；',
-    '   - 身份错位（说了本该对方说的台词、越权替对方决定）→ appropriate=false；',
-    '   - 场合不符（闲聊里用公文体、正式场合用俚语）→ appropriate=false；',
-    '   - 语用层只看"该不该这么说"，语法对错交给第 2 层，不要混在一起。',
-    '2) 语法层：correct 语法是否正确；issue 指出最关键的一处错误。',
-    '3) 表达层：natural 表达是否地道；betterExpression 给出母语者真会说的完整句子。',
+    '请从三个层次分别判断，三层各说各的：',
+    '1) 语用层 pragmatic：这句话在这个身份、关系和场合里是否得体——该不该这么说。',
+    '   得体的判断交给你：结合双方身份、亲疏关系、场合正式程度和对方刚才的反应来定。',
+    '   不得体就把问题写进 issue，并把同一句改说得体的英文完整句放进 betterExpression；',
+    '   得体就 appropriate=true、issue 空、betterExpression 重复原句。',
+    '2) 语法层：correct 表示英语写得对不对（时态、冠词、介词、主谓一致、词性、句子结构）。',
+    '   语法成立就 correct=true、issue 留空。',
+    '3) 表达层：natural 表示母语者会不会这样说；更好就把整句给出来。',
+    '   判负时用 evidence 指出句中的那个词或短语（原样摘录），指不出位置就不必判负。',
     '另外判断语义：pass 表示这句话是否推进了本次交际目的（答非所问、跑题、只回 yes/ok 而不推进 → false）。',
-    '',
-    '硬性要求：',
-    '1) 只根据给出的身份、目的、历史与这一句判断，不虚构历史里没有的信息；',
-    '2) 不要为了显得有产出而编造问题：这一层没问题就把对应字段写成空字符串，betterExpression 重复原句；',
-    '3) 各层结论必须互相一致（pass=false 时 reason 要说明缺什么，hint 要说下一句该怎么补）；',
-    '4) 只返回 JSON，不要任何其他内容。',
+    '没问题的地方如实写没问题，只返回 JSON。',
   ].filter(Boolean).join('\n')
 }
 
@@ -58,12 +54,13 @@ export function buildAnalysisJsonShape(): string {
     '  "pragmatic": {',
     '    "appropriate": true/false,',
     '    "issue": "语用问题（中文，40字以内；没问题填空字符串）",',
-    '    "betterExpression": "更得体的英文完整句（原句已得体就重复原句）",',
+    '    "betterExpression": "把同一句话改说得体之后的英文完整句（原句已得体就重复原句）",',
     '    "explanation": "为什么这样说更合适（中文，40字以内）"',
     '  },',
     '  "expression": {',
     '    "correct": true/false,',
     '    "natural": true/false,',
+    '    "evidence": "有问题的那个词或短语，原样摘自这句话；没有问题时填空字符串",',
     '    "issue": "语法或用词问题（中文，40字以内；没问题填空字符串）",',
     '    "betterExpression": "最推荐的一句更地道英文说法（原句已经很好就重复原句）",',
     '    "explanation": "为什么这么改（中文，40字以内）"',
@@ -105,8 +102,35 @@ interface ParsedAnalysis {
   expression?: unknown
 }
 
+/**
+ * 语言形式的问题必须能指到这句话里的具体位置。
+ *
+ * 第一性原理：语法/措辞判断的是"这些词这样排对不对"，所以它一定有一个
+ * 出现在句子里的落点；而"时机不对""答非所问"的判断落点在对话里，不在句子里。
+ * 模型经常把后者写进语法层，界面就会出现"语法有误 + 时机不对"这种自相矛盾。
+ * 靠提示词自觉不可靠，让判定可校验：指不到句中片段，就不许下这种结论。
+ */
+function isVerifiableAgainstSentence(evidence: string | undefined, userText: string): boolean {
+  if (!evidence) return false
+  const probe = evidence.trim().toLowerCase()
+  if (probe.length === 0) return false
+  if (!userText.toLowerCase().includes(probe)) return false
+  // 把整句抄回来不算"指到位置"：那只是复述，仍然没有告诉我们哪个词有问题。
+  const sentence = userText.trim().toLowerCase()
+  if (probe === sentence) return false
+  if (probe.length > sentence.length * 0.8) return false
+  return true
+}
+
+/** 两句英文是否在"同一句改写"的意义上等价（忽略大小写、标点与空白）。 */
+function sameSentence(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim()
+  return norm(a) === norm(b)
+}
+
 /** 语用层与表达层合并进同一个 ExpressionAnalysis：UI 一处渲染，三层并列展示。 */
-function mergeExpression(parsed: ParsedAnalysis): ExpressionAnalysis {
+function mergeExpression(parsed: ParsedAnalysis, userText: string): ExpressionAnalysis {
   const expression = parsed.expression ? normalizeExpression(parsed.expression) : { alternatives: [] as [] }
   const pragmaticRaw = (parsed.pragmatic && typeof parsed.pragmatic === 'object'
     ? parsed.pragmatic
@@ -120,9 +144,36 @@ function mergeExpression(parsed: ParsedAnalysis): ExpressionAnalysis {
         pragmaticExplanation: pragmaticRaw.explanation ? String(pragmaticRaw.explanation) : undefined,
       }
     : {}
+  // 两层不许说同一件事：若语法层的"更好的说法"与语用层给的完全是同一句，
+  // 说明它其实在复述语用建议（"Give me" 太直接），而不是发现了语言形式问题。
+  // 这种重复会让界面出现"语法有误"却给不出语法错误的自相矛盾，直接降级为无结论。
+  const duplicatedPragmatic = sameSentence(expression.betterExpression, pragmatic.pragmaticFix)
+  // 负向判定必须有据：指不到句中片段，就退回"没有结论"，而不是给一个错误标签。
+  const verifiable = isVerifiableAgainstSentence(expression.evidence, userText) && !duplicatedPragmatic
+  const guarded: ExpressionAnalysis = verifiable
+    ? expression
+    : {
+        ...expression,
+        correct: expression.correct === true ? true : undefined,
+        natural: expression.natural === true ? true : undefined,
+        issue: undefined,
+        betterExpression: undefined,
+        explanation: undefined,
+      }
+  // 语用是否得体完全由模型判断：这里只做字段对齐，不替它改结论。
+  // 曾经用代码兜底判"裸祈使句一律不得体"，那是把一个人的语感写死进代码——
+  // 同伴之间、熟人之间的祈使句本来就是正常口语，规则一硬就会误判。
+  //
+  // 唯一要收拾的是模型自相矛盾的自述：appropriate=true 却同时给出"更得体的说法"
+  // 和"语用问题"，弹层就会一边说符合场合、一边推一句改法，学生不知道要不要改。
+  // 这是把同一份结论内部对齐，不是覆盖它的判断。
+  const pragmaticConsistent: Partial<ExpressionAnalysis> =
+    pragmatic.appropriate === true
+      ? { ...pragmatic, pragmaticIssue: undefined, pragmaticFix: undefined, pragmaticExplanation: undefined }
+      : pragmatic
   // 替代表达（学习更多地道表达）不在这条链路生成：
   // 它只服务于弹层，单一真源是 /api/expression-alternatives。
-  return { ...expression, ...pragmatic, alternatives: [] }
+  return { ...guarded, ...pragmaticConsistent, alternatives: [] }
 }
 
 export function buildUtteranceAnalysis(input: BuildAnalysisInput): UtteranceAnalysis {
@@ -147,18 +198,28 @@ export function buildUtteranceAnalysis(input: BuildAnalysisInput): UtteranceAnal
   }
 
   const semanticPass = parsed.pass === true
+  const expression = mergeExpression(parsed, userText)
+  // status 是三层结论的汇总，不是只看语义的开关。
+  // 只按 semanticPass 定 status，会出现"气泡打 ✓、点开说身份或场合不合适"的矛盾：
+  // 学生收到的是一句"没问题"的确认，那条待改的建议就白给了。
+  const hasLanguageIssue =
+    expression.appropriate === false ||
+    expression.correct === false ||
+    expression.natural === false ||
+    Boolean(expression.issue) ||
+    Boolean(expression.pragmaticIssue)
   return {
     id: newId(),
     userText,
     semanticPass,
     reason: parsed.reason,
     hint: parsed.hint,
-    expression: mergeExpression(parsed),
+    expression,
     pronunciation,
     pronunciationBasis,
     recordingUrl,
     evaluated: true,
-    status: semanticPass ? 'pass' : 'warn',
+    status: semanticPass && !hasLanguageIssue ? 'pass' : 'warn',
   }
 }
 

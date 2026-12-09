@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { PracticeTurn } from './practice-turn'
 import { createConversationStore } from '../conversation/conversation-store'
+import type { UtteranceAnalysis } from '@/types'
+
+/** 默认的分析桩：不发请求、不出结论，让"没分析"与"分析失败"在测试里可区分。 */
+const noAnalyze = async () => null
+
+function makeAnalysis(userText: string): UtteranceAnalysis {
+  return {
+    id: 'a1',
+    userText,
+    semanticPass: true,
+    expression: { alternatives: [], appropriate: true },
+    evaluated: true,
+    status: 'pass',
+  }
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -17,7 +32,7 @@ function pcm(): Int16Array {
 
 describe('PracticeTurn', () => {
   it('用户 final 即计一轮，7 轮触发上限', async () => {
-    const turn = new PracticeTurn({ assess: async () => null })
+    const turn = new PracticeTurn({ assess: async () => null, analyze: noAnalyze })
 
     for (let i = 0; i < 6; i++) {
       turn.recordUser({ text: 'line ' + i })
@@ -50,6 +65,7 @@ describe('PracticeTurn', () => {
     const turn = new PracticeTurn({
       store,
       assess: async () => null,
+      analyze: noAnalyze,
       newId: () => 'call-1',
     })
 
@@ -71,14 +87,14 @@ describe('PracticeTurn', () => {
       // 计轮在 appendUser 内部完成（round ≡ 用户发言数）
       store.appendUser({ role: 'user', content: 'u' + i, timestamp: i })
     }
-    const turn = new PracticeTurn({ store, assess: async () => null })
+    const turn = new PracticeTurn({ store, assess: async () => null, analyze: noAnalyze })
     expect(turn.isEnded()).toBe(true)
     expect(turn.getEndReason()).toBe('rounds')
     expect(() => turn.recordUser({ text: 'eighth' })).toThrow(/轮次上限/)
   })
 
   it('服务端 isEnd 独立触发结束', () => {
-    const turn = new PracticeTurn({ assess: async () => null })
+    const turn = new PracticeTurn({ assess: async () => null, analyze: noAnalyze })
     turn.recordUser({ text: 'hi' })
     turn.markServerEnd()
     expect(turn.isEnded()).toBe(true)
@@ -91,6 +107,7 @@ describe('PracticeTurn', () => {
 
     const turn = new PracticeTurn({
       assess: () => { assessCalls += 1; return assessment.promise },
+      analyze: noAnalyze,
     })
 
     const recorded = turn.recordUser({ text: 'hello', pcm: pcm() })
@@ -108,8 +125,7 @@ describe('PracticeTurn', () => {
     const message = await recorded.settled
     expect(settled).toBe(true)
     expect(message.isAnalyzing).toBe(false)
-    // 文本分析改为点击触发：通话链路不得自己产出分析对象，
-    // 否则"每说一句都自动计费"会从另一个入口回来。
+    // 采集这一刻只做发音：文本分析要等对方回应（见下一条用例）。
     expect(message.utteranceAnalysis).toBeUndefined()
   })
 
@@ -127,6 +143,7 @@ describe('PracticeTurn', () => {
         pronunciationBasis: 'self',
         recordingUrl: 'blob://rec',
       }),
+      analyze: noAnalyze,
       now: () => 111,
       newId: (() => { let n = 0; return () => 'id' + (++n) })(),
     })
@@ -152,7 +169,117 @@ describe('PracticeTurn', () => {
       recordingUrl: 'blob://rec',
     })
     expect(report.turns[0].pronunciation?.pronunciationScore).toBe(89)
-    // 报告只带发音；文本分析由点击补上，届时会写进 store 并被同一份报告读到。
+    // 这个桩不出结论，所以报告里没有分析；有结论时由下一条用例覆盖。
     expect(report.turns[0].utteranceAnalysis).toBeUndefined()
+  })
+
+  it('assistant 落地后自动分析上一句，并把对方回应作为判据', async () => {
+    const payloads: import('../utterance-context').AnalyzeUtterancePayload[] = []
+    const turn = new PracticeTurn({
+      assess: async () => null,
+      analyze: async (payload) => {
+        payloads.push(payload)
+        return makeAnalysis(payload.userText)
+      },
+      now: () => 1,
+      newId: (() => { let n = 0; return () => 'id' + (++n) })(),
+    })
+
+    const recorded = turn.recordUser({ text: 'Give me a room.' })
+    await recorded.settled
+    // 采集时不得发起文本分析：那时对方还没回应，判"接没接住"没有证据。
+    expect(payloads).toHaveLength(0)
+
+    turn.recordAssistant('Sure, may I see your passport?')
+    await turn.analyzeTurn(recorded.message.id)
+
+    expect(payloads).toHaveLength(1)
+    expect(payloads[0].userText).toBe('Give me a room.')
+    // 对方回应必须进入载荷：这是判语义通过与否的唯一证据。
+    expect(payloads[0].aiResponse).toBe('Sure, may I see your passport?')
+
+    const stored = turn.getMessages().find((m) => m.id === recorded.message.id)
+    expect(stored?.utteranceAnalysis?.evaluated).toBe(true)
+    expect(stored?.utteranceAnalysis?.status).toBe('pass')
+  })
+
+  it('同一句只分析一次：重复触发复用同一请求，不重复计费', async () => {
+    let calls = 0
+    const turn = new PracticeTurn({
+      assess: async () => null,
+      analyze: async (payload) => { calls += 1; return makeAnalysis(payload.userText) },
+      newId: (() => { let n = 0; return () => 'id' + (++n) })(),
+    })
+
+    const recorded = turn.recordUser({ text: 'hello' })
+    await recorded.settled
+    turn.recordAssistant('hi there')
+
+    await Promise.all([
+      turn.analyzeTurn(recorded.message.id),
+      turn.analyzeTurn(recorded.message.id),
+    ])
+    // 已出结论后再触发也不再请求。
+    await turn.analyzeTurn(recorded.message.id)
+
+    expect(calls).toBe(1)
+  })
+
+  it('分析失败不写回空结论，允许后续重试', async () => {
+    let calls = 0
+    let succeed = false
+    const turn = new PracticeTurn({
+      assess: async () => null,
+      analyze: async (payload) => {
+        calls += 1
+        return succeed ? makeAnalysis(payload.userText) : null
+      },
+      newId: (() => { let n = 0; return () => 'id' + (++n) })(),
+    })
+
+    const recorded = turn.recordUser({ text: 'hello' })
+    await recorded.settled
+    turn.recordAssistant('hi there')
+
+    const first = await turn.analyzeTurn(recorded.message.id)
+    expect(first).toBeNull()
+    // 失败绝不能落一条 evaluated=false 进 store：那会让点击路径以为"已有结果"。
+    expect(turn.getMessages().find((m) => m.id === recorded.message.id)?.utteranceAnalysis)
+      .toBeUndefined()
+
+    succeed = true
+    const second = await turn.analyzeTurn(recorded.message.id)
+    expect(second?.utteranceAnalysis?.evaluated).toBe(true)
+    expect(calls).toBe(2)
+  })
+
+  it('分析结果合并进报告，且不覆盖已有的发音评估', async () => {
+    const turn = new PracticeTurn({
+      assess: async () => ({
+        pronunciation: {
+          accuracyScore: 90,
+          fluencyScore: 88,
+          prosodyScore: 80,
+          completenessScore: 100,
+          pronunciationScore: 89,
+          wordFeedback: [],
+        },
+        pronunciationBasis: 'self',
+        recordingUrl: 'blob://rec',
+      }),
+      analyze: async (payload) => makeAnalysis(payload.userText),
+      newId: (() => { let n = 0; return () => 'id' + (++n) })(),
+    })
+
+    const recorded = turn.recordUser({ text: 'good morning', pcm: pcm() })
+    await recorded.settled
+    turn.recordAssistant('how can I help you?')
+    await turn.analyzeTurn(recorded.message.id)
+
+    const report = turn.buildReport()
+    expect(report.turns[0].utteranceAnalysis?.evaluated).toBe(true)
+    // 两条链路各写各的字段：分析回来不能把发音抹掉。
+    expect(report.turns[0].pronunciation?.pronunciationScore).toBe(89)
+    expect(report.turns[0].recordingUrl).toBe('blob://rec')
   })
 })

@@ -372,6 +372,15 @@ export interface ExpressionAnalysis {
   betterExpression?: string
   /** 修改理由说明（中文） */
   explanation?: string
+  /**
+   * 判定"语法/表达有问题"时，出问题的那个词或短语（原样摘自这句话）。
+   *
+   * 存在的理由：模型经常把语用问题（时机不对、答非所问）写成语法层的 issue，
+   * 于是同一句既"语法有误"又"表达不地道"，理由却是"对方在问证件"。
+   * 语言形式的问题一定能指到具体位置，凡指不出来的就不是语法/措辞问题——
+   * 这条证据让"这一层到底在说什么"变成可校验的事实，而不是靠模型自觉。
+   */
+  evidence?: string
   /** 学习更多地道表达：多个替代表达 + 适用场景 */
   alternatives?: BetterExpression[]
 }

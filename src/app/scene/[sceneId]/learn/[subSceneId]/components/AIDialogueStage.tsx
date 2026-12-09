@@ -484,6 +484,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       <AnimatePresence>
         {activeAnalysis && (
           <UtteranceAnalysisSheet
+            // 每个分析一条独立实例：替代表达、选中的 tab 都只对当前这句成立。
+            // 复用同一个实例会让"上一条发言的更地道说法"留在这一条下面。
+            key={activeAnalysis.id}
             analysis={activeAnalysis}
             onClose={() => setActiveAnalysisId(null)}
             subSceneId={subSceneId}

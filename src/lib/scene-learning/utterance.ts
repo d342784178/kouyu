@@ -65,6 +65,7 @@ export function normalizeExpressionAnalysis(
     issue: raw.issue,
     betterExpression: raw.betterExpression,
     explanation: raw.explanation,
+    evidence: raw.evidence,
     appropriate: typeof raw.appropriate === 'boolean' ? raw.appropriate : undefined,
     pragmaticIssue: raw.pragmaticIssue,
     pragmaticFix: raw.pragmaticFix,
@@ -96,6 +97,7 @@ export function normalizeExpression(raw: unknown): ExpressionAnalysis {
     issue: obj.issue ? String(obj.issue) : undefined,
     betterExpression: obj.betterExpression ? String(obj.betterExpression) : undefined,
     explanation: obj.explanation ? String(obj.explanation) : undefined,
+    evidence: obj.evidence ? String(obj.evidence) : undefined,
     alternatives,
   }
 }

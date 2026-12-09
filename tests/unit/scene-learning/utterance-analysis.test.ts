@@ -50,6 +50,15 @@ describe('buildAnalysisUserPrompt', () => {
     expect(text).toContain('AI（前台）')
   })
 
+  it('三层各有明确职责：语用归模型、语法只看形式、表达看地道', () => {
+    const text = buildAnalysisSystemPrompt(ctx)
+    expect(text).toContain('该不该这么说')
+    expect(text).toContain('时态、冠词、介词、主谓一致、词性、句子结构')
+    expect(text).toContain('母语者会不会这样说')
+    // 得体与否不下硬规则：提示词只交代看哪些因素，判断权留给模型
+    expect(text).not.toContain('无论加不加 please')
+  })
+
   it('没有回应时不留悬空提示', () => {
     const text = buildAnalysisUserPrompt({ ...ctx, userText: 'hi' })
     expect(text).not.toContain('pass 应为 false')
@@ -91,6 +100,8 @@ describe('buildUtteranceAnalysis', () => {
       expression: {
         correct: true,
         natural: false,
+        // 语言形式的问题必须能指到句中片段，否则会被守卫退回"无结论"
+        evidence: 'Give me',
         issue: '表达生硬',
         betterExpression: 'I would like a room for tonight.',
         explanation: '更自然的说法',
@@ -99,12 +110,14 @@ describe('buildUtteranceAnalysis', () => {
     })
     const analysis = buildUtteranceAnalysis({ userText: 'Give me a room.', raw, newId: () => 'x' })
     expect(analysis.evaluated).toBe(true)
-    expect(analysis.status).toBe('pass')
+    // 语言层有问题时不报 pass：徽标与弹层必须说同一件事。
+    expect(analysis.status).toBe('warn')
     expect(analysis.expression.correct).toBe(true)
     expect(analysis.expression.natural).toBe(false)
     expect(analysis.expression.appropriate).toBe(false)
-    expect(analysis.expression.pragmaticIssue).toContain('命令式')
-    expect(analysis.expression.pragmaticFix).toContain('Could I')
+    // 语用结论原样来自模型，代码不改写它
+    expect(analysis.expression.pragmaticIssue).toBe('对前台用命令式不够礼貌')
+    expect(analysis.expression.pragmaticFix).toBe('Could I have a room for tonight, please?')
     expect(analysis.expression.alternatives).toEqual([])
     expect(analysis.reason).toBe('回应了问候')
   })
@@ -115,6 +128,123 @@ describe('buildUtteranceAnalysis', () => {
     expect(analysis.semanticPass).toBe(false)
     expect(analysis.status).toBe('warn')
     expect(analysis.hint).toBe('先回答对方的问题')
+  })
+
+  it('语法层的负向判定指不到句中片段时，退回无结论而不是给错误标签', () => {
+    // 这一句语法完全正确，模型却把"时机不对"写成了语法问题；
+    // evidence 是"出示证件"这种句子里根本不存在的说法 → 判定无据，必须丢弃。
+    const raw = JSON.stringify({
+      pass: false,
+      reason: '未回应证件要求',
+      expression: {
+        correct: false,
+        natural: false,
+        evidence: '出示证件',
+        issue: '时机不对',
+        betterExpression: 'Could I have a window seat, please?',
+      },
+    })
+    const analysis = buildUtteranceAnalysis({
+      userText: 'Give me a window seat now.',
+      raw,
+      newId: () => 'x',
+    })
+    expect(analysis.expression.correct).toBeUndefined()
+    expect(analysis.expression.natural).toBeUndefined()
+    expect(analysis.expression.issue).toBeUndefined()
+    // 语义层照样保留：它说的是对话里的事实，与句中是否指得出片段无关
+    expect(analysis.semanticPass).toBe(false)
+    expect(analysis.reason).toBe('未回应证件要求')
+  })
+
+  it('把整句抄成 evidence 不算定位，语法负向判定照样被丢弃', () => {
+    const raw = JSON.stringify({
+      pass: true,
+      expression: {
+        correct: false,
+        natural: false,
+        evidence: 'Give me a window seat now.',
+        issue: '语气不当',
+      },
+    })
+    const analysis = buildUtteranceAnalysis({
+      userText: 'Give me a window seat now.',
+      raw,
+      newId: () => 'x',
+    })
+    expect(analysis.expression.correct).toBeUndefined()
+    expect(analysis.expression.natural).toBeUndefined()
+  })
+
+  it('语法层与语用层给出同一句修正时，语法层降级为无结论', () => {
+    // 模型常把"Give me 太直接"这条语用建议抄进语法层，于是同一句既语法有误
+    // 又给不出任何语法错误。两层说的是同一件事时，语法层那颗标签必须收回。
+    const raw = JSON.stringify({
+      pass: true,
+      pragmatic: { appropriate: false, issue: '命令口气', betterExpression: 'Could I have a window seat, please?' },
+      expression: {
+        correct: false,
+        natural: false,
+        evidence: 'Give me',
+        issue: '不够礼貌',
+        betterExpression: 'Could I have a window seat, please?',
+      },
+    })
+    const analysis = buildUtteranceAnalysis({
+      userText: 'Give me a window seat now.',
+      raw,
+      newId: () => 'x',
+    })
+    expect(analysis.expression.correct).toBeUndefined()
+    expect(analysis.expression.issue).toBeUndefined()
+    // 语用层照旧：这条判断本身是对的
+    expect(analysis.expression.appropriate).toBe(false)
+    expect(analysis.expression.pragmaticFix).toBe('Could I have a window seat, please?')
+  })
+
+  it('appropriate=true 时清掉模型自带的"更得体的说法"，不给学生互相矛盾的提示', () => {
+    const raw = JSON.stringify({
+      pass: true,
+      pragmatic: {
+        appropriate: true,
+        issue: '',
+        betterExpression: 'Give me a window seat, please.',
+        explanation: '直接而礼貌地请求座位，符合场合和身份。',
+      },
+      expression: { correct: true, natural: true },
+    })
+    const analysis = buildUtteranceAnalysis({ userText: 'Give me a window seat now.', raw, newId: () => 'x' })
+    expect(analysis.expression.appropriate).toBe(true)
+    expect(analysis.expression.pragmaticFix).toBeUndefined()
+    expect(analysis.expression.pragmaticIssue).toBeUndefined()
+    expect(analysis.status).toBe('pass')
+  })
+
+  it('语用得体与否完全由模型决定：代码不替它下这个结论', () => {
+    // 同一句在服务人员面前、在朋友面前得体性不同，这个判断需要语境，只有模型能做。
+    const raw = JSON.stringify({
+      pass: true,
+      pragmatic: { appropriate: true, issue: '', betterExpression: 'Give me a window seat now.' },
+      expression: { correct: true, natural: true },
+    })
+    const analysis = buildUtteranceAnalysis({
+      userText: 'Give me a window seat now.',
+      raw,
+      newId: () => 'x',
+    })
+    expect(analysis.expression.appropriate).toBe(true)
+    // 空字符串没有信息量，统一归一成"没有这条结论"
+    expect(analysis.expression.pragmaticIssue).toBeUndefined()
+  })
+
+  it('正向判定不需要 evidence：语法正确不因缺证据被抹掉', () => {
+    const raw = JSON.stringify({
+      pass: true,
+      expression: { correct: true, natural: true, issue: '' },
+    })
+    const analysis = buildUtteranceAnalysis({ userText: 'hi', raw, newId: () => 'x' })
+    expect(analysis.expression.correct).toBe(true)
+    expect(analysis.expression.natural).toBe(true)
   })
 
   it('缺语用字段时不伪造判定', () => {
