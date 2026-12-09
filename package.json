@@ -16,6 +16,9 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:report": "playwright show-report e2e-report",
+    "verify": "bash scripts/verify.sh",
+    "check:boundary": "bash scripts/boundary-check.sh",
+    "test:docs": "node docs/tests/scripts/run-structure-tests.js",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:unit:coverage": "vitest run --coverage"

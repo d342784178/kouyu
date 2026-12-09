@@ -33,7 +33,7 @@
 | 7 | `docs/03-api/api-endpoints-v1.0.md` | 所有API端点、请求/响应格式、错误码说明 | P1 | 30分钟 |
 | 8 | `docs/04-operations/ops-deployment-v1.0.md` | 部署架构、环境配置、生产部署、回滚策略 | P1 | 15分钟 |
 | 9 | `docs/04-operations/ops-troubleshooting-v1.0.md` | 常见问题及解决方案、调试技巧、性能优化 | P1 | 20分钟 |
-| 10 | `docs/05-components/ui-shared-components-v1.0.md` | 现有公共组件与共享能力清单：L2 语义组件（ChatBubble 家族/MessageAction/AudioInputBar/CallOverlay）、L3 组合容器（ChatSurface/InputDock/ConversationStage）、L1 Hook（语音识别/通话/朗读/会话 store/流式回合/单句分析/重听/译文/自动滚动）、L0 能力层（播放/队列/流式朗读/SSE/会话真源/单句分析）的签名、复用约定与反例、分层边界、迁移中目标 | P1 | 30分钟 |
+| 10 | `docs/05-components/ui-shared-components-v1.0.md` | 现有公共组件与共享能力清单：L2 语义组件（ChatBubble 家族/MessageAction/AudioInputBar/CallOverlay）、L3 组合容器（ChatSurface/InputDock/ConversationStage）、L1 Hook（语音识别/通话/朗读/会话 store/流式回合/单句分析/重听/译文/自动滚动）、L0 能力层（播放/队列/流式朗读/SSE/会话真源/单句分析）的签名、复用约定与反例、分层边界、五条硬性禁止、迁移中目标 | P1 | 30分钟 |
 | 11 | `docs/README.md` | 文档中心导航：按角色快速入口、全量文档清单、图表说明与维护约定 | P0 | 8分钟 |
 
 ### 2.2 使用场景指引
@@ -83,6 +83,8 @@
 | 修改环境配置要求 | `docs/00-core/core-quickstart-v1.0.md` | 环境变量、配置步骤、常见问题 |
 | 修改部署流程 | `docs/04-operations/ops-deployment-v1.0.md` | 部署步骤、配置说明 |
 | 新增/修改子文档 | **本文档（project_rules.md）** | 文档索引表（第2.1节） |
+| 修改共享件/分层边界 | `docs/05-components/ui-shared-components-v1.0.md` | 签名、不变量、接入状态（已接入/已落地待接入/待落地）、反例 |
+| 修改验证门禁或脚本 | `AGENTS.md`（根目录） | 第 3.2 节的验证命令与检查项，脚本位置以 `scripts/` 为准 |
 
 ### 3.3 文档更新操作规范
 

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.6
+> 版本: v1.7
 > 最后更新: 2026-12-09
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -59,7 +59,7 @@
 export type ChatTone = 'default' | 'hint' | 'goal' | 'interim'
 
 export interface ChatBubbleProps {
-  role: 'ai' | 'user'
+  role: 'assistant' | 'user'
   text: string
   /** 语义色调：普通 / 提示 / 目标 / 识别中占位 */
   tone?: ChatTone
@@ -86,12 +86,9 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, la
 export function TypingBubble({ label }: { label?: string }): JSX.Element
 
 export function InterimBubble({ text, label = '识别中...' }: { text: string; label?: string }): JSX.Element
-
-// 兼容别名：实现与类型都已迁到 src/components/chat/MessageAction.tsx，本文件只 re-export。
-// 仓库内已无调用点，新代码直接用 MessageAction（见第 2 条）。
-export type ChatActionTone = MessageActionTone
-export { MessageAction as ChatActionButton }
 ```
+
+> **v1.6 起本文件不再导出任何动作按钮**：`ChatActionButton` / `ChatActionTone` 兼容别名已删除（当时调用点为 0）。动作按钮只有 `MessageAction` 一个名字，见第 2 条。
 
 **语义色调的实际含义**
 
@@ -104,7 +101,7 @@ export { MessageAction as ChatActionButton }
 
 **何时复用它**
 - 任何「谁说了什么」的对话气泡，包括全屏通话字幕（`CallOverlay` 已这么做）。
-- 需要动作按钮时用 `MessageAction` 挂在 `actions`，不要自写圆形按钮：它已带 `ariaLabel` 强制位、`disabled:opacity-50`、loading 转圈。`ChatActionButton` 只是它的旧别名。
+- 需要动作按钮时用 `MessageAction` 挂在 `actions`，不要自写圆形按钮：它已带 `ariaLabel` 强制位、`disabled:opacity-50`、loading 转圈。
 
 **反例**
 - 不要用 `ChatBubble` 承载**流式打字机容器**：占位消息文本为空时，页面必须先 `return null`，否则空气泡与 `TypingBubble` 同时出现（屏幕上两个「AI 助手」）。这条判定已收进 `ChatSurface.tsx:92`（空占位不渲染）与 `ChatSurface.tsx:106`（打字指示只在「占位存在且仍为空」时出现），页面不需要再判一次。
@@ -159,7 +156,7 @@ export { MessageAction }
 
 **形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 固定 `w-7 h-7` 圆形，保证两页动作条纵向居中、间距一致。
 
-**与 `ChatActionButton` 的关系**：`ChatBubble.tsx` 仍导出 `ChatActionButton`（`MessageAction` 的别名）以兼容旧 import，但**仓库里已无调用点**（`grep ChatActionButton` 只剩定义与 re-export）。`MessageAction` 多 `active` 态与 `label` 胶囊形态、带 `aria-pressed`。**新代码用 `MessageAction`**，不要再新增 `ChatActionButton` 调用点。
+**曾经有两个名字**：`ChatBubble.tsx` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除（调用点为 0）。现在动作按钮只有 `MessageAction` 一个名字、一份实现；`message/MessageAction.tsx` 只是 re-export 垫片。名字收敛之前，同一个契约曾在本文件与语义层各写一份，改一次要记得改两处。
 
 **何时复用它**：气泡动作条、需要「图标 + 可选文字 + 三态」的按钮。
 
@@ -339,7 +336,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 - `zIndex: 100` 是内联样式：全局 tabbar 是 `z-50` 且后渲染，必须压过它。
 
 **何时复用它**
-- 任何需要「沉浸式全屏通话」的页面。当前只有 `practice/chat/page.tsx:796` 在用。
+- 任何需要「沉浸式全屏通话」的页面。当前只有 `practice/chat/page.tsx:787` 在用。
 - AI 对话要接通话时，直接复用，不要新建一套 Overlay。
 
 **反例**
@@ -718,7 +715,7 @@ onAudioCapturedRef.current?.(pcmBlob, trimmed, playableUrl, rate)  // 先：音�
 onResultRef.current(trimmed)                                        // 后：文本交给业务层
 ```
 
-为什么必须这样：调用方按识别文本建索引取 PCM（`practice/chat/page.tsx` 的 `audioByTextRef`；AI 对话已改为按消息 id 的 `audioByMessageIdRef`，取用即删），若先 `onResult` 再异步补音频，业务层查的时候映射还没写入 → 该句永远没有发音评估，下一句才把上一句的音频塞进去（错位）。**调用方不得用 `setTimeout`/`queueMicrotask` 去「修复」顺序**，顺序是生产侧保证的。
+为什么必须这样：调用方按「声明的键」建索引取 PCM（两个页面的缓冲 Map 都已收进 `useVoiceTurn`：自主练习用 `captureKey: 'transcript'` 按识别文本归档，AI 对话用 `captureKey: 'pending'` 先存后取，都在取用时删除——见第 17 条），若先 `onResult` 再异步补音频，业务层查的时候映射还没写入 → 该句永远没有发音评估，下一句才把上一句的音频塞进去（错位）。**调用方不得用 `setTimeout`/`queueMicrotask` 去「修复」顺序**，顺序是生产侧保证的。
 
 **`enablePronunciationAssessment` 的两种分支**
 
@@ -883,7 +880,7 @@ idle ──start()──▶ connecting ──▶ listening ⇄ userSpeaking
 - `level` 是**状态包络**，不是真实电平：适配器不转发 rms，UI 用 `state` 驱动 6 根竖条。不要为此另开 `AnalyserNode`。
 
 **何时复用它**
-- 需要「全屏语音通话」时：页面 `useVoiceCall()` + `<CallOverlay {...voiceCall} />`，参考 `practice/chat/page.tsx:135,787`。
+- 需要「全屏语音通话」时：页面 `useVoiceCall()` + `<CallOverlay {...voiceCall} />`，参考 `practice/chat/page.tsx:133,787`。
 
 **反例**
 - 不要把通话消息与页面消息各存一份：`hangup` 后应以 `event.report.messages` 整体替换并并入页面真源，否则同一句话在报告与列表里各有一份。
@@ -1349,7 +1346,7 @@ export async function assessPronunciationFromAudio(
   └─ 以上都不覆盖            → 先问「是不是缺一层」，而不是在页面里写第三份实现
 ```
 
-### 四条硬性禁止
+### 五条硬性禁止
 
 | 禁止 | 为什么 | 正确做法 | 现存违规点 |
 |------|--------|----------|--------------------|
@@ -1357,6 +1354,7 @@ export async function assessPronunciationFromAudio(
 | 页面里 `fetch` + `getReader()` 手写 SSE | chunk 会切断多字节中文；abort 语义要自己实现 | `readSSEStream` / `runStreamingNarration` | 无（已收敛） |
 | 页面里 `scrollIntoView` / 手改 `scrollTop` | 依赖顺序与「流式占位是否已出字」耦合，也漏掉「用户正在读历史」这个边界 | `ChatSurface` 内部自带 `useAutoScroll(container: true)`；页面不要另挂第二个 | 已收敛（唯一剩余 `CallOverlay.tsx:142`：字幕锚点跟随，属沉浸层自身职责） |
 | 页面里自己拼 `sceneContext` / 自己截历史 | 三条链路口径会漂移，判定退化成「像不像在聊天」 | `buildPayloadForMessage` / `buildAnalyzePayload` | 已收敛（两页均经 `useTurnAnalysis`；`done.evaluation` 只作覆盖判定） |
+| 页面里自己写 `function BackButton(` | 4 份拷贝漂移过一次：`TopicDetailClient` 那份悄悄少了 `shadow-sm`/`border`/`hover`，肉眼分不清是漏写还是刻意变体 | `components/ui/BackButton`（只收 `onClick`，可选 `label`/`className`） | 已收敛（4 页均 import；`boundary-check.sh` 会 FAIL） |
 
 ### 层间依赖方向
 
@@ -1381,7 +1379,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 > **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
 >
 > - **已接入**：`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
-> - **待落地**：只剩 `components/ui/BackButton`——仓库里只有 4 处页面内的局部函数（`SceneOverviewClient.tsx:51`、`practice/chat/page.tsx:44`、`practice/role-selection/page.tsx:22`、`TopicDetailClient.tsx:15`），没有共享文件。
+> - **待落地**：无。`components/ui/BackButton` 已于 v1.6 落地（4 个页面均改为 import 共享件，页面内局部函数已删）。
 >
 > 因此：**不要**因为某个名字出现在本节就以为可以随便复制——**也不要在页面里重写一遍**。下面两表记录的是「谁取代了谁」，用于判断新代码该往哪一层落，而不是让你照着旧实现抄。
 
@@ -1464,6 +1462,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |
 | v1.6 | 2026-12-09 | 收尾清理：`components/ui/BackButton` 由「待落地」改为**已接入**（新建 `src/components/ui/BackButton.tsx`，4 个页面改 import，4 份页面内局部函数删除；`TopicDetailClient` 那份原本少了 `shadow-sm`/`border`/`hover` 的差异随抽取归零）；「待落地」表清空；删除死代码 `normalizeExpressionAnalysis`（连同只测它的 4 个用例）、`ChatBubble` 的 `ChatActionButton`/`ChatActionTone` re-export（调用点 0）、`open-test/types.ts` 的 `OpenTestDialogProps`（组件已删）；`PracticeMessage` 改为 `ConversationMessage` 的别名并去掉 `as never` 强转；`boundary-check.sh` 的消息唯一性检查由「永远 WARN」改成真正的 `[FAIL]`（白名单仅 `chat/types.ts` 与 `conversation-store.ts`，且只认带字段列表的声明，不把 import / 别名算违规），并新增「页面不得自定义 BackButton」硬规则 | AI |
 | v1.5 | 2026-12-09 | `useVoiceTurn`（L1）由「待落地」改为**已接入**：新增第 17 条（签名 + 三条不变量 + 两页键语义差异表），迁移节把它移入已接入并补取代关系；修正简介与状态块里未加限定的接入结论（原文同一句既说整层全接入、又把 `useVoiceTurn` 列为待落地，自相矛盾）：现按层逐项限定，只剩 `components/ui/BackButton` 未落地，且它仍是 4 处页面内局部函数、没有共享文件；`MessageAction` 补「实现体 `chat/MessageAction.tsx` / 过渡垫片 `message/MessageAction.tsx:12-14`」两路径分工与零调用点事实；按 t10 改动后重核两个页面的全部行号（AIDialogueStage 512/554/523/272/239/190/462/471/468，page 183/285/322/135，`CallOverlay` 787）；`useSpeechRecognition` 直调点由 6 处改为 4 处 + `useVoiceTurn` 内部 1 处；标题序号 17–27 顺延为 18–28 | AI |
 | v1.4 | 2026-12-09 | 状态回填：`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useMessageReplay` / `useTranslation` / `useAutoScroll` 由「已落地未接入」改为**已接入**，新增「两个页面的接入事实」表（含各 Hook 的真实行号）；四条硬性禁止的「现存违规点」按实测重写（`new Audio` 页面侧 0 处、`scrollIntoView` 仅剩 `CallOverlay` 字幕锚点）；`ChatActionButton` 已无调用点；`normalizeExpressionAnalysis` 页面侧已无调用点 | AI |

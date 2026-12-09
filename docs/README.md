@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v1.1
+> 版本: v1.2
 > 最后更新: 2026-12-09
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -64,7 +64,7 @@
 
 ### 公共组件（05-components）
 
-- [公共组件与共享能力清单](./05-components/ui-shared-components-v1.0.md) — L2 语义组件（ChatBubble 家族 / MessageAction / AudioInputBar / CallOverlay）、L3 组合容器（ChatSurface / InputDock / ConversationStage）、L1 Hook（语音识别 / 通话 / 朗读 / 会话 store / 流式回合 / 单句分析 / 重听 / 译文 / 自动滚动）、L0 能力层（speech-player / 队列 / 流式朗读 / SSE / 会话真源 / 单句分析）的签名与复用约定，含分层边界、四条硬性禁止与迁移中目标
+- [公共组件与共享能力清单](./05-components/ui-shared-components-v1.0.md) — L2 语义组件（ChatBubble 家族 / MessageAction / AudioInputBar / CallOverlay）、L3 组合容器（ChatSurface / InputDock / ConversationStage）、L1 Hook（语音识别 / 通话 / 朗读 / 会话 store / 流式回合 / 单句分析 / 重听 / 译文 / 自动滚动）、L0 能力层（speech-player / 队列 / 流式朗读 / SSE / 会话真源 / 单句分析）的签名与复用约定，含分层边界、五条硬性禁止与迁移中目标
 
 ### 测试（tests）
 
@@ -89,7 +89,8 @@
 - 新增或重命名文档时，必须同时更新本页「文档清单」与 [`.trae/rules/project_rules.md`](../.trae/rules/project_rules.md) 第 2.1 节；结构测试会校验三者一致（索引里有、文件不存在 → 死链；文件存在、索引里没有 → 未索引）。
 - 每次内容更新请在文末「变更日志」表格中追加一行。
 - 图表统一使用 Mermaid 语法，避免 ASCII 图在不同阅读器中错位。
-- 更新文档后执行 `node docs/tests/scripts/run-structure-tests.js`，通过率需 ≥ 95%。
+- 更新文档后执行 `pnpm test:docs`（等价于 `node docs/tests/scripts/run-structure-tests.js`），通过率需 ≥ 95%。
+- **改造系统前先读文档、改造后同步文档**：这两条写在仓库根目录的 [`AGENTS.md`](../AGENTS.md) 里，包含「哪个目录什么时候必读」「改了什么必须更新哪篇」的对照表，以及三个验证命令（`pnpm verify` / `pnpm check:boundary` / `pnpm test:docs`）。
 
 ---
 
@@ -97,5 +98,6 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.2 | 2026-12-09 | 维护约定补充根目录 `AGENTS.md` 入口与 `pnpm` 形式的验证命令（原命令指向 `temp/` 下的未入库脚本，新克隆仓库跑不了）；上次更新日期随之刷新 | AI |
 | v1.1 | 2026-12-09 | 新增「公共组件（05-components）」分类与「要写对话/语音类 UI」角色入口；补齐元信息、文档简介、目录与变更日志（此前缺失导致结构测试失败）；维护约定补充索引一致性与测试命令 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |

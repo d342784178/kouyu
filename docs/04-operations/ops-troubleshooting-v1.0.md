@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.0
-> 最后更新: 2026-02-24
+> 版本: v1.1
+> 最后更新: 2026-12-09
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -21,6 +21,7 @@
 - [API服务问题](#api服务问题)
 - [AI服务问题](#ai服务问题)
 - [音频问题](#音频问题)
+- [音频与交互问题（本轮重构新增）](#音频与交互问题本轮重构新增)
 - [部署问题](#部署问题)
 - [性能问题](#性能问题)
 
@@ -353,6 +354,81 @@ try {
 
 ---
 
+## 音频与交互问题（本轮重构新增）
+
+### Q18: 整段朗读没有声音，但接口看着「正常」
+
+**问题描述:**
+点击播放/重听毫无反应，控制台只有一串 400，或干脆什么都没有；`/api/open-test/speech` 在网络面板里全是红。
+
+**根本原因:**
+客户端的 `difficultyLevel` 是**非法值**（最常见：界面用 beginner，服务端只认 easy/medium/hard）。服务端返回 400 `INVALID_DIFFICULTY`，客户端 `catch` 把失败吞成 `null`，于是「合成失败」与「这段本来就没音频」在调用方看起来一模一样。
+
+**排查:**
+
+1. 网络面板看 `/api/open-test/speech` 的**响应体**，不要只看状态码：`{ "code": "INVALID_DIFFICULTY" }` 就是它。
+2. 读朗读诊断账本：`tts-client` 的 `getSpeechFailure()` 会记下稳定 `code`——这正是 `code` 字段存在的理由，自然语言的错误信息检索不到。
+
+**修复:**
+
+```typescript
+import { normalizeDifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+const difficultyLevel = normalizeDifficultyLevel(rawFromUi)  // 不要写成 as DifficultyLevel
+```
+
+`as` 只骗编译器，运行时字符串分毫未变——这正是这个缺陷能穿过 `tsc` 的原因。
+
+---
+
+### Q19: 两段声音叠在一起，点「听自己」时老师还在念
+
+**问题描述:**
+老师慢读没结束就点用户录音的「听自己」，两层声音同时响，且没有任何按钮能停下。
+
+**根本原因:**
+页面直接 `new Audio()` 播放，绕过了 `speech-player` 的实例仲裁与 `GlobalAudioController` 的互斥。**同一时刻只应有一个输出源**，这条约束不能靠自觉。
+
+**修复:**
+页面侧禁止 `new Audio`（`pnpm check:boundary` 会 FAIL），统一走 `playAudioUrl(url, { key, owner, onStateChange })`。注意 `key` 是「播放实例身份」，`owner` 是「界面归属身份」——重听同一段时必须每次换 `key`（否则第二次点击被当成暂停），而 `owner` 保持不变（否则高亮会丢）。
+
+---
+
+### Q20: 「完成学习」跳到 404
+
+**问题描述:**
+复盘页点完成，落到 `/scene/{id}`，页面不存在。
+
+**根本原因:**
+路由是凭印象拼的。真实存在的只有 `/scene/[sceneId]/overview` 与 `/scene/[sceneId]/practice/*`，`/scene/{id}` 没有任何 `page.tsx`。
+
+**修复:**
+跳到 `/scene/{id}/overview`。判断依据是 `src/app/**/page.tsx` 的实际存在，不是「看起来应该有」。
+
+---
+
+### Q21: 底部按钮点不动 / 被导航栏遮住
+
+**问题描述:**
+复盘页底部的固定操作条与自主练习页的底部按钮，视觉上在、点击无反应；iPhone（有 Home Indicator）上更明显。
+
+**根本原因:**
+底部带高度有**两个真源**：`main` 的 `pb` 只让了 5rem，而固定元素让的是 5rem + `env(safe-area-inset-bottom)`。差值恰好等于安全区高度，在有刘海的机型上就是「按钮被导航压住」。
+
+**修复:**
+只用一个 token（`src/styles/globals.css`）：
+
+```css
+--bottom-nav-h: 5rem;
+--bottom-nav-safe: env(safe-area-inset-bottom, 0px);
+--bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
+```
+
+`main` 用 `pb-[var(--bottom-reserve)]`；固定元素用 `.bottom-above-nav { bottom: var(--bottom-reserve); }`。**不要再单独写 `env(safe-area-inset-bottom)`**——同一概念两个值就会再次漂移。
+
+> 排查口诀：元素「看得见但点不到」时，先用 `document.elementsFromPoint(x, y)` 看命中的最上层是谁。如果命中的是 NAV，就不是 z-index 问题，而是**布局留白不足**——加 `z-index` 只会让它盖住导航，问题更糟。
+
+---
+
 ## 部署问题
 
 ### Q14: Vercel 构建失败
@@ -533,4 +609,5 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.1 | 2026-12-09 | 新增「音频与交互问题」章（Q18–Q21）：整段朗读无声（`INVALID_DIFFICULTY` 被 catch 吞成 null）、两段声音叠加（页面绕过 speech-player）、完成学习跳 404、底部按钮被导航遮住（底部带两个真源）。四条都来自本轮重构中实际发生并已修复的缺陷 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | AI |

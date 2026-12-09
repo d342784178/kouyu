@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v1.9  
-> 最后更新: 2026-12-08  
+> 版本: v2.0  
+> 最后更新: 2026-12-09  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -41,8 +41,14 @@ kouyu/
 │   │   ├── SceneCard.tsx         # 场景卡片组件
 │   │   └── PhraseCard.tsx        # 短语卡片组件
 │   ├── components/               # 公共组件
+│   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）
+│   │   ├── practice/             # 语音通话全屏层（CallOverlay）
+│   │   └── ui/                   # 无业务语义的原子件（BackButton）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
+│   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次）
+│   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
+│   │   └── scene-learning/       # 底层语音与练习能力（播放、队列、SSE、会话真源…）
 │   ├── types.ts                  # 全局类型定义
 │   └── styles/                   # 全局样式
 ├── prepare/                      # 数据准备脚本（详见下方说明）
@@ -92,12 +98,18 @@ kouyu/
 
 | 组件 | 说明 | 文件 |
 |------|------|------|
-| BottomNav | 底部导航栏 | `BottomNav.tsx` |
+| BottomNav | 底部导航栏（底部带高度由 `--bottom-nav-reserve` 单一 token 表达） | `BottomNav.tsx` |
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
-| OpenTestDialog | 开放式测试弹窗 | `OpenTestDialog.tsx` |
 | GlobalAudioController | 全局音频互斥控制器（挂载于根布局） | `GlobalAudioController.tsx` |
 | UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
-| ChatBubble | 对话气泡公共件（含 Typing/Interim 气泡、动作按钮；四色 tone） | `chat/ChatBubble.tsx` |
+| ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
+| MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
+| AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
+| ChatSurface / InputDock / ConversationStage | L3 组合容器：滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
+| CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话） | `practice/CallOverlay.tsx` |
+| BackButton | 页面返回按钮（无业务语义，只收 `onClick`） | `ui/BackButton.tsx` |
+
+> 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
 
 ### src/hooks/ - 自定义 Hooks
 
@@ -106,6 +118,8 @@ kouyu/
 | useAudio | 音频播放管理 | `useAudio.ts` |
 | useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM | `useSpeechRecognition.ts` |
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
+| useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
+| useConversationStore | 订阅 `conversation-store` 的 `useSyncExternalStore` 适配 | `lib/scene-learning/conversation/use-conversation-store.ts` |
 
 ### src/lib/ - 工具库
 
@@ -115,7 +129,16 @@ kouyu/
 | db/schema.ts | 数据库表结构 | `db/schema.ts` |
 | db/scenes.ts | 场景数据获取 | `db/scenes.ts` |
 | llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移） | `llm.ts` |
+| chat/types.ts | 界面消息唯一真源 `UiMessage` + `TurnResult`；只在此做来源字段映射，不 import `src/app/**` | `chat/types.ts` |
+| chat/transports.ts | 对话协议适配器（`openTestTransport` / `goalDialogueTransport`）；`isEnd` 与 `isComplete` 语义不同，不可合并 | `chat/transports.ts` |
 | chat/message.ts | 消息 id 生成（`newMessageId()`，React key 用身份id而非下标） | `chat/message.ts` |
+| chat/useChatStreamTurn.ts | 单轮流式回合（一轮一条流、卸载必 abort、只 delta 无 done 视为失败） | `chat/useChatStreamTurn.ts` |
+| chat/useTurnAnalysis.ts | 单句分析编排（`decideAnalysis` 幂等闸门 + inflight 去重 + 失败不写回） | `chat/useTurnAnalysis.ts` |
+| chat/useMessageReplay.ts | 重听来源选择：`audioUrls` → `audioUrl` → `text`（空数组表示现合成） | `chat/useMessageReplay.ts` |
+| chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存） | `chat/useTranslation.ts` |
+| chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
+| chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
+| conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
 | scene-learning/outcome.ts | 学习结果模型（必说环节状态为原始事实，反馈与分数解耦） | `scene-learning/outcome.ts` |
@@ -381,6 +404,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.0 | 2026-12-09 | 补记对话能力分层：`src/lib/chat/`（types / transports / message / 6 个 L1 Hook）与 `src/components/chat/{message,stage}/` 落地；`src/components/` 表补 MessageAction / AiMessage / UserMessage / 三容器 / CallOverlay / BackButton，并删除已不存在的 OpenTestDialog 行；`src/lib/` 表补 chat 层 9 个模块与 `conversation/difficulty-classifier`；hooks 表补 useVoiceCall 与 useConversationStore；目录树展开 components 与 lib 的二级结构；新增指向公共组件文档的入口说明 | AI |
 | v1.9 | 2026-12-08 | 修正 `api/speech/` 路由文件名（`recognition/` → `recognize/`）；新增 asr-capability / streaming-asr 两个模块；useSpeechRecognition 补充「引擎由是否需要音频决定」的说明 | AI |
 | v1.8 | 2026-12-07 | 新增 6 个流式朗读能力层模块（切句/队列/SSE 编解码/编排）、useVoicePractice hook 与 open-test/continue SSE 路由；开放测试路由表补充 continue/speech/conversation-analysis | AI |
 | v1.7 | 2026-12-07 | 新增 expression-alternatives 路由、ChatBubble 公共件、chat/message 与 scene-learning 三个纯函数模块；更新 useTeacherSpeech 缓存说明 | AI |

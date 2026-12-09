@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.4
-> 最后更新: 2026-12-08
+> 版本: v2.5
+> 最后更新: 2026-12-09
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -554,10 +554,12 @@ interface ConversationAnalysisRequest {
 ```typescript
 interface SpeechRequest {
   text: string
-  voice?: string        // 默认: "en-US-AriaNeural"
-  rate?: number         // 语速，默认: 1.2
+  voice?: string              // 默认: "en-US-AriaNeural"
+  difficultyLevel?: 'easy' | 'medium' | 'hard'  // 默认 'medium'；决定语速档位
 }
 ```
+
+> **`difficultyLevel` 的取值必须落在三档之内**。省略或空串按 `medium` 处理；给了三档以外的值（例如把界面上的 `beginner` 直接传进来）会返回 **400 `INVALID_DIFFICULTY`**，而不是静默回落到 `medium`——静默回落的代价是「难度选了没生效」这类问题永远没人发现。客户端侧用 `normalizeDifficultyLevel`（`src/lib/conversation/difficulty-classifier.ts`）先归一，不要用 `as` 强转：`as` 只骗编译器，运行时字符串不变。
 
 #### 响应示例
 
@@ -567,6 +569,15 @@ interface SpeechRequest {
   "duration": 3.5
 }
 ```
+
+#### 错误响应
+
+```json
+{ "error": "Text is required", "code": "EMPTY_TEXT" }                              // 400 - text 为空
+{ "error": "Invalid difficultyLevel: beginner", "code": "INVALID_DIFFICULTY" }     // 400 - 难度不在三档内
+```
+
+`code` 是给机器看的：客户端把失败原因记进朗读诊断账本（`tts-client` 的 `getSpeechFailure`），只有稳定标识才能检索——否则「非法难度导致的整段静音」会被记成一句不可检索的自然语言。
 
 ---
 
@@ -1181,6 +1192,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.5 | 2026-12-09 | `open-test/speech` 补 `difficultyLevel` 参数（三档、默认 medium）、`INVALID_DIFFICULTY` / `EMPTY_TEXT` 错误码与「不得用 `as` 强转绕归一」的说明；`ai-dialogue` 的 `conversationHistory` 明确线上协议用 `role: 'ai'`、界面用 `'assistant'`，转换只在 `goalDialogueTransport` | AI |
 | v2.4 | 2026-12-09 | 新增「收尾策略」章：Azure 分段只负责出字，一轮收尾改由采集端静音判定（900ms + 1600ms），附 A/B 实测数据 | AI |
 | v2.3 | 2026-12-08 | 新增语音识别API：`speech/recognize` 的 `action=start/chunk/end` 会话式分片上传与 `action=events` SSE 事件流、`stream=1` duplex 形态；补充采样率必须由采集端上报的原因、会话 30s 空闲回收与 done/error 必须关流 | AI |
 | v2.2 | 2026-12-07 | `open-test/continue` 与 `sub-scenes/.../ai-dialogue` 改为 SSE 流式响应，新增 delta/done/error 事件契约说明；更新 ai-dialogue 目标驱动请求/响应结构 | AI |
@@ -1357,7 +1369,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | userMessage | string | 是 | 学习者本轮输入文字 |
-| conversationHistory | array | 是 | 本轮对话历史，`{ role: 'ai' | 'user', text }` |
+| conversationHistory | array | 是 | 本轮对话历史，`{ role: 'ai' | 'user', text }`。**线上协议用 `'ai'`**，服务端按 `role === 'ai'` 判断谁说的一句；界面与 store 用 `'assistant'`，两者的转换只发生在 `goalDialogueTransport`（`src/lib/chat/transports.ts:148`） |
 | sceneGoal | string | 是 | 场景总目标（中文） |
 | rubric | array | 是 | 评分量规（需覆盖的功能点） |
 | coveredQaIds | string[] | 是 | 已覆盖的功能点 id |
