@@ -145,6 +145,10 @@ export default function CallOverlay({
   const speaking = state === 'speaking'
   const listening = state === 'listening' || state === 'userSpeaking'
   const suspended = state === 'suspended'
+  // 本轮回复是否已经开始出字：assistantText 是「本轮 delta 累积的未定稿文本」，
+  // 在 assistant 定稿与 barge-in 时清空，正是这个语义。不能用 messages 尾条判断——
+  // 新一轮 thinking 开始时尾条是上一轮的 AI 消息，非空，三点就永远不出现了。
+  const streamingStarted = assistantText.trim() !== ''
 
   return (
     <motion.div
@@ -330,7 +334,9 @@ export default function CallOverlay({
                   </div>
                 ))}
 
-                {state === 'thinking' && <TypingBubble />}
+                {/* 思考指示只代表「回复还没开始到字」：delta 一到，messages 里就有
+                    正文气泡在增长，此时再画三个点就是同一条回复两个对话框。 */}
+                {state === 'thinking' && !streamingStarted && <TypingBubble />}
 
                 {/* 用户未定稿：虚线气泡，与练习页识别中一致。 */}
                 {partialText && <InterimBubble text={partialText} />}

@@ -56,6 +56,9 @@ interface MessageBubbleProps {
 
 function MessageBubble({ message, analysisStatus, onOpenAnalysis }: MessageBubbleProps) {
   const isAI = message.role === 'ai'
+  // 流式占位：AI 消息先以空文本插入，delta 逐字填充。空文本时不能渲染气泡，
+  // 否则它会和下方的 TypingBubble 同时出现——也就是屏幕上两个"AI 助手"对话框。
+  if (isAI && message.text.trim() === '') return null
   const tone: ChatTone = message.isGoalHint ? 'goal' : message.isHint ? 'hint' : 'default'
   // 只有图标/符号的按钮必须有 aria-label：title 只做悬停提示，
   // 读屏软件与自动化都靠 aria-label 识别，缺了它这个入口在无障碍树上等于不存在。
@@ -179,6 +182,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const wasHintedRef = useRef(false)
   const handleUserSubmitRef = useRef((_: string) => {})
   const handleAudioCapturedRef = useRef((_: Blob, __: string, ___?: string, ____?: number) => {})
+
+  // 打字指示的语义是「回复还没开始到字」，不是「AI 还在忙」。
+  // 容器一旦有字，气泡自己就会增长，指示必须让位；否则同一条回复会被画两遍。
+  const hasEmptyAiPlaceholder = messages.some((m) => m.role === 'ai' && m.text.trim() === '')
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -468,7 +475,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
               const analysis = msg.analysisId ? utteranceAnalyses.find((a) => a.id === msg.analysisId) : undefined
               return <MessageBubble key={msg.id} message={msg} analysisStatus={analysis?.status} onOpenAnalysis={analysis ? () => setActiveAnalysisId(analysis.id) : undefined} />
             })}
-            {isAITyping && <TypingBubble />}
+            {isAITyping && hasEmptyAiPlaceholder && <TypingBubble />}
             {isComplete && <DialogueSummary summaryText={summaryText} coverage={'已覆盖 ' + (coveredOnce.size + coveredAfterHint.size) + ' / ' + rubric.length + ' 个功能点'} onProceed={handleProceed} />}
             <div ref={messagesEndRef} />
           </>
