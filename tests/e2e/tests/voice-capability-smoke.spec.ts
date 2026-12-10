@@ -73,19 +73,22 @@ async function mockExternalApis(page: Page) {
   // 练习题：返回空，让第二阶段直接出现「开始AI对话」
   await page.route(`**/api/sub-scenes/${SUB_ID}/practice`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ questions: [] }) }))
-  // AI 对话服务端
-  await page.route(`**/api/sub-scenes/${SUB_ID}/ai-dialogue`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        coveredQaIds: ['qa_smoke_1'],
-        newCoverage: [{ qaId: 'qa_smoke_1', evidence: 'I would like a coffee, please.', turn: 1 }],
-        aiMessage: 'Sure! Would you like that hot or iced?',
-        isComplete: false,
-        evaluation: MAKE_EVAL(true),
-      }),
-    }))
+  // AI 对话服务端：v2.2 起是 SSE 流（delta 逐字 + done 收尾）。
+  // 早先这里返回的是一整个 JSON，客户端读不到 done 事件就会判定"未收到有效回复"——
+  // 于是这个冒烟测试在协议改成流式之后一直红着，却容易被误读成"朗读坏了"。
+  await page.route(`**/api/sub-scenes/${SUB_ID}/ai-dialogue`, (route) => {
+    const done = {
+      coveredQaIds: ['qa_smoke_1'],
+      newCoverage: [{ qaId: 'qa_smoke_1', evidence: 'I would like a coffee, please.', turn: 1 }],
+      aiMessage: 'Sure! Would you like that hot or iced?',
+      isComplete: false,
+      evaluation: MAKE_EVAL(true),
+    }
+    const body =
+      'event: delta\ndata: ' + done.aiMessage + '\n\n' +
+      'event: done\ndata: ' + JSON.stringify(done) + '\n\n'
+    return route.fulfill({ status: 200, contentType: 'text/event-stream', body })
+  })
   // TTS 合成：返回可播放 URL
   await page.route('**/api/open-test/speech', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ audioUrl: '/api/audio/smoke.mp3' }) }))
