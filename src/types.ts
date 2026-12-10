@@ -331,7 +331,13 @@ export interface AIDialogueResponse {
   aiMessage: string
   /** 目标是否已达成或轮次是否已用尽 */
   isComplete: boolean
-  /** 本轮的统一评估结果 */
+  /**
+   * 本轮「是否达成交际目的」的判定（pass / reason）。
+   *
+   * 只有这一层：语法、用词、更地道说法不在这里返回。同一条发言的语言形式
+   * 由 /api/utterance-analysis 单独产出（useTurnAnalysis 在气泡上给结论），
+   * 两个接口各答一个问题，界面因此不会出现「同一句话两套互相矛盾的点评」。
+   */
   evaluation: import('@/lib/scene-learning/evaluation').EvaluationResult
 }
 

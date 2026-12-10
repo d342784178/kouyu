@@ -104,8 +104,10 @@ export default function LearnPage({ params }: { params: { sceneId: string; subSc
   }, [currentStage])
 
   return (
-    <div className="h-[calc(100vh-80px)] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col">
-      <div className="h-[calc(100vh-80px)] overflow-y-auto max-w-[430px] mx-auto w-full flex flex-col">
+    // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
+    // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
+    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col">
+      <div className="h-full overflow-y-auto max-w-[430px] mx-auto w-full flex flex-col">
         {isLoading && <><StageProgressBar currentStage={1} /><LoadingSkeleton /></>}
         {!isLoading && error && <ErrorView message={error} onRetry={fetchData} />}
         {!isLoading && !error && data && (

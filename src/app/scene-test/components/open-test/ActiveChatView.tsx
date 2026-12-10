@@ -155,7 +155,13 @@ export default function ActiveChatView({
 
   return (
     <ConversationStage
-      className="h-[calc(100vh-150px)] bg-[#F5F6FA] px-6"
+      // 高度交给外层页面：这里再写一遍 100vh-150px，等于在已扣过导航带的容器里
+      // 又扣一次，输入区会被顶到视口外（键盘一弹就彻底看不见）。
+      //
+      // 左右内边距不在这里加：骨架是全宽的，内边距只加在「消息区」上——
+      // 与 AI 对话页同一个写法（ChatSurface 带 px-4，输入条保持通栏）。
+      // 把 px 写在骨架上会让输入条也跟着内缩，两页的输入条左沿就对不齐了。
+      className="flex-1 min-h-0 bg-[#F5F6FA]"
       inputSlot={
         <>
           {/* 分析失败提示贴输入区上沿：它属于「刚才那次点击」的反馈，
@@ -183,12 +189,16 @@ export default function ActiveChatView({
                 <button
                   type="button"
                   onClick={onStartVoiceCall}
-                  className="flex h-8 items-center gap-1.5 rounded-full border border-[#4F7CF0]/30 bg-white px-3 text-xs font-medium text-[#4F7CF0] shadow-sm transition-colors hover:bg-[#4F7CF0]/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CF0]/40"
+                  // 纯图标入口：这一行右侧只有一个「进通话」的动作，文字标签在
+                  // 每次进入都要读一遍、却从不提供额外信息；留成圆形图标既省宽度
+                  // （窄屏下文字胶囊会把左侧轮次挤断行），也让「打电话」这个语义
+                  // 直接由电话图标承担。可读名字仍在 aria-label 上，无障碍不降级。
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#4F7CF0]/30 bg-white text-[#4F7CF0] shadow-sm transition-colors hover:bg-[#4F7CF0]/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CF0]/40"
                   data-testid="voice-entry-button"
                   aria-label={voiceSuspended ? '继续语音通话' : '进入语音通话模式'}
+                  title={voiceSuspended ? '继续语音通话' : '语音通话'}
                 >
-                  <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                  {voiceSuspended ? '继续语音' : '语音通话'}
+                  <PhoneCall className="h-4 w-4" aria-hidden="true" />
                 </button>
               ) : undefined
             }
@@ -238,6 +248,7 @@ export default function ActiveChatView({
       }
     >
       <ChatSurface
+        className="px-4"
         messages={uiMessages}
         isStreaming={isGeneratingResponse}
         interimTranscript={interimTranscript}

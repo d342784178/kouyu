@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.7
-> 最后更新: 2026-12-09
+> 版本: v1.8
+> 最后更新: 2026-12-10
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -287,6 +287,8 @@ export default function AudioInputBar(props: AudioInputBarProps): JSX.Element
 | `onSendText` | 不来自 hook——键盘输入是纯文本路径，由页面直接处理 |
 
 **输入形态由外部决定**：组件内部 `showTextInput` 只是镜像，`useEffect(() => setShowTextInput(defaultMode === 'text'), [defaultMode])` 会在外部改 `defaultMode` 时跟着切。为什么：用户点「切回打字」时页面把 `defaultMode` 切到 `'text'`，若组件不同步，用户还要再点一次键盘按钮。
+
+**弹性约束（v1.8 修）**：输入框必须 `flex-1 min-w-0`，圆形按钮必须 `shrink-0`。改造前输入框写的是 `flex-1 w-64`（固定 256px 底宽）且按钮没有 `shrink-0`，窄屏下总宽超出容器，被压缩的是**按钮**——48px 的正圆被挤成椭圆，看起来像「键盘按钮变形」。语音态的主按钮同理：原来靠 `px-24`（左右各 96px）撑宽度，等于把按钮宽度写死，窄屏直接溢出；现在改成 `flex-1 max-w-[260px] px-6`。这类 bug 只在 320–390px 宽度上出现，桌面浏览器全屏看不出来，所以不要用「我这儿是好的」当依据。
 
 **何时复用它**
 - 任何「语音 + 键盘」二选一的对话输入区。
@@ -1462,6 +1464,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
 | v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |
 | v1.6 | 2026-12-09 | 收尾清理：`components/ui/BackButton` 由「待落地」改为**已接入**（新建 `src/components/ui/BackButton.tsx`，4 个页面改 import，4 份页面内局部函数删除；`TopicDetailClient` 那份原本少了 `shadow-sm`/`border`/`hover` 的差异随抽取归零）；「待落地」表清空；删除死代码 `normalizeExpressionAnalysis`（连同只测它的 4 个用例）、`ChatBubble` 的 `ChatActionButton`/`ChatActionTone` re-export（调用点 0）、`open-test/types.ts` 的 `OpenTestDialogProps`（组件已删）；`PracticeMessage` 改为 `ConversationMessage` 的别名并去掉 `as never` 强转；`boundary-check.sh` 的消息唯一性检查由「永远 WARN」改成真正的 `[FAIL]`（白名单仅 `chat/types.ts` 与 `conversation-store.ts`，且只认带字段列表的声明，不把 import / 别名算违规），并新增「页面不得自定义 BackButton」硬规则 | AI |
 | v1.5 | 2026-12-09 | `useVoiceTurn`（L1）由「待落地」改为**已接入**：新增第 17 条（签名 + 三条不变量 + 两页键语义差异表），迁移节把它移入已接入并补取代关系；修正简介与状态块里未加限定的接入结论（原文同一句既说整层全接入、又把 `useVoiceTurn` 列为待落地，自相矛盾）：现按层逐项限定，只剩 `components/ui/BackButton` 未落地，且它仍是 4 处页面内局部函数、没有共享文件；`MessageAction` 补「实现体 `chat/MessageAction.tsx` / 过渡垫片 `message/MessageAction.tsx:12-14`」两路径分工与零调用点事实；按 t10 改动后重核两个页面的全部行号（AIDialogueStage 512/554/523/272/239/190/462/471/468，page 183/285/322/135，`CallOverlay` 787）；`useSpeechRecognition` 直调点由 6 处改为 4 处 + `useVoiceTurn` 内部 1 处；标题序号 17–27 顺延为 18–28 | AI |

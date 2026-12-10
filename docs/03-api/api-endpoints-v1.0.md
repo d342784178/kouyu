@@ -1341,7 +1341,9 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### POST /api/sub-scenes/[subSceneId]/ai-dialogue
 
-目标驱动多回合对话（SSE 流式）。判定与生成并行：一次性判定覆盖点并评估表达，AI 台词逐 token 流式推送；客户端把文本增量同时喂给打字机与按句 TTS 流水线。
+目标驱动多回合对话（SSE 流式）。判定与生成并行：一次性判定覆盖点与「本轮是否达成交际目的」，AI 台词逐 token 流式推送；客户端把文本增量同时喂给打字机与按句 TTS 流水线。
+
+> **本接口不点评语法与措辞。** `evaluation` 只承载 `pass` / `reason`；语言形式（语法、用词、更地道说法）由 `POST /api/utterance-analysis` 单独产出。一条发言被两处各判一次，界面就会出现两套互相矛盾的结论，而且两处提示词迟早漂移。
 
 #### 路径参数
 
@@ -1390,6 +1392,8 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 ```
 
 > `delta` 的 data 是原始文本；`done` 的 data 是 JSON。覆盖判定只采信证据能在学习者原话中逐字找到的项；`isComplete = 目标达成 || 轮次用尽`，由服务端判定，不接受 LLM 自报。
+>
+> `evaluation` 的结构见「统一评估结果」一节：本接口只会填出 `passed` / `feedback` 中的「是否达成目的」部分，`detail.grammarCorrect` / `natural` 与 `feedback.betterExpression` 恒为空——它们属于单句分析。
 
 | 事件 | data 格式 | 说明 |
 |------|-----------|------|

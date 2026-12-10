@@ -707,8 +707,11 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-150px)] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col" >
-      <div className="shrink-0 px-6 pt-6 pb-4 bg-[#F5F6FA]">
+    // 高度必须一次算清楚：100dvh 减去底部导航带（--bottom-reserve 已含安全区），
+    // 不再用 100vh-150px 这种「估出来的 150」——它既不跟导航高度联动，
+    // 又在内层再写一遍同样的算式，等于把视口扣两次，输入区最后会被顶出屏幕。
+    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col" >
+      <div className="shrink-0 px-4 pt-4 pb-4 bg-[#F5F6FA]">
         <div className="flex items-center">
           <BackButton onClick={handleBack} />
           <div className="ml-3">
@@ -719,7 +722,7 @@ export default function ChatPage() {
       </div>
 
       <div className="flex-1 min-h-0">
-        <div className="max-w-[430px] mx-auto h-[calc(100vh-150px)]">
+        <div className="max-w-[430px] mx-auto w-full h-full flex flex-col min-h-0">
           {status === 'initializing' && (
             <InitializingView
               message="正在初始化对话..."

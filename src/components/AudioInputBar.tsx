@@ -137,12 +137,12 @@ export default function AudioInputBar({
             onChange={(e) => setTextInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="请输入英文回复..."
-            className="flex-1 h-12 px-5 w-64 rounded-full border border-gray-200 focus:outline-none focus:border-[#4F7CF0] focus:ring-2 focus:ring-[#4F7CF0]/20 bg-white text-sm shadow-sm"
+            className="flex-1 min-w-0 h-12 px-5 rounded-full border border-gray-200 focus:outline-none focus:border-[#4F7CF0] focus:ring-2 focus:ring-[#4F7CF0]/20 bg-white text-sm shadow-sm"
             disabled={isGeneratingResponse}
           />
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="h-12 w-12 bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-full flex items-center justify-center disabled:bg-gray-300 shadow-md hover:shadow-lg"
+            className="shrink-0 h-12 w-12 bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-full flex items-center justify-center disabled:bg-gray-300 shadow-md hover:shadow-lg"
             onClick={handleSendText}
             disabled={isGeneratingResponse}
           >
@@ -150,7 +150,7 @@ export default function AudioInputBar({
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 shadow-md border border-gray-200 hover:bg-gray-50"
+            className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 shadow-md border border-gray-200 hover:bg-gray-50"
             onClick={handleToggleVoice}
             disabled={isGeneratingResponse}
           >
@@ -161,7 +161,7 @@ export default function AudioInputBar({
         <div className="flex items-center justify-center gap-3">
           <motion.button
             whileTap={{ scale: 0.98 }}
-            className={`h-12 px-24 rounded-full font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 whitespace-nowrap ${
+            className={`h-12 min-w-0 flex-1 max-w-[260px] px-6 rounded-full font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 whitespace-nowrap ${
               isRecording
                 ? 'bg-[#EF4444] text-white shadow-red-200 hover:bg-red-600'
                 : isRecognizing
@@ -205,7 +205,7 @@ export default function AudioInputBar({
 
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 hover:bg-gray-50 transition-colors shadow-md border border-gray-200"
+            className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 hover:bg-gray-50 transition-colors shadow-md border border-gray-200"
             onClick={handleToggleText}
             disabled={isGeneratingResponse}
           >

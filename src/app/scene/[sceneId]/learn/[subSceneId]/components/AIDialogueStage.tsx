@@ -63,17 +63,58 @@ function emptyCoverage(): CoverageState {
 /** 流失败时 AI 这一方的兜底台词：宁可承认没听清，也不假装听懂了继续推进。 */
 const FALLBACK_LINE = 'Sorry, could you say that again?'
 
-/** 功能点覆盖清单（方向A：顶部信息 + 纵向清单范式） */
+/**
+ * 功能点覆盖清单（抽屉形态）。
+ *
+ * 第一性原理：这张卡回答的是「还差什么」，而这个答案在多数轮次里并没有变。
+ * 常驻展开等于用几十像素的屏幕高度反复陈述同一句不变的话，把消息区挤成一条缝——
+ * 用户真正在读的是对话，不是这张表。
+ *
+ * 所以收起是默认态，但收起后仍要保留摘要：进度分数 + 一条细进度条留在标题行，
+ * 不点也知道自己走到哪；展开才看清单与依据。「依据」只在想知道「为什么算达成」时
+ * 才有人读，所以它跟着抽屉一起收起，而不是占着主线。
+ */
 function CoverageCard({ rubric, coveredOnce, coveredAfterHint, evidence }: { rubric: DialogueRubricItem[]; coveredOnce: Set<string>; coveredAfterHint: Set<string>; evidence: Record<string, { evidence: string; turn: number }> }) {
   const done = coveredOnce.size + coveredAfterHint.size
+  const total = rubric.length
+  const ratio = total === 0 ? 1 : done / total
   const [openId, setOpenId] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   return (
-    <div className="mx-4 mt-3 bg-white rounded-card shadow-card border border-gray-100 px-4 py-3">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-semibold text-gray-700">🎯 本次目标：把该说的都说到</span>
-        <span className="text-xs font-medium text-[#4F7CF0]">{done} / {rubric.length}</span>
-      </div>
-      <div className="space-y-1.5">
+    <div className="mx-4 mt-3 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
+      {/* 标题行即开关：摘要（分数 + 进度条）必须在收起态也读得出来，
+          否则「收起」等于把信息一起藏了，用户只能靠点开才能知道进度。 */}
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        aria-controls="coverage-drawer"
+        className="w-full px-4 py-2.5 text-left"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-gray-700 truncate">🎯 本次目标</span>
+          <span className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-medium text-[#4F7CF0]">{done} / {total}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.5" className={'transition-transform ' + (expanded ? 'rotate-180' : '')} aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </span>
+        </div>
+        <div className="mt-1.5 h-1 rounded-full bg-gray-100 overflow-hidden">
+          <div className="h-full rounded-full bg-[#4F7CF0] transition-all" style={{ width: (ratio * 100).toFixed(1) + '%' }} />
+        </div>
+      </button>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            id="coverage-drawer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-4 pb-3 pt-1 space-y-1.5">
         {rubric.map((item) => {
           const fluent = coveredOnce.has(item.id)
           const prompted = coveredAfterHint.has(item.id)
@@ -98,7 +139,10 @@ function CoverageCard({ rubric, coveredOnce, coveredAfterHint, evidence }: { rub
             </div>
           )
         })}
-      </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -367,6 +411,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     wasHintedRef.current = !(newlyCovered.length > 0 || result.evaluation?.passed === true)
 
     // 对方已经回应，此时才具备判「这句该不该这么说」的全部事实。
+    //
+    // 这条分析与上面的台词生成是**两个独立请求、两个独立接口**：
+    //   · 台词 ← /api/sub-scenes/[id]/ai-dialogue（SSE，只产出台词与覆盖判定）
+    //   · 点评 ← /api/utterance-analysis（只产出语法/语用/表达）
+    // 与自主练习完全同一套节奏（practice/chat/page.tsx 的 handleVoiceInput 同样在这里触发）。
+    //
+    // 曾经这两件事由同一个判定调用一起返回（judge 提示词里要求 evaluation.expression），
+    // 于是「对方下一句」和「我这句话哪里不对」总是同时出现，看起来像一个接口吐了两份东西；
+    // 而且两处各判一次语法，结论迟早互相打架。拆开之后，各自只有一个真源。
+    //
     // 不 await：分析失败不能拖住对话继续，气泡按钮仍可点重试。
     void turnAnalysis.analyze(userMessage.id)
 
@@ -532,8 +586,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             isGeneratingResponse: generating,
             audioLevel,
           }}
-          // 原输入区自带顶部分隔线：容器不再画一条，避免两条线叠成双边框。
-          className="border-t border-gray-200 bg-white"
+          // InputDock 自己已经画了顶部分隔线（border-t border-gray-100）。
+          // 这里再写一条 border-t border-gray-200 就会叠成两像素双边框，
+          // 视觉上像一条脏边——所以页面只负责底色。
+          className="bg-white"
         />
       ) : undefined}
       overlaySlot={
