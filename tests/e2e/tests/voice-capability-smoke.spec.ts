@@ -104,7 +104,9 @@ async function enterAiDialogueStage(page: Page) {
   await page.getByRole('button', { name: /进入练习/ }).click()
   await expect(page.getByRole('button', { name: /开始AI对话/ })).toBeVisible({ timeout: 5000 })
   await page.getByRole('button', { name: /开始AI对话/ }).click()
-  await expect(page.getByText('本次目标')).toBeVisible({ timeout: 5000 })
+  // 目标清单已移入页头右栏，收起态只显示「🎯 0 / 1」，
+  // 可读名字在 aria-label 上——按可见文字等会永远等不到。
+  await expect(page.getByRole('button', { name: /本次目标/ })).toBeVisible({ timeout: 5000 })
 }
 
 test.describe('语音能力层 e2e 冒烟', () => {

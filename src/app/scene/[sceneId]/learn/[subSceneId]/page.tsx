@@ -52,11 +52,18 @@ interface SubSceneHeaderProps {
 }
 function SubSceneHeader({ name, currentIndex, totalSubScenes }: SubSceneHeaderProps) {
   return (
-    <div className="w-full bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between">
-      <div>
+    <div className="w-full bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
+      <div className="min-w-0">
         <p className="text-[10px] text-gray-400">场景 {currentIndex} / {totalSubScenes}</p>
-        <h1 className="text-sm font-semibold text-gray-900">{name}</h1>
+        <h1 className="text-sm font-semibold text-gray-900 truncate">{name}</h1>
       </div>
+      {/*
+        右栏空位：AI 对话阶段把「本次目标」触发器 portal 到这里。
+        改造前这块是纯空白，而目标卡却按块级元素独占消息区上方一行——
+        同一屏里一边空着、一边挤着，这才是那条缺陷的真正形态。
+        给空位一个稳定 id，让需要它的阶段自己注入内容，页头不必知道谁在用。
+      */}
+      <div id="sub-scene-header-slot" className="shrink-0 flex items-center" />
     </div>
   )
 }

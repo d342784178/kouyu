@@ -79,6 +79,9 @@ export default function ChatSurface({
       // E2E 曾经靠"三个跳动圆点是否消失"推断，而圆点在首个 delta 到达时就消失，
       // 推断立刻失真、快照抓到半句话。状态既然由本组件掌握，就该显式暴露。
       data-generating={isStreaming ? 'true' : 'false'}
+      // data-testid：消息区的几何位置本身就是契约——上方若有块级元素挤进来，
+      // 消息区会整体下移。E2E 用它证明「目标清单改成浮层后没有推挤消息区」。
+      data-testid="chat-surface"
       className={'flex-1 overflow-y-auto py-6 space-y-5 min-h-0 ' + className}
     >
       {messages.length === 0 ? (

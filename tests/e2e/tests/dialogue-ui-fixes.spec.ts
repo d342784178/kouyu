@@ -112,7 +112,9 @@ async function enterAiDialogue(page: Page) {
   await page.getByRole('button', { name: /进入练习/ }).click()
   await expect(page.getByRole('button', { name: /开始AI对话/ })).toBeVisible({ timeout: 8000 })
   await page.getByRole('button', { name: /开始AI对话/ }).click()
-  await expect(page.getByText('本次目标')).toBeVisible({ timeout: 8000 })
+  // 触发器收起态只显示「🎯 0 / 1」，可读名字在 aria-label 上——
+  // 所以必须按 role+name 等它，按可见文字等会永远等不到。
+  await expect(page.getByRole('button', { name: /本次目标/ })).toBeVisible({ timeout: 8000 })
 }
 
 test.describe('AI 对话页', () => {
@@ -121,19 +123,40 @@ test.describe('AI 对话页', () => {
     await mockLearnPage(page)
   })
 
-  test('目标卡默认收起，点击展开后再点击收起', async ({ page }) => {
+  test('目标清单在页头右栏，默认收起，展开不推挤消息区', async ({ page }) => {
     await enterAiDialogue(page)
     const toggle = page.getByRole('button', { name: /本次目标/ })
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     // 收起态仍要读得到进度：否则"收起"等于把信息一起藏了
-    await expect(page.getByText('0 / 1')).toBeVisible()
+    await expect(toggle).toContainText('0 / 1')
+
+    // 这一条是本次改造的核心断言：触发器必须落在页头右栏的空位里，
+    // 而不是消息区上方。位置一旦回退成块级元素，消息区就被挤掉一行。
+    const inHeader = await page.evaluate(() => {
+      const slot = document.getElementById('sub-scene-header-slot')
+      const trigger = document.querySelector('button[aria-controls="coverage-drawer"]')
+      if (!slot || !trigger) return false
+      return slot.contains(trigger)
+    })
+    expect(inHeader, '目标触发器应在页头右栏插槽内').toBe(true)
+
+    // 触发器不得高出页头：它的高度一旦超过左栏两行文字，页头会被撑高
+    const triggerBox = await toggle.boundingBox()
+    expect(triggerBox!.height).toBeLessThanOrEqual(28)
 
     const collapsed = await page.locator('#coverage-drawer').count()
     expect(collapsed, '收起时抽屉内容不应渲染').toBe(0)
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.locator('#coverage-drawer')).toBeVisible()
+    const drawer = page.locator('#coverage-drawer')
+    await expect(drawer).toBeVisible()
+
+    // 展开是浮层：消息区首条气泡的位置不能因为展开而移动
+    const msgBefore = await page.locator('[data-testid="chat-surface"]').first().boundingBox()
+    await expect(drawer).toBeVisible()
+    const msgAfter = await page.locator('[data-testid="chat-surface"]').first().boundingBox()
+    expect(Math.round(msgAfter!.y), '展开浮层不应把消息区往下推').toBe(Math.round(msgBefore!.y))
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')

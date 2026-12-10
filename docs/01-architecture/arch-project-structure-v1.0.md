@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v2.0  
-> 最后更新: 2026-12-09  
+> 版本: v2.1  
+> 最后更新: 2026-12-10  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -102,6 +102,7 @@ kouyu/
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
 | GlobalAudioController | 全局音频互斥控制器（挂载于根布局） | `GlobalAudioController.tsx` |
 | UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
+| CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
@@ -404,6 +405,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.1 | 2026-12-10 | `src/components/` 表新增 `CoverageMenu`（目标清单移入页头右栏的触发器 + 浮层）；`ConversationStage` 的 `goalSlot` 删除，骨架只剩 `headerSlot/inputSlot/overlaySlot` | AI |
 | v2.0 | 2026-12-09 | 补记对话能力分层：`src/lib/chat/`（types / transports / message / 6 个 L1 Hook）与 `src/components/chat/{message,stage}/` 落地；`src/components/` 表补 MessageAction / AiMessage / UserMessage / 三容器 / CallOverlay / BackButton，并删除已不存在的 OpenTestDialog 行；`src/lib/` 表补 chat 层 9 个模块与 `conversation/difficulty-classifier`；hooks 表补 useVoiceCall 与 useConversationStore；目录树展开 components 与 lib 的二级结构；新增指向公共组件文档的入口说明 | AI |
 | v1.9 | 2026-12-08 | 修正 `api/speech/` 路由文件名（`recognition/` → `recognize/`）；新增 asr-capability / streaming-asr 两个模块；useSpeechRecognition 补充「引擎由是否需要音频决定」的说明 | AI |
 | v1.8 | 2026-12-07 | 新增 6 个流式朗读能力层模块（切句/队列/SSE 编解码/编排）、useVoicePractice hook 与 open-test/continue SSE 路由；开放测试路由表补充 continue/speech/conversation-analysis | AI |

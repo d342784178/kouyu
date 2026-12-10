@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
+import CoverageMenu from './CoverageMenu'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
 import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
@@ -17,7 +18,7 @@ import type { TurnResult, UiMessage } from '@/lib/chat/types'
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
 import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
-import type { QAPair, UtteranceAnalysis, DialogueRubricItem } from '@/types'
+import type { QAPair, UtteranceAnalysis } from '@/types'
 
 /**
  * AI 对话阶段（L4 编排 + L3 装配）。
@@ -63,89 +64,6 @@ function emptyCoverage(): CoverageState {
 /** 流失败时 AI 这一方的兜底台词：宁可承认没听清，也不假装听懂了继续推进。 */
 const FALLBACK_LINE = 'Sorry, could you say that again?'
 
-/**
- * 功能点覆盖清单（抽屉形态）。
- *
- * 第一性原理：这张卡回答的是「还差什么」，而这个答案在多数轮次里并没有变。
- * 常驻展开等于用几十像素的屏幕高度反复陈述同一句不变的话，把消息区挤成一条缝——
- * 用户真正在读的是对话，不是这张表。
- *
- * 所以收起是默认态，但收起后仍要保留摘要：进度分数 + 一条细进度条留在标题行，
- * 不点也知道自己走到哪；展开才看清单与依据。「依据」只在想知道「为什么算达成」时
- * 才有人读，所以它跟着抽屉一起收起，而不是占着主线。
- */
-function CoverageCard({ rubric, coveredOnce, coveredAfterHint, evidence }: { rubric: DialogueRubricItem[]; coveredOnce: Set<string>; coveredAfterHint: Set<string>; evidence: Record<string, { evidence: string; turn: number }> }) {
-  const done = coveredOnce.size + coveredAfterHint.size
-  const total = rubric.length
-  const ratio = total === 0 ? 1 : done / total
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <div className="mx-4 mt-3 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
-      {/* 标题行即开关：摘要（分数 + 进度条）必须在收起态也读得出来，
-          否则「收起」等于把信息一起藏了，用户只能靠点开才能知道进度。 */}
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        aria-controls="coverage-drawer"
-        className="w-full px-4 py-2.5 text-left"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-gray-700 truncate">🎯 本次目标</span>
-          <span className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-medium text-[#4F7CF0]">{done} / {total}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.5" className={'transition-transform ' + (expanded ? 'rotate-180' : '')} aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </span>
-        </div>
-        <div className="mt-1.5 h-1 rounded-full bg-gray-100 overflow-hidden">
-          <div className="h-full rounded-full bg-[#4F7CF0] transition-all" style={{ width: (ratio * 100).toFixed(1) + '%' }} />
-        </div>
-      </button>
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            id="coverage-drawer"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-3 pt-1 space-y-1.5">
-        {rubric.map((item) => {
-          const fluent = coveredOnce.has(item.id)
-          const prompted = coveredAfterHint.has(item.id)
-          const ev = evidence[item.id]
-          const open = openId === item.id
-          return (
-            <div key={item.id}>
-              <button
-                type="button"
-                onClick={() => { if (ev) setOpenId(open ? null : item.id) }}
-                className="w-full flex items-center gap-2 text-left"
-              >
-                <span className={'w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-[9px] ' + (fluent ? 'bg-green-100 text-green-600' : prompted ? 'bg-amber-100 text-amber-600' : 'bg-gray-100 text-gray-400')}>
-                  {fluent ? '✓' : prompted ? '~' : ''}
-                </span>
-                <span title={item.goal} className={'text-xs truncate flex-1 ' + (fluent || prompted ? 'text-gray-700' : 'text-gray-400')}>{item.goal}</span>
-                {ev && <span className="text-[10px] text-gray-300 shrink-0">{open ? '收起' : '依据'}</span>}
-              </button>
-              {open && ev && (
-                <p className="mt-1 ml-6 text-[10px] leading-relaxed text-gray-400">第 {ev.turn} 轮：“{ev.evidence}”</p>
-              )}
-            </div>
-          )
-        })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
 
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
 function DialogueSummary({ summaryText, coverage, onProceed }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void }) {
@@ -567,14 +485,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   return (
     <ConversationStage
       className="flex-1 bg-[#F9FAFB] relative"
-      goalSlot={
-        <CoverageCard
-          rubric={rubric}
-          coveredOnce={coverage.once}
-          coveredAfterHint={coverage.afterHint}
-          evidence={coverage.evidence}
-        />
-      }
+      // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。
+      // 页头是四个阶段共用的框架，账本属于第三阶段——用 portal 让两边互不知情，
+      // 好过为了画一个触发器把业务状态提升到页面层。
       inputSlot={!isComplete ? (
         <InputDock
           inputBarProps={{
@@ -609,6 +522,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         </AnimatePresence>
       }
     >
+      {/* 触发器与浮层都渲染到页头右栏的空位里，不在这里占位。 */}
+      <CoverageMenu
+        rubric={rubric}
+        coveredOnce={coverage.once}
+        coveredAfterHint={coverage.afterHint}
+        evidence={coverage.evidence}
+        slotId="sub-scene-header-slot"
+      />
       <ChatSurface
         className="px-4"
         messages={messages}

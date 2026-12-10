@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.8
+> 版本: v1.9
 > 最后更新: 2026-12-10
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -393,8 +393,6 @@ export interface InputDockProps {
 export interface ConversationStageProps {
   /** 顶部区域：返回键 + 标题等，由页面决定内容与高度 */
   headerSlot?: ReactNode
-  /** 消息区之上的可选卡片（如 AI 对话的目标覆盖卡） */
-  goalSlot?: ReactNode
   /** 主体：通常是 <ChatSurface> */
   children: ReactNode
   /** 贴底输入区：通常是 <InputDock> */
@@ -419,8 +417,37 @@ export interface ConversationStageProps {
 
 **反例**
 - 不要给 `ChatSurface` 传「是否要显示打字指示」这类开关：它由 `isStreaming + 是否存在空 assistant 占位` 推导，多一个开关就会多一种互相矛盾的状态。
-- 不要用 `InputDock` 的 `leading` 承载非状态内容（如目标卡）：它固定居中且行高很小。
+- 不要用 `InputDock` 的 `leading` 承载非状态内容：它固定居中且行高很小。
+- 不要为了「让某块信息出现在页头」而把该块的业务状态提升到页面层。页头是四阶段共用框架，用 portal（如 `CoverageMenu`）表达「内容归我、位置归你」，框架不必知道谁在用它的空位。
 - 不要绕过 `ConversationStage` 自己写 `<div className="flex flex-col">` 骨架：`min-h-0` 一旦漏掉，滚动就失效。
+
+---
+
+### 7.5 `CoverageMenu`（目标清单：页头触发器 + 浮层）
+
+**路径**：`src/app/scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx`（L4 业务组件，只被 AI 对话阶段使用）
+
+**职责**：展示「本次目标还差哪几个功能点」，收起态只占页头右栏一个触发器。
+
+**为什么不放在消息区上方**：这张卡回答的是「还差什么」，而这个答案在多数轮次里并没有变。按块级元素排在消息区上方，等于用约 64px 屏幕高度反复陈述同一句不变的话，把消息区挤成一条缝——而页头右栏那一大片本来就是空的。位置该由「这块信息与谁并列」决定，而不是由「谁先渲染」决定。
+
+**为什么用 portal**：页头（`SubSceneHeader`）是四个阶段共用的框架，覆盖账本属于第三阶段。为了把触发器画进页头而把账本提升到页面层，等于让框架反过来依赖某个阶段的数据。portal 表达的是「内容归我、位置归你」，两边都不必知道对方存在。
+
+**为什么展开不内联**：内联展开会把页头撑高，消息区整体下移，用户刚读到的位置跳动——「看一眼还差什么」不该改变阅读位置。所以展开态是 `absolute` 浮层，覆盖在消息区之上。
+
+**为什么没有遮罩**：看一眼就该回去说话。遮罩属于「要认真读」的语义（见 `UtteranceAnalysisSheet`）。关闭靠 `document` 级 `pointerdown`（点外部）与 `Escape`，而不是铺一层全屏透明层——透明层会吃掉页面上的一次点击，用户点消息区以为在滚动，实际只是关掉了浮层。
+
+**接入约定**
+
+| 契约 | 说明 |
+|------|------|
+| `slotId` | 目标 DOM id（当前 `sub-scene-header-slot`）。挂载后才查节点，SSR 阶段返回 `null` |
+| 触发器高度 | `h-7`（28px），不得超过页头左栏两行文字的高度，否则页头被撑高，省下的高度又还回去 |
+| 进度条 | 压在触发器内部底边（`absolute bottom-1`），不额外占一行——这是它敢进页头的前提 |
+| 可读名字 | 收起态可见文字只有「🎯 0 / 1」，语义必须落在 `aria-label` 上（`本次目标，已覆盖 0 / 1，点击展开清单`）。按可见文字定位的测试会失效 |
+| `aria-controls` | `coverage-drawer`，收起时该节点**不渲染**（`AnimatePresence` 卸载），测试可直接断言 `count() === 0` |
+
+**反例**：不要给它加「是否默认展开」的 prop。默认收起是结论而不是配置——展开态会遮挡对话，没人希望进页面就被挡住。
 
 ---
 
@@ -1400,7 +1427,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 |------|----|----------|----------------------|----------|
 | `ChatSurface` | L3 | `src/components/chat/stage/ChatSurface.tsx`（自 `chat/stage` 具名导出） | 改造前两页各写一份的「滚动容器 + 空态 + 列表 + 草稿气泡 + 打字指示 + `data-generating`」 | 单条消息由 `renderMessage` 注入；空 assistant 占位不渲染（`:92`），与 `TypingBubble`（`:106`）互斥；滚动固定在内部 `useAutoScroll(container: true)`（`:62`） |
 | `InputDock` | L3 | `src/components/chat/stage/InputDock.tsx` | 改造前两页各写一份的状态行 + 通话入口 + 提交评测 + `AudioInputBar` 条件渲染 | 差异用插槽 `leading/voiceEntry/notice` 表达，**不加布尔开关**；`notice` 替换输入栏而非叠加 |
-| `ConversationStage` | L3 | `src/components/chat/stage/ConversationStage.tsx` | 两个页面的整屏骨架 | `headerSlot/goalSlot/inputSlot/overlaySlot`；主体必须 `flex-1 min-h-0` |
+| `ConversationStage` | L3 | `src/components/chat/stage/ConversationStage.tsx` | 两个页面的整屏骨架 | `headerSlot/inputSlot/overlaySlot`；主体必须 `flex-1 min-h-0`。`goalSlot` 已于 v1.9 删除（目标清单改为 portal 进页头，见 `CoverageMenu`） |
 | `MessageAction` | L2 | `src/components/chat/MessageAction.tsx`（`message/MessageAction.tsx` 只做 re-export） | 各页裸 `motion.button`（`ChatBubble` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除） | 三态（loading/disabled/active）互不替代；`ariaLabel` 必填；名字只有 `MessageAction` 一个 |
 | `AiMessage` | L2 | `src/components/chat/message/AiMessage.tsx` | 两页各自的 AI 分支（翻译 + 重听 + 译文展开 + 气泡 tone） | 空占位在 `isStreaming` 时不渲染；tone 必须透传；重听门槛是「说过话」不是「有音频」 |
 | `UserMessage` | L2 | `src/components/chat/message/UserMessage.tsx` | 两页各自的「分析中三点 + 分析按钮 + 播放我的录音」 | 四态 `idle/requesting/ready/failed`；`failed` 必须是带文字的可重试按钮，不能只是一个 `!` |
@@ -1464,6 +1491,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.9 | 2026-12-10 | 目标清单从「消息区上方的块级卡片」改为「页头右栏触发器 + 浮层」：新增 `CoverageMenu`（`components/CoverageMenu.tsx`），用 `createPortal` 注入 `SubSceneHeader` 的 `#sub-scene-header-slot` 空位；删除 `ConversationStage` 的 `goalSlot`（唯一调用点随之消失）。根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度挤消息区——而同一屏的页头右栏本来是空白。展开态是浮层（点外部 / Esc 关闭，**不加遮罩**），因此展开不推挤消息区；`ChatSurface` 新增 `data-testid="chat-surface"` 供几何断言使用 | AI |
 | v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
 | v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |
 | v1.6 | 2026-12-09 | 收尾清理：`components/ui/BackButton` 由「待落地」改为**已接入**（新建 `src/components/ui/BackButton.tsx`，4 个页面改 import，4 份页面内局部函数删除；`TopicDetailClient` 那份原本少了 `shadow-sm`/`border`/`hover` 的差异随抽取归零）；「待落地」表清空；删除死代码 `normalizeExpressionAnalysis`（连同只测它的 4 个用例）、`ChatBubble` 的 `ChatActionButton`/`ChatActionTone` re-export（调用点 0）、`open-test/types.ts` 的 `OpenTestDialogProps`（组件已删）；`PracticeMessage` 改为 `ConversationMessage` 的别名并去掉 `as never` 强转；`boundary-check.sh` 的消息唯一性检查由「永远 WARN」改成真正的 `[FAIL]`（白名单仅 `chat/types.ts` 与 `conversation-store.ts`，且只认带字段列表的声明，不把 import / 别名算违规），并新增「页面不得自定义 BackButton」硬规则 | AI |
