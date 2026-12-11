@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.6
+> 版本: v2.8
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1221,6 +1221,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.8 | 2026-12-11 | 记「撤销上一轮并重新生成」的协议结论：**纯客户端能力，不新增任何接口**；`open-test/continue` 与 `sub-scenes/.../ai-dialogue` 的请求/响应字段、错误码一律不变，撤销后重发只是用新的消息 id 与撤销后的历史重新组一次同样的请求（`round`/`turnCount` 由剩余轮次重算）。客户端失败语义同样不变：`regenerate` 不发错误气泡，仅回填原话 | AI |
 | v2.7 | 2026-12-11 | 收尾延迟下调：`silenceTimeout` 1600→1000，新增 `sentenceSilenceTimeout` 600（句末标点即视为说完），主动停止改为 250ms 宽限后本地定稿；实测停止→出消息 1421ms→330ms | AI |
 | v2.6 | 2026-12-11 | `open-test/audio/[id]` 补 Range 语义（单区间 206 / 不可满足 416 / 语法非法与多段忽略回 200）、`Accept-Ranges`、`Cache-Control: private, max-age=86400, immutable`、`Content-Disposition: inline`、id 白名单 `^[0-9]+_[0-9]+$`；解析收敛到 `src/lib/audio-range.ts`（`parseByteRange`），404/416 一律 `no-store`；注明本地 `tmpdir()` 在多实例部署下的 404 边界 | AI |
 | v2.5 | 2026-12-09 | `open-test/speech` 补 `difficultyLevel` 参数（三档、默认 medium）、`INVALID_DIFFICULTY` / `EMPTY_TEXT` 错误码与「不得用 `as` 强转绕归一」的说明；`ai-dialogue` 的 `conversationHistory` 明确线上协议用 `role: 'ai'`、界面用 `'assistant'`，转换只在 `goalDialogueTransport` | AI |

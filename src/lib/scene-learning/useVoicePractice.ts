@@ -45,6 +45,12 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
   const narrationRef = useRef<Narration | null>(null)
   /** 播放代际：用于作废「首段预取等待中」被新点击/停止顶替的那一轮。 */
   const playTokenRef = useRef(0)
+  /**
+   * 语音代际：stop() 之后所有晚到的合成结果都不再播放、不再写回。
+   * 撤销时消息 id 已经不存在，但仍可能有 ensureSpeechUrl 在途；
+   * 只靠 id 守卫无法阻止「合成完就开播」。
+   */
+  const speechEpochRef = useRef(0)
 
   /**
    * 挂载即预热服务端 TTS 连接池。
@@ -66,10 +72,12 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
   const speak = useCallback(async (text: string, id: string, rate = 1) => {
     const key = text.trim()
     if (!key) return
+    const epoch = speechEpochRef.current
     setLoadingId(id)
     try {
       const url = await ensureSpeechUrl(key, { voice, difficultyLevel })
       if (!url) return
+      if (epoch !== speechEpochRef.current) return
       playAudioUrl(url, { key: id, owner: id, rate, onStateChange: setPlayingId })
     } catch (err) {
       console.warn('[useVoicePractice] 朗读失败:', err)
@@ -106,6 +114,7 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     } = {},
   ): Narration => {
     const { onSegments, owner } = options
+    const epoch = speechEpochRef.current
     narrationRef.current?.abort()
     // 播放 key 必须每次播放唯一：speech-player 对「同 key 且正在播」执行 toggle 暂停，
     // 一句重复台词（同一 URL）用 URL 当 key 会被当成暂停，第二遍就不出声。
@@ -121,6 +130,7 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     const narration = createNarration({
       synthesize: async (sentence, seq) => {
         const url = await ensureSpeechUrl(sentence, { voice, difficultyLevel })
+        if (epoch !== speechEpochRef.current) return null
         if (url) {
           segments[seq] = url
           onSegments?.(segments.filter((s): s is string => typeof s === 'string'))
@@ -206,10 +216,13 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
   const stop = useCallback(() => {
     // 作废尚未开始的那一轮（首段预取还在等），否则它会在停止之后开播。
     playTokenRef.current += 1
+    // 作废在途合成：晚到的 URL 不得再开播，loading 也不得残留。
+    speechEpochRef.current += 1
     narrationRef.current?.abort()
     narrationRef.current = null
     stopSpeech()
     setPlayingId(null)
+    setLoadingId(null)
   }, [])
 
   /** 发音评估：references 为空时用识别文本自对齐，有值时按跟读目标对齐。 */

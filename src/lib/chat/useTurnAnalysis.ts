@@ -76,6 +76,28 @@ export function mergeMessagePatch(
   return messages.map((m) => (m.id === patch.id ? { ...m, text: patch.text } : m))
 }
 
+/**
+ * 把本轮最终 assistant 文本写入分析快照（M21 路线 B）。
+ *
+ * patchMessage 只写 React state，messagesRef 当 tick 尚未更新。runTurn 返回后
+ * 立即分析时，快照里的 assistant 可能还是空占位。此函数按 id 覆盖文本，
+ * id 不存在则按原顺序追加；不读 ref、不触发 setState。
+ */
+export function withAssistantText(
+  messages: readonly AnalysisMessageView[],
+  assistantMessageId: string,
+  assistantText: string,
+): AnalysisMessageView[] {
+  const index = messages.findIndex((m) => m.id === assistantMessageId)
+  if (index >= 0) {
+    if (messages[index].text === assistantText) return messages as AnalysisMessageView[]
+    const next = messages.slice()
+    next[index] = { ...messages[index], text: assistantText }
+    return next
+  }
+  return [...messages, { id: assistantMessageId, role: 'assistant', text: assistantText }]
+}
+
 export interface AnalyzeCompletedTurnInput {
   messages: readonly AnalysisMessageView[]
   /** 要分析的那条用户消息 id。 */
@@ -193,6 +215,22 @@ export interface TurnAnalysis {
   ) => Promise<UtteranceAnalysis | null>
   /** 这条是否正在分析（按 id）。 */
   isAnalyzing: (messageId: string) => boolean
+  /** 失败自动重试的唯一实现；撤销/卸载时由 invalidate 取消。 */
+  analyzeWithRetry: (
+    messageId: string,
+    options?: {
+      retries?: number
+      delayMs?: number
+      /** 首次调用原样传给 analyze；重试时用最新 getMessages。 */
+      messages?: readonly AnalysisMessageView[]
+    },
+  ) => Promise<UtteranceAnalysis | null>
+  /** 作废这些 id：逐个取消重试、标记 dead、清理 analyzing 状态；数组签名与 translation.forget 对齐。 */
+  invalidate: (messageIds: readonly string[]) => void
+  /** 作废全部在途与重试（撤销兜底、卸载）。 */
+  invalidateAll: () => void
+  /** 页面晚到 .then 写失败集合/起重试前的唯一查询口。 */
+  isDead: (messageId: string) => boolean
 }
 
 export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
@@ -204,11 +242,47 @@ export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
    * 用 ref 而不是 state：它要在同一个同步块里立刻生效，state 更新是异步的。
    */
   const inflightRef = useRef<Map<string, Promise<UtteranceAnalysis | null>>>(new Map())
+  /** 已作废的消息：safePatch 与重试循环都据此 fail-closed。 */
+  const deadIdsRef = useRef<Set<string>>(new Set())
+  /** 待执行的重试等待：invalidate 必须能取消并让等待立即结束。 */
+  const retryTimersRef = useRef<
+    Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (proceed: boolean) => void }>
+  >(new Map())
+
+  const clearRetryTimer = useCallback((id: string) => {
+    const entry = retryTimersRef.current.get(id)
+    if (!entry) return
+    clearTimeout(entry.timer)
+    retryTimersRef.current.delete(id)
+    entry.resolve(false)
+  }, [])
+
+  const waitForRetry = useCallback((id: string, ms: number): Promise<boolean> => {
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        retryTimersRef.current.delete(id)
+        resolve(true)
+      }, ms)
+      retryTimersRef.current.set(id, { timer, resolve })
+    })
+  }, [])
+
+  /** 唯一写回通道：dead 或消息已不存在时丢弃。 */
+  const safePatch = useCallback(
+    (id: string, patch: { utteranceAnalysis?: UtteranceAnalysis; isAnalyzing?: boolean }) => {
+      if (deadIdsRef.current.has(id)) return
+      const exists = optionsRef.current.getMessages().some((m) => m.id === id)
+      if (!exists) return
+      optionsRef.current.patchMessage(id, patch)
+    },
+    [],
+  )
 
   const analyze = useCallback(async (
     messageId: string,
     options?: { messages?: readonly AnalysisMessageView[] },
   ): Promise<UtteranceAnalysis | null> => {
+    if (deadIdsRef.current.has(messageId)) return null
     const inflight = inflightRef.current.get(messageId)
     if (inflight) return inflight
 
@@ -221,13 +295,13 @@ export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
     if (decision === 'reuse') return message.utteranceAnalysis ?? null
     if (decision === 'skip') return null
 
-    const { context, patchMessage, getPronunciation } = optionsRef.current
+    const { context, getPronunciation } = optionsRef.current
     setAnalyzingIds((prev) => ({ ...prev, [messageId]: true }))
     const task = analyzeCompletedTurn({
       messages,
       targetId: messageId,
       context,
-      patch: patchMessage,
+      patch: safePatch,
       getPronunciation,
     })
     inflightRef.current.set(messageId, task)
@@ -246,5 +320,68 @@ export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
 
   const isAnalyzing = useCallback((messageId: string) => Boolean(analyzingIds[messageId]), [analyzingIds])
 
-  return { analyze, isAnalyzing }
+  const isDead = useCallback((messageId: string) => deadIdsRef.current.has(messageId), [])
+
+  const invalidate = useCallback(
+    (messageIds: readonly string[]) => {
+      if (messageIds.length === 0) return
+      for (const id of messageIds) {
+        deadIdsRef.current.add(id)
+        inflightRef.current.delete(id)
+        clearRetryTimer(id)
+      }
+      setAnalyzingIds((prev) => {
+        let changed = false
+        const next = { ...prev }
+        for (const id of messageIds) {
+          if (next[id]) {
+            delete next[id]
+            changed = true
+          }
+        }
+        return changed ? next : prev
+      })
+    },
+    [clearRetryTimer],
+  )
+
+  const invalidateAll = useCallback(() => {
+    const ids = new Set<string>([
+      ...deadIdsRef.current,
+      ...inflightRef.current.keys(),
+      ...retryTimersRef.current.keys(),
+      ...Object.keys(analyzingIds),
+    ])
+    invalidate([...ids])
+  }, [analyzingIds, invalidate])
+
+  const analyzeWithRetry = useCallback(
+    async (
+      messageId: string,
+      options?: {
+        retries?: number
+        delayMs?: number
+        messages?: readonly AnalysisMessageView[]
+      },
+    ): Promise<UtteranceAnalysis | null> => {
+      const retries = Math.max(0, options?.retries ?? 1)
+      const delayMs = Math.max(0, options?.delayMs ?? 1000)
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
+        if (deadIdsRef.current.has(messageId)) return null
+        if (attempt > 0) {
+          const proceed = await waitForRetry(messageId, delayMs)
+          if (!proceed || deadIdsRef.current.has(messageId)) return null
+        }
+        const first = attempt === 0 ? options?.messages : undefined
+        const result = await analyze(messageId, first ? { messages: first } : undefined)
+        if (deadIdsRef.current.has(messageId)) return null
+        // 有结论（含 evaluated=false 的空壳）就不再请求：空壳不是请求失败。
+        if (result) return result
+      }
+      return null
+    },
+    [analyze, waitForRetry],
+  )
+
+  return { analyze, isAnalyzing, analyzeWithRetry, invalidate, invalidateAll, isDead }
 }

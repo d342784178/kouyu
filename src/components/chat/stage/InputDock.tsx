@@ -27,7 +27,7 @@ export interface InputDockProps {
    */
   leading?: ReactNode
   /**
-   * 状态行右侧的入口（如语音通话）：绝对定位在行右端。
+   * 状态行右侧的入口（如语音通话）。
    * 用插槽而不是布尔开关：这一行只允许"多一个入口"，不允许改变布局。
    */
   voiceEntry?: ReactNode
@@ -54,11 +54,11 @@ export default function InputDock({
   return (
     <div className={'border-t border-gray-100 px-2 py-3 pb-4 ' + className}>
       {(leading || voiceEntry) && (
-        <div className="relative text-center text-xs text-gray-500 mb-3">
-          {leading}
-          {voiceEntry && (
-            <div className="absolute right-0 -top-2">{voiceEntry}</div>
-          )}
+        // 状态行居中：轮次是「整屏的进度」，不是左对齐的标签。右侧入口用绝对定位，
+        // 这样它不会挤占居中位置——一旦改成 flex 两列，轮次就被推到左边去了。
+        <div className="relative mb-3 text-center text-xs text-gray-500">
+          <div className="min-w-0 truncate">{leading}</div>
+          {voiceEntry && <div className="absolute -top-2 right-0">{voiceEntry}</div>}
         </div>
       )}
 

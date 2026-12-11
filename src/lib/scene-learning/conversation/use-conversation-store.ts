@@ -26,6 +26,8 @@ export function useConversationStore(store: ConversationStore) {
     reset: store.reset,
     historyForLLM: store.historyForLLM,
     roundForRequest: store.roundForRequest,
+    peekLastTurn: store.peekLastTurn,
+    removeLastTurn: store.removeLastTurn,
   }
 }
 

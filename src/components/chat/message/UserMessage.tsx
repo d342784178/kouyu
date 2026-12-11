@@ -115,9 +115,11 @@ export default function UserMessage({
       actions={
         analysisAction || recordingAction || actions ? (
           <>
-            {actions}
             {analysisAction}
             {recordingAction}
+            {/* 页面挂的额外动作排在最后：分析/录音是这条消息的固有动作，
+                扩展动作（如撤销）跟在它们之后，顺序在两条链路之间保持一致。 */}
+            {actions}
           </>
         ) : undefined
       }

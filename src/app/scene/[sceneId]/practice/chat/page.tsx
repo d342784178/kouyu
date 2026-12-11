@@ -28,6 +28,17 @@ import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
 import { openTestTransport, type OpenTestDone } from '@/lib/chat/transports'
 import type { TurnResult } from '@/lib/chat/types'
 import { useTurnAnalysis } from '@/lib/chat/useTurnAnalysis'
+import { useUndoLastTurn } from '@/lib/chat/useUndoLastTurn'
+import { useUndoToast } from '@/lib/chat/useUndoToast'
+import {
+  resolveUndoAvailability,
+  truncateByCodePoints,
+  type InputPrefill,
+  type SubmitMode,
+  EMPTY_ASSISTANT_TEXT,
+  type UndoSnapshot,
+} from '@/lib/chat/undo-turn'
+import { ACTIVE_STATES } from '@/lib/scene-learning/call/call-session'
 import { newMessageId } from '@/lib/chat/message'
 import CallOverlay from '@/components/practice/CallOverlay'
 import { DEFAULT_SPEECH_VOICE } from '@/lib/scene-learning/tts-client'
@@ -141,6 +152,15 @@ export default function ChatPage() {
   const [isGeneratingResponse, setIsGeneratingResponse] = useState(false)
   const [showAnalysis, setShowAnalysis] = useState(false)
   const [isRoundLimitReached, setIsRoundLimitReached] = useState(false)
+  /** 同步单飞：normal 与 regenerate 共用；不能依赖 isGeneratingResponse 的渲染延迟。 */
+  const isSubmittingRef = useRef(false)
+  const prefillTokenRef = useRef(0)
+  const [prefill, setPrefill] = useState<InputPrefill | undefined>()
+  /** 撤销成功 Toast：快照 + 5 秒寿命收在 L1（useUndoToast），与 AI 对话页同一份实现。 */
+  const undoToast = useUndoToast()
+  /** 延迟播放统一收口：撤销时清定时器并提升代际，晚到回调不再出声。 */
+  const playbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const playbackEpochRef = useRef(0)
   // 通话 Overlay：profile 在开启瞬间冻结，避免通话中 messages 变化触发重开会话
   const [isCallOpen, setIsCallOpen] = useState(false)
   // 输入形态是用户显式意图，由页面持有真源；不从通话状态反推
@@ -159,6 +179,29 @@ export default function ChatPage() {
   // 在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller），
   // 页面再存一份 controller 就会出现「谁负责中止」两个答案。
   useEffect(() => () => { stopSpeech() }, [stopSpeech])
+
+  function cancelScheduledPlayback(): void {
+    if (playbackTimerRef.current !== null) {
+      clearTimeout(playbackTimerRef.current)
+      playbackTimerRef.current = null
+    }
+    playbackEpochRef.current += 1
+  }
+
+  /**
+   * assistant 与开场白的 500ms 延迟播放只走这一个入口：
+   * 撤销时必须同时清掉两个来源的定时器，否则消息已删、声音还会响。
+   */
+  function schedulePlayback(audioUrl: string, text: string, messageId: string): void {
+    if (playbackTimerRef.current !== null) clearTimeout(playbackTimerRef.current)
+    const epoch = playbackEpochRef.current
+    playbackTimerRef.current = setTimeout(() => {
+      playbackTimerRef.current = null
+      if (epoch !== playbackEpochRef.current) return
+      if (!conversation.snapshot().messages.some((m) => m.id === messageId)) return
+      playAudio([audioUrl], text, messageId)
+    }, 500)
+  }
 
   /**
    * 本轮流式请求的「现场」。
@@ -201,83 +244,97 @@ export default function ChatPage() {
     },
   })
 
-  const handleVoiceInput = async (transcript: string) => {
-    if (!transcript.trim()) return
+  const handleVoiceInput = async (transcript: string, mode: SubmitMode = 'normal') => {
+    const trimmed = transcript.trim()
+    if (!trimmed) return
+    // 同步单飞：normal 与 regenerate 共用。第二次点击在 append 之前返回，
+    // 不能把 isGeneratingResponse 当闸门（它要等渲染，双击会漏）。
+    if (isSubmittingRef.current) return
     // 轮次闸门必须在「收录发言」之前判定：上限是不变量，不是回复完成后的结论。
-    // 旧实现把判定放在 await 回复之后，第 7 句流式期间仍可发出第 8 句（E2E 7.8 复现）。
-    if (isRoundLimitReached || conversation.snapshot().round >= maxRounds) {
+    if (
+      mode === 'normal' &&
+      (isRoundLimitReached || conversation.snapshot().round >= maxRounds)
+    ) {
       setIsRoundLimitReached(true)
       return
     }
-
-    // 该句若有语音捕获，异步补做发音评估（自对齐）。
-    // 采集在 onResult 之前、同一个同步栈里完成（见 useVoiceTurn），所以这里直接取；
-    // 键就是识别文本本身——自主练习此刻还没有消息 id，同一句话重说仍算同一句，
-    // 而取用即删保证它不会被评估第二次。
-    const pronunciationPromise = voice.assessOnce(transcript, { transcript })
-
-    // 页面上这条消息的唯一归宿就是 store（appendUser），所以类型取 store 的那一份：
-    // 取视图层类型会引入一个"字段更宽/更窄"的中间态，只能靠断言抹平。
-    const userMessage: ConversationMessage = {
-      id: newMessageId(),
-      role: 'user',
-      content: transcript,
-      timestamp: Date.now(),
-      isAnalyzing: true,
+    if (mode === 'normal') {
+      // 正常提交即宣告「撤销那条路」结束：陈旧快照不能留到下一轮之后还能点。
+      undoToast.clear()
     }
-    // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数），这里只读结果：
-    // 请求 round、界面「第 N / 7 轮」、报告轮次三者永远同源，调用方漏调也不会脱节。
+
+    isSubmittingRef.current = true
+    const userText = transcript
     try {
-      appendUser(userMessage)
-    } catch {
-      // store 是上限的最终防线：超出 maxRounds 的发言被拒，这里只做收束。
-      setIsRoundLimitReached(true)
-      return
-    }
-    const nextRound = conversation.snapshot().round
-    // 计轮即收束：第 7 句一落地就锁定输入，不依赖回复是否回来、也不依赖服务端 isEnd。
-    if (nextRound >= maxRounds) setIsRoundLimitReached(true)
+      // 该句若有语音捕获，异步补做发音评估（自对齐）。
+      // 键就是识别文本本身——此刻还没有消息 id；取用即删保证只评估一次。
+      const pronunciationPromise = voice.assessOnce(userText, { transcript: userText })
 
-    setIsGeneratingResponse(true)
-
-    try {
-      const { message: assistantMessage, isEnd, isComplete } = await generateAssistantMessage()
-
-      // assistant 消息已由 generateAssistantMessage 以打字机容器插入并逐字更新，
-      // 此处不再追加，避免同一条消息出现两次。
-
-      // 发音与文本是两条时机不同的链路：音频必须在采集那一刻就送去评估，
-      // 文本则等对方回应落地后才有判据（见 runAnalysis）。
-      const pronunciationResult = await pronunciationPromise
-      patchMessage(userMessage.id, {
-        pronunciationAssessment: pronunciationResult?.pronunciation,
-        recordingUrl: pronunciationResult?.recordingUrl,
-        isAnalyzing: false,
-      })
-
-      // 对方已经回应，现在才具备判"这句该不该这么说、有没有达成目的"的全部事实。
-      // 不 await：分析失败不能拖住对话继续，气泡按钮仍可点击重试。
-      void runAnalysis(userMessage.id)
-
-      if (assistantMessage.audioUrl && voiceEnabled) {
-        setTimeout(() => {
-          playAudio([assistantMessage.audioUrl!], assistantMessage.content, assistantMessage.id)
-        }, 500)
+      const userMessage: ConversationMessage = {
+        id: newMessageId(),
+        role: 'user',
+        content: userText,
+        timestamp: Date.now(),
+        isAnalyzing: true,
       }
-
-      if (isEnd || nextRound >= maxRounds) {
+      // 计轮由 store.appendUser 内部完成（round ≡ 用户发言条数）。
+      try {
+        appendUser(userMessage)
+      } catch {
         setIsRoundLimitReached(true)
+        return
       }
-    } catch (err) {
-      // 中止不是错误：用户主动收回这一轮时，既不该弹错，也不该把发言写成"分析中"。
-      if (!(err instanceof Error && err.message === TURN_ABORTED)) {
-        console.error('处理语音输入失败:', err)
-        const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
-        setError(errorMessage)
-        patchMessage(userMessage.id, { isAnalyzing: false })
+      const nextRound = conversation.snapshot().round
+      if (nextRound >= maxRounds) setIsRoundLimitReached(true)
+
+      setIsGeneratingResponse(true)
+
+      try {
+        const { message: assistantMessage, isEnd } = await generateAssistantMessage({
+          suppressErrorBubble: mode === 'regenerate',
+        })
+
+        const pronunciationResult = await pronunciationPromise
+        // 竞态守卫：这一轮可能已被撤销/回滚，消息不存在时不得写回。
+        if (conversation.snapshot().messages.some((m) => m.id === userMessage.id)) {
+          patchMessage(userMessage.id, {
+            pronunciationAssessment: pronunciationResult?.pronunciation,
+            recordingUrl: pronunciationResult?.recordingUrl,
+            isAnalyzing: false,
+          })
+          void runAnalysis(userMessage.id)
+        }
+
+        if (assistantMessage.audioUrl && voiceEnabled) {
+          schedulePlayback(assistantMessage.audioUrl, assistantMessage.content, assistantMessage.id)
+        }
+
+        if (isEnd || nextRound >= maxRounds) {
+          setIsRoundLimitReached(true)
+        }
+      } catch (err) {
+        // 中止不是错误：用户主动收回这一轮时，既不该弹错，也不该写"分析中"。
+        if (!(err instanceof Error && err.message === TURN_ABORTED)) {
+          console.error('处理语音输入失败:', err)
+          if (mode === 'regenerate') {
+            // 本次新轮次整轮回滚一次；不追加账本记录、不写错误气泡。
+            const removed = conversation.removeLastTurn()
+            if (removed) {
+              const token = (prefillTokenRef.current += 1)
+              setPrefill({ token, text: userText, focus: true })
+            }
+            undoToast.showError('重新生成失败，你的原话已保留，可再次发送')
+          } else {
+            const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
+            setError(errorMessage)
+            patchMessage(userMessage.id, { isAnalyzing: false })
+          }
+        }
+      } finally {
+        setIsGeneratingResponse(false)
       }
     } finally {
-      setIsGeneratingResponse(false)
+      isSubmittingRef.current = false
     }
   }
 
@@ -309,6 +366,114 @@ export default function ChatPage() {
   /** 点击气泡上的分析按钮：已有结论直接返回，否则补跑一次（可能带上了对方回应）。 */
   const handleRequestAnalysis = runAnalysis
 
+  const lastTurnForUndo = conversation.peekLastTurn()
+  const undoPreview = lastTurnForUndo
+    ? {
+        userText: truncateByCodePoints(lastTurnForUndo.user.content),
+        assistantText: lastTurnForUndo.assistant?.content.trim()
+          ? truncateByCodePoints(lastTurnForUndo.assistant.content)
+          : EMPTY_ASSISTANT_TEXT,
+      }
+    : null
+
+  const undoStateRef = useRef({ undoing: false })
+  /** useVoiceTurn 在本文件后段声明；撤销清理通过 ref 取缓冲，避免提前引用。 */
+  const voiceBufferRef = useRef<{
+    discardPending: () => void
+    discard: (key: string) => void
+  } | null>(null)
+
+  const buildUndoAvailability = (undoing: boolean) =>
+    resolveUndoAvailability({
+      loading: status === 'loading' || status === 'initializing',
+      hasUserTurn: messages.some((m) => m.role === 'user'),
+      generating: isGeneratingResponse,
+      recording: isRecording || isRecognizing,
+      callActive: ACTIVE_STATES.has(voiceCall.state) || voiceCall.state === 'suspended',
+      reportLocked: status === 'completed' || showAnalysis,
+      undoing,
+      inconsistent: false,
+    })
+
+  /**
+   * 撤销适配器：prepare（peek + 校验）→ commit（store 原子删除）→
+   * cleanup（播放/分析/语音缓冲/界面态，每步独立容错）。
+   */
+  const applyUndo = useCallback((): UndoSnapshot | null => {
+    const peek = conversation.peekLastTurn()
+    if (!peek) return null
+    const turnIndex = conversation.snapshot().round
+    const removed = conversation.removeLastTurn()
+    if (!removed) return null
+
+    const removedIds = removed.removed.map((m) => m.id)
+    try { cancelScheduledPlayback() } catch (err) { console.warn('[undo] 取消延迟播放失败:', err) }
+    try { turnAnalysis.invalidate(removedIds) } catch (err) { console.warn('[undo] invalidate 失败:', err) }
+    try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
+    try {
+      voiceBufferRef.current?.discardPending()
+      // practice 的缓冲键是转写文本，不是消息 id。
+      voiceBufferRef.current?.discard(removed.user.content)
+    } catch (err) { console.warn('[undo] discard 失败:', err) }
+
+    // 这三步都是界面态（无派生写回），失败只记日志：真源已删，抛错会让调用方
+    // 把「已删一轮」当成「没撤销」，反而丢掉快照。
+    try {
+      turnSpecRef.current = null
+      setIsRoundLimitReached(false)
+      setError(null)
+    } catch (err) {
+      console.warn('[undo] 清理界面态失败:', err)
+    }
+
+    const snapshot: UndoSnapshot = {
+      turnIndex,
+      userMessageId: removed.user.id,
+      assistantMessageId: removed.assistant?.id,
+      userText: removed.user.content,
+      assistantText: removed.assistant?.content.trim()
+        ? removed.assistant.content
+        : EMPTY_ASSISTANT_TEXT,
+      removedMessageIds: removedIds,
+      captureKey: removed.user.content,
+      captureScope: 'transcript',
+      hadRecording: Boolean(removed.user.recordingUrl),
+      hadAnalysis: removed.removed.some((m) => Boolean(m.utteranceAnalysis || m.isAnalyzing)),
+      hadAudio: removed.removed.some((m) => Boolean(m.audioUrl || m.audioUrls?.length)),
+    }
+    try {
+      const token = (prefillTokenRef.current += 1)
+      setPrefill({ token, text: removed.user.content, focus: false })
+      undoToast.showUndo(snapshot)
+    } catch (err) {
+      // 回填/Toast 失败不影响撤销成立（store 已原子删除），只是少一次提示。
+      console.warn('[undo] 回填输入框失败:', err)
+    }
+    return snapshot
+  }, [conversation, stopSpeech, turnAnalysis, undoToast])
+
+  const undo = useUndoLastTurn({
+    readAvailability: () => buildUndoAvailability(undoStateRef.current.undoing),
+    applyUndo,
+  })
+  undoStateRef.current.undoing = undo.undoing
+
+  const handleUndoConfirm = useCallback(() => {
+    undo.confirmUndo()
+  }, [undo])
+
+  /** 直接重新生成：单飞由 isSubmittingRef（同步）+ isGeneratingResponse 保证；见 AI 页同名注释。 */
+  const handleRegenerate = useCallback(() => {
+    const snapshot = undoToast.snapshot
+    if (!snapshot || isSubmittingRef.current || isGeneratingResponse) return
+    undoToast.clear()
+    // 重用即消耗：这句原话已被本次重生成用掉，输入框同步清空，否则残留草稿再按回车
+    // 会静默多发一轮（真实浏览器实测可复现，见 .temp/real-browser-verify.md）。
+    const token = (prefillTokenRef.current += 1)
+    setPrefill({ token, text: '', focus: false })
+    void handleVoiceInput(snapshot.userText, 'regenerate')
+  }, [handleVoiceInput, isGeneratingResponse, undoToast])
+
   const handleError = useCallback((errorMsg: string) => {
     setError(errorMsg)
   }, [])
@@ -333,6 +498,7 @@ export default function ChatPage() {
     onError: handleError,
     enablePronunciationAssessment: true,
   })
+  voiceBufferRef.current = voice.captured
 
   useEffect(() => {
     const fetchPracticeContent = async () => {
@@ -429,9 +595,7 @@ export default function ChatPage() {
       setStatus('active')
 
       if (initialMessage.audioUrl && voiceEnabled) {
-        setTimeout(() => {
-          playAudio([initialMessage.audioUrl!], initialMessage.content, initialMessage.id)
-        }, 500)
+        schedulePlayback(initialMessage.audioUrl, initialMessage.content, initialMessage.id)
       }
     } catch (err) {
       console.error('初始化对话失败:', err)
@@ -456,7 +620,9 @@ export default function ChatPage() {
    * 读流、打字机驱动、分段回收、abort 生命周期都在 useChatStreamTurn 里，
    * 页面不再自己建 controller、不再自己解释 done。
    */
-  const generateAssistantMessage = async (): Promise<{ message: ConversationMessage; isEnd: boolean; isComplete?: boolean }> => {
+  const generateAssistantMessage = async (options?: {
+    suppressErrorBubble?: boolean
+  }): Promise<{ message: ConversationMessage; isEnd: boolean; isComplete?: boolean }> => {
     setIsGeneratingResponse(true)
     const messageId = newMessageId()
 
@@ -517,8 +683,11 @@ export default function ChatPage() {
       // 否则用户主动中止会收到一句"回复生成失败"，把意图说成了故障。
       if (!(err instanceof Error && err.message === TURN_ABORTED)) {
         console.error('生成助手消息失败:', err)
-        // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
-        patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
+        // 重新生成失败整轮会被回滚，错误气泡不得闪现或残留（C1）。
+        if (!options?.suppressErrorBubble) {
+          // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
+          patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
+        }
       }
       throw err
     } finally {
@@ -765,6 +934,10 @@ export default function ChatPage() {
               voiceSuspended={voiceCall.state === 'suspended'}
               onRequestAnalysis={handleRequestAnalysis}
               analysisContext={dialogueContext}
+              undoAvailability={buildUndoAvailability(undo.undoing)}
+              undoPreview={undoPreview}
+              onUndoLastTurn={handleUndoConfirm}
+              prefill={prefill}
               onBack={handleBack}
             />
           )}
@@ -793,6 +966,30 @@ export default function ChatPage() {
           )}
         </div>
       </div>
+
+      {status === 'active' && (undoToast.snapshot || undoToast.error) && (
+        <div
+          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-xs text-white shadow-lg"
+          data-testid="undo-turn-toast"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1">
+              {undoToast.error ?? '已撤销上一轮，原话已放回输入框'}
+            </span>
+            {undoToast.snapshot && !undoToast.error && (
+              <button
+                type="button"
+                data-testid="undo-turn-regenerate"
+                onClick={handleRegenerate}
+                disabled={isGeneratingResponse}
+                className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+              >
+                直接重新生成
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <AnimatePresence>
         {VOICE_CALL_ENABLED && isCallOpen && callProfile && (

@@ -34,6 +34,8 @@ export interface Translation {
   translatingId: string | null
   /** 这条当前是否在展示译文。 */
   isTranslated: (id: string) => boolean
+  /** 删除这些 id 的缓存与可见态；在途请求晚到不得写回。 */
+  forget: (ids: readonly string[]) => void
 }
 
 async function defaultRequest(text: string): Promise<string> {
@@ -57,14 +59,19 @@ export function useTranslation(options: UseTranslationOptions = {}): Translation
   const cacheRef = useRef<Map<string, string>>(new Map())
   /** 当前正在展示的 id 集合；与 state 同步维护，供同步判断。 */
   const visibleRef = useRef<Set<string>>(new Set())
+  /** 已作废的 id：撤销后晚到的请求不得再写缓存或可见态。 */
+  const invalidatedRef = useRef<Set<string>>(new Set())
 
   const translate = useCallback(async (text: string, id: string): Promise<string | null> => {
     const cached = cacheRef.current.get(id)
     if (cached !== undefined) return cached
     if (!text.trim()) return null
+    // 新请求接管该 id：旧请求即使晚到也不会覆盖这次结果。
+    invalidatedRef.current.delete(id)
     setTranslatingId(id)
     try {
       const translation = await requestRef.current(text)
+      if (invalidatedRef.current.has(id)) return null
       cacheRef.current.set(id, translation)
       setTranslations((prev) => ({ ...prev, [id]: translation }))
       visibleRef.current.add(id)
@@ -96,5 +103,26 @@ export function useTranslation(options: UseTranslationOptions = {}): Translation
 
   const isTranslated = useCallback((id: string) => translations[id] !== undefined, [translations])
 
-  return { translate, toggle, translations, translatingId, isTranslated }
+  const forget = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return
+    for (const id of ids) {
+      cacheRef.current.delete(id)
+      visibleRef.current.delete(id)
+      invalidatedRef.current.add(id)
+    }
+    setTranslations((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of ids) {
+        if (next[id] !== undefined) {
+          delete next[id]
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+    setTranslatingId((cur) => (cur !== null && ids.includes(cur) ? null : cur))
+  }, [])
+
+  return { translate, toggle, translations, translatingId, isTranslated, forget }
 }

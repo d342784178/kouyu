@@ -34,6 +34,16 @@ export interface ConversationSnapshot {
   maxRounds: number
 }
 
+/** 一次原子撤销的结果：用户消息、assistant、尾部异常消息与前后轮次。 */
+export interface RemovedTurn {
+  user: ConversationMessage
+  assistant?: ConversationMessage
+  /** 从最后一个 user 到数组末尾的全部消息，按原顺序。 */
+  removed: ConversationMessage[]
+  roundBefore: number
+  roundAfter: number
+}
+
 /** append 入参：id/timestamp 可省略，role 由方法决定。 */
 export type ConversationMessageInput = Omit<ConversationMessage, 'id' | 'timestamp'> & {
   id?: string
@@ -57,6 +67,11 @@ export interface ConversationStore {
   patch(id: string, patch: Partial<ConversationMessage>): void
   subscribe(callback: () => void): () => void
   reset(init?: { messages?: ConversationMessage[]; maxRounds?: number }): void
+
+  /** 只读查看最后一轮，供确认弹层预览；不修改状态、不通知订阅者。 */
+  peekLastTurn(): { user: ConversationMessage; assistant?: ConversationMessage } | null
+  /** 原子移除最后一轮；无 user 返回 null 且不 emit。 */
+  removeLastTurn(): RemovedTurn | null
 }
 
 export const DEFAULT_MAX_ROUNDS = 7
@@ -177,6 +192,46 @@ export function createConversationStore(init?: ConversationStoreInit): Conversat
 
     reset: (nextInit) => {
       commit(normalize(nextInit, state.maxRounds))
+    },
+
+    peekLastTurn: () => {
+      let userIndex = -1
+      for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+        if (state.messages[i].role === 'user') {
+          userIndex = i
+          break
+        }
+      }
+      if (userIndex < 0) return null
+      const user = state.messages[userIndex]
+      const assistant = state.messages
+        .slice(userIndex + 1)
+        .find((message) => message.role === 'assistant')
+      return assistant ? { user, assistant } : { user }
+    },
+
+    /**
+     * 原子移除最后一轮：一次 commit、一次通知。
+     * round 由剩余消息条数重算，因此「撤销后 appendUser 重新可用」无需单独解锁。
+     */
+    removeLastTurn: () => {
+      let userIndex = -1
+      for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+        if (state.messages[i].role === 'user') {
+          userIndex = i
+          break
+        }
+      }
+      // 只有开场白：不 commit、不 emit，保证 useSyncExternalStore 快照稳定。
+      if (userIndex < 0) return null
+      const removed = state.messages.slice(userIndex)
+      const remaining = state.messages.slice(0, userIndex)
+      const roundBefore = state.round
+      const roundAfter = Math.min(countUserRounds(remaining), state.maxRounds)
+      const user = removed.find((message) => message.role === 'user')!
+      const assistant = removed.find((message) => message.role === 'assistant')
+      commit({ ...state, messages: remaining, round: roundAfter })
+      return { user, assistant, removed, roundBefore, roundAfter }
     },
   }
 }

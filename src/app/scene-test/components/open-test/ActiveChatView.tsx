@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle, PhoneCall } from 'lucide-react'
 import { motion } from 'framer-motion'
 import type { UtteranceAnalysis } from '@/types'
@@ -12,6 +12,7 @@ import { toUiMessages, type UiMessage } from '@/lib/chat/types'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
+import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
 
 /**
  * 自主练习的对话视图。
@@ -57,6 +58,10 @@ export default function ActiveChatView({
   voiceSuspended = false,
   onRequestAnalysis,
   analysisContext,
+  undoAvailability,
+  undoPreview,
+  onUndoLastTurn,
+  prefill,
 }: ActiveChatViewProps) {
   /** 弹层当前展示的结论。它是「看哪一条」的界面选择，不是消息状态。 */
   const [activeAnalysis, setActiveAnalysis] = useState<UtteranceAnalysis | null>(null)
@@ -72,6 +77,8 @@ export default function ActiveChatView({
   const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
   /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
+  /** 输入框真实草稿：只由 AudioInputBar 上报，控件不猜内部 state。 */
+  const [inputDraft, setInputDraft] = useState('')
 
   const translation = useTranslation()
 
@@ -86,6 +93,46 @@ export default function ActiveChatView({
    * 每次渲染都产生新数组会让自动滚动在没有新消息时也触发。
    */
   const uiMessages = useMemo(() => toUiMessages(messages), [messages])
+  /**
+   * 最后一条用户发言的 id：撤销入口只挂它一个。
+   *
+   * 「哪一句可撤销」是能力层判定（账本/真源一致性），但「挂在哪条气泡上」是渲染决策，
+   * 属于视图。放在这里而不是让 UserMessage 自己猜，是因为组件不该知道顺序语义。
+   */
+  const lastUserMessageId = useMemo(() => {
+    for (let i = uiMessages.length - 1; i >= 0; i -= 1) {
+      if (uiMessages[i].role === 'user') return uiMessages[i].id
+    }
+    return null
+  }, [uiMessages])
+
+  /** 最新消息 id 集合：晚到分析结果写回前先查它，撤销后不得复活失败标记。 */
+  const messageIdsRef = useRef<Set<string>>(new Set())
+  messageIdsRef.current = new Set(uiMessages.map((m) => m.id))
+  /** 上一轮渲染的消息 id：用于在撤销后清理译文缓存与界面态。 */
+  const knownIdsRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    const current = new Set(uiMessages.map((m) => m.id))
+    const removed: string[] = []
+    for (const id of knownIdsRef.current) {
+      if (!current.has(id)) removed.push(id)
+    }
+    knownIdsRef.current = current
+    if (removed.length > 0) translation.forget(removed)
+    // analysis.id 是分析层自己的 id，不是消息 id；只能按对象身份确认它仍挂在某条现存消息上。
+    setActiveAnalysis((prev) =>
+      prev && !uiMessages.some((m) => m.utteranceAnalysis === prev) ? null : prev,
+    )
+    setPlayingRecordingId((prev) => (prev && !current.has(prev) ? null : prev))
+    setFailedAnalysisIds((prev) => {
+      const stale = Object.keys(prev).filter((id) => !current.has(id))
+      if (stale.length === 0) return prev
+      const next = { ...prev }
+      for (const id of stale) delete next[id]
+      return next
+    })
+  }, [translation, uiMessages])
 
   /** 正在上屏的那一条：只有它该显示流式光标，否则每条历史回复都挂一个光标。 */
   const streamingId = isGeneratingResponse
@@ -116,6 +163,8 @@ export default function ActiveChatView({
     }
     if (!onRequestAnalysis) return
     const analysis = await onRequestAnalysis(message.id)
+    // 晚到守卫：撤销后消息已不存在，不得再写失败集合或打开弹层。
+    if (!messageIdsRef.current.has(message.id)) return
     if (analysis) {
       setActiveAnalysis(analysis)
       setFailedAnalysisIds((prev) => {
@@ -126,6 +175,7 @@ export default function ActiveChatView({
       })
       return
     }
+    if (!messageIdsRef.current.has(message.id)) return
     setFailedAnalysisIds((prev) => ({ ...prev, [message.id]: true }))
   }
 
@@ -218,6 +268,15 @@ export default function ActiveChatView({
                     <CheckCircle className="h-5 w-5" />
                     提交评测
                   </motion.button>
+                  {onUndoLastTurn && undoAvailability && (
+                    <UndoLastTurnControl
+                      availability={undoAvailability}
+                      preview={undoPreview ?? null}
+                      hasDraft={inputDraft.trim().length > 0}
+                      onConfirm={onUndoLastTurn}
+                      variant="notice"
+                    />
+                  )}
                 </div>
               ) : undefined
             }
@@ -232,6 +291,8 @@ export default function ActiveChatView({
               disabledReason: error,
               defaultMode: inputMode,
               onModeChange: onInputModeChange,
+              prefill,
+              onDraftChange: setInputDraft,
             }}
           />
         </>
@@ -280,6 +341,22 @@ export default function ActiveChatView({
               analysisState={analysisStateOf(message)}
               onPlayRecording={handlePlayRecording}
               playingRecording={playingRecordingId === message.id}
+              // 撤销与「分析这句话 / 播放我的录音」同类同属主：都挂在「我说的最后一句」上。
+              // 到上限/已提交时不给入口，收束区另有 notice 一份，避免出现两个。
+              actions={
+                onUndoLastTurn &&
+                undoAvailability &&
+                !isRoundLimitReached &&
+                lastUserMessageId === message.id ? (
+                  <UndoLastTurnControl
+                    availability={undoAvailability}
+                    preview={undoPreview ?? null}
+                    hasDraft={inputDraft.trim().length > 0}
+                    onConfirm={onUndoLastTurn}
+                    variant="action"
+                  />
+                ) : undefined
+              }
             />
           )
         }

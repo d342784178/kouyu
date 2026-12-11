@@ -50,6 +50,10 @@ export interface VoiceTurnBuffer {
   bindPending(key: string): CapturedAudio | null
   /** 取用即删：同一 key 只可能取到一次。 */
   take(key: string): CapturedAudio | undefined
+  /** 按链路键丢弃尚未消费的音频；不存在时无操作。 */
+  discard(key: string): void
+  /** 丢弃尚未绑定到消息 id 的 pending 音频。 */
+  discardPending(): void
   /** 清空全部缓冲（卸载或换页）。 */
   clear(): void
   /** 当前缓冲条数：便于断言「评估后确实释放了」。 */
@@ -81,6 +85,12 @@ export function createVoiceTurnBuffer(): VoiceTurnBuffer {
       // 评估结果与这次的发音对不上，而接口仍然 200——静默错误最难发现。
       byKey.delete(key)
       return audio
+    },
+    discard(key) {
+      byKey.delete(key)
+    },
+    discardPending() {
+      pending = null
     },
     clear() {
       pending = null

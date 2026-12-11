@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Send, Mic, Keyboard } from 'lucide-react'
 import { LoadingSpinner } from '@/components/Loading'
+import type { InputPrefill } from '@/lib/chat/undo-turn'
 
 export interface AudioInputBarProps {
   isRecording: boolean
@@ -18,6 +19,10 @@ export interface AudioInputBarProps {
   /** 用户手动切换输入形态时通知外部真源（页面持有 inputMode）。 */
   onModeChange?: (mode: 'voice' | 'text') => void
   disabledReason?: string
+  /** 撤销后的草稿回填；只在 token 变化时覆盖，避免父级重渲染打断编辑。 */
+  prefill?: InputPrefill
+  /** 真实草稿变化：输入、prefill 覆盖、发送清空时都上报；页面据此计算 hasDraft。 */
+  onDraftChange?: (text: string) => void
   className?: string
 }
 
@@ -70,11 +75,18 @@ export default function AudioInputBar({
   defaultMode = 'voice',
   onModeChange,
   disabledReason,
+  prefill,
+  onDraftChange,
   className = '',
 }: AudioInputBarProps) {
   const [showTextInput, setShowTextInput] = useState(defaultMode === 'text')
   const [textInput, setTextInput] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const onDraftChangeRef = useRef(onDraftChange)
+  onDraftChangeRef.current = onDraftChange
+  const prefillTokenRef = useRef<number | undefined>(prefill?.token)
+  /** 语音模式回填不弹键盘：跳过下一次 showTextInput 的自动聚焦。 */
+  const suppressAutoFocusRef = useRef(false)
 
   // 输入形态由调用方决定，不是组件私有状态：用户点「切回打字」时外部把
   // defaultMode 切到 'text'，这里必须跟着切，否则用户还要再点一次键盘按钮。
@@ -83,7 +95,32 @@ export default function AudioInputBar({
   }, [defaultMode])
 
   useEffect(() => {
+    if (!prefill || prefill.token === prefillTokenRef.current) return
+    prefillTokenRef.current = prefill.token
+    suppressAutoFocusRef.current = prefill.focus === false
+    setShowTextInput(true)
+    setTextInput(prefill.text)
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.value = prefill.text
+        if (prefill.focus !== false) {
+          el.focus()
+          const end = el.value.length
+          el.setSelectionRange(end, end)
+        }
+      })
+    }
+    onDraftChangeRef.current?.(prefill.text)
+  }, [prefill])
+
+  useEffect(() => {
     if (showTextInput && inputRef.current) {
+      if (suppressAutoFocusRef.current) {
+        suppressAutoFocusRef.current = false
+        return
+      }
       inputRef.current.focus()
     }
   }, [showTextInput])
@@ -96,6 +133,7 @@ export default function AudioInputBar({
       if (inputRef.current) {
         inputRef.current.value = ''
       }
+      onDraftChangeRef.current?.('')
     }
   }
 
@@ -134,7 +172,10 @@ export default function AudioInputBar({
             ref={inputRef}
             type="text"
             value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
+            onChange={(e) => {
+              setTextInput(e.target.value)
+              onDraftChangeRef.current?.(e.target.value)
+            }}
             onKeyDown={handleKeyDown}
             placeholder="请输入英文回复..."
             className="flex-1 min-w-0 h-12 px-5 rounded-full border border-gray-200 focus:outline-none focus:border-[#4F7CF0] focus:ring-2 focus:ring-[#4F7CF0]/20 bg-white text-sm shadow-sm"

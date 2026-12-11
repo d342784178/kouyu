@@ -1,4 +1,5 @@
 import type { OpenTestMessage } from '@/lib/chat/types'
+import type { InputPrefill, UndoAvailability } from '@/lib/chat/undo-turn'
 
 // 页面消息直接取能力层的模型，不再自己声明一份。
 //
@@ -144,6 +145,15 @@ export interface ActiveChatViewProps extends ViewProps {
   onRequestAnalysis?: (messageId: string) => Promise<import('@/types').UtteranceAnalysis | null>
   /** 分析所依赖的身份上下文：弹层里生成替代表达时复用，不在组件里重拼 */
   analysisContext?: import('@/lib/scene-learning/utterance-context').DialogueContext
+
+  /** 撤销入口状态；不传表示不渲染（例如只读/报告态）。 */
+  undoAvailability?: UndoAvailability
+  /** 确认弹层预览（已按码点截断）；不可撤销时可为 null。 */
+  undoPreview?: { userText: string; assistantText: string } | null
+  /** 确认后的执行；由页面适配器负责真源与清理。 */
+  onUndoLastTurn?: () => void
+  /** AudioInputBar 草稿回填。 */
+  prefill?: InputPrefill
 }
 
 export interface CompletedViewProps extends ViewProps {

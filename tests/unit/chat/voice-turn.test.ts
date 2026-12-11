@@ -105,3 +105,41 @@ describe('assessCapturedOnce', () => {
     expect(result).toBeNull()
   })
 })
+
+describe('VoiceTurnBuffer.discard / discardPending', () => {
+  it('discard 后 take 返回 undefined；不存在的 key 无副作用', () => {
+    const buffer = createVoiceTurnBuffer()
+    buffer.capture(audio(16000), 'hello')
+    buffer.discard('missing')
+    expect(buffer.size()).toBe(1)
+    buffer.discard('hello')
+    expect(buffer.take('hello')).toBeUndefined()
+    expect(buffer.size()).toBe(0)
+  })
+
+  it('discardPending 丢弃未绑定音频，size 归零', () => {
+    const buffer = createVoiceTurnBuffer()
+    buffer.capture(audio(16000))
+    expect(buffer.size()).toBe(1)
+    buffer.discardPending()
+    expect(buffer.size()).toBe(0)
+    expect(buffer.bindPending('m1')).toBeNull()
+  })
+
+  it('practice 语义：按 transcript 丢弃后，同句下一轮取不到旧音频（不串音）', () => {
+    const buffer = createVoiceTurnBuffer()
+    buffer.capture(audio(16000), 'same sentence')
+    buffer.discard('same sentence')
+    buffer.capture(audio(48000), 'same sentence')
+    expect(buffer.take('same sentence')?.sampleRate).toBe(48000)
+  })
+
+  it('AI 语义：按 userMessageId 丢弃；pending 未 bind 时先 discardPending', () => {
+    const buffer = createVoiceTurnBuffer()
+    buffer.capture(audio(16000))
+    buffer.discardPending()
+    buffer.capture(audio(16000), 'msg_1')
+    buffer.discard('msg_1')
+    expect(buffer.take('msg_1')).toBeUndefined()
+  })
+})

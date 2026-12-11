@@ -10,9 +10,25 @@ import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import { goalDialogueTransport, type GoalDialogueDone } from '@/lib/chat/transports'
 import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
-import { hasUsableAnalysis, mergeMessagePatch, useTurnAnalysis } from '@/lib/chat/useTurnAnalysis'
+import { hasUsableAnalysis, useTurnAnalysis, withAssistantText } from '@/lib/chat/useTurnAnalysis'
 import { useMessageReplay } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
+import { useCoverageLedger } from '@/lib/chat/useCoverageLedger'
+import { useUndoLastTurn } from '@/lib/chat/useUndoLastTurn'
+import { useUndoToast } from '@/lib/chat/useUndoToast'
+import {
+  EMPTY_ASSISTANT_TEXT,
+  previewUndoTurn,
+  resolveUndoAvailability,
+  splitLastTurn,
+  swapMessagesWithRollback,
+  type InputPrefill,
+  type SubmitMode,
+  type TurnRunOutcome,
+  type UndoSnapshot,
+} from '@/lib/chat/undo-turn'
+import type { CoverageMark } from '@/lib/chat/coverage-ledger'
+import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
 import { newMessageId } from '@/lib/chat/message'
 import type { TurnResult, UiMessage } from '@/lib/chat/types'
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
@@ -43,30 +59,12 @@ interface AIDialogueStageProps {
   onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
 }
 
-/**
- * 功能点覆盖账本。
- *
- * 三份信息必须放在同一个状态里：一次通过 / 提示后通过 / 覆盖依据。
- * 拆成三个 useState 时，「这一轮提示过没有」要在两次异步回调之间保持一致，
- * 结果就是改造前那对 coveredOnceRef / coveredAfterHintRef——同一笔账记两遍，
- * 界面与请求体各自读一份，迟早对不上。
- */
-interface CoverageState {
-  once: Set<string>
-  afterHint: Set<string>
-  evidence: Record<string, { evidence: string; turn: number }>
-}
-
-function emptyCoverage(): CoverageState {
-  return { once: new Set(), afterHint: new Set(), evidence: {} }
-}
-
 /** 流失败时 AI 这一方的兜底台词：宁可承认没听清，也不假装听懂了继续推进。 */
 const FALLBACK_LINE = 'Sorry, could you say that again?'
 
 
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
-function DialogueSummary({ summaryText, coverage, onProceed }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void }) {
+function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, undoPreview, hasDraft, onUndo }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void; undoAvailability?: import('@/lib/chat/undo-turn').UndoAvailability; undoPreview?: { userText: string; assistantText: string } | null; hasDraft?: boolean; onUndo?: () => void }) {
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-4 my-4 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
       <div className="bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] px-5 py-5 text-center">
@@ -94,6 +92,17 @@ function DialogueSummary({ summaryText, coverage, onProceed }: { summaryText: { 
         <button type="button" onClick={onProceed} className="w-full py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors">
           查看详细反馈
         </button>
+        {onUndo && undoAvailability && (
+          <div className="mt-3 flex justify-center">
+            <UndoLastTurnControl
+              availability={undoAvailability}
+              preview={undoPreview ?? null}
+              hasDraft={hasDraft}
+              onConfirm={onUndo}
+              variant="summary"
+            />
+          </div>
+        )}
       </div>
     </motion.div>
   )
@@ -105,10 +114,27 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
   /** 消息唯一真源。对话历史、渲染、分析、报告全部从它派生。 */
   const [messages, setMessages] = useState<UiMessage[]>([])
-  const [isComplete, setIsComplete] = useState(false)
-  const [coverage, setCoverage] = useState<CoverageState>(emptyCoverage)
-  const [turnCount, setTurnCount] = useState(0)
+  /**
+   * 覆盖账本是唯一真源：coverage/turnCount/isComplete 全部从记录重放，
+   * 页面不再保留 coverageRef / wasHintedRef / userTextByQaRef 四份缓存。
+   */
+  const ledger = useCoverageLedger()
+  const coverageDerived = ledger.derived
+  const coverage = coverageDerived
+  const isComplete = coverageDerived.isComplete
+  const turnCount = coverageDerived.turnCount
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null)
+  /**
+   * 撤销成功 Toast：快照 + 5 秒寿命都收在 L1（useUndoToast）。
+   * 它身上挂着会发请求的动作，所以不能像普通提示那样常驻——见 PRD §6.4。
+   */
+  const undoToast = useUndoToast()
+  const [prefill, setPrefill] = useState<InputPrefill | undefined>()
+  const prefillTokenRef = useRef(0)
+  /** 输入框真实草稿；由 AudioInputBar 上报，撤销控件不猜内部 state。 */
+  const [inputDraft, setInputDraft] = useState('')
+  /** 已点「查看详细反馈」：入口不再渲染，撤销必须拒绝。 */
+  const reportLockedRef = useRef(false)
   /**
    * 这次点击没拿到结论的消息 id。
    *
@@ -117,37 +143,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 而「点了没结果」是一次性事件，L1 刻意不写回缓存，只能由离用户最近的这一层记住。
    */
   const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
-  /**
-   * 自动重试的定时器，同一时刻只允许一个。
-   *
-   * 不清理的后果不是多一次 setState，而是一次用户已经离开页面后的付费请求。
-   * 手动点击重试时也要先取消它——用户的操作必须成为唯一的重试来源。
-   */
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const clearRetryTimer = useCallback(() => {
-    if (retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current)
-      retryTimerRef.current = null
-    }
-  }, [])
-  useEffect(() => clearRetryTimer, [clearRetryTimer])
   /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
-
-  /**
-   * 异步续段用的读缓存，不是第二份真源：
-   * 只有 commitCoverage 写它，所以账本永远只有一份内容。
-   * 需要它是因为「本轮是否提示过」要在 await 之后读最新值，闭包里的 state 会过期。
-   */
-  const coverageRef = useRef<CoverageState>(emptyCoverage())
-  const commitCoverage = useCallback((next: CoverageState) => {
-    coverageRef.current = next
-    setCoverage(next)
-  }, [])
-  const wasHintedRef = useRef(false)
-  /** 每轮覆盖对应的学习者原话，完成报告按 qaId 回填 userText。 */
-  const userTextByQaRef = useRef<Map<string, string>>(new Map())
 
   /**
    * 语音轮次机制收在 useVoiceTurn（与自主练习同一份实现）。
@@ -191,6 +189,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
   // 能力层：自动朗读 + 发音评估 + 分段播放（与自主练习共用同一实现）
   const { assess: _assess, speak, startStreaming, playSequence, stop: stopSpeech, playingId, loadingId } = useVoicePractice()
+  const translation = useTranslation()
 
   // 卸载时停掉朗读队列；在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller）。
   useEffect(() => () => { stopSpeech() }, [stopSpeech])
@@ -239,7 +238,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       // 取用即删由 useVoiceTurn 保证：同一句只评估一次，重听不会再发一次请求。
       const result = await voice.assessOnce(message.id, {
         transcript: message.text,
-        references: collectTargets([...coverageRef.current.once, ...coverageRef.current.afterHint]),
+        references: collectTargets([
+          ...ledger.reader.derived.once,
+          ...ledger.reader.derived.afterHint,
+        ]),
       })
       if (!result) return null
       // 录音地址先落到消息上：文本分析失败时「听自己」也要能用。
@@ -308,48 +310,53 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 自动重试全局只保留一个（单个 retryTimerRef）：后一条失败会取消前一条的
    * 待执行重试。前一条仍显示「分析失败，重试」、可手动触发，所以不阻断。
    */
-  const analyzeTurn = useCallback((
-    messageId: string,
-    aiReply: { id: string; text: string },
-  ) => {
-    const snapshot = mergeMessagePatch(toAnalysisViews(messagesRef.current), aiReply)
-    void turnAnalysis.analyze(messageId, { messages: snapshot }).then((analysis) => {
-      if (hasUsableAnalysis(analysis)) return
-      setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
-      if (analysis) return
-      clearRetryTimer()
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null
-        void turnAnalysis.analyze(messageId).then((retry) => {
-          if (!hasUsableAnalysis(retry)) return
+  const analyzeTurn = useCallback((messageId: string, outcome: TurnRunOutcome) => {
+    // 同 tick 快照：runTurn 刚返回，messagesRef 尚未反映 patch。
+    // assistant 文本按 outcome.assistantText 覆盖/追加，禁止回读 ref 猜。
+    const snapshot = withAssistantText(
+      toAnalysisViews(messagesRef.current),
+      outcome.assistantMessageId,
+      outcome.assistantText,
+    )
+    void turnAnalysis
+      .analyzeWithRetry(messageId, { retries: 1, delayMs: 1000, messages: snapshot })
+      .then((analysis) => {
+        if (turnAnalysis.isDead(messageId)) return
+        if (hasUsableAnalysis(analysis)) {
           setFailedAnalysisIds((prev) => {
             if (!prev[messageId]) return prev
             const next = { ...prev }
             delete next[messageId]
             return next
           })
-        })
-      }, 1000)
-    }).catch((err) => {
-      // analyzeCompletedTurn 内部已吞掉大部分异常，这里兜住剩余 rejection：
-      // 未处理的 rejection 会让按钮停在 requesting，学生既拿不到结论也点不动。
-      console.error('[AIDialogueStage] 分析触发失败:', err)
-      setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
-    })
-  }, [turnAnalysis, clearRetryTimer, toAnalysisViews])
+          return
+        }
+        if (!messagesRef.current.some((m) => m.id === messageId)) return
+        setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+      })
+      .catch((err) => {
+        console.error('[AIDialogueStage] 分析触发失败:', err)
+        if (turnAnalysis.isDead(messageId)) return
+        if (!messagesRef.current.some((m) => m.id === messageId)) return
+        setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+      })
+  }, [turnAnalysis, toAnalysisViews])
 
   const runTurn = useCallback(async (
     userMessage: UiMessage,
     history: Array<{ role: 'assistant' | 'user'; text: string }>,
-  ) => {
+    mode: SubmitMode,
+  ): Promise<TurnRunOutcome> => {
+    // 同步读账本，不用渲染闭包里的旧派生值。
+    const before = ledger.reader.derived
     turnRef.current = goalDialogueTransport({
       subSceneId,
       userMessage: userMessage.text,
       history,
       sceneGoal,
       rubric,
-      coveredQaIds: Array.from(new Set([...coverageRef.current.once, ...coverageRef.current.afterHint])),
-      turnCount,
+      coveredQaIds: Array.from(new Set([...before.once, ...before.afterHint])),
+      turnCount: before.turnCount,
       maxTurns: DEFAULT_MAX_TURNS,
     })
     doneRef.current = null
@@ -366,64 +373,105 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       result = await streamTurn.run()
     } catch (err) {
       console.error('[AIDialogueStage] 本轮失败:', err)
+      if (mode === 'regenerate') {
+        // 重新生成失败不写兜底：整轮会被回滚，兜底只会变成幽灵文本。
+        patchMessage(aiId, { streaming: false })
+        return {
+          status: 'failed',
+          userMessageId: userMessage.id,
+          assistantMessageId: aiId,
+          assistantText: '',
+          coverageDraft: {
+            outcome: 'failed',
+            userMessageId: userMessage.id,
+            assistantMessageId: aiId,
+            failure: 'transport',
+          },
+        }
+      }
       // 修正这条占位，而不是再插一条：历史里留一条空 AI 台词会污染下一轮上下文。
       patchMessage(aiId, { text: FALLBACK_LINE, tone: 'hint', streaming: false })
-      wasHintedRef.current = true
-      // 对方没接住也是事实：这句照样值得点评，缺的只是 aiResponse。
-      analyzeTurn(userMessage.id, { id: aiId, text: FALLBACK_LINE })
-      return
+      return {
+        status: 'failed',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        assistantText: FALLBACK_LINE,
+        coverageDraft: {
+          outcome: 'failed',
+          userMessageId: userMessage.id,
+          assistantMessageId: aiId,
+          wasHintedAfter: true,
+          failure: 'transport',
+        },
+      }
     }
-    // 被中止（切页 / 新一轮抢占）：这一轮没有结论，不记账、不分析。
-    if (!result) return
+    // 被中止（切页 / 新一轮抢占）：这一轮没有结论，不分析，但账本仍要记录。
+    if (!result) {
+      return {
+        status: 'aborted',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        assistantText: '',
+        coverageDraft: {
+          outcome: 'aborted',
+          userMessageId: userMessage.id,
+          assistantMessageId: aiId,
+          wasHintedAfter: before.wasHinted,
+          failure: 'aborted',
+        },
+      }
+    }
 
     patchMessage(aiId, { text: result.text, streaming: false })
 
     // 断言而不是直接读：同一个函数里上面刚把 current 赋成 null，TypeScript 会沿着赋值
-    // 把 current 收窄成 null，于是 done?.coveredQaIds 落到 never。这里表达的是「流已经
-    // 拿到 done，值由 parseDone 写入」，与上面那次清空无关。
+    // 把 current 收窄成 null。这里表达的是「流已经拿到 done，值由 parseDone 写入」。
     const done = doneRef.current as GoalDialogueDone | null
     // 覆盖清单以服务端核验过的为准：它已经逐字核对过证据，本地不再二次判定。
     const coveredIds = done?.coveredQaIds ?? result.coverage ?? []
     const newlyCovered = coveredIds.filter(
-      (id) => !coverageRef.current.once.has(id) && !coverageRef.current.afterHint.has(id),
+      (id) => !before.once.has(id) && !before.afterHint.has(id),
     )
-    const hinted = wasHintedRef.current
-    const next: CoverageState = {
-      once: new Set(coverageRef.current.once),
-      afterHint: new Set(coverageRef.current.afterHint),
-      evidence: { ...coverageRef.current.evidence },
+    const marks: Record<string, CoverageMark> = {}
+    const evidence: Record<string, { evidence: string; turn: number }> = {}
+    const userTextByQa: Record<string, string> = {}
+    for (const id of newlyCovered) {
+      marks[id] = before.wasHinted ? 'prompted' : 'fluent'
+      userTextByQa[id] = userMessage.text
     }
-    // 本轮提示过则记为 prompted，否则一次通过。
-    for (const id of newlyCovered) (hinted ? next.afterHint : next.once).add(id)
-    for (const c of done?.newCoverage ?? []) next.evidence[c.qaId] = { evidence: c.evidence, turn: c.turn }
-    for (const id of newlyCovered) userTextByQaRef.current.set(id, userMessage.text)
-    commitCoverage(next)
+    for (const c of done?.newCoverage ?? []) {
+      evidence[c.qaId] = { evidence: c.evidence, turn: c.turn }
+    }
 
-    setTurnCount((prev) => prev + 1)
-    // 这一轮有进展就清掉提示态，否则保留——提示态是「上一轮没接住」的事实，不能随手抹掉。
-    wasHintedRef.current = !(newlyCovered.length > 0 || result.evaluation?.passed === true)
+    return {
+      status: 'ok',
+      userMessageId: userMessage.id,
+      assistantMessageId: aiId,
+      result,
+      assistantText: result.text,
+      coverageDraft: {
+        outcome: 'success',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        coveredQaIds: newlyCovered,
+        marks,
+        evidence,
+        userTextByQa,
+        completeAfter: result.complete,
+        // 这一轮有进展就清掉提示态，否则保留。
+        wasHintedAfter: !(newlyCovered.length > 0 || result.evaluation?.passed === true),
+      },
+    }
+  }, [subSceneId, sceneGoal, rubric, ledger, patchMessage, streamTurn])
 
-    // 对方已经回应，此时才具备判「这句该不该这么说」的全部事实。
-    //
-    // 这条分析与上面的台词生成是**两个独立请求、两个独立接口**：
-    //   · 台词 ← /api/sub-scenes/[id]/ai-dialogue（SSE，只产出台词与覆盖判定）
-    //   · 点评 ← /api/utterance-analysis（只产出语法/语用/表达）
-    // 与自主练习完全同一套节奏（practice/chat/page.tsx 的 handleVoiceInput 同样在这里触发）。
-    //
-    // 曾经这两件事由同一个判定调用一起返回（judge 提示词里要求 evaluation.expression），
-    // 于是「对方下一句」和「我这句话哪里不对」总是同时出现，看起来像一个接口吐了两份东西；
-    // 而且两处各判一次语法，结论迟早互相打架。拆开之后，各自只有一个真源。
-    //
-    // 不 await：分析失败不能拖住对话继续，气泡按钮仍可点重试。
-    analyzeTurn(userMessage.id, { id: aiId, text: result.text })
-
-    if (result.complete) setIsComplete(true)
-  }, [subSceneId, sceneGoal, rubric, turnCount, commitCoverage, patchMessage, streamTurn, analyzeTurn])
-
-  const handleUserSubmit = useCallback((text: string) => {
+  const handleUserSubmit = useCallback(async (text: string, mode: SubmitMode = 'normal') => {
     const trimmed = text.trim()
-    if (!trimmed || isProcessingRef.current || isComplete) return
+    if (!trimmed || isProcessingRef.current) return
+    if (isComplete && mode === 'normal') return
 
+    // 正常提交意味着「撤销后的那条路」已结束：快照与失败提示都作废，
+    // 否则陈旧的「直接重新生成」还能在下一轮之后再触发一次请求（R1）。
+    if (mode === 'normal') undoToast.clear()
     // 历史直接沿用消息自己的 role：界面只有一套角色词汇，
     // 转成协议要的 'ai' 是适配器的职责（见 goalDialogueTransport）。
     const history = messagesRef.current.map((m) => ({
@@ -441,16 +489,207 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     voice.captured.bindPending(userMessage.id)
     setMessages((prev) => [...prev, userMessage])
 
+    // 同步单飞：normal 与 regenerate 共用，双击第二次在 append 之前返回。
     isProcessingRef.current = true
     setIsProcessing(true)
-    void runTurn(userMessage, history).finally(() => {
+    try {
+      const outcome = await runTurn(userMessage, history, mode)
+      if (outcome.coverageDraft) {
+        if (outcome.status === 'aborted') {
+          if (messagesRef.current.some((m) => m.id === userMessage.id)) {
+            ledger.commitTurn(outcome.coverageDraft)
+          }
+        } else if (outcome.status === 'ok' || mode === 'normal') {
+          ledger.commitTurn(outcome.coverageDraft)
+        }
+      }
+
+      if (outcome.status === 'ok' || (outcome.status === 'failed' && mode === 'normal')) {
+        analyzeTurn(userMessage.id, outcome)
+      }
+
+      if (outcome.status === 'failed' && mode === 'regenerate') {
+        // 回滚本次新轮次一次；账本不追加记录。
+        const split = splitLastTurn(messagesRef.current)
+        if (split) {
+          messagesRef.current = split.remaining
+          setMessages(split.remaining)
+        }
+        const token = (prefillTokenRef.current += 1)
+        setPrefill({ token, text: trimmed, focus: true })
+        setInputDraft(trimmed)
+        undoToast.showError('重新生成失败，你的原话已保留，可再次发送')
+      }
+    } catch (err) {
+      console.error('[AIDialogueStage] 提交失败:', err)
+    } finally {
       isProcessingRef.current = false
       setIsProcessing(false)
-    })
-  }, [isComplete, runTurn])
+    }
+  }, [analyzeTurn, isComplete, ledger, runTurn, undoToast])
   /** 语音回调挂在 ref 上：hook 内部走 ref 调用，不必把 handler 放进依赖数组。 */
   const handleUserSubmitRef = useRef(handleUserSubmit)
   useEffect(() => { handleUserSubmitRef.current = handleUserSubmit }, [handleUserSubmit])
+
+  /** 最后一次渲染的 user 轮 id 是否与账本一致；不一致时 fail-closed。 */
+  const lastUserForUndo = [...messages].reverse().find((m) => m.role === 'user')
+  const ledgerInconsistent = lastUserForUndo
+    ? !ledger.matchesLastTurn(lastUserForUndo.id)
+    : ledger.records.length > 0
+
+  const undoStateRef = useRef({ undoing: false })
+
+  const buildUndoAvailability = (undoing: boolean) =>
+    resolveUndoAvailability({
+      loading: false,
+      hasUserTurn: messages.some((m) => m.role === 'user'),
+      generating,
+      recording: isRecording || isRecognizing,
+      callActive: false,
+      reportLocked: reportLockedRef.current,
+      undoing,
+      inconsistent: ledgerInconsistent,
+    })
+
+  /**
+   * 撤销适配器：三阶段——prepare（只读校验）→ commit（先弹账本再删真源，
+   * 失败双向恢复）→ cleanup（每步独立容错）。prepare 不通过时零副作用。
+   */
+  const applyUndo = useCallback((): UndoSnapshot | null => {
+    const split = splitLastTurn(messagesRef.current)
+    if (!split) return null
+    const records = ledger.reader.records
+    const lastRecord = records[records.length - 1]
+    if (!lastRecord || lastRecord.userMessageId !== split.turn.user.id) return null
+
+    const originalMessages = messagesRef.current
+    const turnIndex = records.length
+    const removedRecord = ledger.dropLastTurn(split.turn.user.id)
+    if (!removedRecord) return null
+
+    // 消息回写与账本恢复必须同源：任一段抛错都要把账本弹回去，否则屏幕是旧轮次、
+    // 账本是已删轮次，下一轮请求的覆盖证据就会比消息多一条（方案 13.2 C4）。
+    // 原子性本身在 L0（swapMessagesWithRollback），这里只提供写入口与两段日志。
+    const applied = swapMessagesWithRollback(
+      split.remaining,
+      originalMessages,
+      (next) => {
+        messagesRef.current = next as UiMessage[]
+        setMessages(next as UiMessage[])
+      },
+      () => ledger.restoreLastTurn(removedRecord),
+      (stage, err) => {
+        console.error(
+          stage === 'apply'
+            ? '[AIDialogueStage] 撤销删除消息失败:'
+            : '[AIDialogueStage] 撤销回滚消息失败（已恢复账本）:',
+          err,
+        )
+      },
+    )
+    if (!applied) return null
+
+    const removedIds = split.removed.map((m) => m.id)
+    try { turnAnalysis.invalidate(removedIds) } catch (err) { console.warn('[undo] invalidate 失败:', err) }
+    try { translation.forget(removedIds) } catch (err) { console.warn('[undo] forget 失败:', err) }
+    try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
+    try {
+      voice.captured.discardPending()
+      voice.captured.discard(split.turn.user.id)
+    } catch (err) { console.warn('[undo] discard 失败:', err) }
+
+    // 从这里开始真源已经改了（消息与账本都少一轮）。界面态清理即使抛错也不能
+    // 中断后续——一旦跳过 return，confirmUndo 会拿到 null 当作「没撤销」，
+    // 而实际已经删掉了一轮。所以整段包一层，失败只记日志。
+    try {
+      turnRef.current = null
+      doneRef.current = null
+      streamTargetRef.current = null
+      narrationOwnerRef.current = 'opening'
+      isProcessingRef.current = false
+
+      setFailedAnalysisIds((prev) => {
+        const next = { ...prev }
+        let changed = false
+        for (const id of removedIds) {
+          if (next[id]) {
+            delete next[id]
+            changed = true
+          }
+        }
+        return changed ? next : prev
+      })
+      setActiveAnalysisId(null)
+      setPlayingRecordingId(null)
+    } catch (err) {
+      console.warn('[undo] 清理界面态失败（真源已删除，快照照常返回）:', err)
+    }
+
+    const snapshot: UndoSnapshot = {
+      turnIndex,
+      userMessageId: split.turn.user.id,
+      assistantMessageId: split.turn.assistant?.id,
+      userText: split.turn.user.text,
+      assistantText: split.turn.assistant?.text.trim()
+        ? split.turn.assistant.text
+        : EMPTY_ASSISTANT_TEXT,
+      removedMessageIds: removedIds,
+      captureKey: split.turn.user.id,
+      captureScope: 'message_id',
+      hadRecording: Boolean(split.turn.user.recordingUrl),
+      hadAnalysis: split.removed.some((m) => Boolean(m.utteranceAnalysis || m.isAnalyzing)),
+      hadAudio: split.removed.some((m) => Boolean(m.audioUrl || m.audioUrls?.length)),
+    }
+    try {
+      const token = (prefillTokenRef.current += 1)
+      setPrefill({ token, text: split.turn.user.text, focus: false })
+      setInputDraft(split.turn.user.text)
+      undoToast.showUndo(snapshot)
+    } catch (err) {
+      // 回填失败不影响撤销成立：用户仍可在输入框里手写，但不要谎报失败。
+      console.warn('[undo] 回填输入框失败:', err)
+    }
+    return snapshot
+  }, [ledger, stopSpeech, translation, turnAnalysis, undoToast, voice])
+
+  const undo = useUndoLastTurn({
+    readAvailability: () => buildUndoAvailability(undoStateRef.current.undoing),
+    applyUndo,
+  })
+  undoStateRef.current.undoing = undo.undoing
+
+  const handleUndoConfirm = useCallback(() => {
+    undo.confirmUndo()
+  }, [undo])
+
+  /**
+   * 清空输入框的唯一通道：AudioInputBar 的草稿由 prefill 令牌驱动（token 变化才覆盖），
+   * 页面自己写不到它的内部 state。空文本 + 不聚焦即「清空且不弹键盘」。
+   */
+  const clearDraft = useCallback(() => {
+    const token = (prefillTokenRef.current += 1)
+    setPrefill({ token, text: '', focus: false })
+    setInputDraft('')
+  }, [])
+
+  /**
+   * 直接重新生成：单飞由 isProcessingRef 同步锁保证，失败由 handleUserSubmit
+   * 整轮回滚并回填原话。
+   *
+   * 这里刻意不设「await 后再校验代际」的守卫：那一段在 await 之后没有任何副作用，
+   * 校验通过与否行为完全相同——不是保护，只是让人误以为有保护。真正的取消语义在
+   * 被撤销一侧：撤销要求「当前不在生成中」，因此不存在「重生成在途 + 用户撤销」的组合。
+   */
+  const handleRegenerate = useCallback(() => {
+    const snapshot = undoToast.snapshot
+    if (!snapshot || isProcessingRef.current || generating) return
+    undoToast.clear()
+    // 这句话已经被这一次重生成「用掉」了，输入框必须同步清空。
+    // 不清就会留下一个看起来还没发出去的草稿：用户再按一次回车等于又发一遍，
+    // 静默多出一轮和一次 LLM 调用——真实浏览器实测可复现（2026-12-11）。
+    clearDraft()
+    void handleUserSubmit(snapshot.userText, 'regenerate')
+  }, [clearDraft, generating, handleUserSubmit, undoToast])
 
   /** 开场白只发一次：用 ref 记录「已经发过」，而不是比对文本——重试/StrictMode 下文本比对会漏。 */
   const openingSentRef = useRef(false)
@@ -498,8 +737,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       setActiveAnalysisId(message.id)
       return
     }
-    // 用户点重试＝接管：先取消待执行的自动重试，避免两次请求叠在一起。
-    clearRetryTimer()
     const analysis = await turnAnalysis.analyze(message.id)
     if (hasUsableAnalysis(analysis)) {
       setActiveAnalysisId(message.id)
@@ -524,8 +761,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     playAudioUrl(url, { owner: message.id, onStateChange: setPlayingRecordingId })
   }
 
-  const translation = useTranslation()
-
   const outcome: LearningOutcome = useMemo(() => {
     const results: QAPairResult[] = rubric.map((item) => {
       let status: QAPairResultStatus = 'failed'
@@ -548,9 +783,11 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   }, [outcome])
 
   const handleProceed = useCallback(() => {
+    // 报告一旦提交就锁定撤销：入口立即消失，二次校验也会拒绝。
+    reportLockedRef.current = true
     const dialogueHistory = outcome.results.map((r) => ({
       qaId: r.qaId,
-      userText: userTextByQaRef.current.get(r.qaId) || '',
+      userText: coverageDerived.userTextByQa[r.qaId] || '',
       passed: r.status !== 'failed',
     }))
     // 报告只收「真实结论」：evaluated === false 的空壳只保留在消息上
@@ -585,6 +822,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             onSendText: handleUserSubmit,
             isGeneratingResponse: generating,
             audioLevel,
+            prefill,
+            onDraftChange: setInputDraft,
           }}
           // InputDock 自己已经画了顶部分隔线（border-t border-gray-100）。
           // 这里再写一条 border-t border-gray-200 就会叠成两像素双边框，
@@ -609,6 +848,29 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         </AnimatePresence>
       }
     >
+      {(undoToast.snapshot || undoToast.error) && (
+        <div
+          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-xs text-white shadow-lg"
+          data-testid="undo-turn-toast"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1">
+              {undoToast.error ?? '已撤销上一轮，原话已放回输入框'}
+            </span>
+            {undoToast.snapshot && !undoToast.error && (
+              <button
+                type="button"
+                data-testid="undo-turn-regenerate"
+                onClick={handleRegenerate}
+                disabled={generating}
+                className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+              >
+                直接重新生成
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* 触发器与浮层都渲染到页头右栏的空位里，不在这里占位。 */}
       <CoverageMenu
         rubric={rubric}
@@ -630,6 +892,17 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             summaryText={summaryText}
             coverage={'已覆盖 ' + coveredCount + ' / ' + rubric.length + ' 个功能点'}
             onProceed={handleProceed}
+            undoAvailability={buildUndoAvailability(undo.undoing)}
+            undoPreview={
+              lastUserForUndo
+                ? previewUndoTurn({
+                    user: lastUserForUndo,
+                    assistant: splitLastTurn(messages)?.turn.assistant,
+                  })
+                : null
+            }
+            hasDraft={inputDraft.trim().length > 0}
+            onUndo={handleUndoConfirm}
           />
         ) : undefined}
         renderMessage={(message) => message.role === 'assistant' ? (
@@ -649,6 +922,23 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             analysisState={analysisStateOf(message)}
             onPlayRecording={handlePlayRecording}
             playingRecording={playingRecordingId === message.id}
+            // 撤销只挂在「我说的最后一句」上：它和「分析这句话 / 播放我的录音」
+            // 是同一类动作（针对这一句能做的事），就进同一行。
+            // 更早的轮次不给入口——撤销只能从最后一轮往回，给上任一句挂按钮会误导。
+            actions={
+              !isComplete && lastUserForUndo?.id === message.id ? (
+                <UndoLastTurnControl
+                  availability={buildUndoAvailability(undo.undoing)}
+                  preview={previewUndoTurn({
+                    user: message,
+                    assistant: splitLastTurn(messages)?.turn.assistant,
+                  })}
+                  hasDraft={inputDraft.trim().length > 0}
+                  onConfirm={handleUndoConfirm}
+                  variant="action"
+                />
+              ) : undefined
+            }
           />
         )}
       />

@@ -1,7 +1,7 @@
 # 语习集 - 编码规范
 
-> 版本: v1.1
-> 最后更新: 2026-02-24
+> 版本: v1.3
+> 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -115,6 +115,17 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | SEO页面 | Server Component |
 | 使用浏览器API | Client Component |
 | 使用React Hooks | Client Component |
+
+### 有状态回退（撤销 / 重新生成）
+
+本节是**评审约定**，由代码评审把关，未纳入 `scripts/boundary-check.sh`（该脚本只查可机械判定的分层破坏）。三条都来自「撤销上一轮」的实现与缺陷复盘：
+
+1. **回退必须经能力层，页面不得自己拼删除逻辑**。删除一轮 = 消息 + 覆盖账本 + 分析 + 译文 + 音频 + 语音缓冲 + 轮次派生量，任何一处漏删都会留下「屏幕没了、真源还在」的半状态。统一入口：`src/lib/chat/undo-turn.ts`（切分/可撤销性）、`useCoverageLedger.dropLastTurn/restoreLastTurn`、`ConversationStore.removeLastTurn`；页面只写适配器（prepare/commit/cleanup 三阶段），不直接 `slice` 真源数组。
+2. **「写 A 必须同时恢复 B」要写成原子函数，不要写成两条顺序语句**。撤销就是典型：消息回写失败时必须恢复账本，否则「屏幕 N、账本 N-1」且无界面可自愈。把这类成对约束收进 L0（如 `swapMessagesWithRollback`，恢复动作放在 `finally`），页面只提供写入口与日志；顺序语句一旦中间抛错，后半句就没有任何机制保证执行。
+3. **页面不得直接 slice messages**。改消息的唯一通道是 `setMessages`/`patchMessage` 与 store 的原子方法；直接改数组会绕过账本校验，导致下一轮请求的覆盖证据与屏幕不一致。
+4. **晚到的异步结果必须带身份守卫**。分析、翻译、TTS 分段、发音评估的写回一律带消息 id，或带代际令牌（`speechEpoch` / `isDead`）；只要「这一轮已经不在真源里」，写回就必须丢弃，而不是盖到新轮次上。
+
+**派生量只能从剩余记录重建，不能做减法**：轮次、覆盖率、完成态都是重放结果，撤销后按剩余记录从零重算（`rebuildCoverageLedger`），不要写 `turnCount -= 1`。
 
 ---
 
@@ -444,5 +455,7 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.3 | 2026-12-11 | 修正回退约定的代际令牌示例：删掉已废弃的 `regenerateToken`（两页 ref 已随 R1 修复删除），只保留 `speechEpoch` / `isDead` | AI |
+| v1.2 | 2026-12-11 | 新增「有状态回退（撤销 / 重新生成）」约定：回退必须经能力层（`chat/undo-turn.ts` / `useCoverageLedger` / `ConversationStore`）、页面不得直接 slice messages、晚到异步必须带消息 id 或代际令牌；派生量只能从剩余记录重放重建、禁止减法。标注为评审约定，不进 boundary-check | AI |
 | v1.1 | 2026-02-24 | 补充类型定义规范、错误处理规范、注释规范 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |
