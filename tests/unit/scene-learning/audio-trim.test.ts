@@ -19,8 +19,9 @@ function build(leadSec: number, toneSec: number, tailSec: number): Float32Array 
 describe('detectSilenceBounds', () => {
   it('定位首尾静音之间的有声区间', () => {
     const trim = detectSilenceBounds(build(0.2, 1, 1), SR)
-    expect(trim.start).toBeCloseTo(0.18, 2)
-    expect(trim.end).toBeCloseTo(1.25, 2)
+    // 默认保留句首 0.15s、句尾 0.45s：两段拼接约 0.60s 换气（真人量级）。
+    expect(trim.start).toBeCloseTo(0.05, 2)
+    expect(trim.end).toBeCloseTo(1.65, 2)
   })
 
   it('余量可配置', () => {

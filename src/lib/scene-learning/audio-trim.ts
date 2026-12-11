@@ -22,9 +22,21 @@ export interface AudioTrim {
 export interface SilenceBoundsOptions {
   /** 判定为静音的振幅阈值（0–1）。默认 0.01 ≈ -40dB。 */
   threshold?: number
-  /** 前导余量（秒），避免削掉爆破音起始。默认 0.02。 */
+  /**
+   * 前导余量（秒）：句首保留的静音。默认 0.15。
+   *
+   * 这个值同时承担两件事：不削掉起音的爆破/气声，以及凑出句间停顿的一部分。
+   * 两段拼接时，上一段的尾部余量加上这一段的头部余量才是听感上的间隔。
+   * 只留 0.02 会让句子连成一串，比原来 0.95s 的空档更不自然。
+   */
   leadPadding?: number
-  /** 尾部余量（秒），避免削掉尾音收束。默认 0.05。 */
+  /**
+   * 尾部余量（秒）：句尾保留的静音。默认 0.45。
+   *
+   * Azure 每段固定带 ~0.78s 尾静音，全裁掉会让接缝只剩几十毫秒。保留 0.45
+   * 再加上下一段的 0.15，接缝约 0.60s——真人换气的量级。实测句内自然停顿
+   * 本身是 0.32–0.35s，句间比句内明显长一截，听感才不会「连读」。
+   */
   tailPadding?: number
 }
 
@@ -40,8 +52,8 @@ export function detectSilenceBounds(
   options: SilenceBoundsOptions = {},
 ): AudioTrim {
   const threshold = options.threshold ?? 0.01
-  const leadPadding = options.leadPadding ?? 0.02
-  const tailPadding = options.tailPadding ?? 0.05
+  const leadPadding = options.leadPadding ?? 0.15
+  const tailPadding = options.tailPadding ?? 0.45
   // 无采样率就无法把下标换成秒，直接给空区间（播放侧不会应用）。
   if (sampleRate <= 0 || samples.length === 0) return { start: 0, end: 0 }
   const total = samples.length / sampleRate

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.13
+> 版本: v1.15
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1105,36 +1105,15 @@ export function audioBytesCacheSize(): number
 
 所以裁切不猜固定时长：预取拿到字节后解码成 PCM，按能量阈值找真实有声区间，结果随 blob 一起缓存。
 
-```ts
-export interface AudioTrim { start: number; end: number }
-
-export interface SilenceBoundsOptions {
-  threshold?: number    // 默认 0.01 ≈ -40dB
-  leadPadding?: number  // 默认 0.02s
-  tailPadding?: number  // 默认 0.05s
-}
-
-export function detectSilenceBounds(samples: Float32Array, sampleRate: number, options?: SilenceBoundsOptions): AudioTrim
-export async function decodeMonoSamples(bytes: ArrayBuffer): Promise<{ samples: Float32Array; sampleRate: number } | null>
-```
-
-播放侧（`playAudioUrl`）只做两件事：`loadedmetadata` 后跳到 `trim.start`；`currentTime >= trim.end` 时主动 `settle()` 进下一段。收尾用 rAF 逐帧检查（误差一帧），`timeupdate` 作为后台标签页 rAF 被节流时的兜底（~250ms）。**只对预取过的 TTS 音频生效**——录音回放没有 trim，行为完全不变。
-
-> 为什么首段也要预取：首段的尾静音同样会变成第 1→2 段之间的空档。重听链路（`playSequence`）因此对首段做一次**有上限**的等待（`FIRST_SEGMENT_WAIT_MS = 250`，预取先完成就先开播），并用播放代际 token 作废被新点击顶替的那一轮。
-
-**首尾静音裁切（`src/lib/scene-learning/audio-trim.ts`）**
-
-句间停顿有两个来源，必须分开看：网络/排队（传输层）与音频自带的静音（内容层）。实测同一批音频预取前后接缝都是 14–28ms，而 Azure TTS 每段固定输出 **~0.17s 头静音 + ~0.78s 尾静音**，多段拼接时原样累加——每段 ≈0.95s 的空档就是用户听到的「句子中间断了一下」。只修传输层不会改变听感。
-
-所以裁切不猜固定时长：预取拿到字节后解码成 PCM，按能量阈值找真实有声区间，结果随 blob 一起缓存。
+**但静音不能裁光**：余量同时承担「保护爆破音」和「句间停顿」两件事。只留 0.02/0.05 时，两段之间只剩 0.07s，听感比原来的 0.95s 空档更差——句子连成一串。真正的参照是真人换气：句内停顿实测 0.32–0.35s，句间应明显更长。因此默认取句首 0.15s + 句尾 0.45s，接缝约 0.60s；想更紧或更松只调这两个值，不要去改阈值。
 
 ```ts
 export interface AudioTrim { start: number; end: number }
 
 export interface SilenceBoundsOptions {
   threshold?: number    // 默认 0.01 ≈ -40dB
-  leadPadding?: number  // 默认 0.02s
-  tailPadding?: number  // 默认 0.05s
+  leadPadding?: number  // 默认 0.15s（句首保留，避免抢拍）
+  tailPadding?: number  // 默认 0.45s（句尾保留，与下段 0.15s 合成约 0.60s 换气）
 }
 
 export function detectSilenceBounds(samples: Float32Array, sampleRate: number, options?: SilenceBoundsOptions): AudioTrim
@@ -1596,6 +1575,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
 | v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
 | v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
+| v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |
+| v1.14 | 2026-12-11 | 首尾静音余量由 0.02/0.05 调为 0.10/0.30：原来把每段约 0.95s 空档裁到只剩 0.07s，多段拼接后句子连成一串、听感过于紧凑。保留约 0.40s 换气，与句内实测停顿（0.32–0.35s）同量级；同时删除第 21 节重复的一整段 | AI |
 | v1.13 | 2026-12-11 | 第 19 节明确朗读开关：页面从 `?voice` 解析，缺省即开启，只有 `?voice=false` 才关闭。旧写法只认 `=== 'true'`，刷新、收藏、从历史记录重进都会丢参数并静默关掉朗读 | AI |
 | v1.9 | 2026-12-10 | 目标清单从「消息区上方的块级卡片」改为「页头右栏触发器 + 浮层」：新增 `CoverageMenu`（`components/CoverageMenu.tsx`），用 `createPortal` 注入 `SubSceneHeader` 的 `#sub-scene-header-slot` 空位；删除 `ConversationStage` 的 `goalSlot`（唯一调用点随之消失）。根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度挤消息区——而同一屏的页头右栏本来是空白。展开态是浮层（点外部 / Esc 关闭，**不加遮罩**），因此展开不推挤消息区；`ChatSurface` 新增 `data-testid="chat-surface"` 供几何断言使用 | AI |
 | v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
