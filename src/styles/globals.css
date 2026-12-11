@@ -226,6 +226,31 @@ body {
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* 流式光标：文本插入点式的方块，缓慢呼吸。
+   2px 细线在中文里会被读成一个「|」字符，animate-pulse 的硬闪又太扎眼；
+   这里放慢节奏、降低对比度，让它只提示「还在写」，不抢文字。 */
+@keyframes caret-breathe {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-caret {
+  animation: caret-breathe 1.3s ease-in-out infinite;
+}
+
+/* 必须显式写：motion-reduce:animate-none 生成在 utilities 层，位置在本文件第 3 行，
+   与 .animate-caret 同为单类选择器、优先级相同——后面的规则会覆盖它。 */
+@media (prefers-reduced-motion: reduce) {
+  .animate-caret {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
 /* 场景卡片样式 */
 .scene-card {
   background: var(--bg-card);

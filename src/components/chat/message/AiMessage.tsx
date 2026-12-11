@@ -131,14 +131,17 @@ export default function AiMessage({
           </>
         ) : undefined
       }
+      trailing={
+        // 流式光标：只表达"还在写"，与正文同一行盒（走 trailing），
+        // 不参与布局高度，避免整屏在首个 delta 时跳动。
+        isStreaming ? (
+          <span
+            aria-hidden="true"
+            className="ml-1 relative top-[1px] inline-block h-3.5 w-1 rounded-[2px] bg-[#4F7CF0]/55 align-baseline animate-caret motion-reduce:animate-none"
+          />
+        ) : undefined
+      }
     >
-      {/* 流式光标：只表达"还在写"，不参与布局高度，避免整屏在首个 delta 时跳动。 */}
-      {isStreaming && (
-        <span
-          aria-hidden="true"
-          className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-[#4F7CF0] animate-pulse"
-        />
-      )}
       {translated && (
         // 译文展开在气泡内部：它是这句话的一部分，不是一条独立消息。
         // 挂到气泡外会被下一次渲染当作新消息插进来，滚动位置随之跳动。

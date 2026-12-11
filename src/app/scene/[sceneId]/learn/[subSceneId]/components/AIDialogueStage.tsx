@@ -10,7 +10,7 @@ import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import { goalDialogueTransport, type GoalDialogueDone } from '@/lib/chat/transports'
 import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
-import { useTurnAnalysis } from '@/lib/chat/useTurnAnalysis'
+import { hasUsableAnalysis, mergeMessagePatch, useTurnAnalysis } from '@/lib/chat/useTurnAnalysis'
 import { useMessageReplay } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
 import { newMessageId } from '@/lib/chat/message'
@@ -117,6 +117,20 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 而「点了没结果」是一次性事件，L1 刻意不写回缓存，只能由离用户最近的这一层记住。
    */
   const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
+  /**
+   * 自动重试的定时器，同一时刻只允许一个。
+   *
+   * 不清理的后果不是多一次 setState，而是一次用户已经离开页面后的付费请求。
+   * 手动点击重试时也要先取消它——用户的操作必须成为唯一的重试来源。
+   */
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+    }
+  }, [])
+  useEffect(() => clearRetryTimer, [clearRetryTimer])
   /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -199,19 +213,27 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 单句分析：机制在 useTurnAnalysis，这里只提供三件本页才知道的事——
    * 读哪份消息、结论写回哪里、以及这条发言的音频怎么取。
    */
+  /**
+   * UiMessage → 分析视图的唯一映射。
+   *
+   * 不做两处：自动分析与点击分析读的必须是同一份字段口径，
+   * 否则「漏传 recordingUrl」这类缺陷只会在其中一条路径上出现。
+   */
+  const toAnalysisViews = useCallback((list: UiMessage[]) =>
+    list.map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+      pronunciationAssessment: m.pronunciationAssessment,
+      recordingUrl: m.recordingUrl,
+      utteranceAnalysis: m.utteranceAnalysis,
+    })), [])
+
   const turnAnalysis = useTurnAnalysis({
     // 子场景链路没有角色字段，语境只有场景名；传 undefined 会让「更地道说法」
     // 退回通用口语口径，语域建议随之失准（与弹层调用处同一口径）。
     context: { sceneContext: sceneName },
-    getMessages: () =>
-      messagesRef.current.map((m) => ({
-        id: m.id,
-        role: m.role,
-        text: m.text,
-        pronunciationAssessment: m.pronunciationAssessment,
-        recordingUrl: m.recordingUrl,
-        utteranceAnalysis: m.utteranceAnalysis,
-      })),
+    getMessages: () => toAnalysisViews(messagesRef.current),
     patchMessage,
     getPronunciation: async (message) => {
       // 取用即删由 useVoiceTurn 保证：同一句只评估一次，重听不会再发一次请求。
@@ -266,6 +288,56 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * history 由调用方在「收录这条发言之前」取下：当前这句已经由 userMessage 单独传给服务端，
    * 再放进历史等于把同一句话喂两遍。
    */
+  /**
+   * 一轮结束后触发单句分析。成功与降级（流失败）两条路径共用。
+   *
+   * 难点不在「什么时候分析」，而在「分析失败之后怎么办」：
+   *   · analysis === null —— 请求/解析没拿到东西（网络、超时、异常），静默重试一次；
+   *   · evaluated === false —— 模型已经返回但没给出判定，同一提示词再问大概率
+   *     还是 false，只标记失败、把决定权交给用户（多问一次就是多付一次钱）。
+   * 两种都必须在界面上体现为「分析失败，重试」，否则气泡停在 '?'，
+   * 看起来像根本没自动分析。
+   *
+   * 降级轮也必须分析：用户这句话是否地道，与对方有没有接住无关；
+   * 而且 fallback 台词本身就是「对方没听懂」这个语用事实的证据。
+   *
+   * 快照必须显式带上这条 AI 回复的最终文本：patchMessage 只写 React state，
+   * messagesRef 要等下一次 effect 才更新。紧接 patch 分析时读 ref，aiResponse
+   * 会是空占位或上一段残留——那正是「对方接没接住」的唯一证据。
+   *
+   * 自动重试全局只保留一个（单个 retryTimerRef）：后一条失败会取消前一条的
+   * 待执行重试。前一条仍显示「分析失败，重试」、可手动触发，所以不阻断。
+   */
+  const analyzeTurn = useCallback((
+    messageId: string,
+    aiReply: { id: string; text: string },
+  ) => {
+    const snapshot = mergeMessagePatch(toAnalysisViews(messagesRef.current), aiReply)
+    void turnAnalysis.analyze(messageId, { messages: snapshot }).then((analysis) => {
+      if (hasUsableAnalysis(analysis)) return
+      setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+      if (analysis) return
+      clearRetryTimer()
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null
+        void turnAnalysis.analyze(messageId).then((retry) => {
+          if (!hasUsableAnalysis(retry)) return
+          setFailedAnalysisIds((prev) => {
+            if (!prev[messageId]) return prev
+            const next = { ...prev }
+            delete next[messageId]
+            return next
+          })
+        })
+      }, 1000)
+    }).catch((err) => {
+      // analyzeCompletedTurn 内部已吞掉大部分异常，这里兜住剩余 rejection：
+      // 未处理的 rejection 会让按钮停在 requesting，学生既拿不到结论也点不动。
+      console.error('[AIDialogueStage] 分析触发失败:', err)
+      setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+    })
+  }, [turnAnalysis, clearRetryTimer, toAnalysisViews])
+
   const runTurn = useCallback(async (
     userMessage: UiMessage,
     history: Array<{ role: 'assistant' | 'user'; text: string }>,
@@ -297,6 +369,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       // 修正这条占位，而不是再插一条：历史里留一条空 AI 台词会污染下一轮上下文。
       patchMessage(aiId, { text: FALLBACK_LINE, tone: 'hint', streaming: false })
       wasHintedRef.current = true
+      // 对方没接住也是事实：这句照样值得点评，缺的只是 aiResponse。
+      analyzeTurn(userMessage.id, { id: aiId, text: FALLBACK_LINE })
       return
     }
     // 被中止（切页 / 新一轮抢占）：这一轮没有结论，不记账、不分析。
@@ -341,10 +415,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     // 而且两处各判一次语法，结论迟早互相打架。拆开之后，各自只有一个真源。
     //
     // 不 await：分析失败不能拖住对话继续，气泡按钮仍可点重试。
-    void turnAnalysis.analyze(userMessage.id)
+    analyzeTurn(userMessage.id, { id: aiId, text: result.text })
 
     if (result.complete) setIsComplete(true)
-  }, [subSceneId, sceneGoal, rubric, turnCount, commitCoverage, patchMessage, streamTurn, turnAnalysis])
+  }, [subSceneId, sceneGoal, rubric, turnCount, commitCoverage, patchMessage, streamTurn, analyzeTurn])
 
   const handleUserSubmit = useCallback((text: string) => {
     const trimmed = text.trim()
@@ -408,19 +482,26 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   /** 分析按钮的四种已算好的状态；有结论必须压过「失败过」，否则点成功了仍显示重试。 */
   const analysisStateOf = (message: UiMessage): AnalysisState => {
     if (message.isAnalyzing) return 'requesting'
-    if (message.utteranceAnalysis) return 'ready'
-    if (failedAnalysisIds[message.id]) return 'failed'
+    if (hasUsableAnalysis(message.utteranceAnalysis)) return 'ready'
+    // 走到这里只剩两种事实：evaluated === false 的空壳，或请求失败。
+    // 两者都必须是 failed——旧实现只看「有没有对象」，store 里的空壳会让
+    // 气泡永远停在 '?'，用户看到的仍是「没自动分析」。
+    if (message.utteranceAnalysis || failedAnalysisIds[message.id]) return 'failed'
     return 'idle'
   }
 
   /** 点分析：有结论直接开弹层（不再请求，避免重复计费）；没有才请求一次。 */
   const handleOpenAnalysis = async (message: UiMessage) => {
-    if (message.utteranceAnalysis) {
+    // 判据只留一处（hasUsableAnalysis，与 decideAnalysis 同源）：
+    // 有真实结论才直接打开；evaluated === false 的句子必须重新请求。
+    if (hasUsableAnalysis(message.utteranceAnalysis)) {
       setActiveAnalysisId(message.id)
       return
     }
+    // 用户点重试＝接管：先取消待执行的自动重试，避免两次请求叠在一起。
+    clearRetryTimer()
     const analysis = await turnAnalysis.analyze(message.id)
-    if (analysis) {
+    if (hasUsableAnalysis(analysis)) {
       setActiveAnalysisId(message.id)
       setFailedAnalysisIds((prev) => {
         if (!prev[message.id]) return prev
@@ -472,14 +553,19 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       userText: userTextByQaRef.current.get(r.qaId) || '',
       passed: r.status !== 'failed',
     }))
+    // 报告只收「真实结论」：evaluated === false 的空壳只保留在消息上
+    // （发音与录音仍可用），不能混进分析与报告口径。
     const analyses = messagesRef.current
       .map((m) => m.utteranceAnalysis)
-      .filter((a): a is UtteranceAnalysis => Boolean(a))
+      .filter(hasUsableAnalysis)
     onProceed(outcome, dialogueHistory, analyses, sceneGoal)
   }, [outcome, onProceed, sceneGoal])
 
-  const activeAnalysis = activeAnalysisId
-    ? messages.find((m) => m.id === activeAnalysisId)?.utteranceAnalysis ?? null
+  const activeTarget = activeAnalysisId
+    ? messages.find((m) => m.id === activeAnalysisId)
+    : undefined
+  const activeAnalysis = hasUsableAnalysis(activeTarget?.utteranceAnalysis)
+    ? activeTarget.utteranceAnalysis
     : null
   const coveredCount = coverage.once.size + coverage.afterHint.size
 

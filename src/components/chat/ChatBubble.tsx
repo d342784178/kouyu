@@ -42,6 +42,13 @@ export interface ChatBubbleProps {
   actions?: ReactNode
   /** 气泡内额外内容（如译文），渲染在正文下方 */
   children?: ReactNode
+  /**
+   * 正文流末尾的 inline 内容（流式光标）。
+   *
+   * 必须和正文在同一个行盒里：放进 children 会落到正文块之后，单独占一行，
+   * 看起来像气泡底部凭空多了一个字符。
+   */
+  trailing?: ReactNode
   /** 覆盖说话人名字（默认 AI 助手 / 我） */
   label?: string
 }
@@ -97,7 +104,7 @@ export function BubbleShell({
   )
 }
 
-export function ChatBubble({ role, text, tone = 'default', actions, children, label }: ChatBubbleProps) {
+export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label }: ChatBubbleProps) {
   const isAI = role === 'assistant'
   return (
     <BubbleShell
@@ -110,7 +117,10 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, la
     >
       {isAI && tone === 'goal' && <span className="text-xs text-[#4CAF50] font-medium block mb-1.5">🎯 对话目标</span>}
       {isAI && tone === 'hint' && <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>}
-      <div className="leading-relaxed whitespace-pre-wrap">{text}</div>
+      <div className="leading-relaxed whitespace-pre-wrap">
+        {text}
+        {trailing}
+      </div>
       {children}
     </BubbleShell>
   )
@@ -144,7 +154,7 @@ function DraftText({ text, confirmedChars }: { text: string; confirmedChars?: nu
       {tail && <span className="text-gray-500">{tail}</span>}
       <span
         aria-hidden="true"
-        className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[2px] animate-pulse bg-gray-400/70 motion-reduce:animate-none"
+        className="ml-1 relative top-[1px] inline-block h-3.5 w-1 rounded-[2px] bg-gray-400/60 align-baseline animate-caret motion-reduce:animate-none"
       />
     </p>
   )

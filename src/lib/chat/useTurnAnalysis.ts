@@ -61,6 +61,21 @@ export function toAnalysisViews(
   }))
 }
 
+/**
+ * 在快照上应用「一条消息刚被 patch」的结果。
+ *
+ * 存在的理由：patchMessage 只写 React state，messagesRef 要等下一次 effect
+ * 才更新。分析在同一次同步代码里紧接着 patch 触发时，读 ref 拿到的是 patch
+ * 之前的文本——aiResponse 会缺成空占位或上一段残留，语用判断因此失真。
+ * 调用方用这个纯函数显式合成快照，不赌调度顺序。
+ */
+export function mergeMessagePatch(
+  messages: readonly AnalysisMessageView[],
+  patch: { id: string; text: string },
+): AnalysisMessageView[] {
+  return messages.map((m) => (m.id === patch.id ? { ...m, text: patch.text } : m))
+}
+
 export interface AnalyzeCompletedTurnInput {
   messages: readonly AnalysisMessageView[]
   /** 要分析的那条用户消息 id。 */
@@ -83,6 +98,20 @@ export interface AnalyzeCompletedTurnInput {
  */
 export type AnalysisDecision = 'analyze' | 'reuse' | 'skip'
 
+/**
+ * 唯一「拿到可用结论」判据。
+ *
+ * store 允许保留 `evaluated === false` 的对象：它带着这次请求的发音/录音，
+ * 以及「模型没判出来」这个事实。但它不是能给用户看的结论——所有消费方
+ * （状态映射、弹层入口、报告过滤、幂等闸门）必须问同一个函数，否则就会出现
+ * 「store 里有对象 → UI 认为 ready」的漂移，气泡永远停在 `?`。
+ */
+export function hasUsableAnalysis(
+  analysis?: UtteranceAnalysis | null,
+): analysis is UtteranceAnalysis {
+  return Boolean(analysis && analysis.evaluated !== false)
+}
+
 export function decideAnalysis(message: {
   role?: 'user' | 'assistant'
   utteranceAnalysis?: UtteranceAnalysis
@@ -90,13 +119,9 @@ export function decideAnalysis(message: {
   // 点评的对象只有学习者说的话。AI 的台词没有"该不该这么说"这回事，
   // 对它发起请求等于花钱买一个必然为空的结论。
   if (message.role && message.role !== 'user') return 'skip'
-  const existing = message.utteranceAnalysis
-  // 没有任何结论：这是第一次分析，或上次请求失败没写回。
-  if (!existing) return 'analyze'
-  // 上次没算出结论：允许重试，否则这句永远停在"无结论"。
-  if (existing.evaluated === false) return 'analyze'
-  // 已有真实结论：直接复用，不重复请求。
-  return 'reuse'
+  // 已有真实结论：直接复用，不重复请求；其余（没有、或 evaluated === false）
+  // 都要请求——后者允许重试，否则这句永远停在"无结论"。
+  return hasUsableAnalysis(message.utteranceAnalysis) ? 'reuse' : 'analyze'
 }
 
 /**
@@ -162,7 +187,10 @@ export interface UseTurnAnalysisOptions {
 
 export interface TurnAnalysis {
   /** 分析一条用户发言；返回结论或 null（失败/消息不存在）。 */
-  analyze: (messageId: string) => Promise<UtteranceAnalysis | null>
+  analyze: (
+    messageId: string,
+    options?: { messages?: readonly AnalysisMessageView[] },
+  ) => Promise<UtteranceAnalysis | null>
   /** 这条是否正在分析（按 id）。 */
   isAnalyzing: (messageId: string) => boolean
 }
@@ -177,11 +205,15 @@ export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
    */
   const inflightRef = useRef<Map<string, Promise<UtteranceAnalysis | null>>>(new Map())
 
-  const analyze = useCallback(async (messageId: string): Promise<UtteranceAnalysis | null> => {
+  const analyze = useCallback(async (
+    messageId: string,
+    options?: { messages?: readonly AnalysisMessageView[] },
+  ): Promise<UtteranceAnalysis | null> => {
     const inflight = inflightRef.current.get(messageId)
     if (inflight) return inflight
 
-    const messages = optionsRef.current.getMessages()
+    // 显式快照优先：调用方刚 patch 过的消息还在 React 队列里，ref 尚未反映。
+    const messages = options?.messages ?? optionsRef.current.getMessages()
     const message = messages.find((m) => m.id === messageId)
     if (!message) return null
 

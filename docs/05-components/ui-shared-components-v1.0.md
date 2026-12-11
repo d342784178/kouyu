@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.15
+> 版本: v1.17
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -67,6 +67,8 @@ export interface ChatBubbleProps {
   actions?: ReactNode
   /** 气泡内额外内容（如译文），渲染在正文下方 */
   children?: ReactNode
+  /** 正文流末尾的 inline 内容（流式光标）；必须和 text 同一个行盒 */
+  trailing?: ReactNode
   /** 覆盖说话人名字（默认 AI 助手 / 我） */
   label?: string
 }
@@ -83,7 +85,7 @@ export function BubbleShell(props: {
   children: ReactNode
 }): JSX.Element
 
-export function ChatBubble({ role, text, tone = 'default', actions, children, label }: ChatBubbleProps): JSX.Element
+export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label }: ChatBubbleProps): JSX.Element
 
 export function TypingBubble({ label }: { label?: string }): JSX.Element
 
@@ -216,6 +218,7 @@ export default function AiMessage(props: AiMessageProps): JSX.Element | null
 - **空占位不渲染**：`if (!hasText && (isStreaming || message.streaming)) return null`。页面会先插一条空 AI 消息当打字机容器，「正在输入」由 `TypingBubble` 表达；这里若照画空气泡，用户会同时看到两个对话框。判定要 `isStreaming` 与内容为空**同时**成立，避免吞掉用户手动发的空串。
 - **tone 必须透传**：`goal/hint` 的边框、底色、角标都挂在 tone 上；组件自己归一成 `default`，AI 对话的目标卡与提示语会退化成普通白气泡。
 - **重听门槛是「这条消息说过话」**，不是「有没有现成音频」：有 `text` 就说明能播（没有分段时由页面现合成）。按音频存在与否判断，会出现「已经在播却按钮消失」。
+- **流式光标走 `trailing`，不进 `children`**：光标必须和正文在一个行盒里，否则会落到正文块之后、单独占一行（看起来像气泡底部凭空多了个字符）。样式是 4px 圆角方块 + `animate-caret` 呼吸（1.3s，透明度 0.25↔0.85）；2px 细线在中文里会被读成一个 `|` 字符，`animate-pulse` 的硬闪又太扎眼。
 
 **动作顺序固定**：`actions`（页面额外）→ 译文 → 重听，挂在气泡下方动作条。
 
@@ -630,6 +633,10 @@ export function useTurnAnalysis(options: {
 **并发去重**：`inflightRef` 按 messageId 存 Promise，连点两次只发一次请求（用 ref 而非 state，因为要在同一同步块立刻生效）。
 
 **反例**：不要在页面里再判一次「有没有结论」——两处判据必然漂移，漂移的代价是重复计费。
+
+**这个反例真实发生过**：AI 对话页曾用「有 `utteranceAnalysis` 就打开弹层」当入口判据，于是 `evaluated === false`（模型这次没判出来）的那一句，点开是空分析、还得再点一次；而 `decideAnalysis` 早就把它判成 `analyze`。现在状态映射、弹层入口、报告过滤与闸门都问 `hasUsableAnalysis`（`evaluated !== false`），只留一个判据。
+
+**自动失败必须可见**：`null`（请求/解析失败）与 `evaluated === false`（模型没判出来）都要记进失败集合，按钮变「分析失败，重试」。只有 `null` 做一次静默重试（网络/超时多能过）；`false` 是模型已经给出的答复，同一提示词再问大概率还是 false，静默重试只是多付一次钱。旧实现两种都静默收场，气泡停在「?」，看起来像根本没自动分析。
 
 ---
 
@@ -1572,13 +1579,14 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.17 | 2026-12-11 | 流式光标改版：`ChatBubble` 新增 `trailing`（与正文同一行盒），光标由 2px 硬闪竖线改为 4px 圆角方块 + `animate-caret` 呼吸（CSS 里显式降级 `prefers-reduced-motion`）；单句分析收敛到唯一判据 `hasUsableAnalysis`，状态映射、弹层入口、报告过滤与 `decideAnalysis` 同源，`evaluated === false` 显示「分析失败，重试」而不是停在 `?`；自动重试只针对请求失败（`null`），定时器可取消、卸载即清 | AI |
 | v1.16 | 2026-12-11 | 草稿出字改为「比例式时间预算」：删除 `nextDraftFrame`（按帧固定步长 + 按积压放大），L0 新增 `advanceDraft(shown, target, elapsedMs, { maxLatencyMs, maxStepPerFrame, settled, carry })`，每帧推进 `floor(剩余码点 × dt/τ + carry)`，τ 默认 350ms；`carry` 让「每帧不足一个字」也能连续推进，`settled`（已定稿前缀）直接落屏，`dt<=0` 不推进、单帧上限 6 码点、全程按码点（代理对不切半）；`useDraftReveal` 接收 `confirmedChars` 并在内部换算，时钟状态（shown/carry/last）放 ref，effect 依赖补 `settled`。根因：实测 800ms 上传下 DOM 变化 53 次/12s（median 34ms、p90 634ms、max 2051ms、>700ms 停滞 4 次），说明逐字已在动、冻的是「事件之间」——问题不是帧率，而是出字节奏绑在事件到达上 | AI |
-| v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
-| v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
-| v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
 | v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |
 | v1.14 | 2026-12-11 | 首尾静音余量由 0.02/0.05 调为 0.10/0.30：原来把每段约 0.95s 空档裁到只剩 0.07s，多段拼接后句子连成一串、听感过于紧凑。保留约 0.40s 换气，与句内实测停顿（0.32–0.35s）同量级；同时删除第 21 节重复的一整段 | AI |
 | v1.13 | 2026-12-11 | 第 19 节明确朗读开关：页面从 `?voice` 解析，缺省即开启，只有 `?voice=false` 才关闭。旧写法只认 `=== 'true'`，刷新、收藏、从历史记录重进都会丢参数并静默关掉朗读 | AI |
+| v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
+| v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
+| v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
 | v1.9 | 2026-12-10 | 目标清单从「消息区上方的块级卡片」改为「页头右栏触发器 + 浮层」：新增 `CoverageMenu`（`components/CoverageMenu.tsx`），用 `createPortal` 注入 `SubSceneHeader` 的 `#sub-scene-header-slot` 空位；删除 `ConversationStage` 的 `goalSlot`（唯一调用点随之消失）。根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度挤消息区——而同一屏的页头右栏本来是空白。展开态是浮层（点外部 / Esc 关闭，**不加遮罩**），因此展开不推挤消息区；`ChatSurface` 新增 `data-testid="chat-surface"` 供几何断言使用 | AI |
 | v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
 | v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |
