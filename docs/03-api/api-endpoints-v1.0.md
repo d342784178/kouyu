@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.5
-> 最后更新: 2026-12-09
+> 版本: v2.6
+> 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -535,13 +535,39 @@ interface ConversationAnalysisRequest {
 
 ### GET /api/open-test/audio/[id]
 
-获取对话音频。
+下载对话音频（TTS 合成结果）。
 
 #### 路径参数
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | string | 是 | 音频ID |
+| id | string | 是 | 音频 ID，形态 `<时间戳>_<序号>`；不符合 `^[0-9]+_[0-9]+$` 直接 404（同时挡住路径穿越） |
+
+#### 成功响应头
+
+| 头 | 值 | 作用 |
+|----|----|------|
+| Content-Type | `audio/mpeg` | 浏览器可直接喂给 `<audio>` |
+| Accept-Ranges | `bytes` | 声明支持分段读取 |
+| Cache-Control | `private, max-age=86400, immutable` | 同一 URL 只传一次；ID 可枚举，故不进共享缓存 |
+| Content-Disposition | `inline; filename="speech_<id>.mp3"` | 直接播放，不按附件下载 |
+
+#### Range 语义
+
+- 单区间 `bytes=start-end` / `bytes=start-` / `bytes=-suffix` → **206**，带 `Content-Range` 与截断后的 `Content-Length`。
+- `end` 越界钳位到 `total-1`；`start >= total`、`bytes=-0` → **416**（`Content-Range: bytes */<total>`）。
+- 多段区间（含逗号）、语法非法、`start > end`、单位不是 `bytes` → **忽略 Range，按 200 全量返回**（RFC 9110 §14.2 要求不可解析的 Range 必须忽略）。
+
+解析逻辑在 `src/lib/audio-range.ts`（纯函数 `parseByteRange(header, total)`），与路由解耦以便穷举单测。
+
+#### 错误响应
+
+| 状态 | 场景 | 缓存头 |
+|------|------|--------|
+| 404 | ID 非法 / 文件不存在 | `no-store` |
+| 416 | 区间语法合法但不可满足 | `no-store` |
+
+> 音频文件落在实例本地 `tmpdir()`。多实例 / Serverless 部署下实例之间不共享文件，换实例会 404——那是持久化问题，不是本路由的缓存问题。
 
 ---
 
@@ -1192,6 +1218,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.6 | 2026-12-11 | `open-test/audio/[id]` 补 Range 语义（单区间 206 / 不可满足 416 / 语法非法与多段忽略回 200）、`Accept-Ranges`、`Cache-Control: private, max-age=86400, immutable`、`Content-Disposition: inline`、id 白名单 `^[0-9]+_[0-9]+$`；解析收敛到 `src/lib/audio-range.ts`（`parseByteRange`），404/416 一律 `no-store`；注明本地 `tmpdir()` 在多实例部署下的 404 边界 | AI |
 | v2.5 | 2026-12-09 | `open-test/speech` 补 `difficultyLevel` 参数（三档、默认 medium）、`INVALID_DIFFICULTY` / `EMPTY_TEXT` 错误码与「不得用 `as` 强转绕归一」的说明；`ai-dialogue` 的 `conversationHistory` 明确线上协议用 `role: 'ai'`、界面用 `'assistant'`，转换只在 `goalDialogueTransport` | AI |
 | v2.4 | 2026-12-09 | 新增「收尾策略」章：Azure 分段只负责出字，一轮收尾改由采集端静音判定（900ms + 1600ms），附 A/B 实测数据 | AI |
 | v2.3 | 2026-12-08 | 新增语音识别API：`speech/recognize` 的 `action=start/chunk/end` 会话式分片上传与 `action=events` SSE 事件流、`stream=1` duplex 形态；补充采样率必须由采集端上报的原因、会话 30s 空闲回收与 done/error 必须关流 | AI |

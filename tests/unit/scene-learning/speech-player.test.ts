@@ -9,6 +9,7 @@ import {
   getCachedSpeechUrl,
   isPlayingOwner,
   playAudioUrl,
+  prefetchSpeechUrl,
   stopSpeech,
   resetSpeechPlayerForTest,
 } from '@/lib/scene-learning/speech-player'
@@ -174,4 +175,81 @@ describe('speech-player 能力层', () => {
     })
   })
 
+  /**
+   * 字节预取接入。
+   *
+   * 句间停顿的根因不是合成慢，而是「轮到播才开始下载」：合成就绪到真正播放
+   * 之间空等数秒，这期间字节完全没动。所以预取必须发生在合成完成那一刻，
+   * 播放侧只负责同步取用已就绪的 blob。
+   */
+  describe('字节预取接入', () => {
+    const realWindow = (globalThis as any).window
+    const realCreate = URL.createObjectURL
+    const realRevoke = URL.revokeObjectURL
+    let created: string[] = []
+
+    beforeEach(() => {
+      resetSpeechPlayerForTest()
+      MockAudio.instances = []
+      ;(globalThis as any).Audio = MockAudio as any
+      ;(globalThis as any).window = { location: { href: 'http://localhost/' } }
+      created = []
+      let seq = 0
+      URL.createObjectURL = vi.fn(() => {
+        seq += 1
+        const u = 'blob:seg-' + seq
+        created.push(u)
+        return u
+      }) as any
+      URL.revokeObjectURL = vi.fn() as any
+    })
+
+    afterEach(() => {
+      ;(globalThis as any).window = realWindow
+      URL.createObjectURL = realCreate
+      URL.revokeObjectURL = realRevoke
+    })
+
+    it('合成完成即预取，播放时用本地 blob 而不是再下载', async () => {
+      globalThis.fetch = vi.fn(async (input: any) => {
+        const url = String(input)
+        if (url.includes('/audio/')) {
+          return { ok: true, status: 200, blob: async () => new Blob([new Uint8Array(8)]) }
+        }
+        return { ok: true, status: 200, json: async () => ({ audioUrl: '/api/open-test/audio/11_1' }) }
+      }) as any
+
+      const url = await ensureSpeechUrl('Hello there')
+      expect(url).toBe('/api/open-test/audio/11_1')
+      // 预取是 fire-and-forget：让出两个微任务/宏任务周期
+      await Promise.resolve()
+      await new Promise(r => setTimeout(r, 0))
+
+      expect(created).toEqual(['blob:seg-1'])
+      playAudioUrl('/api/open-test/audio/11_1', { key: 'k1' })
+      expect(MockAudio.instances[0].src).toBe('blob:seg-1')
+    })
+
+    it('prefetchSpeechUrl 预取已存在的音频，播放时命中 blob', async () => {
+      globalThis.fetch = vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array(8)]),
+      })) as any
+
+      prefetchSpeechUrl('/api/open-test/audio/13_1')
+      await new Promise(r => setTimeout(r, 0))
+
+      playAudioUrl('/api/open-test/audio/13_1', { key: 'k3' })
+      expect(MockAudio.instances[0].src).toBe('blob:seg-1')
+    })
+
+    it('预取未就绪时退回原 URL，不在播放时补发下载', () => {
+      globalThis.fetch = vi.fn() as any
+      playAudioUrl('/api/open-test/audio/12_1', { key: 'k2' })
+      expect(MockAudio.instances[0].src).toBe('/api/open-test/audio/12_1')
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+    })
+  })
 })
+

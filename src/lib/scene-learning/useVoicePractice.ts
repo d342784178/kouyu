@@ -1,7 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ensureSpeechUrl, isPlayingOwner, playAudioUrl, stopSpeech } from './speech-player'
+import {
+  ensureSpeechUrl,
+  isPlayingOwner,
+  playAudioUrl,
+  prefetchSpeechUrl,
+  prefetchSpeechUrlAsync,
+  stopSpeech,
+} from './speech-player'
 import { createNarration, type Narration } from './streaming-narration'
 import { createSpeechQueue } from './speech-queue'
 import { warmUpSpeech, type SpeechProfile } from './tts-client'
@@ -9,6 +16,14 @@ import { assessPronunciationFromAudio, type PronunciationAudioInput } from './ut
 import type { UtteranceAnalysis } from '@/types'
 
 type PronunciationResult = Pick<UtteranceAnalysis, 'pronunciation' | 'pronunciationBasis' | 'recordingUrl'>
+
+/**
+ * 重听首段时，为拿到裁切参数最多等多久（毫秒）。
+ *
+ * 本地/边缘缓存命中通常在个位数毫秒；超过这个值说明要真下载，
+ * 那就先出声——用户的耐心比那句尾静音值钱。
+ */
+const FIRST_SEGMENT_WAIT_MS = 250
 
 /**
  * 语音练习能力层：自动朗读 + 发音评估。
@@ -28,6 +43,8 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const narrationRef = useRef<Narration | null>(null)
+  /** 播放代际：用于作废「首段预取等待中」被新点击/停止顶替的那一轮。 */
+  const playTokenRef = useRef(0)
 
   /**
    * 挂载即预热服务端 TTS 连接池。
@@ -149,27 +166,46 @@ export function useVoicePractice(profile: SpeechProfile = {}) {
     narrationRef.current?.abort()
     narrationRef.current = null
     stopSpeech()
-    let index = 0
-    const queue = createSpeechQueue({
-      play: (url, onDone) => {
-        index += 1
-        return playAudioUrl(url, {
-          // key 用「消息 id + 段序号」而不是 url：同一句话在一条回复里出现两次时
-          // url 相同，会被 speech-player 当成对同一条的 toggle 而暂停掉第二段。
-          key: id + ':' + index,
-          // owner 恒为消息 id：多段各有各的 key，但整体只归属这一条消息，
-          // 界面按它显示播放态，用户再点也是按它判暂停。
-          owner: id,
-          onDone,
-          onStateChange: setPlayingId,
-        })
-      },
-      clearCurrent: () => { stopSpeech(); setPlayingId(null) },
+    /**
+     * 首段也预取一次，但最多等 FIRST_SEGMENT_WAIT_MS。
+     *
+     * 首段的尾静音（实测 ~0.78s）会原样变成第 1 段到第 2 段之间的空档，
+     * 所以它必须和其它段一样拿到裁切参数。预取通常几毫秒就完成，等待几乎无感；
+     * 慢网下到点就按原 URL 开播，不能让用户等下载。
+     */
+    const token = (playTokenRef.current += 1)
+    void Promise.race([
+      prefetchSpeechUrlAsync(list[0]).then(() => undefined),
+      new Promise<void>((resolve) => { setTimeout(resolve, FIRST_SEGMENT_WAIT_MS) }),
+    ]).then(() => {
+      // 等待期间用户又点了一次（或又触发了一轮播放）：这一轮作废。
+      if (token !== playTokenRef.current) return
+      let index = 0
+      const queue = createSpeechQueue({
+        play: (url, onDone) => {
+          index += 1
+          return playAudioUrl(url, {
+            // key 用「消息 id + 段序号」而不是 url：同一句话在一条回复里出现两次时
+            // url 相同，会被 speech-player 当成对同一条的 toggle 而暂停掉第二段。
+            key: id + ':' + index,
+            // owner 恒为消息 id：多段各有各的 key，但整体只归属这一条消息，
+            // 界面按它显示播放态，用户再点也是按它判暂停。
+            owner: id,
+            onDone,
+            onStateChange: setPlayingId,
+          })
+        },
+        clearCurrent: () => { stopSpeech(); setPlayingId(null) },
+      })
+      for (const url of list) queue.enqueue(url)
+      // 其余段在首段播放的数秒里取好字节，轮到它们时就能同步开播。
+      for (let i = 1; i < list.length; i += 1) prefetchSpeechUrl(list[i])
     })
-    for (const url of list) queue.enqueue(url)
   }, [])
 
   const stop = useCallback(() => {
+    // 作废尚未开始的那一轮（首段预取还在等），否则它会在停止之后开播。
+    playTokenRef.current += 1
     narrationRef.current?.abort()
     narrationRef.current = null
     stopSpeech()

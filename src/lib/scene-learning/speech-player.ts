@@ -15,6 +15,11 @@
  * 本模块只做单条播放 + 缓存 + 互斥。
  */
 import { generateSpeech, speechProfileKey, type SpeechProfile } from './tts-client'
+import {
+  prefetchAudioBytes,
+  getPrefetchedAudio,
+  clearAudioBytesCache,
+} from './audio-bytes'
 
 /** text+voice → audioUrl。模块级缓存：同一句话只合成一次。 */
 const urlCache = new Map<string, string>()
@@ -50,7 +55,45 @@ export async function ensureSpeechUrl(
   const url = await generateSpeech(key, profile)
   if (!url) return null
   urlCache.set(ck, url)
+  /**
+   * 合成完成即预取字节。
+   *
+   * 这是本模块唯一发起预取的地方：调用方拿到 URL 就去建队列，真正等到播放
+   * 可能已是数秒后（实测 3.4–10.4s）。此时把字节取成 blob，播放那一刻就能
+   * 同步拿到本地地址，句间接缝不再固定夹一次网络往返。
+   *
+   * 刻意不 await：预取的收益在于「不等」，await 只会把合成的解析推迟成下载的解析。
+   * 失败静默——播放侧未命中会退回原 URL，行为与改动前一致。
+   */
+  void prefetchAudioBytes(url, { isActive: isActiveBlob })
   return url
+}
+
+/**
+ * 预取一段「已经存在」的音频 URL。
+ *
+ * 与 ensureSpeechUrl 内的预取共用同一份缓存：同一 URL 谁先到都只下载一次。
+ *
+ * 调用场景是播放队列（服务端预生成音频的链路）：第一段立即要播，不预取；
+ * 第 2..n 段在第一段播放的数秒里把字节取好，轮到它们时就能同步开播。
+ */
+export function prefetchSpeechUrl(url: string): void {
+  if (!url) return
+  void prefetchAudioBytes(url, { isActive: isActiveBlob })
+}
+
+/**
+ * 同上，但可 await——供「首段也要裁静音」的播放队列在开播前做有上限的等待。
+ * 失败/未就绪返回 null，调用方按原 URL 播放。
+ */
+export function prefetchSpeechUrlAsync(url: string): Promise<string | null> {
+  if (!url) return Promise.resolve(null)
+  return prefetchAudioBytes(url, { isActive: isActiveBlob })
+}
+
+/** 该 blob URL 是否正被当前音频使用：预取淘汰时不能 revoke 它。 */
+function isActiveBlob(blobUrl: string): boolean {
+  return activeAudio?.src === blobUrl
 }
 
 /** 内部原语：只停当前音频，不碰队列（避免队列 clearCurrent 递归）。 */
@@ -122,7 +165,15 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
   }
   const previousOwner = activeOwner
   stopCurrentAudio()
-  const audio = new Audio(url)
+  /**
+   * 预取命中就用本地 blob，否则退回原 URL。
+   *
+   * 只在「已就绪」这一步做选择，绝不在这里发起预取：new Audio(url) 自己会
+   * 发 GET，再补一次 fetch 就是同一份字节下载两遍。预取只属于合成完成那一刻。
+   */
+  const prefetched = getPrefetchedAudio(url)
+  const src = prefetched?.url ?? url
+  const audio = new Audio(src)
   audio.playbackRate = rate
   activeAudio = audio
   activeKey = key
@@ -135,13 +186,55 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
    * 送进同一个播放槽，两次 setState 落在同一个任务里，React 18 会合并成一次渲染，
    * 最终态仍是「这条在播」。
    */
+  let settled = false
   const settle = (): void => {
+    if (settled) return
+    settled = true
     if (activeAudio === audio) { activeAudio = null; activeKey = null; activeOwner = null }
     onStateChange?.(null)
     onDone?.()
   }
   audio.onended = settle
   audio.onerror = settle
+  /**
+   * 裁掉 TTS 自带的首尾静音。
+   *
+   * 只对预取过的 TTS 音频生效（trim 来自 PCM 能量检测）。录音回放走原 URL，
+   * 没有 trim，行为完全不变。
+   */
+  const trim = prefetched?.trim
+  if (trim && trim.end > trim.start) {
+    audio.addEventListener('loadedmetadata', () => {
+      if (audio.currentTime < trim.start) {
+        try { audio.currentTime = trim.start } catch { /* 未可定位 */ }
+      }
+    })
+    /**
+     * 尾静音用 rAF 收，而不是 timeupdate。
+     *
+     * timeupdate 只有 ~250ms 粒度，剩 0.2s 静音等于没裁；rAF 是逐帧，
+     * 误差降到一帧（~16ms）。没有 rAF 的环境（node 单测）退回 timeupdate。
+     */
+    const stopAtTrimEnd = (): void => {
+      if (audio.currentTime >= trim.end) {
+        audio.pause()
+        settle()
+        return
+      }
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(stopAtTrimEnd)
+    }
+    audio.addEventListener('playing', () => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(stopAtTrimEnd)
+    })
+    // timeupdate 是兜底：后台标签页会被浏览器节流 rAF，但音频照播，
+    // 这时靠 ~250ms 粒度的 timeupdate 收尾，误差虽大也好过不裁。
+    audio.addEventListener('timeupdate', () => {
+      if (audio.currentTime >= trim.end) {
+        audio.pause()
+        settle()
+      }
+    })
+  }
   audio.play().catch(settle)
   return true
 }
@@ -150,4 +243,5 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
 export function resetSpeechPlayerForTest(): void {
   stopSpeech()
   urlCache.clear()
+  clearAudioBytesCache()
 }

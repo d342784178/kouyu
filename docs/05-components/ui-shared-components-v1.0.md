@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.10
-> 最后更新: 2026-12-10
+> 版本: v1.11
+> 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -94,8 +94,8 @@ export function InterimBubble({ text, label = '识别中...' }: { text: string; 
 
 签名没变（仍是 `{ text, label? }`），但内部不再是「直接把 `text` 画出来」，而是三层：
 
-1. **节奏**：`useDraftReveal(text)`（L1，见 `src/lib/chat/useDraftReveal.ts`）把离散的局部结果铺成连续出字；
-2. **分层**：`splitDraftTail` 把当前文本拆成「稳定前缀 + 未定稿尾词」，尾词用 `text-gray-500` 略浅显示——ASR 的修正几乎只发生在尾部，这样回改不刺眼；
+1. **节奏**：`useDraftReveal(text)`（L1，见第 14 条之后的 `useDraftReveal.ts`）把离散的局部结果铺成连续出字；
+2. **分层**：`splitDraftTail` 把当前文本拆成「稳定前缀 + 未定稿尾词」，尾词用 `text-gray-600` 略浅显示——ASR 的修正几乎只发生在尾部，这样回改不刺眼；
 3. **收尾**：以句末标点（`.!?。！？…`）结尾时判定这一句已定稿，整段转正常色；真正的「这一轮说完」由 hook 侧的静音计时决定，不由这里判断。
 
 **进入动画**：`BubbleShell` 新增 `animateIn`（默认 `true`），`ChatBubble` 固定传 `false`。原因：消息一旦定稿就已经存在，从透明渐显会制造约 200ms 的「草稿没了、正式消息还没出来」空窗——语音定稿交接时最明显。只有 `TypingBubble` 这类「即将出现」的占位保留入场动画。
@@ -1057,6 +1057,81 @@ export function resetSpeechPlayerForTest(): void
 - **不要 `new Audio(url)`**。页面侧已全部收敛：`ActiveChatView` / `TestAnalysis` / `UtteranceAnalysisSheet` 都改走 `playAudioUrl`。仅剩两处实现本体内部的实例化——`speech-player.ts:125`（本模块自己）与 `useSpeechRecognition.ts:1245`（录音回放自持），不要拿它们当页面范例。
 - 不要在这里做排队：多句按序播放是 `createNarration` / `createSpeechQueue` 的职责，本模块只管单条。
 
+**字节预取（`src/lib/scene-learning/audio-bytes.ts`）**
+
+合成返回的是 URL，不是字节。浏览器要等 `new Audio(url)` 那一刻才发 GET，于是「上一段播完 → 下一段出声」之间固定夹一次网络往返；而合成就绪通常比播放早数秒，那段时间字节一直没动。`ensureSpeechUrl` 因此在合成成功后**不 await** 地调一次 `prefetchAudioBytes(url)`，把字节取成 blob；`playAudioUrl` 只做同步取用（`getPrefetchedAudioBytes(url) ?? url`）。
+
+```ts
+export interface AudioBytesOptions {
+  /** 条目上限，默认 60。 */
+  maxEntries?: number
+  /** 字节上限，默认 4MB。 */
+  maxBytes?: number
+  /** 该 blob 是否正在播放；淘汰时跳过。 */
+  isActive?: (blobUrl: string) => boolean
+}
+
+export function prefetchAudioBytes(url: string, options?: AudioBytesOptions): Promise<string | null>
+export function getPrefetchedAudioBytes(url: string): string | null
+export function clearAudioBytesCache(options?: Pick<AudioBytesOptions, 'isActive'>): void
+export function audioBytesCacheSize(): number
+```
+
+四条不变量：
+
+1. **只预取同源 `/api/`**。COS / 跨域会被 CORS 拒绝，`blob:` / `data:` 本来就在本地。
+2. **不在播放时补取**。`playAudioUrl` 未命中就退回原 URL——在那里补 fetch 等于同一份字节下两遍。
+3. **淘汰不得 revoke 正在播的 blob**。`isActive` 由 `speech-player` 注入（当前 `activeAudio.src` 比对）；全都在播时宁可暂时超限。
+4. **blob URL 只活在预取缓存里**。绝不写进 `audioUrls` / conversation-store，否则持久化的是会话结束即失效的地址。
+
+> 与 `speech-player` 的分工：它仍是唯一 `new Audio` 的地方，负责播放与否；本模块不碰媒体元素，只管字节的取、存、淘汰。
+
+**首尾静音裁切（`src/lib/scene-learning/audio-trim.ts`）**
+
+句间停顿有两个来源，必须分开看：网络/排队（传输层）与音频自带的静音（内容层）。实测同一批音频预取前后接缝都是 14–28ms，而 Azure TTS 每段固定输出 **~0.17s 头静音 + ~0.78s 尾静音**，多段拼接时原样累加——每段 ≈0.95s 的空档就是用户听到的「句子中间断了一下」。只修传输层不会改变听感。
+
+所以裁切不猜固定时长：预取拿到字节后解码成 PCM，按能量阈值找真实有声区间，结果随 blob 一起缓存。
+
+```ts
+export interface AudioTrim { start: number; end: number }
+
+export interface SilenceBoundsOptions {
+  threshold?: number    // 默认 0.01 ≈ -40dB
+  leadPadding?: number  // 默认 0.02s
+  tailPadding?: number  // 默认 0.05s
+}
+
+export function detectSilenceBounds(samples: Float32Array, sampleRate: number, options?: SilenceBoundsOptions): AudioTrim
+export async function decodeMonoSamples(bytes: ArrayBuffer): Promise<{ samples: Float32Array; sampleRate: number } | null>
+```
+
+播放侧（`playAudioUrl`）只做两件事：`loadedmetadata` 后跳到 `trim.start`；`currentTime >= trim.end` 时主动 `settle()` 进下一段。收尾用 rAF 逐帧检查（误差一帧），`timeupdate` 作为后台标签页 rAF 被节流时的兜底（~250ms）。**只对预取过的 TTS 音频生效**——录音回放没有 trim，行为完全不变。
+
+> 为什么首段也要预取：首段的尾静音同样会变成第 1→2 段之间的空档。重听链路（`playSequence`）因此对首段做一次**有上限**的等待（`FIRST_SEGMENT_WAIT_MS = 250`，预取先完成就先开播），并用播放代际 token 作废被新点击顶替的那一轮。
+
+**首尾静音裁切（`src/lib/scene-learning/audio-trim.ts`）**
+
+句间停顿有两个来源，必须分开看：网络/排队（传输层）与音频自带的静音（内容层）。实测同一批音频预取前后接缝都是 14–28ms，而 Azure TTS 每段固定输出 **~0.17s 头静音 + ~0.78s 尾静音**，多段拼接时原样累加——每段 ≈0.95s 的空档就是用户听到的「句子中间断了一下」。只修传输层不会改变听感。
+
+所以裁切不猜固定时长：预取拿到字节后解码成 PCM，按能量阈值找真实有声区间，结果随 blob 一起缓存。
+
+```ts
+export interface AudioTrim { start: number; end: number }
+
+export interface SilenceBoundsOptions {
+  threshold?: number    // 默认 0.01 ≈ -40dB
+  leadPadding?: number  // 默认 0.02s
+  tailPadding?: number  // 默认 0.05s
+}
+
+export function detectSilenceBounds(samples: Float32Array, sampleRate: number, options?: SilenceBoundsOptions): AudioTrim
+export async function decodeMonoSamples(bytes: ArrayBuffer): Promise<{ samples: Float32Array; sampleRate: number } | null>
+```
+
+播放侧（`playAudioUrl`）只做两件事：`loadedmetadata` 后跳到 `trim.start`；`currentTime >= trim.end` 时主动 `settle()` 进下一段。收尾用 rAF 逐帧检查（误差一帧），`timeupdate` 作为后台标签页 rAF 被节流时的兜底（~250ms）。**只对预取过的 TTS 音频生效**——录音回放没有 trim，行为完全不变。
+
+> 为什么首段也要预取：首段的尾静音同样会变成第 1→2 段之间的空档。重听链路（`playSequence`）因此对首段做一次**有上限**的等待（`FIRST_SEGMENT_WAIT_MS = 250`，预取先完成就先开播），并用播放代际 token 作废被新点击顶替的那一轮。
+
 ---
 
 ### 22. `src/lib/scene-learning/speech-queue.ts`
@@ -1505,7 +1580,9 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-500` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
+| v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
+| v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
+| v1.11 | 2026-12-11 | `speech-player` 增补字节预取接入：新增 `scene-learning/audio-bytes.ts`（同源 `/api/` → blob；LRU + 条数/字节双限额 + 活动 blob 保护；失败可重试；SSR 直接返回 null），`ensureSpeechUrl` 合成完成即 fire-and-forget 预取，`playAudioUrl` 只同步取用、未命中退回原 URL（不在播放侧补下载）；第 21 节补四条不变量与「blob URL 不入 conversation-store」。根因：句间停顿不是合成慢，而是「轮到播才开始下载」——合成就绪到真正播放之间空等 3.4–10.4s，字节没动；实测接缝 gap 从 75–121ms 降到 14–30ms | AI |
 | v1.9 | 2026-12-10 | 目标清单从「消息区上方的块级卡片」改为「页头右栏触发器 + 浮层」：新增 `CoverageMenu`（`components/CoverageMenu.tsx`），用 `createPortal` 注入 `SubSceneHeader` 的 `#sub-scene-header-slot` 空位；删除 `ConversationStage` 的 `goalSlot`（唯一调用点随之消失）。根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度挤消息区——而同一屏的页头右栏本来是空白。展开态是浮层（点外部 / Esc 关闭，**不加遮罩**），因此展开不推挤消息区；`ChatSurface` 新增 `data-testid="chat-surface"` 供几何断言使用 | AI |
 | v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
 | v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |
