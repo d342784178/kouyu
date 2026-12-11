@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.9
+> 版本: v1.10
 > 最后更新: 2026-12-10
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -78,6 +78,8 @@ export function BubbleShell(props: {
   surface?: 'tone' | 'user'
   label?: string
   actions?: ReactNode
+  /** 是否做淡入上浮入场；转录消息传 false（见下「进入动画」） */
+  animateIn?: boolean
   children: ReactNode
 }): JSX.Element
 
@@ -87,6 +89,16 @@ export function TypingBubble({ label }: { label?: string }): JSX.Element
 
 export function InterimBubble({ text, label = '识别中...' }: { text: string; label?: string }): JSX.Element
 ```
+
+**草稿气泡（`InterimBubble`）的呈现契约——v1.10 起**
+
+签名没变（仍是 `{ text, label? }`），但内部不再是「直接把 `text` 画出来」，而是三层：
+
+1. **节奏**：`useDraftReveal(text)`（L1，见 `src/lib/chat/useDraftReveal.ts`）把离散的局部结果铺成连续出字；
+2. **分层**：`splitDraftTail` 把当前文本拆成「稳定前缀 + 未定稿尾词」，尾词用 `text-gray-500` 略浅显示——ASR 的修正几乎只发生在尾部，这样回改不刺眼；
+3. **收尾**：以句末标点（`.!?。！？…`）结尾时判定这一句已定稿，整段转正常色；真正的「这一轮说完」由 hook 侧的静音计时决定，不由这里判断。
+
+**进入动画**：`BubbleShell` 新增 `animateIn`（默认 `true`），`ChatBubble` 固定传 `false`。原因：消息一旦定稿就已经存在，从透明渐显会制造约 200ms 的「草稿没了、正式消息还没出来」空窗——语音定稿交接时最明显。只有 `TypingBubble` 这类「即将出现」的占位保留入场动画。
 
 > **v1.6 起本文件不再导出任何动作按钮**：`ChatActionButton` / `ChatActionTone` 兼容别名已删除（当时调用点为 0）。动作按钮只有 `MessageAction` 一个名字，见第 2 条。
 
@@ -663,6 +675,8 @@ export function useAutoScroll(
 ```
 
 **两种宿主，一份行为**：`container: false`（默认）把 `ref` 当底部哨兵、滚 `window`；`container: true` 把 `ref` 当滚动容器自己滚。**跟随判据是「距底部 ≤ 64px」**（`STICK_THRESHOLD_PX`），不是像素级相等——用户往上翻历史时，新消息不该把他拽回底部。
+
+**两种滚动触发，缺一不可**：`deps` 变化滚一次（新消息、流式 delta）；另外用 `ResizeObserver` 观察内容高度（`container` 时是容器的第一个子元素，window 时是 `document.body`），在草稿逐字长高这类「deps 不变但内容变高」的场景里静默跟随。只靠 deps 会等下一个 chunk 才滚，最新一行先掉出视口再被猛拽回来；`ResizeObserver` 用 `behavior: 'auto'`，每帧 smooth 会互相打断成抖动。
 
 **反例**：不要在页面里裸写 `scrollIntoView`：两页各写一种，于是「到底了吗」没有统一答案，也各自漏掉「用户正在读历史」这个边界。
 
@@ -1491,6 +1505,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-500` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
 | v1.9 | 2026-12-10 | 目标清单从「消息区上方的块级卡片」改为「页头右栏触发器 + 浮层」：新增 `CoverageMenu`（`components/CoverageMenu.tsx`），用 `createPortal` 注入 `SubSceneHeader` 的 `#sub-scene-header-slot` 空位；删除 `ConversationStage` 的 `goalSlot`（唯一调用点随之消失）。根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度挤消息区——而同一屏的页头右栏本来是空白。展开态是浮层（点外部 / Esc 关闭，**不加遮罩**），因此展开不推挤消息区；`ChatSurface` 新增 `data-testid="chat-surface"` 供几何断言使用 | AI |
 | v1.8 | 2026-12-10 | 本轮 UI 反馈的实测修正：`AudioInputBar` 补「弹性约束」（`flex-1 min-w-0` / `shrink-0`，修按钮被挤成椭圆）；新增 `ConversationStage` 使用约定——高度口径统一为 `h-[calc(100dvh-var(--bottom-reserve))]`、消息区左右内边距统一 `px-4`；AI 对话页的「本次目标」卡改为可收放抽屉（收起态保留分数 + 进度条）；`ai-dialogue` 的判定提示词删掉 `evaluation.expression`（判定只判覆盖与目的达成，语法/措辞交给 `/api/utterance-analysis`），两条链路各自只有一个真源 | AI |
 | v1.7 | 2026-12-09 | 一致性修正（代码未变，文档追上代码）：`ChatBubbleProps.role` 改为 `'assistant' \| 'user'`（与 `UiMessage` 一致，`'ai'` 只存在于线上协议）；删除「`ChatBubble` 仍导出 `ChatActionButton`」等已失效说明；`CallOverlay` 与 `useVoiceCall` 的行号回填为 `:787` / `:133`；「四条硬性禁止」扩为**五条**（新增「页面不得自定义 `BackButton`」）；`audioByTextRef` 段落改为 `useVoiceTurn` 的 `captureKey` 口径；验证命令改指 `scripts/`（原 `temp/scripts/` 未入库） | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v2.1  
+> 版本: v2.2  
 > 最后更新: 2026-12-10  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -137,7 +137,9 @@ kouyu/
 | chat/useTurnAnalysis.ts | 单句分析编排（`decideAnalysis` 幂等闸门 + inflight 去重 + 失败不写回） | `chat/useTurnAnalysis.ts` |
 | chat/useMessageReplay.ts | 重听来源选择：`audioUrls` → `audioUrl` → `text`（空数组表示现合成） | `chat/useMessageReplay.ts` |
 | chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存） | `chat/useTranslation.ts` |
-| chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
+| chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；deps 变化 + `ResizeObserver` 内容变高两条触发；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
+| chat/draft-reveal.ts | 草稿出字的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏） | `chat/draft-reveal.ts` |
+| chat/useDraftReveal.ts | 草稿出字节奏（rAF + 帧预算 + 后台 flush + reduce-motion；组件只拿 `string`） | `chat/useDraftReveal.ts` |
 | chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
@@ -405,6 +407,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.2 | 2026-12-11 | 补记草稿出字层：`src/lib/chat/draft-reveal.ts`（纯函数，追加/修正两种语义）与 `src/lib/chat/useDraftReveal.ts`（L1 节奏，rAF + 后台 flush + reduce-motion）；`chat/useAutoScroll.ts` 职责补 `ResizeObserver` 内容跟随 | AI |
 | v2.1 | 2026-12-10 | `src/components/` 表新增 `CoverageMenu`（目标清单移入页头右栏的触发器 + 浮层）；`ConversationStage` 的 `goalSlot` 删除，骨架只剩 `headerSlot/inputSlot/overlaySlot` | AI |
 | v2.0 | 2026-12-09 | 补记对话能力分层：`src/lib/chat/`（types / transports / message / 6 个 L1 Hook）与 `src/components/chat/{message,stage}/` 落地；`src/components/` 表补 MessageAction / AiMessage / UserMessage / 三容器 / CallOverlay / BackButton，并删除已不存在的 OpenTestDialog 行；`src/lib/` 表补 chat 层 9 个模块与 `conversation/difficulty-classifier`；hooks 表补 useVoiceCall 与 useConversationStore；目录树展开 components 与 lib 的二级结构；新增指向公共组件文档的入口说明 | AI |
 | v1.9 | 2026-12-08 | 修正 `api/speech/` 路由文件名（`recognition/` → `recognize/`）；新增 asr-capability / streaming-asr 两个模块；useSpeechRecognition 补充「引擎由是否需要音频决定」的说明 | AI |

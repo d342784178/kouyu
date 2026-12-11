@@ -111,4 +111,24 @@ export function useAutoScroll(
     // deps 由调用方给：Hook 无法推断"哪些状态意味着新内容"。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
+  // 内容在两次 deps 变化之间还会继续长高（草稿逐字出字就是这种）：只靠 deps 会等到下一个
+  // chunk 才滚，最新一行先掉出视口再被"猛"拽回来。ResizeObserver 在内容高度变化时静默跟随，
+  // 用 auto 而不是 smooth——每帧 smooth 会互相打断，看起来像抖动。
+  useEffect(() => {
+    if (!enabled) return
+    const el = ref.current
+    if (!el) return
+    const content = container ? el.firstElementChild ?? el : document.body
+    const ro = new ResizeObserver(() => {
+      if (!stickRef.current) return
+      if (container) {
+        el.scrollTop = el.scrollHeight
+        return
+      }
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' })
+    })
+    ro.observe(content)
+    return () => ro.disconnect()
+  }, [ref, container, enabled])
 }
