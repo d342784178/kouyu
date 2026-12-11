@@ -139,7 +139,7 @@ function DraftText({ text, confirmedChars }: { text: string; confirmedChars?: nu
   const shown = useDraftReveal(text)
   const [stable, tail] = splitDraftTail(shown, confirmedChars)
   return (
-    <p className="leading-relaxed whitespace-pre-wrap break-words text-gray-700">
+    <p className="leading-relaxed whitespace-pre-wrap break-words text-gray-900">
       {stable}
       {tail && <span className="text-gray-500">{tail}</span>}
       <span
