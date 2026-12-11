@@ -5,20 +5,33 @@
  * 句与句之间空 1s 以上），而且 `final` 会覆盖已显示的 `interim`（大小写、标点、
  * 分词都可能变）。直接把最新文本塞进 DOM，用户看到的就是「一顿一顿 + 读过的字又变一下」。
  *
- * 两条规则：
- * 1. 追加：从当前已显示的文本往前推 n 个字（n 随积压量放大，最多 maxStep），保证「追得上」。
+ * 三条规则：
+ * 1. 追加：按「剩余量 × 一帧时长 / 时间常数」出字。积压多则快、少则慢，
+ *    每帧不足一个字时用 carry 把零头带到下一帧，不会退回「32ms 吐完再冻住」。
  * 2. 修正：一次性落到目标文本。补词/改标点/改词序都属于这一类——
  *    逐字重打会让已读过的词先消失再出现，那比直接替换更刺眼。
- * 3. 只有"追加"（目标以已显示文本为前缀，忽略大小写）才逐字推进。
+ * 3. 已定稿（settled）的部分直接落屏：那是服务端确认过的事实，不表演成打字。
  *
- * 纯函数：没有定时器、没有 React，节奏由调用方给。
+ * 视角统一：本文件对外用 UTF-16 码元（与 string.slice / DOM 一致），
+ * 内部推进全部按码点，避免把代理对（emoji）切成半个。
  */
 
+/** 一阶时间常数：稳态滞后约为「到达速率 × 时间常数」，默认 350ms。 */
+const DEFAULT_MAX_LATENCY_MS = 350
+/** 一帧最多新增几个码点，防止长文本一次性闪出。 */
+const DEFAULT_MAX_STEP = 6
+/** 单帧参与计时的上限：后台恢复时不要一次倾倒。 */
+const MAX_FRAME_MS = 250
+
 export interface DraftFrameOptions {
-  /** 一帧最多推进几个字。 */
-  maxStep: number
-  /** 积压时希望在几帧内追上（决定 n 放大的上限）。 */
-  catchupTicks: number
+  /** 一阶时间常数（ms），积压按 e^(-t/τ) 衰减。 */
+  maxLatencyMs?: number
+  /** 一帧最多新增几个码点。 */
+  maxStepPerFrame?: number
+  /** 目标文本中已定稿的码点数（前缀），这部分直接落屏。 */
+  settled?: number
+  /** 上一帧没花完的零头（码点，0~1），由调用方保存并回传。 */
+  carry?: number
 }
 
 export interface DraftFrame {
@@ -26,26 +39,40 @@ export interface DraftFrame {
   text: string
   /** 是否已经推进到目标文本（调用方据此停表）。 */
   done: boolean
+  /** 本帧没花完的零头，下一帧继续用。 */
+  carry: number
+}
+
+function sanitize(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/** UTF-16 下标换算成码点下标，并保证不把代理对切成半个。 */
+export function utf16ToCodePoints(text: string, units: number): number {
+  const safe = Number.isFinite(units) ? Math.max(0, Math.min(Math.trunc(units), text.length)) : 0
+  if (safe > 0 && safe < text.length) {
+    const prev = text.charCodeAt(safe - 1)
+    const next = text.charCodeAt(safe)
+    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      return Array.from(text.slice(0, safe - 1)).length
+    }
+  }
+  return Array.from(text.slice(0, safe)).length
 }
 
 /**
- * 忽略大小写的公共前缀长度。
+ * 忽略大小写的公共前缀长度（码点数）。
  * ASR 定稿常常只是把 i 改成 I、把逗号改成句号；这种差异不该让整段字重新出。
  */
 export function commonPrefixLen(a: string, b: string): number {
-  const n = Math.min(a.length, b.length)
+  const left = Array.from(a)
+  const right = Array.from(b)
+  const n = Math.min(left.length, right.length)
   let i = 0
-  while (i < n && a[i].toLowerCase() === b[i].toLowerCase()) i++
+  while (i < n && left[i].toLowerCase() === right[i].toLowerCase()) i++
   return i
 }
 
-/**
- * 画面上的下一帧。
- *
- * 追加和回改走同一条路径：都从公共前缀往后推步长。
- * 这样回改是一帧换掉旧尾巴，而不是「先退到前缀（这一帧整段变短/消失），再逐字重打」——
- * 后者在肉眼上就是一次闪烁，也是 C（回改闪烁）真正要消灭的东西。
- */
 /** 未定稿尾词的上限（码点）：没有定稿信号时，最多只把最后这么多字标成"还在变"。 */
 export const DRAFT_TAIL_MAX = 18
 
@@ -83,16 +110,7 @@ export function composeDraft(committed: string, draft: string): DraftState {
  * 边界落在高低代理之间时，整个代理对归尾词——宁可少标一个"已定稿"，也不画出半个字符。
  */
 function toCodePointBoundary(text: string, confirmedChars: number): number {
-  const units = Number.isFinite(confirmedChars)
-    ? Math.max(0, Math.min(Math.trunc(confirmedChars), text.length))
-    : 0
-  if (units > 0 && units < text.length) {
-    const prev = text.charCodeAt(units - 1)
-    const next = text.charCodeAt(units)
-    const isPair = prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
-    if (isPair) return Array.from(text.slice(0, units - 1)).length
-  }
-  return Array.from(text.slice(0, units)).length
+  return utf16ToCodePoints(text, confirmedChars)
 }
 
 /**
@@ -129,21 +147,53 @@ export function splitDraftTail(text: string, confirmedChars?: number): [string, 
   return [chars.slice(0, cut).join(''), chars.slice(cut).join('')]
 }
 
-export function nextDraftFrame(shown: string, target: string, opts: DraftFrameOptions): DraftFrame {
-  if (shown === target) return { text: shown, done: true }
+/**
+ * 画面上的下一帧。
+ *
+ * 追加分支按比例出字；修正分支原子落屏；已定稿前缀直接出现。
+ * 无定时器、无 React：dt 与 carry 由调用方给，纯函数可测。
+ */
+export function advanceDraft(
+  shown: string,
+  target: string,
+  elapsedMs: number,
+  options: DraftFrameOptions = {},
+): DraftFrame {
+  if (shown === target) return { text: target, done: true, carry: 0 }
 
-  const maxStep = Math.max(1, Math.floor(opts.maxStep))
-  const catchupTicks = Math.max(1, Math.floor(opts.catchupTicks))
+  const tau = Math.max(50, Math.min(2000, sanitize(options.maxLatencyMs, DEFAULT_MAX_LATENCY_MS)))
+  const maxStep = Math.max(1, Math.trunc(sanitize(options.maxStepPerFrame, DEFAULT_MAX_STEP)))
+  const carry = Math.max(0, Math.min(1, sanitize(options.carry, 0)))
 
-  const base = Math.min(commonPrefixLen(shown, target), shown.length)
+  const shownChars = Array.from(shown)
+  const targetChars = Array.from(target)
+  const base = Math.min(commonPrefixLen(shown, target), shownChars.length)
 
   // 修正：一次性换掉整段。这类差异是"旧结果错了"（补冠词、补标点、改词序），不是"还没说完"。
   // 截尾再逐字重打会让已经读过的词消失一两帧——那正是回改闪烁本身。
-  // 追加才做动画，修正就直接落屏：语义上诚实，观感上没有"消失-重打"。
-  if (base < shown.length) return { text: target, done: true }
+  if (base < shownChars.length) return { text: target, done: true, carry: 0 }
 
-  const backlog = target.length - base
-  const step = Math.min(maxStep, Math.max(1, Math.ceil(backlog / catchupTicks)))
-  const text = target.slice(0, base + step)
-  return { text, done: text === target }
+  // 已定稿前缀直接落屏：服务端已经确认的事实，不表演成打字。
+  const settled = Math.max(0, Math.trunc(sanitize(options.settled, 0)))
+  const floor = Math.max(base, Math.min(settled, targetChars.length))
+  const remaining = targetChars.length - floor
+  if (remaining === 0) return { text: target, done: true, carry: 0 }
+
+  const dt = Math.max(0, Math.min(MAX_FRAME_MS, sanitize(elapsedMs, 0)))
+  if (dt <= 0) return { text: shown, done: false, carry }
+
+  const raw = (remaining * dt) / tau + carry
+  const budget = Math.floor(raw)
+  const step = Math.min(budget, maxStep, remaining)
+  if (step <= 0) {
+    // 没有预算时，已定稿前缀仍要落屏：那是事实，不该等"攒够一个字"。
+    const settledText = targetChars.slice(0, floor).join('')
+    return { text: settledText, done: false, carry: raw }
+  }
+
+  const text = targetChars.slice(0, floor + step).join('')
+  const done = floor + step >= targetChars.length
+  // 被 maxStep 截断的额度不再累积，否则会越攒越大、下次一口气突进。
+  const nextCarry = done ? 0 : Math.min(1, raw - step)
+  return { text, done, carry: nextCarry }
 }

@@ -136,7 +136,7 @@ export function TypingBubble({ label }: { label?: string }) {
  * 这里只负责把「稳定前缀 / 未定稿尾词 / 光标」画出来。
  */
 function DraftText({ text, confirmedChars }: { text: string; confirmedChars?: number }) {
-  const shown = useDraftReveal(text)
+  const shown = useDraftReveal(text, { confirmedChars })
   const [stable, tail] = splitDraftTail(shown, confirmedChars)
   return (
     <p className="leading-relaxed whitespace-pre-wrap break-words text-gray-900">
