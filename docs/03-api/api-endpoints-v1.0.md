@@ -856,14 +856,17 @@ interface TranslateRequest {
 | Azure 分段 1200ms + final 后 800ms | ❌ 提前 2.1s | ❌ 提前 3.0s | ❌ 提前 3.1s | 8/13 | — |
 | Azure 分段 2000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 1.2s |
 | Azure 分段 3000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 2.3s |
-| **Azure 900ms 出字 + 静音 1600ms 收尾（当前）** | ✅ | ✅ | ✅ | **13/13** | **1.0s** |
+| Azure 900ms 出字 + 静音 1600ms 收尾（旧） | ✅ | ✅ | ✅ | **13/13** | **1.0s** |
+| **Azure 900ms 出字 + 静音 1000ms / 句末标点 600ms（当前）** | ✅ | ✅ | ✅ | **13/13** | **0.6~1.0s** |
 
 参数与职责（当前采用，见 `src/hooks/useSpeechRecognition.ts`）：
 
 | 参数 | 当前值 | 职责 |
 |------|--------|------|
 | `asrEndpointMs` | 900 | 透传为 `segmentationMs`，只决定 Azure 多快给定分段 `final`（出字节奏） |
-| `silenceTimeout` | 1600 | 采集端判定麦克风静音后，等多久把这一轮交给业务层（收尾权威） |
+| `silenceTimeout` | 1000 | 采集端判定麦克风静音后，等多久把这一轮交给业务层（无句末标点，可能只是换气） |
+| `sentenceSilenceTimeout` | 600 | 文本已以 `.!?。！？…` 收尾时的收尾窗口：标点就是"说完了"的信号 |
+| 主动停止宽限 | 250 | 用户点停止后不等服务端端点检测（实测约 1.4s），本地用已有 final+半句定稿 |
 
 为什么不能用 Azure 单独收尾：句中的自然停顿（0.4~0.7s）与「说完了」在 Azure 的端点检测里是同一个信号，阈值开到 1200ms 仍会在句中切段；要避免误切必须开到 2000ms 以上，代价是用户停下后要等 2s 才出 `final`、再 +800ms 才定稿。
 
@@ -1218,6 +1221,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.7 | 2026-12-11 | 收尾延迟下调：`silenceTimeout` 1600→1000，新增 `sentenceSilenceTimeout` 600（句末标点即视为说完），主动停止改为 250ms 宽限后本地定稿；实测停止→出消息 1421ms→330ms | AI |
 | v2.6 | 2026-12-11 | `open-test/audio/[id]` 补 Range 语义（单区间 206 / 不可满足 416 / 语法非法与多段忽略回 200）、`Accept-Ranges`、`Cache-Control: private, max-age=86400, immutable`、`Content-Disposition: inline`、id 白名单 `^[0-9]+_[0-9]+$`；解析收敛到 `src/lib/audio-range.ts`（`parseByteRange`），404/416 一律 `no-store`；注明本地 `tmpdir()` 在多实例部署下的 404 边界 | AI |
 | v2.5 | 2026-12-09 | `open-test/speech` 补 `difficultyLevel` 参数（三档、默认 medium）、`INVALID_DIFFICULTY` / `EMPTY_TEXT` 错误码与「不得用 `as` 强转绕归一」的说明；`ai-dialogue` 的 `conversationHistory` 明确线上协议用 `role: 'ai'`、界面用 `'assistant'`，转换只在 `goalDialogueTransport` | AI |
 | v2.4 | 2026-12-09 | 新增「收尾策略」章：Azure 分段只负责出字，一轮收尾改由采集端静音判定（900ms + 1600ms），附 A/B 实测数据 | AI |

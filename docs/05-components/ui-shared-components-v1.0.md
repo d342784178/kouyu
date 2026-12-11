@@ -719,9 +719,11 @@ export interface UseSpeechRecognitionOptions {
   onResult: (transcript: string) => void
   onError?: (error: string) => void
   lang?: string
-  /** 收尾窗口（毫秒），默认 800：ASR 判完一句后，再等多久没有下一句就认为这轮说完了 */
+  /** 收尾窗口（毫秒），默认 1000：没有句末标点时，静音多久认为这一轮说完了（可能只是换气） */
   silenceTimeout?: number
-  /** 云端 ASR 自身的断句阈值（毫秒），默认 400，直传 Speech_SegmentationSilenceTimeoutMs */
+  /** 已以句末标点收尾时的收尾窗口（毫秒），默认 600：标点本身就是"说完了"的信号 */
+  sentenceSilenceTimeout?: number
+  /** 云端 ASR 自身的断句阈值（毫秒），默认 900，直传 Speech_SegmentationSilenceTimeoutMs */
   asrEndpointMs?: number
   maxRecordingTime?: number
   /** 是否启用发音评估模式 */
@@ -1579,6 +1581,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.18 | 2026-12-11 | 收尾延迟两档：`sentenceSilenceTimeout`（默认 600ms）用于文本已带句末标点的情况，`silenceTimeout` 默认由 1600 降到 1000ms（无标点时可能只是换气）；用户主动点停止不再等服务端端点检测，`commitNowRef` 留 250ms 宽限就本地定稿。实测停止→出消息 1421ms → 330ms，自动收尾约 1.0s | AI |
 | v1.17 | 2026-12-11 | 流式光标改版：`ChatBubble` 新增 `trailing`（与正文同一行盒），光标由 2px 硬闪竖线改为 4px 圆角方块 + `animate-caret` 呼吸（CSS 里显式降级 `prefers-reduced-motion`）；单句分析收敛到唯一判据 `hasUsableAnalysis`，状态映射、弹层入口、报告过滤与 `decideAnalysis` 同源，`evaluated === false` 显示「分析失败，重试」而不是停在 `?`；自动重试只针对请求失败（`null`），定时器可取消、卸载即清 | AI |
 | v1.16 | 2026-12-11 | 草稿出字改为「比例式时间预算」：删除 `nextDraftFrame`（按帧固定步长 + 按积压放大），L0 新增 `advanceDraft(shown, target, elapsedMs, { maxLatencyMs, maxStepPerFrame, settled, carry })`，每帧推进 `floor(剩余码点 × dt/τ + carry)`，τ 默认 350ms；`carry` 让「每帧不足一个字」也能连续推进，`settled`（已定稿前缀）直接落屏，`dt<=0` 不推进、单帧上限 6 码点、全程按码点（代理对不切半）；`useDraftReveal` 接收 `confirmedChars` 并在内部换算，时钟状态（shown/carry/last）放 ref，effect 依赖补 `settled`。根因：实测 800ms 上传下 DOM 变化 53 次/12s（median 34ms、p90 634ms、max 2051ms、>700ms 停滞 4 次），说明逐字已在动、冻的是「事件之间」——问题不是帧率，而是出字节奏绑在事件到达上 | AI |
 | v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |

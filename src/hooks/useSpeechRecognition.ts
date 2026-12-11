@@ -7,16 +7,35 @@ import { startStreamAsr, pcmBytesToWav, pcmBytesToBlob, type StreamAsrSession } 
 import { detectAsrCapability, getSpeechRecognitionCtor, type AsrCapability } from '@/lib/scene-learning/asr-capability'
 import { composeDraft, type DraftState } from '@/lib/chat/draft-reveal'
 
+/**
+ * 句末标点：出现它就说明"这一句说完了"，收尾窗口可以缩短到 sentenceSilenceTimeout。
+ * 引号/括号收尾也认——ASR 有时把标点包在引号里。
+ */
+const TURN_SENTENCE_END = /[.!?。！？…]["')\]]?\s*$/
+
+/**
+ * 用户主动点停止后的定稿宽限（毫秒）。
+ * 不再等服务端跑完端点检测（实测约 1.4s）：手上的 final + 半句已经是用户说的内容，
+ * 留 250ms 只是给"最后一个分片刚发出的 final"一个到达机会。
+ */
+const STOP_COMMIT_GRACE_MS = 250
+
 export interface UseSpeechRecognitionOptions {
   onResult: (transcript: string) => void
   onError?: (error: string) => void
   lang?: string
   /**
-   * 收尾窗口（毫秒），默认 800。
+   * 收尾窗口（毫秒），默认 1000。没有句末标点时用它——用户可能只是换气、还没说完。
    * 句子边界由 ASR 判定；这个值只决定"ASR 判完一句后，再等多久没有下一句就认为这轮说完了"。
    * 注意与 asrEndpointMs 分开：同一个值同时驱动两套检测会让用户说完后白等两遍。
    */
   silenceTimeout?: number
+  /**
+   * 文本已以句末标点收尾时的收尾窗口（毫秒），默认 600。
+   * 标点就是"这句话说完了"的现成信号：这时用户停顿通常不是在换气，没必要等满 silenceTimeout。
+   * 取 600 而不是 0：给最后一个字的尾部音与 ASR 的 final 留出到达时间。
+   */
+  sentenceSilenceTimeout?: number
   /**
    * 云端 ASR 自身的断句阈值（毫秒），默认 400。
    * 直传 Speech_SegmentationSilenceTimeoutMs：静音多久算一句话说完。
@@ -190,7 +209,8 @@ export function useSpeechRecognition({
   onResult,
   onError,
   lang = 'en-US',
-  silenceTimeout = 1600,
+  silenceTimeout = 1000,
+  sentenceSilenceTimeout = 600,
   asrEndpointMs = 900,
   maxRecordingTime = 30000,
   enablePronunciationAssessment = false,
@@ -258,6 +278,9 @@ export function useSpeechRecognition({
   // 收尾窗口：从「麦克风真正静下来」开始计时，窗口内又开口就作废。
   // 计时起点必须是采集端的静音判定，不能是 ASR 的 final——见 onVoiceActivity 的说明。
   const finalSilenceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 当前流式会话的"立刻定稿"入口：用户主动停止时不必等服务端跑完端点检测。
+  // 由 startStreamingRecording 在定义 commitStreaming 后写入，cleanup 统一置空。
+  const commitNowRef = useRef<(() => void) | null>(null)
   // 当前是否有人在说话（逐帧 RMS，来自采集端）。收尾计时的唯一依据。
   const voiceActiveRef = useRef(false)
   const onResultRef = useRef(onResult)
@@ -386,7 +409,7 @@ export function useSpeechRecognition({
           try {
             recognition.stop()
           } catch (_) {}
-        }, silenceTimeout)
+        }, TURN_SENTENCE_END.test(finalText.trim()) ? sentenceSilenceTimeout : silenceTimeout)
       }
     }
 
@@ -604,6 +627,7 @@ export function useSpeechRecognition({
       clearTimeout(finalSilenceRef.current)
       finalSilenceRef.current = null
     }
+    commitNowRef.current = null
     
     setAudioLevel(0)
   }, [])
@@ -1014,10 +1038,16 @@ export function useSpeechRecognition({
           finalSilenceRef.current = null
         }
       }
-      /** 从此刻起等 silenceTimeout；期间任何新话音都会把它作废（见 onVoiceActivity）。 */
+      /**
+       * 从此刻起等收尾窗口；期间任何新话音都会把它作废（见 onVoiceActivity）。
+       * 窗口长度分两档：已经以句末标点收尾就是"说完了"，等 sentenceSilenceTimeout（600ms）；
+       * 没有标点则可能只是换气，按 silenceTimeout（1000ms）留足余地。
+       */
       const armTurnTimer = () => {
         cancelTurnTimer()
-        finalSilenceRef.current = setTimeout(() => commitStreaming(), silenceTimeout)
+        const text = finalTranscriptRef.current.trim()
+        const delay = TURN_SENTENCE_END.test(text) ? sentenceSilenceTimeout : silenceTimeout
+        finalSilenceRef.current = setTimeout(() => commitStreaming(), delay)
       }
 
       // 本会话的收尾出口。定时器与音频会话的释放都交给 cleanup()（它幂等地做同一批事），
@@ -1025,6 +1055,7 @@ export function useSpeechRecognition({
       // stop 还要把残留分片发完并等 done，而走到 finish 时这一轮已经定稿，继续上传只是浪费。
       const finish = () => {
         if (!isCurrent()) return
+        commitNowRef.current = null
         activeSessionRef.current = 0
         setIsRecognizing(false)
         setIsRecording(false)
@@ -1071,6 +1102,8 @@ export function useSpeechRecognition({
         onResultRef.current(trimmed)
         finish()
       }
+      // 主动停止时走这里：不必等服务端跑完端点检测（实测约 1.4s）。
+      commitNowRef.current = commitStreaming
 
       const session: StreamAsrSession = await startStreamAsr(stream, {
         lang,
@@ -1222,6 +1255,16 @@ export function useSpeechRecognition({
       // 只关上传流；服务端仍会用剩余音频跑完端点检测，final / done 照常回来。
       // 不置空 streamAsrRef：commitStreaming 还要靠它取整段 PCM。
       if (streamAsrRef.current) streamAsrRef.current.stop()
+      // 主动停止 = 用户已经决定"说完了"，不必等服务端端点检测：留一个很短的宽限就定稿。
+      // 宽限内如果 onDone 先到，它会照常提交；commitStreaming 幂等，第二次进来文本已清空。
+      const commitNow = commitNowRef.current
+      if (commitNow) {
+        if (finalSilenceRef.current) clearTimeout(finalSilenceRef.current)
+        finalSilenceRef.current = setTimeout(() => {
+          finalSilenceRef.current = null
+          commitNow()
+        }, STOP_COMMIT_GRACE_MS)
+      }
       // 采集即刻停止：commitStreaming 用的是已经攒下的 PCM，不需要麦克风继续开着。
       // 不在这里关轨道的话，用户停止后麦克风要一直开到 final 回来（弱网可达数秒），
       // 这段时间里"停→立刻重开"会出现两个麦克风同时占用。
