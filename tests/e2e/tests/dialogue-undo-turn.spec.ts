@@ -320,14 +320,6 @@ async function undoLastTurn(page: Page) {
   await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
 }
 
-/** 撤销到第 turnIndex 轮（1 起）：点那一轮的入口并确认。 */
-async function undoTurn(page: Page, turnIndex: number) {
-  await undoEntryForTurn(page, turnIndex).click()
-  await expect(page.getByRole('dialog', { name: /撤销/ })).toBeVisible({ timeout: 5000 })
-  await page.getByTestId('undo-turn-confirm').click()
-  await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
-}
-
 /** 练习页跑到轮次上限（默认 7），用于完成态/报告锁定两条用例。 */
 async function playToRoundLimit(page: Page) {
   for (const round of PRACTICE_ROUNDS) {
@@ -868,6 +860,62 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     expect(history.some((m) => m.text === 'Iced please')).toBe(false)
     expect(history.some((m) => m.text === 'Okay, please go on.')).toBe(false)
     expect(sent.body.turnCount).toBe(1)
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(2)
+  })
+
+  test('[20] 失败轮夹在中间时，确认层必须按「用户开口次数」报删除量（F-02）', async ({ page }) => {
+    // 第 2 次调用失败：第 1 轮成功、第 2 轮走兜底、第 3 轮再成功。
+    // 此时成功轮数（协议 turnCount）= 2，而用户一共开口 3 次——界面坐标是后者。
+    await mockLearnPage(page, { aiDialogue: aiDialogueHandler({ failOnCall: 2 }) })
+    await enterAiDialogue(page)
+    await expect(page.getByText('Hi! What can I get for you?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Hot please')
+    await expect(page.getByText(FALLBACK_LINE)).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Iced please')
+    await expect(page.getByText('Okay, please go on.')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(3)
+
+    await undoEntryForTurn(page, 2).click()
+    // 点第 2 轮会连同第 3 轮一起消失（共 2 轮）。若拿成功轮数算，这里只会算出 1，
+    // 标题退化成「撤销上一轮？」，而实际删的是 2 轮——就是一次没预告的意外删除。
+    await expect(page.getByRole('heading', { name: '撤销到第 2 轮？' })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByText(/删除这一轮及之后共 2 轮/)).toBeVisible()
+    await page.getByTestId('undo-turn-confirm').click()
+    await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销到第 2 轮', { timeout: 5000 })
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
+    await expect(page.getByText(FALLBACK_LINE)).toHaveCount(0)
+    await expect(page.getByText('Okay, please go on.')).toHaveCount(0)
+  })
+
+  test('[20b] 摘要卡的撤销落在最后一句，不能被失败轮顶偏（F-01）', async ({ page }) => {
+    // 第 1 轮成功、第 2 轮失败（兜底）、第 3 轮成功且达成目标 → 摘要卡接管输入区。
+    // 摘要卡只能撤最后一轮（它没有「点了哪条气泡」的信号），落点必须是「最后一轮」。
+    await mockLearnPage(page, {
+      aiDialogue: aiDialogueHandler({ failOnCall: 2, completeOnSecond: true }),
+    })
+    await enterAiDialogue(page)
+    await expect(page.getByText('Hi! What can I get for you?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Hot please')
+    await expect(page.getByText(FALLBACK_LINE)).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Hot please')
+    await expect(page.getByText('Great, one hot coffee coming up.')).toBeVisible({ timeout: 10000 })
+    // 完成态下气泡不挂入口（输入区已被摘要替换），页面上唯一的入口在摘要卡里。
+    await expect(page.getByRole('button', { name: '查看详细反馈' })).toBeVisible({ timeout: 8000 })
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
+
+    await page.getByTestId('undo-turn-trigger').click()
+    // 只删最后一句：用成功轮数当坐标会算成第 2 轮，把兜底那一轮也一起删掉。
+    await expect(page.getByRole('heading', { name: '撤销上一轮？' })).toBeVisible({ timeout: 5000 })
+    await page.getByTestId('undo-turn-confirm').click()
+    await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销上一轮', { timeout: 5000 })
+    // 第 3 轮消失，第 1、2 轮（含兜底）仍在。
+    await expect(page.getByText('Great, one hot coffee coming up.')).toHaveCount(0)
+    await expect(page.getByText(FALLBACK_LINE)).toHaveCount(1)
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible()
     await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(2)
   })
 

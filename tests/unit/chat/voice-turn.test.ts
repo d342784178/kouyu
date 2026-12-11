@@ -126,12 +126,20 @@ describe('VoiceTurnBuffer.discard / discardPending', () => {
     expect(buffer.bindPending('m1')).toBeNull()
   })
 
-  it('practice 语义：按 transcript 丢弃后，同句下一轮取不到旧音频（不串音）', () => {
+  it('同文本两轮：键是消息 id，所以丢一轮不会误删另一轮的在用录音', () => {
+    // 这就是 v1.28 把练习页从 'transcript' 改成 'pending' + bindPending 的原因。
+    // 按文本归档时两条同文本轮次写同一个键，撤销其中一轮会把另一轮的音频一起删掉，
+    // 评估侧只看到 take() 返回 undefined，静默跳过——没有任何报错。
     const buffer = createVoiceTurnBuffer()
-    buffer.capture(audio(16000), 'same sentence')
-    buffer.discard('same sentence')
-    buffer.capture(audio(48000), 'same sentence')
-    expect(buffer.take('same sentence')?.sampleRate).toBe(48000)
+    const first = buffer.bindPending.bind(buffer)
+    buffer.capture(audio(16000))
+    expect(first('msg_1')?.sampleRate).toBe(16000)
+    buffer.capture(audio(48000))
+    expect(first('msg_2')?.sampleRate).toBe(48000)
+    expect(buffer.size()).toBe(2)
+
+    buffer.discard('msg_1')
+    expect(buffer.take('msg_2')?.sampleRate).toBe(48000)
   })
 
   it('AI 语义：按 userMessageId 丢弃；pending 未 bind 时先 discardPending', () => {

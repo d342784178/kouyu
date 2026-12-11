@@ -266,10 +266,6 @@ export default function ChatPage() {
     isSubmittingRef.current = true
     const userText = transcript
     try {
-      // 该句若有语音捕获，异步补做发音评估（自对齐）。
-      // 键就是识别文本本身——此刻还没有消息 id；取用即删保证只评估一次。
-      const pronunciationPromise = voice.assessOnce(userText, { transcript: userText })
-
       const userMessage: ConversationMessage = {
         id: newMessageId(),
         role: 'user',
@@ -281,9 +277,18 @@ export default function ChatPage() {
       try {
         appendUser(userMessage)
       } catch {
+        // 这一轮没进真源：音频若留在 pending，会被下一轮的 bindPending 认领，
+        // 表现为「我说的上一句，评估的却是另一次录音」。
+        voice.captured.discardPending()
         setIsRoundLimitReached(true)
         return
       }
+      // 音频归属：识别回调先给音频、后给定稿文本，这里钉到刚建好的消息 id 上。
+      // 不给键时音频留在 pending；appending 之后立刻 bind，避免两条同文本的轮次
+      // 在同一个 Map 键上互相覆盖（那是按文本归档的老毛病）。
+      voice.captured.bindPending(userMessage.id)
+      // 该句若有语音捕获，异步补做发音评估（自对齐）；取用即删保证只评估一次。
+      const pronunciationPromise = voice.assessOnce(userMessage.id, { transcript: userText })
       const nextRound = conversation.snapshot().round
       if (nextRound >= maxRounds) setIsRoundLimitReached(true)
 
@@ -392,6 +397,9 @@ export default function ChatPage() {
       callActive: ACTIVE_STATES.has(voiceCall.state) || voiceCall.state === 'suspended',
       reportLocked: status === 'completed' || showAnalysis,
       undoing,
+      // 练习页没有覆盖账本：store 是唯一真源，round 与消息都从它派生，
+      // 不存在「账本比消息多一条」这种错位形态。AI 页那边要全量对齐，
+      // 是因为消息与账本分属两份真源。置 false 是结论，不是漏写。
       inconsistent: false,
     })
 
@@ -413,12 +421,9 @@ export default function ChatPage() {
     try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
     try {
       voiceBufferRef.current?.discardPending()
-      // practice 的缓冲键是转写文本（写入时还没有消息 id），所以多轮撤销要逐轮
-      // 按被删用户消息的文本丢——否则前面几轮的待评估音频会留在缓冲里，
-      // 下一次发音评估可能取到已撤销那句的录音。
-      for (const message of removed.removed) {
-        if (message.role === 'user') voiceBufferRef.current?.discard(message.content)
-      }
+      // 缓冲键是消息 id（与 AI 页同一口径），所以多轮撤销按被删消息逐条丢。
+      // 按转写文本丢的话，两条同文本的轮次会互相误删在用录音——评估静默拿不到音频。
+      for (const id of removedIds) voiceBufferRef.current?.discard(id)
     } catch (err) { console.warn('[undo] discard 失败:', err) }
 
     // 这三步都是界面态（无派生写回），失败只记日志：真源已删，抛错会让调用方
@@ -434,18 +439,7 @@ export default function ChatPage() {
     const snapshot: UndoSnapshot = {
       turnIndex,
       removedTurnCount: removed.removed.filter((m) => m.role === 'user').length,
-      userMessageId: removed.user.id,
-      assistantMessageId: removed.assistant?.id,
       userText: removed.user.content,
-      assistantText: removed.assistant?.content.trim()
-        ? removed.assistant.content
-        : EMPTY_ASSISTANT_TEXT,
-      removedMessageIds: removedIds,
-      captureKey: removed.user.content,
-      captureScope: 'transcript',
-      hadRecording: Boolean(removed.user.recordingUrl),
-      hadAnalysis: removed.removed.some((m) => Boolean(m.utteranceAnalysis || m.isAnalyzing)),
-      hadAudio: removed.removed.some((m) => Boolean(m.audioUrl || m.audioUrls?.length)),
     }
     try {
       const token = (prefillTokenRef.current += 1)
@@ -499,7 +493,10 @@ export default function ChatPage() {
     startRecording: hookStartRecording,
     stopRecording: hookStopRecording,
   } = useVoiceTurn({
-    captureKey: 'transcript',
+    // 与 AI 页同一口径：音频先到、消息后建，由页面 bindPending 钉到消息 id。
+    // 曾经这里按识别文本归档，两条同文本的轮次会写同一个键——撤销其中一轮时
+    // 另一轮的待评估音频会被一起丢掉，且没有任何报错。
+    captureKey: 'pending',
     onTurn: (text) => { void handleVoiceInput(text) },
     onError: handleError,
     enablePronunciationAssessment: true,

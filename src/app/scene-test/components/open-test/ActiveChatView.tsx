@@ -9,7 +9,7 @@ import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/com
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
 import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
-import { buildTurnIndex, truncateByCodePoints, EMPTY_ASSISTANT_TEXT } from '@/lib/chat/undo-turn'
+import { buildTurnIndex, findTurnAt, previewUndoTurn } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
@@ -104,24 +104,18 @@ export default function ActiveChatView({
   const totalTurns = turnIndexByUserMessage.size
 
   /**
-   * 某一轮的确认层预览：这条用户消息 + 它的 AI 回复（与 L0 previewUndoTurn 同截断口径）。
-   * 不能复用 undoPreview（那是「最后一轮」的缓存），多入口后每条气泡各看各的。
+   * 某一轮的确认层预览：这条用户消息 + 它的 AI 回复。
+   *
+   * 定位 assistant 的规则在 L0（findTurnAt），这里不重写一遍——视图自己找「本轮
+   * 区间里的第一条 assistant」，一旦哪天 L0 改成「取最后一条」或要处理连续
+   * assistant，两处就会分叉，表现为「弹层预览的是另一句」。
    */
   const previewUndoTurnFor = useCallback(
     (message: UiMessage) => {
       const turnIndex = turnIndexByUserMessage.get(message.id)
       if (!turnIndex) return null
-      const userTurns = uiMessages.filter((m) => m.role === 'user')
-      const nextUser = userTurns[turnIndex]
-      const start = uiMessages.findIndex((m) => m.id === message.id)
-      const end = nextUser ? uiMessages.findIndex((m) => m.id === nextUser.id) : uiMessages.length
-      const assistant = uiMessages.slice(start + 1, end).find((m) => m.role === 'assistant')
-      return {
-        userText: truncateByCodePoints(message.text),
-        assistantText: assistant?.text.trim()
-          ? truncateByCodePoints(assistant.text)
-          : EMPTY_ASSISTANT_TEXT,
-      }
+      const turn = findTurnAt(uiMessages, turnIndex)
+      return previewUndoTurn(turn ? { ...turn, user: message } : { user: message })
     },
     [turnIndexByUserMessage, uiMessages],
   )

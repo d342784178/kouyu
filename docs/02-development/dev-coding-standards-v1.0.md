@@ -1,6 +1,6 @@
 # 语习集 - 编码规范
 
-> 版本: v1.4
+> 版本: v1.5
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 15分钟
@@ -122,11 +122,11 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 1. **回退必须经能力层，页面不得自己拼删除逻辑**。删除一轮 = 消息 + 覆盖账本 + 分析 + 译文 + 音频 + 语音缓冲 + 轮次派生量，任何一处漏删都会留下「屏幕没了、真源还在」的半状态。统一入口：`src/lib/chat/undo-turn.ts`（切分/可撤销性）、`useCoverageLedger.truncateTo/restoreTruncated`、`ConversationStore.removeFromTurn`；页面只写适配器（prepare/commit/cleanup 三阶段），不直接 `slice` 真源数组。
 
-   **一个动作只留一个原语**：撤销最后一轮与撤销第 k 轮是同一件事（k = 末轮），所以 L0/L1 只提供 `splitAtTurn` / `truncateCoverageTo` / `removeFromTurn`。曾经并存 `splitLastTurn`（L0 仍保留给「预览末轮」这类只读场景）、`popCoverageTurn`、`dropLastTurn`、`removeLastTurn`——一旦两套入口同时存在，末轮路径会慢慢长出与任意轮路径不同的分支（本轮就因为 `dropLastTurn` 只弹一条，导致多轮回滚需要另写 `restoreTruncated`）。写新代码时不要为了「看起来只删一轮」去调单轮版本。
+   **一个动作只留一个原语**：撤销最后一轮与撤销第 k 轮是同一件事（k = 末轮），所以 L0/L1 只提供 `splitAtTurn` / `truncateCoverageTo` / `removeFromTurn`。曾经并存 `splitLastTurn`、`findLastTurn`、`popCoverageTurn`、`dropLastTurn`、`removeLastTurn`——一旦两套入口同时存在，末轮路径就会慢慢长出与任意轮路径不同的分支（本轮就因为 `dropLastTurn` 只弹一条，导致多轮回滚需要另写 `restoreTruncated`；`splitLastTurn` 更是在 regenerate 回滚里留下了第二条消息写路径）。**v1.28 已全部删除**，末轮一律写成 `splitAtTurn(messages, countUserTurns(messages))`。写新代码时不要为了「看起来只删一轮」再造单轮版本。
 
    **多轮截断是「整段」而不是「逐条」**：删 N 轮只提供一组接口（`splitAtTurn` / `truncateCoverageTo` / `removeFromTurn`），页面不得循环调用单轮版本。原因：一次 commit 一次 emit 保证订阅者看不到中间态；如果循环删，第二轮删失败就留下「消息删了 1 轮、账本删了 2 轮」的分叉，且每一步都通知了一次 UI。回滚同理——多轮的回滚形态只有「把 removed 整体放回」（`restoreTruncated`），因为任何部分恢复在任何调用方眼里都是账本比消息多几条。
 
-   **被删轮次的集合必须逐项清理**：分析/译文按消息 id 批量 invalidate；语音缓冲在 AI 页按消息 id、在练习页按**转写文本**（写入时尚无 id）逐条 discard——只 `discard(最后一轮)` 会把前面几轮的待评估音频留在缓冲里，下次发音评估可能取到已撤销那句的录音。
+   **被删轮次的集合必须逐项清理**：分析/译文按消息 id 批量 invalidate；语音缓冲两页都按**消息 id** 逐条 discard（练习页原先按转写文本，v1.28 改为 `captureKey: 'pending'` + `bindPending(userMessage.id)`——按文本归档会让两条同文本轮次共用一个键，撤销其中一轮时把另一轮在用录音一起删掉，且 `take` 只返回 undefined，不报错）。只 `discard(最后一轮)` 会把前面几轮的待评估音频留在缓冲里，下次发音评估可能取到已撤销那句的录音。
 2. **「写 A 必须同时恢复 B」要写成原子函数，不要写成两条顺序语句**。撤销就是典型：消息回写失败时必须恢复账本，否则「屏幕 N、账本 N-1」且无界面可自愈。把这类成对约束收进 L0（如 `swapMessagesWithRollback`，恢复动作放在 `finally`），页面只提供写入口与日志；顺序语句一旦中间抛错，后半句就没有任何机制保证执行。
 3. **页面不得直接 slice messages**。改消息的唯一通道是 `setMessages`/`patchMessage` 与 store 的原子方法；直接改数组会绕过账本校验，导致下一轮请求的覆盖证据与屏幕不一致。
 4. **晚到的异步结果必须带身份守卫**。分析、翻译、TTS 分段、发音评估的写回一律带消息 id，或带代际令牌（`speechEpoch` / `isDead`）；只要「这一轮已经不在真源里」，写回就必须丢弃，而不是盖到新轮次上。
@@ -134,6 +134,8 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 **派生量只能从剩余记录重建，不能做减法**：轮次、覆盖率、完成态都是重放结果，撤销后按剩余记录从零重算（`rebuildCoverageLedger`），不要写 `turnCount -= 1`。任意轮次截断同样走重放（`truncateCoverageTo` 保留前 k-1 条后调 `rebuildCoverageLedger`），这也是「支持任意轮次」几乎零成本的原因。
 
 **轮次坐标只有一份**：`buildTurnIndex(messages)` 是 user 消息 id → 轮次号的唯一来源，两页共用。页面里不要各写一遍计数循环——AI 页数 `messages`、练习页数 `uiMessages`，口径一旦不同源，同一个「撤销」按钮在两页撤掉的就是不同轮。同理，气泡上的入口按轮次号（`targetTurn`）而不是「是不是最后一条」决定行为，否则「最后一条」这个判定会随渲染顺序漂移。
+
+**「协议轮次」不是「界面轮次」（v1.28，一次真实缺陷）**：覆盖账本的 `turnCount` 只数 `outcome === 'success'` 的记录（它是发给服务端的协议字段）；界面上的「第几轮」是「第几条 user 消息」，含 failed/aborted。两者只在「一轮都没失败」时相等。用协议字段当界面坐标的后果是可复现的：「第 2 轮失败、第 3 轮成功」时，摘要卡的撤销会从第 1 轮开始删（多删一轮），气泡的 `removingTurns` 会算成 1（确认层少报删除量）。规则：凡是拼进 `splitAtTurn` 的 `turnIndex`、`UndoLastTurnControl` 的 `targetTurn/removingTurns`、以及任何「共几轮」的文案，一律用 `buildTurnIndex(...).size` / `countUserTurns(...)`；`coverageDerived.turnCount` 只允许出现在请求体里。
 
 ---
 
@@ -463,6 +465,7 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.5 | 2026-12-11 | 补一条独立约定：「协议轮次」不是「界面轮次」。账本 `turnCount` 只数 success（发给服务端的字段），界面「第几轮」是 user 消息条数（含 failed/aborted），两者只在无失败轮时相等；混用会让撤销从错误轮次开始删。规则：进 `splitAtTurn` 的 `turnIndex`、`UndoLastTurnControl` 的 `targetTurn/removingTurns`、任何「共几轮」文案一律用 `buildTurnIndex(...).size` / `countUserTurns(...)`。同时更新两处既有约定：单轮原语清单删掉 `splitLastTurn`（已删除，末轮 = `splitAtTurn(messages, countUserTurns(messages))`）| AI |
 | v1.4 | 2026-12-11 | 「有状态回退」补任意轮次约定：多轮截断必须一次整段完成（不得循环调单轮版本，否则订阅者看到中间态、失败即分叉）、回滚形态只有「removed 整体放回」、被删轮次要逐项清理（AI 页按消息 id / 练习页按转写文本 discard 语音缓冲）；新增「轮次坐标只有一份」（`buildTurnIndex` 两页共用，入口按轮次号而非「是不是最后一条」）| AI |
 | v1.3 | 2026-12-11 | 修正回退约定的代际令牌示例：删掉已废弃的 `regenerateToken`（两页 ref 已随 R1 修复删除），只保留 `speechEpoch` / `isDead` | AI |
 | v1.2 | 2026-12-11 | 新增「有状态回退（撤销 / 重新生成）」约定：回退必须经能力层（`chat/undo-turn.ts` / `useCoverageLedger` / `ConversationStore`）、页面不得直接 slice messages、晚到异步必须带消息 id 或代际令牌；派生量只能从剩余记录重放重建、禁止减法。标注为评审约定，不进 boundary-check | AI |

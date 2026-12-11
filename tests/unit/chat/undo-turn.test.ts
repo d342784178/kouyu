@@ -8,16 +8,24 @@ import { describe, it, expect } from 'vitest'
 import {
   buildTurnIndex,
   countUserTurns,
-  findLastTurn,
   findTurnAt,
   splitAtTurn,
   previewUndoTurn,
   resolveUndoAvailability,
-  splitLastTurn,
   swapMessagesWithRollback,
   truncateByCodePoints,
   type UndoAvailabilityInput,
 } from '@/lib/chat/undo-turn'
+
+/**
+ * 「撤销最后一轮」在场上的唯一写法：末轮号 = 会话里一共几轮。
+ *
+ * 曾经 L0 有一对标了「末轮专用」的 splitLastTurn / findLastTurn，两条写路径各自
+ * 长在它们上面；删掉之后这里用这个 helper 表达同一件事——末轮不是另一种切分，
+ * 只是 turnIndex 取满。
+ */
+const splitLast = (messages: readonly UiMessage[]) =>
+  splitAtTurn(messages, countUserTurns(messages))
 import type { UiMessage } from '@/lib/chat/types'
 
 function m(id: string, role: 'user' | 'assistant', text = id): UiMessage {
@@ -35,16 +43,16 @@ const base: UndoAvailabilityInput = {
   inconsistent: false,
 }
 
-describe('findLastTurn / splitLastTurn', () => {
+describe('末轮（turnIndex = countUserTurns）', () => {
   it('只有开场白时返回 null', () => {
     const messages = [m('a0', 'assistant', 'hello')]
-    expect(findLastTurn(messages)).toBeNull()
-    expect(splitLastTurn(messages)).toBeNull()
+    expect(countUserTurns(messages)).toBe(0)
+    expect(splitLast(messages)).toBeNull()
   })
 
   it('user + assistant：removed 为两条，remaining 保留开场白', () => {
     const messages = [m('a0', 'assistant'), m('u1', 'user'), m('a1', 'assistant')]
-    const split = splitLastTurn(messages)!
+    const split = splitLast(messages)!
     expect(split.turn.user.id).toBe('u1')
     expect(split.turn.assistant?.id).toBe('a1')
     expect(split.removed.map((x) => x.id)).toEqual(['u1', 'a1'])
@@ -52,13 +60,13 @@ describe('findLastTurn / splitLastTurn', () => {
   })
 
   it('最后是 user、没有 assistant：仍可撤销，removed 只含 user', () => {
-    const split = splitLastTurn([m('a0', 'assistant'), m('u1', 'user')])!
+    const split = splitLast([m('a0', 'assistant'), m('u1', 'user')])!
     expect(split.turn.assistant).toBeUndefined()
     expect(split.removed.map((x) => x.id)).toEqual(['u1'])
   })
 
   it('尾部多个 assistant（异常形态）全部计入 removed，不留孤儿', () => {
-    const split = splitLastTurn([
+    const split = splitLast([
       m('a0', 'assistant'),
       m('u1', 'user'),
       m('a1', 'assistant'),
@@ -75,7 +83,7 @@ describe('findLastTurn / splitLastTurn', () => {
       m('u2', 'user', 'same'),
       m('a2', 'assistant', 'reply2'),
     ]
-    const split = splitLastTurn(messages)!
+    const split = splitLast(messages)!
     expect(split.turn.user.id).toBe('u2')
     expect(split.remaining.map((x) => x.id)).toEqual(['u1', 'a1'])
   })
@@ -192,11 +200,10 @@ describe('任意轮次：buildTurnIndex / findTurnAt / splitAtTurn', () => {
     expect(split.removed).toHaveLength(6)
   })
 
-  it('splitAtTurn 与 splitLastTurn 在最后一轮上等价', () => {
-    const atEnd = splitAtTurn(conversation, 3)!
-    const last = splitLastTurn(conversation)!
-    expect(atEnd.remaining.map((x) => x.id)).toEqual(last.remaining.map((x) => x.id))
-    expect(atEnd.removed.map((x) => x.id)).toEqual(last.removed.map((x) => x.id))
+  it('末轮号 = countUserTurns：切出来就是「剩前 2 轮、删最后 1 轮」', () => {
+    const atEnd = splitAtTurn(conversation, countUserTurns(conversation))!
+    expect(atEnd.remaining.map((x) => x.id)).toEqual(['a0', 'u1', 'a1', 'u2', 'a2'])
+    expect(atEnd.removed.map((x) => x.id)).toEqual(['u3', 'a3'])
   })
 
   it('只有开场白时任何轮次都切不出来', () => {

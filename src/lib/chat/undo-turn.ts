@@ -16,11 +16,11 @@ export interface TurnPair {
   assistant?: UiMessage
 }
 
-export interface SplitLastTurn {
+export interface SplitTurn {
   /** 保留的部分（含开场白与更早轮次）。 */
   remaining: UiMessage[]
   turn: TurnPair
-  /** 从最后一个 user 起到数组末尾的全部消息，按原顺序。 */
+  /** 从第 turnIndex 条 user 起到数组末尾的全部消息，按原顺序。 */
   removed: UiMessage[]
 }
 
@@ -40,7 +40,14 @@ export function buildTurnIndex(messages: readonly UiMessage[]): Map<string, numb
   return map
 }
 
-/** 会话里一共有几轮（用户发言即一轮，含失败/中止轮）。 */
+/**
+ * 会话里一共有几轮（用户发言即一轮，含失败/中止轮）。
+ *
+ * 这个数就是末轮坐标：撤销最后一轮 = splitAtTurn(messages, countUserTurns(messages))。
+ * 这里刻意**不**提供 splitLastTurn / findLastTurn——末轮不是另一种切分，它只是
+ * turnIndex 取满的特例。曾经并存过一对「末轮专用」函数，结果 regenerate 回滚
+ * 与摘要预览两条路径都长在它们上面，和任意轮次那条路径各走各的。
+ */
 export function countUserTurns(messages: readonly UiMessage[]): number {
   let count = 0
   for (const message of messages) {
@@ -88,7 +95,7 @@ export function findTurnAt(messages: readonly UiMessage[], turnIndex: number): T
 export function splitAtTurn(
   messages: readonly UiMessage[],
   turnIndex: number,
-): SplitLastTurn | null {
+): SplitTurn | null {
   const index = userIndexAtTurn(messages, turnIndex)
   if (index < 0) return null
   const turn = findTurnAt(messages, turnIndex)!
@@ -96,42 +103,6 @@ export function splitAtTurn(
     remaining: messages.slice(0, index),
     turn,
     removed: messages.slice(index),
-  }
-}
-
-/** 找到最后一轮；没有 user 消息返回 null。 */
-export function findLastTurn(messages: readonly UiMessage[]): TurnPair | null {
-  let userIndex = -1
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === 'user') {
-      userIndex = i
-      break
-    }
-  }
-  if (userIndex < 0) return null
-  const user = messages[userIndex]
-  const assistant = messages.slice(userIndex + 1).find((m) => m.role === 'assistant')
-  return assistant ? { user, assistant } : { user }
-}
-
-/**
- * 原子切分：成功时 remaining 与 removed 互斥且并集等于原数组。
- * 尾部若有多个 assistant（异常形态），全部计入 removed，不留下孤儿。
- */
-export function splitLastTurn(messages: readonly UiMessage[]): SplitLastTurn | null {
-  let userIndex = -1
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === 'user') {
-      userIndex = i
-      break
-    }
-  }
-  if (userIndex < 0) return null
-  const turn = findLastTurn(messages)!
-  return {
-    remaining: messages.slice(0, userIndex),
-    turn,
-    removed: messages.slice(userIndex),
   }
 }
 
@@ -173,6 +144,14 @@ export interface InputPrefill {
   focus?: boolean
 }
 
+/**
+ * 撤销成功后的交接物：只留**真的有人读**的三个字段。
+ *
+ * 曾经还带过 removedMessageIds / captureKey / captureScope / hadRecording /
+ * hadAnalysis / hadAudio——写侧齐全、读侧 0 处，且多轮撤销后它们的语义就对不上
+ * （hadRecording 只反映目标轮，hadAnalysis 反映整段）。留着只会让人以为
+ * 「有地方在用它」，改一处定义就得同时猜六处口径。要重新用得先有真实读点。
+ */
 export interface UndoSnapshot {
   /** 被撤销轮次在账本中的序号（1 起，包含 failed/aborted；不等于成功轮数）。 */
   turnIndex: number
@@ -182,19 +161,8 @@ export interface UndoSnapshot {
    * 删了 3 轮却只说「上一轮」，用户会以为另外两轮是别的原因没的。
    */
   removedTurnCount: number
-  userMessageId: string
-  assistantMessageId?: string
   /** 回填输入框的完整原话（不是截断预览）。 */
   userText: string
-  assistantText: string
-  /** 被移除的全部消息 id，供作废分析/译文。 */
-  removedMessageIds: string[]
-  /** 语音缓冲定位键：AI=userMessageId；practice=userText（转写文本）。 */
-  captureKey: string
-  captureScope: 'message_id' | 'transcript'
-  hadRecording: boolean
-  hadAnalysis: boolean
-  hadAudio: boolean
 }
 
 /**

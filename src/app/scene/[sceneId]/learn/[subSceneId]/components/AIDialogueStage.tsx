@@ -20,10 +20,10 @@ import {
   EMPTY_ASSISTANT_TEXT,
   previewUndoTurn,
   buildTurnIndex,
+  countUserTurns,
   findTurnAt,
   resolveUndoAvailability,
   splitAtTurn,
-  splitLastTurn,
   swapMessagesWithRollback,
   type InputPrefill,
   type SubmitMode,
@@ -127,6 +127,13 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const coverageDerived = ledger.derived
   const coverage = coverageDerived
   const isComplete = coverageDerived.isComplete
+  /**
+   * 协议轮次：只计 success 的账本记录数，发给服务端当 turnCount。
+   *
+   * **它不是界面坐标**。界面上的「第几轮」是「第几条 user 消息」（含失败/中止轮），
+   * 见下面的 userTurnCount。两者只在「一轮都没失败」时相等——混用会让撤销从
+   * 更早一轮开始删（失败轮把坐标顶偏），而确认层预览的却是最后一句。
+   */
   const turnCount = coverageDerived.turnCount
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null)
   /**
@@ -515,7 +522,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
       if (outcome.status === 'failed' && mode === 'regenerate') {
         // 回滚本次新轮次一次；账本不追加记录。
-        const split = splitLastTurn(messagesRef.current)
+        const split = splitAtTurn(messagesRef.current, countUserTurns(messagesRef.current))
         if (split) {
           messagesRef.current = split.remaining
           setMessages(split.remaining)
@@ -541,6 +548,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 用 useMemo 一次性算好，避免在 renderMessage 里为了一个下标反复扫数组。
    */
   const turnIndexOfUserMessage = useMemo(() => buildTurnIndex(messages), [messages])
+  /**
+   * 界面轮次坐标：用户一共开过几次口（含失败/中止轮）。
+   *
+   * 撤销入口的 targetTurn、确认层的 removingTurns、完成摘要卡的落点全部用它，
+   * 不能用 coverage.turnCount（那只数成功轮）。用错时最典型的症状是：
+   * 「第 2 轮失败、第 3 轮成功」→ 摘要卡的撤销会从第 1 轮开始删，两轮一起没。
+   */
+  const userTurnCount = turnIndexOfUserMessage.size
 
   /**
    * 账本与消息是否逐条对齐；不一致时 fail-closed。
@@ -550,7 +565,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    */
   const ledgerInconsistent = useMemo(
     () => ledger.alignmentError(messages.filter((m) => m.role === 'user')) !== null,
-    [ledger, messages],
+    // 依赖 records 数组本身（只在 publish 时换引用）而不是 ledger 对象：
+    // useCoverageLedger 每次渲染都返回新字面量，依赖整个对象等于每帧重算一遍全量对齐。
+    [ledger.records, ledger.alignmentError, messages],
   )
   /** 完成摘要卡上的「撤销」只能撤最后一轮：摘要里没有「点哪条气泡」这个信号。 */
   const lastUserForUndo = useMemo(
@@ -580,8 +597,9 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     const records = ledger.reader.records
     // 缺省 = 撤销最后一轮；显式值 = 回到第 target 轮开始（target 及之后全部消失）。
     const turnIndex = target ?? records.length
-    // 只有 splitAtTurn 一条路径：target 缺省时 turnIndex 就是末轮，与 splitLastTurn 等价
-    // （单测已钉住这个等价）。留两条分支只会让「末轮」与「任意轮」两套语义慢慢分叉。
+    // 只有 splitAtTurn 一条路径：target 缺省时 turnIndex 就是末轮（records.length
+    // 与「第几条 user 消息」在这里同源，账本与消息逐条对齐由 alignmentError 兜底）。
+    // 留两条分支只会让「末轮」与「任意轮」两套语义慢慢分叉。
     const split = splitAtTurn(messagesRef.current, turnIndex)
     if (!split) return null
     const targetRecord = records[turnIndex - 1]
@@ -657,18 +675,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     const snapshot: UndoSnapshot = {
       turnIndex,
       removedTurnCount: split.removed.filter((m) => m.role === 'user').length,
-      userMessageId: split.turn.user.id,
-      assistantMessageId: split.turn.assistant?.id,
       userText: split.turn.user.text,
-      assistantText: split.turn.assistant?.text.trim()
-        ? split.turn.assistant.text
-        : EMPTY_ASSISTANT_TEXT,
-      removedMessageIds: removedIds,
-      captureKey: split.turn.user.id,
-      captureScope: 'message_id',
-      hadRecording: Boolean(split.turn.user.recordingUrl),
-      hadAnalysis: split.removed.some((m) => Boolean(m.utteranceAnalysis || m.isAnalyzing)),
-      hadAudio: split.removed.some((m) => Boolean(m.audioUrl || m.audioUrls?.length)),
     }
     try {
       const token = (prefillTokenRef.current += 1)
@@ -930,12 +937,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
               lastUserForUndo
                 ? previewUndoTurn({
                     user: lastUserForUndo,
-                    assistant: splitLastTurn(messages)?.turn.assistant,
+                    assistant: findTurnAt(messages, userTurnCount)?.assistant,
                   })
                 : null
             }
             hasDraft={inputDraft.trim().length > 0}
-            undoTargetTurn={turnCount}
+            // 摘要卡没有「点了哪条气泡」这个信号，只能撤最后一轮——落点必须是
+            // 界面轮次坐标 userTurnCount，不是成功轮数 turnCount。
+            undoTargetTurn={userTurnCount}
             onUndo={handleUndoConfirm}
           />
         ) : undefined}
@@ -973,7 +982,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
                         })}
                         hasDraft={inputDraft.trim().length > 0}
                         targetTurn={turnIndex}
-                        removingTurns={turnCount - turnIndex + 1}
+                        removingTurns={userTurnCount - turnIndex + 1}
                         onConfirm={handleUndoConfirm}
                         variant="action"
                       />
