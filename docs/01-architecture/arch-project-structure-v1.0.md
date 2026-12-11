@@ -411,9 +411,8 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v2.4 | 2026-12-11 | `chat/draft-reveal.ts` 增补草稿组合与切分的纯函数：`composeDraft`（已定稿句子 + 半句 → `{ text, confirmedChars }`，两个值同源产生）与 `splitDraftTail`（有定稿长度时精确切分并保护代理对，无信号时保留标点/尾部 18 字启发式） | AI |
-| v2.3 | 2026-12-11 | `src/lib/` 表新增 `scene-learning/audio-trim.ts`（首尾静音检测 + Web Audio 解码）；同一批音频预取前后接缝均为 14–28ms，确认句间空档来自 TTS 每段自带的首尾静音而非带宽 | AI |
+| v2.3 | 2026-12-11 | `src/lib/` 表新增三个纯能力模块：`scene-learning/audio-bytes.ts`（同源 `/api/` → blob 预取，LRU + 双限额 + 活动保护）、`audio-range.ts`（HTTP Range 单区间解析）、`scene-learning/audio-trim.ts`（首尾静音检测 + Web Audio 解码）；对应 `api/open-test/audio/[id]` 的 Range 与缓存头改造（API 文档 v2.6）。实测确认句间空档来自 TTS 每段自带的首尾静音（约 0.95s/段）而非带宽：预取前后接缝均为 14–28ms | AI |
 | v2.2 | 2026-12-11 | 补记草稿出字层：`src/lib/chat/draft-reveal.ts`（纯函数，追加/修正两种语义）与 `src/lib/chat/useDraftReveal.ts`（L1 节奏，rAF + 后台 flush + reduce-motion）；`chat/useAutoScroll.ts` 职责补 `ResizeObserver` 内容跟随 | AI |
-| v2.3 | 2026-12-11 | `src/lib/` 表新增 `scene-learning/audio-bytes.ts`（音频字节预取：同源 `/api/` → blob，LRU + 双限额 + 活动保护）与 `audio-range.ts`（HTTP Range 单区间解析，纯函数）；对应 `api/open-test/audio/[id]` 的 Range 与缓存头改造（API 文档 v2.6） | AI |
 | v2.1 | 2026-12-10 | `src/components/` 表新增 `CoverageMenu`（目标清单移入页头右栏的触发器 + 浮层）；`ConversationStage` 的 `goalSlot` 删除，骨架只剩 `headerSlot/inputSlot/overlaySlot` | AI |
 | v2.0 | 2026-12-09 | 补记对话能力分层：`src/lib/chat/`（types / transports / message / 6 个 L1 Hook）与 `src/components/chat/{message,stage}/` 落地；`src/components/` 表补 MessageAction / AiMessage / UserMessage / 三容器 / CallOverlay / BackButton，并删除已不存在的 OpenTestDialog 行；`src/lib/` 表补 chat 层 9 个模块与 `conversation/difficulty-classifier`；hooks 表补 useVoiceCall 与 useConversationStore；目录树展开 components 与 lib 的二级结构；新增指向公共组件文档的入口说明 | AI |
 | v1.9 | 2026-12-08 | 修正 `api/speech/` 路由文件名（`recognition/` → `recognize/`）；新增 asr-capability / streaming-asr 两个模块；useSpeechRecognition 补充「引擎由是否需要音频决定」的说明 | AI |
