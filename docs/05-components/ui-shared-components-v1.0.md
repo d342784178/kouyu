@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.11
+> 版本: v1.12
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -87,7 +87,12 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, la
 
 export function TypingBubble({ label }: { label?: string }): JSX.Element
 
-export function InterimBubble({ text, label = '识别中...' }: { text: string; label?: string }): JSX.Element
+export function InterimBubble(props: {
+  text: string
+  label?: string
+  /** 已定稿字符数（UTF-16）；不传则退回本地启发式 */
+  confirmedChars?: number
+}): JSX.Element
 ```
 
 **草稿气泡（`InterimBubble`）的呈现契约——v1.10 起**
@@ -95,7 +100,9 @@ export function InterimBubble({ text, label = '识别中...' }: { text: string; 
 签名没变（仍是 `{ text, label? }`），但内部不再是「直接把 `text` 画出来」，而是三层：
 
 1. **节奏**：`useDraftReveal(text)`（L1，见第 14 条之后的 `useDraftReveal.ts`）把离散的局部结果铺成连续出字；
-2. **分层**：`splitDraftTail` 把当前文本拆成「稳定前缀 + 未定稿尾词」，尾词用 `text-gray-600` 略浅显示——ASR 的修正几乎只发生在尾部，这样回改不刺眼；
+2. **分层**：`splitDraftTail(text, confirmedChars?)` 把当前文本拆成「稳定前缀 + 未定稿尾词」，尾词用 `text-gray-500` 略浅显示——ASR 的修正几乎只发生在尾部，这样回改不刺眼；
+
+**定稿长度的真源（v1.12 起）**：`confirmedChars` 来自 `useSpeechRecognition` 的 `interimConfirmedChars`（流式取 `composeDraft(已 final 句子, 当前半句)` 的前缀长度，原生引擎恒 0）。有值时**精确切在边界**，不加 18 字上限、不对齐词边界；**`0` 是有效值**（一个字符都没定稿 → 整段都是尾词），只有 `undefined` 才回退到标点/尾长启发式（`CallOverlay` 这类没有信号的地方）。边界落在代理对中间时整个 emoji 归尾词，不画半个字符。
 3. **收尾**：以句末标点（`.!?。！？…`）结尾时判定这一句已定稿，整段转正常色；真正的「这一轮说完」由 hook 侧的静音计时决定，不由这里判断。
 
 **进入动画**：`BubbleShell` 新增 `animateIn`（默认 `true`），`ChatBubble` 固定传 `false`。原因：消息一旦定稿就已经存在，从透明渐显会制造约 200ms 的「草稿没了、正式消息还没出来」空窗——语音定稿交接时最明显。只有 `TypingBubble` 这类「即将出现」的占位保留入场动画。
@@ -379,6 +386,8 @@ export interface ChatSurfaceProps {
   isStreaming?: boolean
   /** 语音识别中的临时文本；有值且 isCapturing 时显示草稿气泡 */
   interimTranscript?: string
+  /** 草稿里已定稿的字符数（UTF-16）；缺省时气泡退回本地启发式 */
+  interimConfirmedChars?: number
   /** 录音中或收尾识别中：草稿气泡的显示条件之一 */
   isCapturing?: boolean
   /** 空态文案（各页措辞不同，但"空列表要说话"这一点相同） */
@@ -725,6 +734,8 @@ export interface UseSpeechRecognitionReturn {
   /** 本轮实际使用的采集/识别模式：'native' | 'streaming' | 'assessment' */
   recordingMode: 'native' | 'streaming' | 'assessment'
   interimTranscript: string
+  /** 草稿中已被识别器定稿的字符数（UTF-16）；0 表示一个都没定稿 */
+  interimConfirmedChars: number
   startRecording: () => Promise<void>
   stopRecording: () => void
   error: string | null
@@ -1580,6 +1591,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
 | v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
 | v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |
 | v1.11 | 2026-12-11 | `speech-player` 增补字节预取接入：新增 `scene-learning/audio-bytes.ts`（同源 `/api/` → blob；LRU + 条数/字节双限额 + 活动 blob 保护；失败可重试；SSR 直接返回 null），`ensureSpeechUrl` 合成完成即 fire-and-forget 预取，`playAudioUrl` 只同步取用、未命中退回原 URL（不在播放侧补下载）；第 21 节补四条不变量与「blob URL 不入 conversation-store」。根因：句间停顿不是合成慢，而是「轮到播才开始下载」——合成就绪到真正播放之间空等 3.4–10.4s，字节没动；实测接缝 gap 从 75–121ms 降到 14–30ms | AI |

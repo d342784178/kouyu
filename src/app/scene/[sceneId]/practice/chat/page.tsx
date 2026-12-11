@@ -74,7 +74,14 @@ export default function ChatPage() {
    * 归一放在入口，非法值落到默认档，链路下游拿到的永远是三档之一。
    */
   const difficultyLevel = normalizeDifficultyLevel(searchParams.get('difficulty'))
-  const voiceEnabled = searchParams.get('voice') === 'true'
+  /**
+   * 默认朗读；只有角色页明确关掉（?voice=false）才静默。
+   *
+   * 这里不判 === 'true'：那样刷新、收藏、从历史记录重进（都没有 query）
+   * 都会退回 false，表现为 AI 回复照常出字却一声不响，界面上没有任何提示。
+   * 少一个参数不该等于用户选择了关闭。
+   */
+  const voiceEnabled = searchParams.get('voice') !== 'false'
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -317,6 +324,7 @@ export default function ChatPage() {
     isRecognizing,
     isAssessing,
     interimTranscript,
+    interimConfirmedChars,
     startRecording: hookStartRecording,
     stopRecording: hookStopRecording,
   } = useVoiceTurn({
@@ -750,6 +758,7 @@ export default function ChatPage() {
               onStartVoiceCall={VOICE_CALL_ENABLED ? handleStartVoiceCall : undefined}
               onSubmitEvaluation={endTest}
               interimTranscript={interimTranscript}
+              interimConfirmedChars={interimConfirmedChars}
               sceneGoal={practiceContent?.testContent.description}
               inputMode={inputMode}
               onInputModeChange={setInputMode}

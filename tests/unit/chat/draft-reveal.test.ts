@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commonPrefixLen, nextDraftFrame } from '@/lib/chat/draft-reveal'
+import { commonPrefixLen, composeDraft, DRAFT_TAIL_MAX, nextDraftFrame, splitDraftTail } from '@/lib/chat/draft-reveal'
 
 const OPTS = { maxStep: 8, catchupTicks: 6 }
 
@@ -63,5 +63,76 @@ describe('nextDraftFrame', () => {
 
   it('空目标直接清空', () => {
     expect(nextDraftFrame('abc', '', OPTS)).toEqual({ text: '', done: true })
+  })
+})
+
+describe('composeDraft', () => {
+  it('已定稿句子 + 半句：定稿长度取已定稿句子，空格进尾词', () => {
+    expect(composeDraft('Hello.', 'world')).toEqual({ text: 'Hello. world', confirmedChars: 6 })
+    expect(splitDraftTail('Hello. world', 6)).toEqual(['Hello.', ' world'])
+  })
+
+  it('还没有定稿句子时整段未定稿', () => {
+    expect(composeDraft('', ' abc ')).toEqual({ text: 'abc', confirmedChars: 0 })
+  })
+
+  it('半句为空时整段都是定稿', () => {
+    expect(composeDraft(' Hello. ', '')).toEqual({ text: 'Hello.', confirmedChars: 6 })
+  })
+})
+
+describe('splitDraftTail（有服务端定稿长度）', () => {
+  it('定稿 0 且句末有标点：不能用标点启发式把整段标成稳定', () => {
+    expect(splitDraftTail('I would like a coffee.', 0)).toEqual(['', 'I would like a coffee.'])
+  })
+
+  it('无标点长句：定稿边界就是切分点', () => {
+    const text = 'one two three four five six seven eight nine ten'
+    const [stable, tail] = splitDraftTail(text, 20)
+    expect(stable).toBe(text.slice(0, 20))
+    expect(tail).toBe(text.slice(20))
+    // 不靠标点、也不受 18 字上限影响
+    expect(tail.length).toBeGreaterThan(DRAFT_TAIL_MAX)
+  })
+
+  it('边界落在词中间时精确切，不向词首回退', () => {
+    expect(splitDraftTail('hello world', 8)).toEqual(['hello wo', 'rld'])
+  })
+
+  it('边界落在代理对中间时整个 emoji 留给尾词', () => {
+    expect(splitDraftTail('a😀b', 2)).toEqual(['a', '😀b'])
+  })
+
+  it('全部定稿时尾词为空', () => {
+    const text = 'Good morning.'
+    expect(splitDraftTail(text, text.length)).toEqual([text, ''])
+  })
+
+  it('超长 / 负数 / NaN 被夹到合法区间', () => {
+    expect(splitDraftTail('abc', 999)).toEqual(['abc', ''])
+    expect(splitDraftTail('abc', -5)).toEqual(['', 'abc'])
+    expect(splitDraftTail('abc', Number.NaN)).toEqual(['', 'abc'])
+  })
+
+  it('中文未定稿整段标灰，不触发 8 字启发式', () => {
+    expect(splitDraftTail('我想喝一杯咖啡', 0)).toEqual(['', '我想喝一杯咖啡'])
+  })
+})
+
+describe('splitDraftTail（无服务端信号，原生引擎兜底）', () => {
+  it('句末标点视为整段定稿', () => {
+    expect(splitDraftTail('hello world.')).toEqual(['hello world.', ''])
+  })
+
+  it('未收尾时只把尾部标成未定稿，且不超过上限', () => {
+    const text = 'a'.repeat(10) + ' ' + 'b'.repeat(30)
+    const [stable, tail] = splitDraftTail(text)
+    expect(stable.length).toBeGreaterThan(0)
+    expect(tail.length).toBeLessThanOrEqual(DRAFT_TAIL_MAX + 1)
+    expect(stable + tail).toBe(text)
+  })
+
+  it('空文本不产生尾词', () => {
+    expect(splitDraftTail('', 0)).toEqual(['', ''])
   })
 })

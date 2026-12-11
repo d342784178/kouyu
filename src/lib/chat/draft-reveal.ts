@@ -46,6 +46,89 @@ export function commonPrefixLen(a: string, b: string): number {
  * 这样回改是一帧换掉旧尾巴，而不是「先退到前缀（这一帧整段变短/消失），再逐字重打」——
  * 后者在肉眼上就是一次闪烁，也是 C（回改闪烁）真正要消灭的东西。
  */
+/** 未定稿尾词的上限（码点）：没有定稿信号时，最多只把最后这么多字标成"还在变"。 */
+export const DRAFT_TAIL_MAX = 18
+
+const SENTENCE_END = /[.!?。！？…]/
+
+/**
+ * 草稿的完整状态：一段连续文本 + 其中有多少字符已经被识别器定稿。
+ *
+ * 两者必须一起产生、一起更新：分开算就会出现「文本已经是新的一句、定稿长度还是旧的」
+ * 那一帧，尾词边界会切在错误的字上。
+ */
+export interface DraftState {
+  text: string
+  /** 已定稿部分的长度（UTF-16 码元，与 text.slice 同口径）。0 = 已知一个都没定稿。 */
+  confirmedChars: number
+}
+
+/**
+ * 把「已定稿的句子」和「正在判定的半句」拼成一段连续草稿。
+ *
+ * 单空格连接是安全的：ASR 的 final/interim 都不带首尾空格，空串也不会留下多余分隔。
+ * 定稿长度取"已定稿句子的长度"，因此它必然落在显示文本的前缀里——
+ * 拼接用的就是这个前缀，不另外算一遍。
+ */
+export function composeDraft(committed: string, draft: string): DraftState {
+  const settled = committed.trim()
+  const pending = draft.trim()
+  if (!settled) return { text: pending, confirmedChars: 0 }
+  if (!pending) return { text: settled, confirmedChars: settled.length }
+  return { text: settled + ' ' + pending, confirmedChars: settled.length }
+}
+
+/**
+ * 把 UTF-16 边界换算成码点下标，并保证不把代理对（emoji）切成半个。
+ * 边界落在高低代理之间时，整个代理对归尾词——宁可少标一个"已定稿"，也不画出半个字符。
+ */
+function toCodePointBoundary(text: string, confirmedChars: number): number {
+  const units = Number.isFinite(confirmedChars)
+    ? Math.max(0, Math.min(Math.trunc(confirmedChars), text.length))
+    : 0
+  if (units > 0 && units < text.length) {
+    const prev = text.charCodeAt(units - 1)
+    const next = text.charCodeAt(units)
+    const isPair = prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+    if (isPair) return Array.from(text.slice(0, units - 1)).length
+  }
+  return Array.from(text.slice(0, units)).length
+}
+
+/**
+ * 切成 [稳定前缀, 未定稿尾词]。
+ *
+ * @param confirmedChars 已定稿长度（UTF-16）；`undefined` 表示这条链路没有定稿信号，
+ *   退回「句末标点 / 尾部 18 字」的启发式（只有浏览器原生 SpeechRecognition 走这里）。
+ *   **`0` 是有效值**：表示"一个字符都还没定稿"，此时整段都是尾词——不能按真值判断，
+ *   否则会退回启发式，把整句都标成稳定。
+ */
+export function splitDraftTail(text: string, confirmedChars?: number): [string, string] {
+  const chars = Array.from(text)
+  if (chars.length === 0) return ['', '']
+
+  if (confirmedChars !== undefined) {
+    // 有服务端事实就精确切：不加 18 字上限、不对齐词边界。
+    // 往词首回退会把已定稿的字重新标灰，往词尾前进会把没定稿的字标成稳定，两者都是说谎。
+    const cut = toCodePointBoundary(text, confirmedChars)
+    return [chars.slice(0, cut).join(''), chars.slice(cut).join('')]
+  }
+
+  // 已以句末标点收尾：这一句不会再变，整段都算稳定前缀。
+  if (SENTENCE_END.test(chars[chars.length - 1])) return [text, '']
+  const limit = Math.max(0, chars.length - DRAFT_TAIL_MAX)
+  let cut = chars.length
+  for (let i = chars.length - 1; i > limit; i--) {
+    if (/\s/.test(chars[i])) {
+      cut = i + 1
+      break
+    }
+  }
+  // 中文没有空格：找不到词边界时只把最后 8 个字标成未定稿
+  if (cut === chars.length) cut = Math.max(limit, chars.length - 8)
+  return [chars.slice(0, cut).join(''), chars.slice(cut).join('')]
+}
+
 export function nextDraftFrame(shown: string, target: string, opts: DraftFrameOptions): DraftFrame {
   if (shown === target) return { text: shown, done: true }
 

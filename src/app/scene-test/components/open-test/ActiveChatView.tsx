@@ -50,6 +50,7 @@ export default function ActiveChatView({
   onStartVoiceCall,
   onSubmitEvaluation,
   interimTranscript,
+  interimConfirmedChars,
   sceneGoal,
   inputMode = 'voice',
   onInputModeChange,
@@ -252,6 +253,7 @@ export default function ActiveChatView({
         messages={uiMessages}
         isStreaming={isGeneratingResponse}
         interimTranscript={interimTranscript}
+        interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || Boolean(isRecognizing)}
         renderMessage={(message) =>
           message.role === 'assistant' ? (

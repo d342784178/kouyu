@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
+import { splitDraftTail } from '@/lib/chat/draft-reveal'
 import { useDraftReveal } from '@/lib/chat/useDraftReveal'
 
 /**
@@ -128,42 +129,15 @@ export function TypingBubble({ label }: { label?: string }) {
   )
 }
 
-/** 浮动尾词的最大长度：超出就只把最后这么多个字符标成"未定稿"。 */
-const DRAFT_TAIL_MAX = 18
-
-/**
- * 把草稿拆成「稳定前缀 + 易变尾词」：回改几乎只发生在尾部。
- * 按"字符"而不是"码元"切，避免把 emoji 的代理对切成两半。
- */
-const SENTENCE_END = /[.!?。！？…]/
-
-function splitDraftTail(text: string): [string, string] {
-  const chars = Array.from(text)
-  // 已经以句末标点收尾：这一句不会再变，整段都算稳定前缀。
-  if (chars.length > 0 && SENTENCE_END.test(chars[chars.length - 1])) return [text, '']
-  if (chars.length === 0) return ['', '']
-  const limit = Math.max(0, chars.length - DRAFT_TAIL_MAX)
-  let cut = chars.length
-  for (let i = chars.length - 1; i > limit; i--) {
-    if (/\s/.test(chars[i])) {
-      cut = i + 1
-      break
-    }
-  }
-  // 中文没有空格：找不到词边界时只把最后 8 个字标成未定稿
-  if (cut === chars.length) cut = Math.max(limit, chars.length - 8)
-  return [chars.slice(0, cut).join(''), chars.slice(cut).join('')]
-}
-
 /**
  * 草稿文本的呈现层：连续出字 + 尾部浮动。
  *
  * 节奏由 L1 的 useDraftReveal 驱动（rAF + 时间预算 + 后台 flush + reduce），
  * 这里只负责把「稳定前缀 / 未定稿尾词 / 光标」画出来。
  */
-function DraftText({ text }: { text: string }) {
+function DraftText({ text, confirmedChars }: { text: string; confirmedChars?: number }) {
   const shown = useDraftReveal(text)
-  const [stable, tail] = splitDraftTail(shown)
+  const [stable, tail] = splitDraftTail(shown, confirmedChars)
   return (
     <p className="leading-relaxed whitespace-pre-wrap break-words text-gray-700">
       {stable}
@@ -177,10 +151,19 @@ function DraftText({ text }: { text: string }) {
 }
 
 /** 语音识别中的临时气泡：同一外壳，虚线灰底表示"还没定稿" */
-export function InterimBubble({ text, label = '识别中...' }: { text: string; label?: string }) {
+export function InterimBubble({
+  text,
+  label = '识别中...',
+  confirmedChars,
+}: {
+  text: string
+  label?: string
+  /** 已定稿的字符数（UTF-16）；不传则退回本地启发式。 */
+  confirmedChars?: number
+}) {
   return (
-    <BubbleShell side="right" tone="interim" label={label}>
-      <DraftText text={text} />
+    <BubbleShell side="right" tone="interim" label={label} animateIn={false}>
+      <DraftText text={text} confirmedChars={confirmedChars} />
     </BubbleShell>
   )
 }

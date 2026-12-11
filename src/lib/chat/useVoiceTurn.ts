@@ -230,6 +230,7 @@ export function useVoiceTurn(options: UseVoiceTurnOptions) {
     isRecognizing: recognition.isRecognizing,
     isAssessing: recognition.isAssessing,
     interimTranscript: recognition.interimTranscript,
+    interimConfirmedChars: recognition.interimConfirmedChars,
     audioLevel: recognition.audioLevel,
     startRecording: recognition.startRecording,
     stopRecording: recognition.stopRecording,

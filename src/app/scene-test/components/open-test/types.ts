@@ -124,6 +124,8 @@ export interface ActiveChatViewProps extends ViewProps {
    * 现在滚动归 ChatSurface（它才是滚动宿主），这个 prop 连同哨兵节点一起消失。
    */
   interimTranscript?: string
+  /** 草稿里已定稿的字符数（UTF-16）。 */
+  interimConfirmedChars?: number
   /** 场景交际目标：替代表达生成时的语境，没有就不传 */
   sceneGoal?: string
   /** 输入栏形态：由页面持有真源。只决定输入栏渲染成按住说话还是打字框，不表达通话是否暂停 */

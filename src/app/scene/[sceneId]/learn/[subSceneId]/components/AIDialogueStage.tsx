@@ -146,6 +146,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     isRecording,
     isRecognizing,
     interimTranscript,
+    interimConfirmedChars,
     startRecording: startVoiceRecording,
     stopRecording: stopVoiceRecording,
     audioLevel,
@@ -535,6 +536,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         messages={messages}
         isStreaming={generating}
         interimTranscript={interimTranscript}
+        interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || isRecognizing}
         emptyHint="等待对话开始..."
         footerSlot={isComplete ? (

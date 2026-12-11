@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v2.3  
+> 版本: v2.4  
 > 最后更新: 2026-12-11  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -138,7 +138,7 @@ kouyu/
 | chat/useMessageReplay.ts | 重听来源选择：`audioUrls` → `audioUrl` → `text`（空数组表示现合成） | `chat/useMessageReplay.ts` |
 | chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存） | `chat/useTranslation.ts` |
 | chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；deps 变化 + `ResizeObserver` 内容变高两条触发；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
-| chat/draft-reveal.ts | 草稿出字的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏） | `chat/draft-reveal.ts` |
+| chat/draft-reveal.ts | 草稿出字与切分的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏）、`composeDraft`（已定稿句 + 半句 → `{ text, confirmedChars }`）、`splitDraftTail`（有定稿长度精确切、保护代理对；无信号退回启发式） | `chat/draft-reveal.ts` |
 | chat/useDraftReveal.ts | 草稿出字节奏（rAF + 帧预算 + 后台 flush + reduce-motion；组件只拿 `string`） | `chat/useDraftReveal.ts` |
 | chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
@@ -410,6 +410,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.4 | 2026-12-11 | `chat/draft-reveal.ts` 增补草稿组合与切分的纯函数：`composeDraft`（已定稿句子 + 半句 → `{ text, confirmedChars }`，两个值同源产生）与 `splitDraftTail`（有定稿长度时精确切分并保护代理对，无信号时保留标点/尾部 18 字启发式） | AI |
 | v2.3 | 2026-12-11 | `src/lib/` 表新增 `scene-learning/audio-trim.ts`（首尾静音检测 + Web Audio 解码）；同一批音频预取前后接缝均为 14–28ms，确认句间空档来自 TTS 每段自带的首尾静音而非带宽 | AI |
 | v2.2 | 2026-12-11 | 补记草稿出字层：`src/lib/chat/draft-reveal.ts`（纯函数，追加/修正两种语义）与 `src/lib/chat/useDraftReveal.ts`（L1 节奏，rAF + 后台 flush + reduce-motion）；`chat/useAutoScroll.ts` 职责补 `ResizeObserver` 内容跟随 | AI |
 | v2.3 | 2026-12-11 | `src/lib/` 表新增 `scene-learning/audio-bytes.ts`（音频字节预取：同源 `/api/` → blob，LRU + 双限额 + 活动保护）与 `audio-range.ts`（HTTP Range 单区间解析，纯函数）；对应 `api/open-test/audio/[id]` 的 Range 与缓存头改造（API 文档 v2.6） | AI |

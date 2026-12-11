@@ -5,6 +5,7 @@ import type { PronunciationAssessmentResult } from '@/types'
 import { requestPronunciationAssessment } from '@/lib/scene-learning/utterance-analysis-client'
 import { startStreamAsr, pcmBytesToWav, pcmBytesToBlob, type StreamAsrSession } from '@/lib/scene-learning/streaming-asr'
 import { detectAsrCapability, getSpeechRecognitionCtor, type AsrCapability } from '@/lib/scene-learning/asr-capability'
+import { composeDraft, type DraftState } from '@/lib/chat/draft-reveal'
 
 export interface UseSpeechRecognitionOptions {
   onResult: (transcript: string) => void
@@ -58,7 +59,13 @@ export interface UseSpeechRecognitionReturn {
    * 排查时把人引到完全错误的方向。模式必须以真实分支为准。
    */
   recordingMode: 'native' | 'streaming' | 'assessment'
+  /** 这一轮到目前为止的完整草稿（已定稿句子 + 正在判定的半句）。 */
   interimTranscript: string
+  /**
+   * interimTranscript 中已被识别器定稿的字符数（UTF-16 口径）。
+   * 草稿气泡据此把「已确认 / 可能还会变」分开着色；0 表示一个都没定稿。
+   */
+  interimConfirmedChars: number
   startRecording: () => Promise<void>
   stopRecording: () => void
   error: string | null
@@ -179,18 +186,6 @@ async function createAudioLevelDetector(
 // 主 Hook
 // ============================================================
 
-/**
- * 把「已定稿的句子」和「正在判定的半句」拼成一段连续草稿。
- * 单空格连接是安全的：ASR 的 final/interim 都不带首尾空格，空串也不会留下多余分隔。
- */
-function joinDraft(committed: string, draft: string): string {
-  const a = committed.trim()
-  const b = draft.trim()
-  if (!a) return b
-  if (!b) return a
-  return a + ' ' + b
-}
-
 export function useSpeechRecognition({
   onResult,
   onError,
@@ -213,7 +208,14 @@ export function useSpeechRecognition({
   })
   const [isRecording, setIsRecording] = useState(false)
   const [isRecognizing, setIsRecognizing] = useState(false)
-  const [interimTranscript, setInterimTranscript] = useState('')
+  // 草稿 = 一段连续文本 + 其中已定稿的字符数。必须合成一个 state：
+  // 分成两个 state 时，两处 set 之间可能渲染出「新文本 + 旧长度」，尾词边界会切错字。
+  const [draft, setDraft] = useState<DraftState>({ text: '', confirmedChars: 0 })
+  const interimTranscript = draft.text
+  /** 所有清空点共用：文本和定稿长度必须一起归零，漏一个就会把上一轮的长度带进下一轮。 */
+  function resetInterim() {
+    setDraft({ text: '', confirmedChars: 0 })
+  }
   const [error, setError] = useState<string | null>(null)
   const [audioLevel, setAudioLevel] = useState(0)
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>({
@@ -357,7 +359,8 @@ export function useSpeechRecognition({
       }
       if (interimText) {
         interimTranscriptRef.current = interimText
-        setInterimTranscript(interimText)
+        // 原生引擎只把「当前半句」放在 interim 里，已 final 的句子已移出——这段全都未定稿。
+        setDraft({ text: interimText, confirmedChars: 0 })
       }
 
       // 有两类"停顿"，必须分开处理：
@@ -447,7 +450,7 @@ export function useSpeechRecognition({
       hasResultRef.current = false
       finalTranscriptRef.current = ''
       interimTranscriptRef.current = ''
-      setInterimTranscript('')
+      resetInterim()
       setIsRecording(false)
       isRecordingRef.current = false
       if (recordingTimeoutRef.current) {
@@ -641,7 +644,7 @@ export function useSpeechRecognition({
       setIsRecording(true)
       isRecordingRef.current = true
       setError(null)
-      setInterimTranscript('')
+      resetInterim()
       audioChunksRef.current = []
 
       // 获取麦克风权限
@@ -896,7 +899,7 @@ export function useSpeechRecognition({
       setIsRecording(true)
       isRecordingRef.current = true
       setError(null)
-      setInterimTranscript('')
+      resetInterim()
 
       // 获取麦克风权限
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -974,7 +977,7 @@ export function useSpeechRecognition({
       // 之前在这里置 true 会让停止按钮被 disabled 掉，用户只能等 30s 超时。
       setIsRecognizing(false)
       setError(null)
-      setInterimTranscript('')
+      resetInterim()
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -1042,7 +1045,7 @@ export function useSpeechRecognition({
           return
         }
         hasResultRef.current = true
-        setInterimTranscript('')
+        resetInterim()
         // 提交即消费：不清空的话，迟到的 onFinal 会把旧句再拼一遍提交（重复消息根因）
         finalTranscriptRef.current = ''
 
@@ -1079,7 +1082,7 @@ export function useSpeechRecognition({
         onInterim: (text) => {
           if (!isCurrent()) return
           interimTranscriptRef.current = text
-          setInterimTranscript(joinDraft(finalTranscriptRef.current, text))
+          setDraft(composeDraft(finalTranscriptRef.current, text))
           // Azure 还在出字，说明人还在说：收尾窗口作废
           cancelTurnTimer()
         },
@@ -1087,8 +1090,9 @@ export function useSpeechRecognition({
         // 所以这里只累积文本、不启动计时；计时交给采集端的静音判定（onVoiceActivity）。
         onFinal: (text) => {
           if (!isCurrent()) return
-          finalTranscriptRef.current = joinDraft(finalTranscriptRef.current, text)
-          setInterimTranscript(finalTranscriptRef.current)
+          const next = composeDraft(finalTranscriptRef.current, text)
+          finalTranscriptRef.current = next.text
+          setDraft(next)
           // 兜底：环境安静到触发不了人声判定（轻声/远场）时靠这条收尾，
           // 否则这一轮永远等不到结束，只能手动停止。
           if (!voiceActiveRef.current) armTurnTimer()
@@ -1280,6 +1284,7 @@ export function useSpeechRecognition({
     isRecognizing,
     recordingMode,
     interimTranscript,
+    interimConfirmedChars: draft.confirmedChars,
     startRecording,
     stopRecording,
     error,

@@ -30,6 +30,8 @@ export interface ChatSurfaceProps {
   isStreaming?: boolean
   /** 语音识别中的临时文本；有值且 isCapturing 时显示草稿气泡 */
   interimTranscript?: string
+  /** 草稿里已定稿的字符数（UTF-16）；缺省时气泡退回本地启发式。 */
+  interimConfirmedChars?: number
   /** 录音中或收尾识别中：草稿气泡的显示条件之一 */
   isCapturing?: boolean
   /** 空态文案（各页措辞不同，但"空列表要说话"这一点相同） */
@@ -44,6 +46,7 @@ export default function ChatSurface({
   renderMessage,
   isStreaming = false,
   interimTranscript,
+  interimConfirmedChars,
   isCapturing = false,
   emptyHint = '等待对话开始...',
   footerSlot,
@@ -99,7 +102,9 @@ export default function ChatSurface({
           {/* 草稿气泡：录音中与收尾识别中都显示。
               收尾那 1.6s 里 recording 已变 false，若只按录音态判断，
               文字会在"刚说完"的瞬间消失，看起来像这一轮被丢掉。 */}
-          {isCapturing && interimTranscript && <InterimBubble text={interimTranscript} />}
+          {isCapturing && interimTranscript && (
+            <InterimBubble text={interimTranscript} confirmedChars={interimConfirmedChars} />
+          )}
 
           {footerSlot}
         </>
