@@ -32,10 +32,7 @@ import { useUndoLastTurn } from '@/lib/chat/useUndoLastTurn'
 import { useUndoToast } from '@/lib/chat/useUndoToast'
 import {
   resolveUndoAvailability,
-  truncateByCodePoints,
   type InputPrefill,
-  type SubmitMode,
-  EMPTY_ASSISTANT_TEXT,
   type UndoSnapshot,
 } from '@/lib/chat/undo-turn'
 import { ACTIVE_STATES } from '@/lib/scene-learning/call/call-session'
@@ -244,24 +241,19 @@ export default function ChatPage() {
     },
   })
 
-  const handleVoiceInput = async (transcript: string, mode: SubmitMode = 'normal') => {
+  const handleVoiceInput = async (transcript: string) => {
     const trimmed = transcript.trim()
     if (!trimmed) return
-    // 同步单飞：normal 与 regenerate 共用。第二次点击在 append 之前返回，
-    // 不能把 isGeneratingResponse 当闸门（它要等渲染，双击会漏）。
+    // 同步单飞：第二次点击在 append 之前返回，不能把 isGeneratingResponse 当闸门
+    // （它要等渲染，双击会漏）。
     if (isSubmittingRef.current) return
     // 轮次闸门必须在「收录发言」之前判定：上限是不变量，不是回复完成后的结论。
-    if (
-      mode === 'normal' &&
-      (isRoundLimitReached || conversation.snapshot().round >= maxRounds)
-    ) {
+    if (isRoundLimitReached || conversation.snapshot().round >= maxRounds) {
       setIsRoundLimitReached(true)
       return
     }
-    if (mode === 'normal') {
-      // 正常提交即宣告「撤销那条路」结束：陈旧快照不能留到下一轮之后还能点。
-      undoToast.clear()
-    }
+    // 正常提交即宣告「刚撤销的那条路」结束：提示已经过期，收起它。
+    undoToast.clear()
 
     isSubmittingRef.current = true
     const userText = transcript
@@ -295,9 +287,7 @@ export default function ChatPage() {
       setIsGeneratingResponse(true)
 
       try {
-        const { message: assistantMessage, isEnd } = await generateAssistantMessage({
-          suppressErrorBubble: mode === 'regenerate',
-        })
+        const { message: assistantMessage, isEnd } = await generateAssistantMessage()
 
         const pronunciationResult = await pronunciationPromise
         // 竞态守卫：这一轮可能已被撤销/回滚，消息不存在时不得写回。
@@ -321,19 +311,9 @@ export default function ChatPage() {
         // 中止不是错误：用户主动收回这一轮时，既不该弹错，也不该写"分析中"。
         if (!(err instanceof Error && err.message === TURN_ABORTED)) {
           console.error('处理语音输入失败:', err)
-          if (mode === 'regenerate') {
-            // 本次新轮次整轮回滚一次；不追加账本记录、不写错误气泡。
-            const removed = conversation.removeLastTurn()
-            if (removed) {
-              const token = (prefillTokenRef.current += 1)
-              setPrefill({ token, text: userText, focus: true })
-            }
-            undoToast.showError('重新生成失败，你的原话已保留，可再次发送')
-          } else {
-            const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
-            setError(errorMessage)
-            patchMessage(userMessage.id, { isAnalyzing: false })
-          }
+          const errorMessage = err instanceof Error ? err.message : '处理输入失败，请重试'
+          setError(errorMessage)
+          patchMessage(userMessage.id, { isAnalyzing: false })
         }
       } finally {
         setIsGeneratingResponse(false)
@@ -370,16 +350,6 @@ export default function ChatPage() {
 
   /** 点击气泡上的分析按钮：已有结论直接返回，否则补跑一次（可能带上了对方回应）。 */
   const handleRequestAnalysis = runAnalysis
-
-  const lastTurnForUndo = conversation.peekLastTurn()
-  const undoPreview = lastTurnForUndo
-    ? {
-        userText: truncateByCodePoints(lastTurnForUndo.user.content),
-        assistantText: lastTurnForUndo.assistant?.content.trim()
-          ? truncateByCodePoints(lastTurnForUndo.assistant.content)
-          : EMPTY_ASSISTANT_TEXT,
-      }
-    : null
 
   const undoStateRef = useRef({ undoing: false })
   /** useVoiceTurn 在本文件后段声明；撤销清理通过 ref 取缓冲，避免提前引用。 */
@@ -439,16 +409,20 @@ export default function ChatPage() {
     const snapshot: UndoSnapshot = {
       turnIndex,
       removedTurnCount: removed.removed.filter((m) => m.role === 'user').length,
-      userText: removed.user.content,
     }
-    try {
-      const token = (prefillTokenRef.current += 1)
-      setPrefill({ token, text: removed.user.content, focus: false })
-      undoToast.showUndo(snapshot)
-    } catch (err) {
-      // 回填/Toast 失败不影响撤销成立（store 已原子删除），只是少一次提示。
-      console.warn('[undo] 回填输入框失败:', err)
+    // 只有键盘输入模式才回填原话：语音模式下输入框替身是「按住说话」，
+    // 塞进去的文本用户看不见，等他开口还会被识别结果覆盖——只剩一个假的
+    // 「有草稿」信号（确认层据此提示「会被替换」）。
+    if (inputMode === 'text') {
+      try {
+        const token = (prefillTokenRef.current += 1)
+        setPrefill({ token, text: removed.user.content, focus: false })
+      } catch (err) {
+        // 回填失败不影响撤销成立（store 已原子删除），只是少一次便利。
+        console.warn('[undo] 回填输入框失败:', err)
+      }
     }
+    undoToast.showUndo(snapshot)
     return snapshot
   }, [conversation, stopSpeech, turnAnalysis, undoToast])
 
@@ -461,18 +435,6 @@ export default function ChatPage() {
   const handleUndoConfirm = useCallback((target?: number) => {
     undo.confirmUndo(target)
   }, [undo])
-
-  /** 直接重新生成：单飞由 isSubmittingRef（同步）+ isGeneratingResponse 保证；见 AI 页同名注释。 */
-  const handleRegenerate = useCallback(() => {
-    const snapshot = undoToast.snapshot
-    if (!snapshot || isSubmittingRef.current || isGeneratingResponse) return
-    undoToast.clear()
-    // 重用即消耗：这句原话已被本次重生成用掉，输入框同步清空，否则残留草稿再按回车
-    // 会静默多发一轮（真实浏览器实测可复现，见 .temp/real-browser-verify.md）。
-    const token = (prefillTokenRef.current += 1)
-    setPrefill({ token, text: '', focus: false })
-    void handleVoiceInput(snapshot.userText, 'regenerate')
-  }, [handleVoiceInput, isGeneratingResponse, undoToast])
 
   const handleError = useCallback((errorMsg: string) => {
     setError(errorMsg)
@@ -623,9 +585,11 @@ export default function ChatPage() {
    * 读流、打字机驱动、分段回收、abort 生命周期都在 useChatStreamTurn 里，
    * 页面不再自己建 controller、不再自己解释 done。
    */
-  const generateAssistantMessage = async (options?: {
-    suppressErrorBubble?: boolean
-  }): Promise<{ message: ConversationMessage; isEnd: boolean; isComplete?: boolean }> => {
+  const generateAssistantMessage = async (): Promise<{
+    message: ConversationMessage
+    isEnd: boolean
+    isComplete?: boolean
+  }> => {
     setIsGeneratingResponse(true)
     const messageId = newMessageId()
 
@@ -686,11 +650,8 @@ export default function ChatPage() {
       // 否则用户主动中止会收到一句"回复生成失败"，把意图说成了故障。
       if (!(err instanceof Error && err.message === TURN_ABORTED)) {
         console.error('生成助手消息失败:', err)
-        // 重新生成失败整轮会被回滚，错误气泡不得闪现或残留（C1）。
-        if (!options?.suppressErrorBubble) {
-          // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
-          patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
-        }
+        // 流式失败：打字机容器不能留成空气泡或半截文本，改为可见错误提示。
+        patchMessage(messageId, { content: '抱歉，回复生成失败，请再试一次。' })
       }
       throw err
     } finally {
@@ -938,7 +899,6 @@ export default function ChatPage() {
               onRequestAnalysis={handleRequestAnalysis}
               analysisContext={dialogueContext}
               undoAvailability={buildUndoAvailability(undo.undoing)}
-              undoPreview={undoPreview}
               onUndoLastTurn={handleUndoConfirm}
               prefill={prefill}
               onBack={handleBack}
@@ -970,30 +930,12 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {status === 'active' && (undoToast.snapshot || undoToast.error) && (
+      {status === 'active' && undoToast.notice && (
         <div
-          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-xs text-white shadow-lg"
+          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-center text-xs text-white shadow-lg"
           data-testid="undo-turn-toast"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 flex-1">
-              {undoToast.error ??
-                (undoToast.snapshot && undoToast.snapshot.removedTurnCount > 1
-                  ? `已撤销到第 ${undoToast.snapshot.turnIndex} 轮，原话已放回输入框`
-                  : '已撤销上一轮，原话已放回输入框')}
-            </span>
-            {undoToast.snapshot && !undoToast.error && (
-              <button
-                type="button"
-                data-testid="undo-turn-regenerate"
-                onClick={handleRegenerate}
-                disabled={isGeneratingResponse}
-                className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 font-medium text-white disabled:opacity-40"
-              >
-                直接重新生成
-              </button>
-            )}
-          </div>
+          {undoToast.notice}
         </div>
       )}
 

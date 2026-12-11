@@ -148,8 +148,6 @@ export interface ActiveChatViewProps extends ViewProps {
 
   /** 撤销入口状态；不传表示不渲染（例如只读/报告态）。 */
   undoAvailability?: UndoAvailability
-  /** 确认弹层预览（已按码点截断）；不可撤销时可为 null。 */
-  undoPreview?: { userText: string; assistantText: string } | null
   /** 确认后的执行；由页面适配器负责真源与清理。 */
   onUndoLastTurn?: () => void
   /** AudioInputBar 草稿回填。 */

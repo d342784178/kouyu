@@ -13,9 +13,9 @@
  *   8 轮次上限撤销 / 9 草稿替换提示 / 10 失败轮（M1/M13/M21）/
  *   11 撤销后不再起播（M3/M11）/ 12a AI 重生成失败 / 12b 练习重生成失败 /
  *   13 请求体断言 / 14 正常发送双击（M18）/
- *   15 撤销后改手动发送，Toast 与「直接重新生成」必须失效（R1 回归；练习 + AI 各一条）/
- *   17 点「直接重新生成」后输入框必须清空（残留草稿会让回车静默多发一轮；练习 + AI 各一条）/
- *   16 Toast 5 秒窗口到期自动收起，但原话仍留在输入框（PRD §6.4）/
+ *   15 撤销后改口重说：提示收起，不残留跨轮的旧动作（R1 回归；练习 + AI 各一条）/
+ *   16 提示到点自动收起，原话仍留在输入框 /
+ *   21 语音模式下撤销不回填原话（键盘模式才回填）/
  *   18 撤销入口挂在「我说的那一句」的动作行里，与分析并排 /
  *   19 任意轮次撤销：点第 k 轮的入口 → 第 k 轮及之后全部消失、覆盖不回流、
  *      回填第 k 轮原话、重生成请求体不带被删轮次（练习 + AI 各一条）。
@@ -356,8 +356,9 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await expect(page.getByText(PRACTICE_ROUNDS[1].text)).toHaveCount(0)
     await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[1].text)
 
-    // 直接重新生成：只发一次，且请求体里的历史不含重复的被撤销轮。
-    await page.getByTestId('undo-turn-regenerate').click()
+    // 撤销后直接回车重发同一句（不再有「直接重新生成」按钮）：只发一次，
+    // 且请求体里的历史不含被撤销轮次的残留。
+    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
     await expect(page.getByText(PRACTICE_ROUNDS[1].reply)).toBeVisible({ timeout: 10000 })
     expect(countOf(log, '/api/open-test/continue')).toBe(before + 1)
     const sent = log.filter((entry) => entry.url.includes('/api/open-test/continue')).at(-1)!
@@ -398,8 +399,9 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await undoLastTurn(page)
 
     await expect(page.getByRole('button', { name: '查看详细反馈' })).toHaveCount(0)
-    // 输入区回来了：语音态的键盘入口就代表「可以继续发言」（打字框要点它才出现）。
-    await expect(page.locator('svg.lucide-keyboard')).toBeVisible({ timeout: 5000 })
+    // 输入区回来了：这条用例本来就是键盘形态发的言，撤销后仍停在键盘形态，
+    // 输入框可直接继续用（真源是 inputMode，不随撤销重置）。
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toBeVisible({ timeout: 5000 })
     await expect(page.getByRole('button', { name: /已覆盖 1 \/ 2/ })).toBeVisible({ timeout: 5000 })
   })
 
@@ -541,27 +543,27 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await expect(page.getByText(PRACTICE_ROUNDS[6].reply)).toBeVisible({ timeout: 10000 })
   })
 
-  test('[9] 草稿存在时确认文案追加替换提示', async ({ page }) => {
+  test('[9] 确认层保持最小：一个标题 + 一行说明 + 两个按钮', async ({ page }) => {
     await mockPracticePage(page)
     await openPractice(page)
     await sendText(page, PRACTICE_ROUNDS[0].text)
     await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
 
-    const REPLACE_HINT = '输入框现有内容会被这一轮的原话替换。'
-    // 无草稿：不出现替换提示。
     await page.getByTestId('undo-turn-trigger').last().click()
-    await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible()
-    await expect(page.getByText(REPLACE_HINT)).toHaveCount(0)
-    await page.getByRole('button', { name: '取消' }).click()
+    const dialog = page.getByRole('dialog', { name: '确认撤销上一轮' })
+    await expect(dialog).toBeVisible()
 
-    // 有草稿：确认前就要说清楚会被替换。
-    const input = page.getByPlaceholder(INPUT_PLACEHOLDER)
-    await expect(input).toBeVisible()
-    await input.fill('draft in progress')
-    await page.getByTestId('undo-turn-trigger').last().click()
-    await expect(page.getByText(REPLACE_HINT)).toBeVisible({ timeout: 5000 })
+    // 单轮：标题是「撤销上一轮？」，说明一行，不出现「共 N 轮」。
+    await expect(dialog.getByRole('heading')).toHaveText('撤销上一轮？')
+    await expect(dialog.getByText('这一轮的对话将被删除')).toBeVisible()
+    await expect(dialog.getByText(/共 \d+ 轮/)).toHaveCount(0)
+    // 不再复述被删内容（原文预览块与六类数据清单已下线）：弹层里只有两个按钮。
+    await expect(dialog.getByRole('button')).toHaveCount(2)
+    await expect(dialog.getByText(/你说：|AI 回复：|录音|发音评估/)).toHaveCount(0)
+
     await page.getByTestId('undo-turn-confirm').click()
-    await expect(input).toHaveValue(PRACTICE_ROUNDS[0].text)
+    // 键盘输入态下仍然回填原话（语音态不回填，见[21]）。
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[0].text)
   })
 
   test('[10] 失败轮：首帧分析请求体带兜底台词，撤销不倒退覆盖与轮次', async ({ page }) => {
@@ -617,78 +619,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await expect(page.getByText('Sure! Would you like that hot or iced?')).toHaveCount(0)
   })
 
-  test('[12a] AI 重生成失败：消息回到重生成前、原话回填、无幽灵兜底', async ({ page }) => {
-    const log = trackRequests(page)
-    // 第 2 次调用 = 重生成那一次，故意失败。
-    await mockLearnPage(page, { aiDialogue: aiDialogueHandler({ failOnCall: 2 }) })
-    await enterAiDialogue(page)
-    await expect(page.getByText('Hi! What can I get for you?')).toBeVisible({ timeout: 10000 })
-    await sendText(page, 'I would like a coffee please')
-    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
-
-    await undoLastTurn(page)
-    await page.getByTestId('undo-turn-regenerate').click()
-
-    await expect(page.getByText('重新生成失败，你的原话已保留，可再次发送')).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText(FALLBACK_LINE)).toHaveCount(0)
-    await expect(page.getByText('Sure! Would you like that hot or iced?')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /已覆盖 0 \/ 2/ })).toBeVisible({ timeout: 5000 })
-    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('I would like a coffee please')
-    expect(countOf(log, '/ai-dialogue')).toBe(2)
-
-    // 放行后再次发送：只发一次。
-    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
-    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
-    expect(countOf(log, '/ai-dialogue')).toBe(3)
-  })
-
-  test('[12b] 练习重生成失败：无「回复生成失败」气泡、原话保留、可再发', async ({ page }) => {
-    const log = trackRequests(page)
-    await mockPracticePage(page, { continue: practiceContinueHandler({ failOnCall: 2 }) })
-    await openPractice(page)
-    await sendText(page, PRACTICE_ROUNDS[0].text)
-    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
-
-    await undoLastTurn(page)
-    await page.getByTestId('undo-turn-regenerate').click()
-
-    await expect(page.getByText('重新生成失败，你的原话已保留，可再次发送')).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText('抱歉，回复生成失败，请再试一次。')).toHaveCount(0)
-    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toHaveCount(0)
-    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[0].text)
-    expect(countOf(log, '/api/open-test/continue')).toBe(2)
-
-    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
-    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
-    expect(countOf(log, '/api/open-test/continue')).toBe(3)
-    // 再次发送只 append 一条 user：消息区里这句话只出现一次。
-    await expect(page.getByText(PRACTICE_ROUNDS[0].text)).toHaveCount(1)
-  })
-
-  test('[17-练习] 点「直接重新生成」后输入框必须清空：残留草稿再按回车会多发一轮', async ({ page }) => {
-    const log = trackRequests(page)
-    await mockPracticePage(page)
-    await openPractice(page)
-    await sendText(page, PRACTICE_ROUNDS[0].text)
-    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
-
-    await undoLastTurn(page)
-    // 撤销把原话回填进输入框，此时它确实是草稿态。
-    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[0].text)
-
-    await page.getByTestId('undo-turn-regenerate').click()
-    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
-
-    // 这句话已经被这次重生成用掉：输入框不该再留着它。
-    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('')
-    const after = countOf(log, '/api/open-test/continue')
-    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
-    await page.waitForTimeout(800)
-    expect(countOf(log, '/api/open-test/continue')).toBe(after)
-    await expect(page.getByText(PRACTICE_ROUNDS[0].text)).toHaveCount(1)
-  })
-
-  test('[17-AI] 重生成成功后输入框清空（AI 页同型）', async ({ page }) => {
+  test('[12] 撤销后原话回填，再按回车重发只发一次（原「重生成失败」路径已不存在）', async ({ page }) => {
     const log = trackRequests(page)
     await mockLearnPage(page)
     await enterAiDialogue(page)
@@ -699,14 +630,13 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await undoLastTurn(page)
     await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('I would like a coffee please')
 
-    await page.getByTestId('undo-turn-regenerate').click()
-    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
-    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('')
-
-    const after = countOf(log, '/ai-dialogue')
+    // 撤销后没有「直接重新生成」按钮：重说就是正常发送一次。
+    await expect(page.getByTestId('undo-turn-regenerate')).toHaveCount(0)
     await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
-    await page.waitForTimeout(800)
-    expect(countOf(log, '/ai-dialogue')).toBe(after)
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    expect(countOf(log, '/ai-dialogue')).toBe(2)
+    // 这句话只出现一次：撤销删掉的那条没有复活。
+    await expect(page.getByText('I would like a coffee please')).toHaveCount(1)
   })
 
   test('[18] 撤销入口挂在「我发送的最后一句」气泡的动作行里，与分析并排', async ({ page }) => {
@@ -790,7 +720,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible({ timeout: 5000 })
     // 弹层的可访问名是固定的「确认撤销上一轮」，多轮语义写在标题与正文里。
     await expect(page.getByRole('heading', { name: '撤销到第 2 轮？' })).toBeVisible()
-    await expect(page.getByText(/删除这一轮及之后共 2 轮/)).toBeVisible()
+    await expect(page.getByText('第 2 轮及之后共 2 轮将一起删除')).toBeVisible()
     await page.getByTestId('undo-turn-confirm').click()
     await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
     // 删的轮数必须说出来：删了 2 轮却说「上一轮」，用户会以为另一轮是别的原因没的。
@@ -809,8 +739,9 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     // 回填的是被点中的那一轮原话，不是最后一句。
     await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[1].text)
 
-    // 直接重新生成：只发一次，round 从 2 起算，历史里不再有第 3 轮那句。
-    await page.getByTestId('undo-turn-regenerate').click()
+    // 回车重发第 2 轮那句：只发一次，round 从 2 起算，历史里不再有第 3 轮那句。
+    await expect(page.getByTestId('undo-turn-regenerate')).toHaveCount(0)
+    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
     await expect(page.getByText(PRACTICE_ROUNDS[1].reply)).toBeVisible({ timeout: 10000 })
     expect(countOf(log, '/api/open-test/continue')).toBe(before + 1)
     const sent = log.filter((entry) => entry.url.includes('/api/open-test/continue')).at(-1)!
@@ -852,7 +783,8 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
     await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('Hot please')
 
-    await page.getByTestId('undo-turn-regenerate').click()
+    await expect(page.getByTestId('undo-turn-regenerate')).toHaveCount(0)
+    await page.getByPlaceholder(INPUT_PLACEHOLDER).press('Enter')
     await expect(page.getByText('Great, one hot coffee coming up.')).toBeVisible({ timeout: 10000 })
     expect(countOf(log, '/ai-dialogue')).toBe(before + 1)
     const sent = log.filter((entry) => entry.url.includes('/ai-dialogue')).at(-1)!
@@ -881,7 +813,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     // 点第 2 轮会连同第 3 轮一起消失（共 2 轮）。若拿成功轮数算，这里只会算出 1，
     // 标题退化成「撤销上一轮？」，而实际删的是 2 轮——就是一次没预告的意外删除。
     await expect(page.getByRole('heading', { name: '撤销到第 2 轮？' })).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText(/删除这一轮及之后共 2 轮/)).toBeVisible()
+    await expect(page.getByText('第 2 轮及之后共 2 轮将一起删除')).toBeVisible()
     await page.getByTestId('undo-turn-confirm').click()
     await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销到第 2 轮', { timeout: 5000 })
     await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
@@ -942,7 +874,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     expect(body.turnCount).toBe(1)
   })
 
-  test('[15] 撤销后改为手动发送：Toast 收起，旧「直接重新生成」不可再点（R1）', async ({ page }) => {
+  test('[15] 撤销后改口重说：提示收起，不再有跨轮的旧动作可点（R1）', async ({ page }) => {
     const log = trackRequests(page)
     await mockPracticePage(page)
     await openPractice(page)
@@ -956,7 +888,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await sendText(page, PRACTICE_ROUNDS[1].text)
     await expect(page.getByText(PRACTICE_ROUNDS[1].reply)).toBeVisible({ timeout: 10000 })
 
-    // 撤销快照属于「上一轮」，手动发送后必须失效：动作与提示都不该还在。
+    // 提示属于「刚撤销的那一轮」，手动发送后必须消失（否则会横跨新轮次挂着）。
     await expect(page.getByTestId('undo-turn-toast')).toHaveCount(0)
     await expect(page.getByTestId('undo-turn-regenerate')).toHaveCount(0)
     expect(countOf(log, '/api/open-test/continue')).toBe(before + 1)
@@ -985,22 +917,43 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     expect(countOf(log, '/ai-dialogue')).toBe(before + 1)
   })
 
-  test('[16] 撤销 Toast 只在 5 秒窗口内提供「直接重新生成」，超时自动收起', async ({ page }) => {
-    const log = trackRequests(page)
+  test('[16] 撤销提示到点自动收起，原话仍留在输入框', async ({ page }) => {
     await mockPracticePage(page)
     await openPractice(page)
     await sendText(page, PRACTICE_ROUNDS[0].text)
     await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
 
     await undoLastTurn(page)
-    await expect(page.getByTestId('undo-turn-regenerate')).toBeVisible()
-    const before = countOf(log, '/api/open-test/continue')
+    await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销上一轮')
 
-    // 超过窗口：动作收起，但原话仍留在输入框（收起的是入口，不是用户的草稿）。
-    await expect(page.getByTestId('undo-turn-toast')).toHaveCount(0, { timeout: 8000 })
-    expect(countOf(log, '/api/open-test/continue')).toBe(before)
+    // 到点收起的是提示，不是用户的草稿：原话仍在输入框里，随时可以再发。
+    await expect(page.getByTestId('undo-turn-toast')).toHaveCount(0, { timeout: 9000 })
     await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[0].text)
-    await expect(page.getByTestId('undo-turn-regenerate')).toHaveCount(0)
+  })
+
+  test('[21] 语音模式下撤销不回填原话，键盘模式下才回填', async ({ page }) => {
+    await mockPracticePage(page)
+    await openPractice(page)
+    // 默认是语音模式（按住说话），此时页面上没有文字输入框。
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveCount(0)
+    await sendText(page, PRACTICE_ROUNDS[0].text)
+    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
+
+    // 切回语音形态再撤销：这条路径下不该回填（用户看不见，下次开口也会被覆盖）。
+    await page.locator('svg.lucide-mic').first().click()
+    await undoLastTurn(page)
+
+    // 切到键盘形态看一下：输入框必须是空的。
+    await page.locator('svg.lucide-keyboard').click()
+    const input = page.getByPlaceholder(INPUT_PLACEHOLDER)
+    await expect(input).toBeVisible({ timeout: 5000 })
+    await expect(input).toHaveValue('')
+
+    // 键盘模式下再走一遍：这次必须回填。
+    await sendText(page, PRACTICE_ROUNDS[0].text)
+    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
+    await undoLastTurn(page)
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[0].text)
   })
 
   test('[14] 正常发送双击：只 append 一条、只发一次（M18）', async ({ page }) => {

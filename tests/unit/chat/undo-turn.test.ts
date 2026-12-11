@@ -10,7 +10,6 @@ import {
   countUserTurns,
   findTurnAt,
   splitAtTurn,
-  previewUndoTurn,
   resolveUndoAvailability,
   swapMessagesWithRollback,
   truncateByCodePoints,
@@ -89,30 +88,12 @@ describe('末轮（turnIndex = countUserTurns）', () => {
   })
 })
 
-describe('truncateByCodePoints / previewUndoTurn', () => {
+describe('truncateByCodePoints', () => {
   it('按码点截断，不截半个 emoji 或代理对', () => {
     expect(truncateByCodePoints('😀😀😀', 2)).toBe('😀😀')
     expect(truncateByCodePoints('中文字符', 2)).toBe('中文')
     expect(truncateByCodePoints('abc', 3)).toBe('abc')
     expect(truncateByCodePoints('', 3)).toBe('')
-  })
-
-  it('assistant 缺失或空文本时预览为「（无回复）」', () => {
-    expect(previewUndoTurn({ user: m('u1', 'user', 'hi') }).assistantText).toBe('（无回复）')
-    expect(
-      previewUndoTurn({ user: m('u1', 'user', 'hi'), assistant: m('a1', 'assistant', '   ') })
-        .assistantText,
-    ).toBe('（无回复）')
-  })
-
-  it('预览截断文本但 user 原文仍由快照完整保存', () => {
-    const long = '字'.repeat(80)
-    const preview = previewUndoTurn(
-      { user: m('u1', 'user', long), assistant: m('a1', 'assistant', long) },
-      10,
-    )
-    expect(preview.userText).toHaveLength(10)
-    expect(preview.assistantText).toHaveLength(10)
   })
 })
 

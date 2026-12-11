@@ -113,29 +113,6 @@ export function truncateByCodePoints(text: string, maxCodePoints = 60): string {
   return points.slice(0, maxCodePoints).join('')
 }
 
-/**
- * assistant 缺失或空文本时的占位文案（单一常量）。
- *
- * 它出现在四处：确认弹层预览、撤销 Toast 的预览、两页快照的 assistantText。
- * 复制四份字面量的话，改一个字就会让「弹层说 A、Toast 说 B」——用户会以为
- * 撤销到的不是同一轮。凡是需要它，都从这里取。
- */
-export const EMPTY_ASSISTANT_TEXT = '（无回复）'
-
-/** 确认弹层预览；assistant 缺失或空文本时返回占位文案。 */
-export function previewUndoTurn(
-  turn: TurnPair,
-  maxCodePoints = 60,
-): { userText: string; assistantText: string } {
-  const assistantText = turn.assistant?.text.trim()
-    ? truncateByCodePoints(turn.assistant.text, maxCodePoints)
-    : EMPTY_ASSISTANT_TEXT
-  return {
-    userText: truncateByCodePoints(turn.user.text, maxCodePoints),
-    assistantText,
-  }
-}
-
 /** AudioInputBar 草稿回填令牌：token 单调递增，只有变化才覆盖。 */
 export interface InputPrefill {
   token: number
@@ -145,12 +122,12 @@ export interface InputPrefill {
 }
 
 /**
- * 撤销成功后的交接物：只留**真的有人读**的三个字段。
+ * 撤销成功后的交接物：只留**真的有人读**的两个字段。
  *
- * 曾经还带过 removedMessageIds / captureKey / captureScope / hadRecording /
- * hadAnalysis / hadAudio——写侧齐全、读侧 0 处，且多轮撤销后它们的语义就对不上
- * （hadRecording 只反映目标轮，hadAnalysis 反映整段）。留着只会让人以为
- * 「有地方在用它」，改一处定义就得同时猜六处口径。要重新用得先有真实读点。
+ * 收窄过两轮：先删掉 removedMessageIds / captureKey / captureScope / hadRecording /
+ * hadAnalysis / hadAudio（写侧齐全、读侧 0 处，多轮后语义还对不上），随后删掉
+ * userText——「直接重新生成」下线后，被撤销的原话不再需要跨调用传递（回填由
+ * 撤销适配器直接写入输入框，且只在键盘输入态写）。留字段的唯一理由是有人读。
  */
 export interface UndoSnapshot {
   /** 被撤销轮次在账本中的序号（1 起，包含 failed/aborted；不等于成功轮数）。 */
@@ -161,8 +138,6 @@ export interface UndoSnapshot {
    * 删了 3 轮却只说「上一轮」，用户会以为另外两轮是别的原因没的。
    */
   removedTurnCount: number
-  /** 回填输入框的完整原话（不是截断预览）。 */
-  userText: string
 }
 
 /**
@@ -247,8 +222,6 @@ export function resolveUndoAvailability(input: UndoAvailabilityInput): UndoAvail
   return { visible: true, enabled: true }
 }
 
-export type SubmitMode = 'normal' | 'regenerate'
-
 export type TurnRunStatus = 'ok' | 'failed' | 'aborted'
 
 export interface TurnRunOutcome {
@@ -256,10 +229,7 @@ export interface TurnRunOutcome {
   userMessageId: string
   assistantMessageId: string
   result?: TurnResult
-  /**
-   * 本轮最终 assistant 文本（M21 路线 B）：ok=result.text，
-   * failed+normal=FALLBACK_LINE，failed+regenerate/aborted=''（不分析）。
-   */
+  /** 本轮最终 assistant 文本（M21 路线 B）：ok=result.text，failed=FALLBACK_LINE，aborted=''（不分析）。 */
   assistantText: string
   /** 由 runTurn 计算好的账本草稿；调用方决定是否 commit。 */
   coverageDraft?: CoverageTurnDraft

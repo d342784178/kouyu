@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.28
+> 版本: v1.29
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1526,11 +1526,13 @@ export function diagnoseCoverageLedger(records: readonly CoverageTurnRecord[], u
 
 **useUndoLastTurn**：单飞协调器。`confirmUndo()` 先检查 `undoingRef`，再同步重读 `readAvailability().enabled`；执行期间 `undoing=true`，异常复位。适配器 `applyUndo` 返回快照表示成功、null 表示未删除任何东西（原子性由适配器保证）。
 
-**useUndoToast（v1.21）**：撤销成功 Toast 的唯一所有者。`showUndo(snapshot)` 记快照并起 5 秒表，`showError(msg)` 只留文案不留动作，`clear()` 停表并清空。为什么必须有寿命：Toast 上挂着会发请求的「直接重新生成」，参数还是刚撤掉的那一轮——不设窗口时，用户撤销后改口正常发一句，仍能点到旧按钮，凭空多一轮和一次 LLM 请求。到期只收动作、不动输入框，原话仍是草稿。
+**useUndoToast（v1.29 收窄）**：撤销提示的唯一所有者。`showUndo(snapshot)` 按 `removedTurnCount` 生成文案并起表，`clear()` 停表并清空，`notice: string | null` 是唯一对外状态。**它不再携带动作**：`error` 与「直接重新生成」按钮已于 2026-12-11 按产品要求下线——撤销后要重说，用户在输入框里直接发一次就是同一件事，多一个按钮只是把「撤销」和「重发」缝在一起，还要额外维护寿命与单飞。寿命仍保留（4s）：常驻提示会一直压在输入栏上方变成噪声；到期收起的只是提示，原话（键盘输入态）仍在输入框里。
 
-**`UndoSnapshot` 只有三个字段（v1.28）**：`turnIndex`（落点）、`removedTurnCount`（这一次一共删掉几轮，数 `removed` 里的 user 消息条数）、`userText`（回填输入框的原话）。Toast 文案据 `removedTurnCount` 在「已撤销上一轮」与「已撤销到第 N 轮」之间切换——删了 2 轮却只说「上一轮」，用户会以为另一轮是别的原因没的。不要把「删除量」与「`turnIndex` 落点」混用。曾经还带 `removedMessageIds / captureKey / captureScope / hadRecording / hadAnalysis / hadAudio` 六个字段：写侧齐全、读侧 0 处，且多轮撤销后语义就对不上（`hadRecording` 只反映目标轮，`hadAnalysis` 反映整段）。清理动作由适配器直接做，交接物不必携带「做过什么」。
+**`UndoSnapshot` 只有两个字段（v1.29）**：`turnIndex`（落点）、`removedTurnCount`（这一次一共删掉几轮，数 `removed` 里的 user 消息条数）。提示文案据 `removedTurnCount` 在「已撤销上一轮」与「已撤销到第 N 轮」之间切换——删了 2 轮却只说「上一轮」，用户会以为另一轮是别的原因没的。不要把「删除量」与「`turnIndex` 落点」混用。曾经还带 `removedMessageIds / captureKey / captureScope / hadRecording / hadAnalysis / hadAudio` 六个字段：写侧齐全、读侧 0 处，且多轮撤销后语义就对不上（`hadRecording` 只反映目标轮，`hadAnalysis` 反映整段）。清理动作由适配器直接做，交接物不必携带「做过什么」。`userText` 也随「直接重新生成」下线一并删除——回填由适配器直接写输入框，不需要跨调用传递。
 
-**三阶段顺序（两页共同）**：prepare 只读（切分/peek + 消息 id 与账本最后一条比对，失败零副作用）→ commit 同步无 await（先弹账本，再删真源；删除失败时 AI 走 L0 `swapMessagesWithRollback`——回写 `originalMessages` 与 `restoreTruncated` 由 `finally` 绑定，回写二次抛错也不跳过账本恢复；practice 由 store 原子性保证）→ cleanup 每步独立 try/catch（取消延迟播放、invalidate 分析、forget 译文、voice.stop、discard 语音缓冲、清本轮 ref、清界面态、回填 + Toast）。
+**三阶段顺序（两页共同）**：prepare 只读（切分 + 消息 id 与账本 `records[turnIndex-1]` 比对，失败零副作用）→ commit 同步无 await（先弹账本，再删真源；删除失败时 AI 走 L0 `swapMessagesWithRollback`——回写 `originalMessages` 与 `restoreTruncated` 由 `finally` 绑定，回写二次抛错也不跳过账本恢复；practice 由 store 原子性保证）→ cleanup 每步独立 try/catch（取消延迟播放、invalidate 分析、forget 译文、voice.stop、discard 语音缓冲、清本轮 ref、清界面态、条件回填 + 提示）。
+
+**回填只在键盘输入态发生（v1.29）**：两页都持有 `inputMode`（`'voice' | 'text'`，由 `AudioInputBar` 的 `onModeChange` 上报）。撤销时只有 `inputMode === 'text'` 才把原话写回输入框。语音态下输入栏的替身是「按住说话」按钮，把文本塞进一个此刻不显示的输入框，用户看不见；等他一开口，识别结果又会覆盖它——回填不但没用，还会在 `hasDraft` 上留下一个假的「有草稿」信号。要把那句再说一遍，语音用户直接按住说即可。这也意味着**确认层不再有「输入框会被替换」的提示**（它依赖 `hasDraft`，而 `hasDraft` 已随该提示一起从 `UndoLastTurnControl` 移除）。
 
 ---
 
@@ -1539,8 +1541,6 @@ export function diagnoseCoverageLedger(records: readonly CoverageTurnRecord[], u
 ```ts
 export interface UndoLastTurnControlProps {
   availability: UndoAvailability
-  preview: { userText: string; assistantText: string } | null
-  hasDraft?: boolean
   /** 这条入口要回到第几轮开始（1 起）。不传 = 撤销最后一轮。 */
   targetTurn?: number
   /** 这一次会一起删掉几轮（含目标轮）：只参与确认层文案。 */
@@ -1551,11 +1551,13 @@ export interface UndoLastTurnControlProps {
 }
 ```
 
-**职责**：按钮 + 确认弹层 + 禁用原因 + 预览 + hasDraft 替换提示。不请求、不删除、不持会话状态。`visible=false` 不渲染（报告锁定/加载中）；`inconsistent` 文案为「当前会话状态需要刷新后才能撤销」；默认焦点在「取消」。测试选择器：`undo-turn-trigger / undo-turn-confirm / undo-turn-regenerate / undo-turn-toast`。
+**职责**：按钮 + 确认弹层 + 禁用原因。不请求、不删除、不持会话状态。`visible=false` 不渲染（报告锁定/加载中）；`inconsistent` 文案为「当前会话状态需要刷新后才能撤销」；默认焦点在「取消」。测试选择器：`undo-turn-trigger / undo-turn-confirm / undo-turn-toast`。
+
+**确认层刻意保持最小（v1.29）**：标题（`撤销上一轮？` / `撤销到第 N 轮？`）+ 一行说明（`这一轮的对话将被删除` / `第 N 轮及之后共 M 轮将一起删除`）+ 取消/撤销两个按钮。原来的「你说：… / AI 回复：…」预览块和「录音、发音评估、单句分析、朗读音频、目标进度」这串清单已删除：用户点的是自己刚看过的那条气泡，复述一遍不增加信息，只让每次确认多读五行字。**删除量仍然必须说**——那是用户看不出的事（点第 2 轮会连第 3–n 轮一起没），所以「共 M 轮」留在副文案里。
 
 **弹层必须 portal 到 `document.body` 且 z-index 高于全局 tabbar（v1.20）**：tabbar 是 `fixed z-50` 且晚于页面内容渲染，同层级的确认弹层会被它盖住并吃掉点击（e2e 里表现为 `subtree intercepts pointer events` 无限重试）。这与 `CallOverlay` 用 `zIndex: 100` 的理由是同一条——阻塞式决策层必须压在导航之上。`action`（v1.25，当前两页使用的形态）与 `notice` 是同一个动作的两种位置：轮次到上限时只渲染 `notice` 那一份，否则屏幕上会出现两个一模一样的「撤销上一轮」。`action` 由 `UserMessage` 的 `actions` 插槽承载，**每一条用户气泡各挂一个**（v1.27：任意轮次撤销后不再只有最后一条有入口），与「分析这句话 / 播放我的录音」同一行、同 28px 圆形语法，名字走 `aria-label`（动作行里塞四个字会把气泡撑到换行）。因此 `undo-turn-trigger` 在页面上是**复数**：e2e 取入口必须用 `nth(turnIndex - 1)` 或 `last()`，直接 `getByTestId('undo-turn-trigger').click()` 必然 strict mode violation。
 
-**多轮确认文案（v1.27）**：`removingTurns > 1` 时标题为「撤销到第 N 轮？」、正文写「将从第 N 轮重新开始，删除这一轮及之后共 M 轮…」。这不是装饰：用户点的是第 2 轮的按钮，删的却是第 2–n 轮，不写清楚就是一次意外删除。弹层的可访问名（`aria-label`）保持固定的「确认撤销上一轮」，多轮语义只走标题与正文——用 `getByRole('dialog', { name })` 断言标题会永远匹配不到。
+**多轮确认文案（v1.27 起，v1.29 精简）**：`removingTurns > 1` 时标题为「撤销到第 N 轮？」，副文案写「第 N 轮及之后共 M 轮将一起删除」。这不是装饰：用户点的是第 2 轮的按钮，删的却是第 2–n 轮，不写清楚就是一次意外删除。弹层的可访问名（`aria-label`）保持固定的「确认撤销上一轮」，多轮语义只走标题与正文——用 `getByRole('dialog', { name })` 断言标题会永远匹配不到。
 
 ---
 
@@ -1717,6 +1719,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.29 | 2026-12-11 | 按产品要求简化撤销交互：① 确认层只留「标题 + 一行删除量 + 两按钮」，删掉「你说/AI 回复」预览块与六类被删数据清单，`UndoLastTurnControl` 的 `preview / hasDraft` 两个 props 一并删除；② 下线「直接重新生成」——`useUndoToast` 去掉 `error` 与动作（`notice: string` 单一状态、TTL 4s），两页删除 `handleRegenerate` 与 `SubmitMode: 'regenerate'` 分支（含 runTurn 的 `mode` 参数、practice `suppressErrorBubble`、失败整轮回滚路径），`UndoSnapshot` 再减一个 `userText`；③ 撤销回填只在键盘输入态发生（两页持 `inputMode`），语音态不回填——那里输入框是「按住说话」替身，写进去看不见且会被识别结果覆盖；④ 随之把 store 的 `peekLastTurn / removeLastTurn` 删除，`removeFromTurn` 成为唯一截断入口（末轮 = `removeFromTurn(round)`），预览与执行不再各算一次「最后一轮」 | AI |
 | v1.28 | 2026-12-11 | 评审返工：**界面轮次坐标与协议轮次彻底分开**——AI 页新增 `userTurnCount = buildTurnIndex().size`（用户开口次数，含失败/中止轮），修复两处真实缺陷：① 完成摘要卡的 `undoTargetTurn` 曾传 `coverage.turnCount`（只数成功轮），「第 2 轮失败、第 3 轮成功」时点摘要撤销会从第 1 轮开始删；② 气泡入口的 `removingTurns` 同根因，会少报甚至报 0 轮，多轮确认文案整句失效。其余：删除 `findLastTurn/splitLastTurn`（末轮 = `splitAtTurn(messages, countUserTurns(messages))`，两条写路径由此归一）；`SplitLastTurn` 改名 `SplitTurn`；`UndoSnapshot` 从 9 字段缩到 3（其余六个读侧 0 处）；练习页语音缓冲键由识别文本改为消息 id（`captureKey: 'pending'` + `bindPending`），修「同文本两轮撤销时误删在用录音」；练习视图的确认层预览改调 L0 `findTurnAt/previewUndoTurn`，不再本地重写 assistant 定位；`ledgerInconsistent` 的 memo 依赖由 `ledger` 对象改为 `ledger.records`（原依赖每帧变，memo 是假的） | AI |
 | v1.27 | 2026-12-11 | 撤销从「只支持最后一轮」扩为**任意轮次**：§29 补 `countUserTurns / findTurnAt / splitAtTurn / buildTurnIndex` 与「从第 k 轮撤回必然连更晚轮次一起消失」的语义；§30 用 `truncateCoverageTo` 取代 `popCoverageTurn`/`restoreCoverageTurn`（保留前 k-1 条后从零重放，末轮只是 k=len 的特例；回滚改为整体放回）；§31 的 `dropLastTurn/restoreLastTurn/matchesLastTurn` 换成 `truncateTo/restoreTruncated/alignmentError`（对齐检查从「只比最后一条」改为全量 `diagnoseCoverageLedger`，中间轮错位也能拦）；§32 补 `targetTurn / removingTurns` props、入口从「只有最后一条」改为「每条用户气泡各一个」、多轮确认文案与 `undo-turn-trigger` 复数取法、`UndoSnapshot.removedTurnCount` 与 Toast 文案 | AI |
 | v1.25 | 2026-12-11 | 「撤销上一轮」入口最终落到「我发送的最后一句」气泡的动作行：新增 `variant='action'`（28px 圆形、与 `MessageAction` 同语法、名字走 `aria-label`），两页通过 `UserMessage.actions` 挂载并只在最后一条用户发言上渲染；`ChatSurface.tailSlot` 撤销（v1.24 的中间形态，动作挂在消息容器外侧，与「分析这句话」分成两行）。同时 `UserMessage` 把页面注入的 `actions` 排到分析/录音之后，两条链路顺序一致。E2E [18] 改为断言「同一动作行、含分析类按钮、只有最后一句带入口」 | AI |

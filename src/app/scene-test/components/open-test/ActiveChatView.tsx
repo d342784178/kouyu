@@ -9,7 +9,7 @@ import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/com
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
 import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
-import { buildTurnIndex, findTurnAt, previewUndoTurn } from '@/lib/chat/undo-turn'
+import { buildTurnIndex } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
@@ -60,7 +60,6 @@ export default function ActiveChatView({
   onRequestAnalysis,
   analysisContext,
   undoAvailability,
-  undoPreview,
   onUndoLastTurn,
   prefill,
 }: ActiveChatViewProps) {
@@ -78,8 +77,6 @@ export default function ActiveChatView({
   const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
   /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
-  /** 输入框真实草稿：只由 AudioInputBar 上报，控件不猜内部 state。 */
-  const [inputDraft, setInputDraft] = useState('')
 
   const translation = useTranslation()
 
@@ -102,23 +99,6 @@ export default function ActiveChatView({
   const turnIndexByUserMessage = useMemo(() => buildTurnIndex(uiMessages), [uiMessages])
   /** 总轮数：确认层文案要说明「会一起删掉几轮」。 */
   const totalTurns = turnIndexByUserMessage.size
-
-  /**
-   * 某一轮的确认层预览：这条用户消息 + 它的 AI 回复。
-   *
-   * 定位 assistant 的规则在 L0（findTurnAt），这里不重写一遍——视图自己找「本轮
-   * 区间里的第一条 assistant」，一旦哪天 L0 改成「取最后一条」或要处理连续
-   * assistant，两处就会分叉，表现为「弹层预览的是另一句」。
-   */
-  const previewUndoTurnFor = useCallback(
-    (message: UiMessage) => {
-      const turnIndex = turnIndexByUserMessage.get(message.id)
-      if (!turnIndex) return null
-      const turn = findTurnAt(uiMessages, turnIndex)
-      return previewUndoTurn(turn ? { ...turn, user: message } : { user: message })
-    },
-    [turnIndexByUserMessage, uiMessages],
-  )
 
   /** 最新消息 id 集合：晚到分析结果写回前先查它，撤销后不得复活失败标记。 */
   const messageIdsRef = useRef<Set<string>>(new Set())
@@ -285,8 +265,6 @@ export default function ActiveChatView({
                   {onUndoLastTurn && undoAvailability && (
                     <UndoLastTurnControl
                       availability={undoAvailability}
-                      preview={undoPreview ?? null}
-                      hasDraft={inputDraft.trim().length > 0}
                       // 收束区只能撤销最后一轮：这里没有「点哪条气泡」这个信号，
                       // 让它去猜第几轮就会给出一个用户没选过的目标。
                       targetTurn={totalTurns}
@@ -310,7 +288,6 @@ export default function ActiveChatView({
               defaultMode: inputMode,
               onModeChange: onInputModeChange,
               prefill,
-              onDraftChange: setInputDraft,
             }}
           />
         </>
@@ -368,8 +345,6 @@ export default function ActiveChatView({
                 turnIndexByUserMessage.has(message.id) ? (
                   <UndoLastTurnControl
                     availability={undoAvailability}
-                    preview={previewUndoTurnFor(message)}
-                    hasDraft={inputDraft.trim().length > 0}
                     targetTurn={turnIndexByUserMessage.get(message.id)}
                     removingTurns={totalTurns - (turnIndexByUserMessage.get(message.id) ?? 1) + 1}
                     onConfirm={onUndoLastTurn}

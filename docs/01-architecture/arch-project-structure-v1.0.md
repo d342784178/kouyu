@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v2.9  
+> 版本: v3.0  
 > 最后更新: 2026-12-11  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -260,7 +260,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建，唯一截断原语 truncateCoverageTo） |
 | `src/lib/chat/useCoverageLedger.ts` | 覆盖账本的 React 接入口（同步 reader） |
 | `src/lib/chat/useUndoLastTurn.ts` | 撤销单飞协调器（二次校验 + 三阶段适配器） |
-| `src/lib/chat/useUndoToast.ts` | 撤销成功 Toast 的快照与 5 秒寿命（两页共用，避免陈旧「直接重新生成」） |
+| `src/lib/chat/useUndoToast.ts` | 撤销提示的唯一所有者：按删除轮数生成文案 + 4 秒寿命（两页共用；不带动作） |
 | `src/components/chat/UndoLastTurnControl.tsx` | 撤销入口与确认弹层（inline/notice/summary） |
 
 ---
@@ -418,6 +418,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
+| v3.0 | 2026-12-11 | 交互简化带来的索引修正：`chat/useUndoToast.ts` 不再是「快照 + 5 秒寿命 + 直接重新生成」，只负责按删除轮数出文案并 4 秒收起；`conversation-store.ts` 的 `peekLastTurn / removeLastTurn` 已删除，`removeFromTurn` 是唯一截断入口（末轮 = `removeFromTurn(round)`）| AI |
 | v2.9 | 2026-12-11 | 撤销原语归一：`chat/undo-turn.ts` 删除 `findLastTurn/splitLastTurn`（末轮 = `splitAtTurn(messages, countUserTurns(messages))`），`SplitLastTurn` 改名 `SplitTurn`；`coverage-ledger.ts` 条目删掉已删除的 `pop` | AI |
 | v2.8 | 2026-12-11 | 撤销能力扩到任意轮次：`chat/undo-turn.ts` 职责补 `splitAtTurn / findTurnAt / buildTurnIndex / countUserTurns`（按「第几条 user 消息」定位，供两页共用同一轮次口径），`chat/coverage-ledger.ts` 补 `truncateCoverageTo`；`conversation-store.ts` 新增 `removeFromTurn`。目录结构无变化 | AI |
 | v2.6 | 2026-12-11 | 目录树补注 `tests/` 的两套测试口径：单元（vitest）与页面级（Playwright，spec 位于 `tests/e2e/tests/`）；「撤销上一轮」的页面级验收落在 `tests/e2e/tests/dialogue-undo-turn.spec.ts`（18 例，chromium + Mobile Chrome） | AI |

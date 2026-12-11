@@ -70,17 +70,16 @@ describe('removeFromTurn（任意轮次截断）', () => {
     expect(store.snapshot().messages.map((m) => m.id).slice(-2)).toEqual(['u2b', 'a2b'])
   })
 
-  it('removeLastTurn 等价于 removeFromTurn(round)', () => {
-    const a = seed()
-    const b = seed()
-    const viaLast = a.removeLastTurn()!
-    const viaIndex = b.removeFromTurn(b.snapshot().round)!
-    expect(a.snapshot().messages.map((m) => m.id)).toEqual(b.snapshot().messages.map((m) => m.id))
-    expect(viaLast.removed.map((m) => m.id)).toEqual(viaIndex.removed.map((m) => m.id))
+  it('撤销最后一轮就是 removeFromTurn(round)：末轮不是另一种截断', () => {
+    const store = seed()
+    const lastRound = store.snapshot().round
+    const removed = store.removeFromTurn(lastRound)!
+    expect(removed.user.id).toBe('u3')
+    expect(store.snapshot().round).toBe(lastRound - 1)
   })
 })
 
-describe('removeLastTurn / peekLastTurn', () => {
+describe('removeFromTurn 的末轮特例（原 removeLastTurn 语义）', () => {
   it('开场白 + 两轮：只删最后一轮，round 3→2（开场白不计轮）', () => {
     const store = createConversationStore({
       messages: [
@@ -92,7 +91,7 @@ describe('removeLastTurn / peekLastTurn', () => {
       ],
     })
     expect(store.snapshot().round).toBe(2)
-    const removed = store.removeLastTurn()!
+    const removed = store.removeFromTurn(2)!
     expect(removed.user.id).toBe('u2')
     expect(removed.assistant?.id).toBe('a2')
     expect(removed.removed.map((m) => m.id)).toEqual(['u2', 'a2'])
@@ -107,7 +106,7 @@ describe('removeLastTurn / peekLastTurn', () => {
     let calls = 0
     store.subscribe(() => { calls += 1 })
     const before = store.snapshot()
-    expect(store.removeLastTurn()).toBeNull()
+    expect(store.removeFromTurn(1)).toBeNull()
     expect(calls).toBe(0)
     expect(store.snapshot()).toBe(before)
   })
@@ -116,7 +115,7 @@ describe('removeLastTurn / peekLastTurn', () => {
     const store = createConversationStore({
       messages: [msg('a0', 'assistant'), msg('u1', 'user'), msg('a1', 'assistant'), msg('u2', 'user')],
     })
-    const removed = store.removeLastTurn()!
+    const removed = store.removeFromTurn(2)!
     expect(removed.assistant).toBeUndefined()
     expect(removed.removed.map((m) => m.id)).toEqual(['u2'])
     expect(store.snapshot().round).toBe(1)
@@ -128,7 +127,7 @@ describe('removeLastTurn / peekLastTurn', () => {
     })
     let calls = 0
     store.subscribe(() => { calls += 1 })
-    store.removeLastTurn()
+    store.removeFromTurn(1)
     expect(calls).toBe(1)
   })
 
@@ -137,21 +136,19 @@ describe('removeLastTurn / peekLastTurn', () => {
     store.appendUser(user('u1'))
     store.appendUser(user('u2'))
     expect(() => store.appendUser(user('u3'))).toThrow(RangeError)
-    store.removeLastTurn()
+    store.removeFromTurn(2)
     expect(() => store.appendUser(user('u3'))).not.toThrow()
     expect(store.snapshot().round).toBe(2)
   })
 
-  it('peekLastTurn 不 emit、不改变快照引用', () => {
+  it('越界截断不 emit、不改变快照引用（预览/执行共用一个失败信号）', () => {
     const store = createConversationStore({
       messages: [msg('a0', 'assistant'), msg('u1', 'user'), msg('a1', 'assistant')],
     })
     let calls = 0
     store.subscribe(() => { calls += 1 })
     const before = store.snapshot()
-    const peek = store.peekLastTurn()!
-    expect(peek.user.id).toBe('u1')
-    expect(peek.assistant?.id).toBe('a1')
+    expect(store.removeFromTurn(2)).toBeNull()
     expect(calls).toBe(0)
     expect(store.snapshot()).toBe(before)
   })

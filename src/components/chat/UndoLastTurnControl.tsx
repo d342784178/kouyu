@@ -3,20 +3,22 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Reply } from 'lucide-react'
-import { EMPTY_ASSISTANT_TEXT, type UndoAvailability } from '@/lib/chat/undo-turn'
+import type { UndoAvailability } from '@/lib/chat/undo-turn'
 
 /**
  * 「撤销上一轮」入口（L2/L3）。
  *
  * 第一性原理：这个组件只负责「把可撤销性表达成一个可点的动作，并在确认前
- * 让用户看清要删什么」。它不持消息真源、不判断轮次、不猜测输入框草稿——
- * availability / preview / hasDraft 全部由装配层传入。
+ * 让用户知道会删掉多少」。它不持消息真源、不判断轮次——availability / targetTurn /
+ * removingTurns 全部由装配层传入。
+ *
+ * 确认层刻意保持最小（2026-12-11 按用户要求收敛）：标题说清「撤到第几轮」，
+ * 一行副文案说清「一共删几轮」，然后是取消/撤销。原来的「你说：… / AI 回复：…」
+ * 预览块与六类被删数据的清单已删除——用户点的是自己刚看过的那条气泡，
+ * 复述一遍不会增加信息，只让每次确认多读五行字。
  */
 export interface UndoLastTurnControlProps {
   availability: UndoAvailability
-  preview: { userText: string; assistantText: string } | null
-  /** 来自真实草稿状态的 hasDraft；确认文案据此追加替换提示。 */
-  hasDraft?: boolean
   /**
    * 这条入口要回到第几轮开始（1 起）。不传 = 撤销最后一轮。
    *
@@ -51,8 +53,6 @@ const REASON_TEXT: Record<string, string> = {
 
 export default function UndoLastTurnControl({
   availability,
-  preview,
-  hasDraft = false,
   targetTurn,
   removingTurns = 1,
   onConfirm,
@@ -117,28 +117,9 @@ export default function UndoLastTurnControl({
             </h2>
             <p className="mt-1 text-xs text-gray-500">
               {removingTurns > 1
-                ? `将从第 ${targetTurn} 轮重新开始，删除这一轮及之后共 ${removingTurns} 轮的用户消息、AI 回复，以及录音、发音评估、单句分析、朗读音频和目标进度。`
-                : '将同时删除这一轮的用户消息、AI 回复，以及录音、发音评估、单句分析、朗读音频和本轮目标进度。'}
+                ? `第 ${targetTurn} 轮及之后共 ${removingTurns} 轮将一起删除`
+                : '这一轮的对话将被删除'}
             </p>
-
-            <div className="mt-4 space-y-2 rounded-xl bg-gray-50 p-3 text-xs">
-              <div>
-                <span className="text-gray-400">你说：</span>
-                <span className="text-gray-800">{preview?.userText || '（无内容）'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400">AI 回复：</span>
-                <span className="text-gray-800">{preview?.assistantText || EMPTY_ASSISTANT_TEXT}</span>
-              </div>
-            </div>
-
-            {hasDraft && (
-              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                {removingTurns > 1
-                  ? '输入框现有内容会被第 ' + (targetTurn ?? 1) + ' 轮的原话替换。'
-                  : '输入框现有内容会被这一轮的原话替换。'}
-              </p>
-            )}
 
             <div className="mt-5 flex gap-2">
               <button

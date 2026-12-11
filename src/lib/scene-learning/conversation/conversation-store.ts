@@ -68,14 +68,14 @@ export interface ConversationStore {
   subscribe(callback: () => void): () => void
   reset(init?: { messages?: ConversationMessage[]; maxRounds?: number }): void
 
-  /** 只读查看最后一轮，供确认弹层预览；不修改状态、不通知订阅者。 */
-  peekLastTurn(): { user: ConversationMessage; assistant?: ConversationMessage } | null
-  /** 原子移除最后一轮；无 user 返回 null 且不 emit。 */
-  removeLastTurn(): RemovedTurn | null
   /**
-   * 原子移除「第 turnIndex 轮（1 起）及之后」的全部内容：store 侧不变量与
-   * removeLastTurn 完全相同（一次 commit、一次 emit，round 由剩余消息重算），
-   * 差别只在截断点。turnIndex 越界返回 null 且不 emit。
+   * 原子移除「第 turnIndex 轮（1 起）及之后」的全部内容：一次 commit、一次 emit，
+   * round 由剩余消息重算。turnIndex 越界返回 null 且不 emit。
+   *
+   * 这是**唯一**的截断入口。曾经并存 peekLastTurn / removeLastTurn（只认最后一轮），
+   * 它们唯一的调用方是「撤销最后一轮」那条路径——也就是 removeFromTurn(round)。
+   * 两套入口并存的结果是：确认层预览与真正执行的截断点各算一次「最后一轮」，
+   * 一旦两者的计数规则有一天分叉，预览说撤一句、实际撤两句。
    */
   removeFromTurn(turnIndex: number): RemovedTurn | null
 }
@@ -200,49 +200,9 @@ export function createConversationStore(init?: ConversationStoreInit): Conversat
       commit(normalize(nextInit, state.maxRounds))
     },
 
-    peekLastTurn: () => {
-      let userIndex = -1
-      for (let i = state.messages.length - 1; i >= 0; i -= 1) {
-        if (state.messages[i].role === 'user') {
-          userIndex = i
-          break
-        }
-      }
-      if (userIndex < 0) return null
-      const user = state.messages[userIndex]
-      const assistant = state.messages
-        .slice(userIndex + 1)
-        .find((message) => message.role === 'assistant')
-      return assistant ? { user, assistant } : { user }
-    },
-
     /**
-     * 原子移除最后一轮：一次 commit、一次通知。
-     * round 由剩余消息条数重算，因此「撤销后 appendUser 重新可用」无需单独解锁。
-     */
-    removeLastTurn: () => {
-      let userIndex = -1
-      for (let i = state.messages.length - 1; i >= 0; i -= 1) {
-        if (state.messages[i].role === 'user') {
-          userIndex = i
-          break
-        }
-      }
-      // 只有开场白：不 commit、不 emit，保证 useSyncExternalStore 快照稳定。
-      if (userIndex < 0) return null
-      const removed = state.messages.slice(userIndex)
-      const remaining = state.messages.slice(0, userIndex)
-      const roundBefore = state.round
-      const roundAfter = Math.min(countUserRounds(remaining), state.maxRounds)
-      const user = removed.find((message) => message.role === 'user')!
-      const assistant = removed.find((message) => message.role === 'assistant')
-      commit({ ...state, messages: remaining, round: roundAfter })
-      return { user, assistant, removed, roundBefore, roundAfter }
-    },
-
-    /**
-     * 多轮截断：语义与 removeLastTurn 一致，只是截断点由 turnIndex 指定。
-     * 复用同一套「round 由剩余消息重算」的派生规则，因此不存在「撤销后轮次没退」。
+     * 截断到第 turnIndex 轮之前：一次 commit、一次通知。
+     * round 由剩余消息重算，因此「撤销后 appendUser 重新可用」无需单独解锁。
      */
     removeFromTurn: (turnIndex) => {
       if (!Number.isInteger(turnIndex) || turnIndex < 1) return null
