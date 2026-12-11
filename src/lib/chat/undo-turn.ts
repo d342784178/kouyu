@@ -24,6 +24,81 @@ export interface SplitLastTurn {
   removed: UiMessage[]
 }
 
+/**
+ * 每条用户消息 → 它的轮次号（1 起）。两条链路都用它把气泡映射到「第几轮」，
+ * 避免各自写一遍计数循环后对「失败轮算不算一轮」产生分歧（算，用户开口就是一轮）。
+ */
+export function buildTurnIndex(messages: readonly UiMessage[]): Map<string, number> {
+  const map = new Map<string, number>()
+  let turn = 0
+  for (const message of messages) {
+    if (message.role === 'user') {
+      turn += 1
+      map.set(message.id, turn)
+    }
+  }
+  return map
+}
+
+/** 会话里一共有几轮（用户发言即一轮，含失败/中止轮）。 */
+export function countUserTurns(messages: readonly UiMessage[]): number {
+  let count = 0
+  for (const message of messages) {
+    if (message.role === 'user') count += 1
+  }
+  return count
+}
+
+/**
+ * 找到第 turnIndex 轮（1 起）的 user 消息在数组中的位置。
+ *
+ * 为什么按「第几条 user 消息」定位而不是按消息 id：轮次是会话的结构事实，
+ * id 是渲染层的事实；前端刚插入、尚未落库的那一轮也必须能被撤销。
+ */
+function userIndexAtTurn(messages: readonly UiMessage[], turnIndex: number): number {
+  if (!Number.isInteger(turnIndex) || turnIndex < 1) return -1
+  let seen = 0
+  for (let i = 0; i < messages.length; i += 1) {
+    if (messages[i].role === 'user') {
+      seen += 1
+      if (seen === turnIndex) return i
+    }
+  }
+  return -1
+}
+
+/** 第 turnIndex 轮（1 起）的 user + 它的 assistant；不存在返回 null。 */
+export function findTurnAt(messages: readonly UiMessage[], turnIndex: number): TurnPair | null {
+  const index = userIndexAtTurn(messages, turnIndex)
+  if (index < 0) return null
+  const user = messages[index]
+  const nextUserIndex = userIndexAtTurn(messages, turnIndex + 1)
+  const end = nextUserIndex < 0 ? messages.length : nextUserIndex
+  const assistant = messages.slice(index + 1, end).find((m) => m.role === 'assistant')
+  return assistant ? { user, assistant } : { user }
+}
+
+/**
+ * 从第 turnIndex 轮（1 起）起截断：remaining 保留前 turnIndex−1 轮，
+ * removed 是这一轮及之后的全部消息。
+ *
+ * 语义就是产品要的「回到第 N 轮开始」——第 N 轮之后的轮次必然一起消失，
+ * 因为它们的 AI 回复是在「第 N 轮已经发生」的前提下生成的，留下就是断链历史。
+ */
+export function splitAtTurn(
+  messages: readonly UiMessage[],
+  turnIndex: number,
+): SplitLastTurn | null {
+  const index = userIndexAtTurn(messages, turnIndex)
+  if (index < 0) return null
+  const turn = findTurnAt(messages, turnIndex)!
+  return {
+    remaining: messages.slice(0, index),
+    turn,
+    removed: messages.slice(index),
+  }
+}
+
 /** 找到最后一轮；没有 user 消息返回 null。 */
 export function findLastTurn(messages: readonly UiMessage[]): TurnPair | null {
   let userIndex = -1
@@ -101,6 +176,12 @@ export interface InputPrefill {
 export interface UndoSnapshot {
   /** 被撤销轮次在账本中的序号（1 起，包含 failed/aborted；不等于成功轮数）。 */
   turnIndex: number
+  /**
+   * 这一次一共删掉几轮（含 turnIndex 本身）。撤销最后一轮时恒为 1；
+   * Toast 文案靠它说明「撤了 3 轮」而不是笼统的「撤销上一轮」——
+   * 删了 3 轮却只说「上一轮」，用户会以为另外两轮是别的原因没的。
+   */
+  removedTurnCount: number
   userMessageId: string
   assistantMessageId?: string
   /** 回填输入框的完整原话（不是截断预览）。 */

@@ -72,6 +72,12 @@ export interface ConversationStore {
   peekLastTurn(): { user: ConversationMessage; assistant?: ConversationMessage } | null
   /** 原子移除最后一轮；无 user 返回 null 且不 emit。 */
   removeLastTurn(): RemovedTurn | null
+  /**
+   * 原子移除「第 turnIndex 轮（1 起）及之后」的全部内容：store 侧不变量与
+   * removeLastTurn 完全相同（一次 commit、一次 emit，round 由剩余消息重算），
+   * 差别只在截断点。turnIndex 越界返回 null 且不 emit。
+   */
+  removeFromTurn(turnIndex: number): RemovedTurn | null
 }
 
 export const DEFAULT_MAX_ROUNDS = 7
@@ -223,6 +229,34 @@ export function createConversationStore(init?: ConversationStoreInit): Conversat
         }
       }
       // 只有开场白：不 commit、不 emit，保证 useSyncExternalStore 快照稳定。
+      if (userIndex < 0) return null
+      const removed = state.messages.slice(userIndex)
+      const remaining = state.messages.slice(0, userIndex)
+      const roundBefore = state.round
+      const roundAfter = Math.min(countUserRounds(remaining), state.maxRounds)
+      const user = removed.find((message) => message.role === 'user')!
+      const assistant = removed.find((message) => message.role === 'assistant')
+      commit({ ...state, messages: remaining, round: roundAfter })
+      return { user, assistant, removed, roundBefore, roundAfter }
+    },
+
+    /**
+     * 多轮截断：语义与 removeLastTurn 一致，只是截断点由 turnIndex 指定。
+     * 复用同一套「round 由剩余消息重算」的派生规则，因此不存在「撤销后轮次没退」。
+     */
+    removeFromTurn: (turnIndex) => {
+      if (!Number.isInteger(turnIndex) || turnIndex < 1) return null
+      let seen = 0
+      let userIndex = -1
+      for (let i = 0; i < state.messages.length; i += 1) {
+        if (state.messages[i].role === 'user') {
+          seen += 1
+          if (seen === turnIndex) {
+            userIndex = i
+            break
+          }
+        }
+      }
       if (userIndex < 0) return null
       const removed = state.messages.slice(userIndex)
       const remaining = state.messages.slice(0, userIndex)

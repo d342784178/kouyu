@@ -19,7 +19,10 @@ import { useUndoToast } from '@/lib/chat/useUndoToast'
 import {
   EMPTY_ASSISTANT_TEXT,
   previewUndoTurn,
+  buildTurnIndex,
+  findTurnAt,
   resolveUndoAvailability,
+  splitAtTurn,
   splitLastTurn,
   swapMessagesWithRollback,
   type InputPrefill,
@@ -64,7 +67,7 @@ const FALLBACK_LINE = 'Sorry, could you say that again?'
 
 
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
-function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, undoPreview, hasDraft, onUndo }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void; undoAvailability?: import('@/lib/chat/undo-turn').UndoAvailability; undoPreview?: { userText: string; assistantText: string } | null; hasDraft?: boolean; onUndo?: () => void }) {
+function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, undoPreview, hasDraft, undoTargetTurn, onUndo }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void; undoAvailability?: import('@/lib/chat/undo-turn').UndoAvailability; undoPreview?: { userText: string; assistantText: string } | null; hasDraft?: boolean; /** 摘要卡上只能撤最后一轮：这里没有「点哪条气泡」的信号。 */ undoTargetTurn?: number; onUndo?: (targetTurn?: number) => void }) {
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-4 my-4 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
       <div className="bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] px-5 py-5 text-center">
@@ -98,6 +101,8 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
               availability={undoAvailability}
               preview={undoPreview ?? null}
               hasDraft={hasDraft}
+              targetTurn={undoTargetTurn}
+              removingTurns={1}
               onConfirm={onUndo}
               variant="summary"
             />
@@ -531,11 +536,27 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const handleUserSubmitRef = useRef(handleUserSubmit)
   useEffect(() => { handleUserSubmitRef.current = handleUserSubmit }, [handleUserSubmit])
 
-  /** 最后一次渲染的 user 轮 id 是否与账本一致；不一致时 fail-closed。 */
-  const lastUserForUndo = [...messages].reverse().find((m) => m.role === 'user')
-  const ledgerInconsistent = lastUserForUndo
-    ? !ledger.matchesLastTurn(lastUserForUndo.id)
-    : ledger.records.length > 0
+  /**
+   * 每条用户轮次在数组中的序号（1 起）：撤销入口按轮次号定位，而不是按「是不是最后一条」。
+   * 用 useMemo 一次性算好，避免在 renderMessage 里为了一个下标反复扫数组。
+   */
+  const turnIndexOfUserMessage = useMemo(() => buildTurnIndex(messages), [messages])
+
+  /**
+   * 账本与消息是否逐条对齐；不一致时 fail-closed。
+   *
+   * 用全量对齐（diagnoseCoverageLedger）而不是「只比最后一条」：支持任意轮次撤销后，
+   * 中间任何一轮都可能错位，只比末尾会让「中间少一条」看起来完全正常，然后点撤销静默无反应。
+   */
+  const ledgerInconsistent = useMemo(
+    () => ledger.alignmentError(messages.filter((m) => m.role === 'user')) !== null,
+    [ledger, messages],
+  )
+  /** 完成摘要卡上的「撤销」只能撤最后一轮：摘要里没有「点哪条气泡」这个信号。 */
+  const lastUserForUndo = useMemo(
+    () => [...messages].reverse().find((m) => m.role === 'user'),
+    [messages],
+  )
 
   const undoStateRef = useRef({ undoing: false })
 
@@ -555,20 +576,25 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 撤销适配器：三阶段——prepare（只读校验）→ commit（先弹账本再删真源，
    * 失败双向恢复）→ cleanup（每步独立容错）。prepare 不通过时零副作用。
    */
-  const applyUndo = useCallback((): UndoSnapshot | null => {
-    const split = splitLastTurn(messagesRef.current)
-    if (!split) return null
+  const applyUndo = useCallback((target?: number): UndoSnapshot | null => {
     const records = ledger.reader.records
-    const lastRecord = records[records.length - 1]
-    if (!lastRecord || lastRecord.userMessageId !== split.turn.user.id) return null
+    // 缺省 = 撤销最后一轮；显式值 = 回到第 target 轮开始（target 及之后全部消失）。
+    const turnIndex = target ?? records.length
+    // 只有 splitAtTurn 一条路径：target 缺省时 turnIndex 就是末轮，与 splitLastTurn 等价
+    // （单测已钉住这个等价）。留两条分支只会让「末轮」与「任意轮」两套语义慢慢分叉。
+    const split = splitAtTurn(messagesRef.current, turnIndex)
+    if (!split) return null
+    const targetRecord = records[turnIndex - 1]
+    if (!targetRecord || targetRecord.userMessageId !== split.turn.user.id) return null
 
     const originalMessages = messagesRef.current
-    const turnIndex = records.length
-    const removedRecord = ledger.dropLastTurn(split.turn.user.id)
-    if (!removedRecord) return null
+    // 多轮截断一次性拿走所有记录：回滚只有「整体放回」这一种形态，
+    // 因为中间态（只恢复一部分）在任何调用方眼里都是「账本比消息多几条」。
+    const removedRecords = ledger.truncateTo(turnIndex)
+    if (!removedRecords || removedRecords.length === 0) return null
 
-    // 消息回写与账本恢复必须同源：任一段抛错都要把账本弹回去，否则屏幕是旧轮次、
-    // 账本是已删轮次，下一轮请求的覆盖证据就会比消息多一条（方案 13.2 C4）。
+    // 消息回写与账本恢复必须同源：任一段抛错都要把账本放回去，否则屏幕是旧轮次、
+    // 账本是已删轮次，下一轮请求的覆盖证据就会比消息多几条（方案 13.2 C4）。
     // 原子性本身在 L0（swapMessagesWithRollback），这里只提供写入口与两段日志。
     const applied = swapMessagesWithRollback(
       split.remaining,
@@ -577,7 +603,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         messagesRef.current = next as UiMessage[]
         setMessages(next as UiMessage[])
       },
-      () => ledger.restoreLastTurn(removedRecord),
+      () => ledger.restoreTruncated(removedRecords),
       (stage, err) => {
         console.error(
           stage === 'apply'
@@ -595,7 +621,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
     try {
       voice.captured.discardPending()
-      voice.captured.discard(split.turn.user.id)
+      // 多轮撤销要逐轮丢：语音缓冲按 user 消息 id 归位，删几轮就清几个键。
+      for (const message of split.removed) {
+        if (message.role === 'user') voice.captured.discard(message.id)
+      }
     } catch (err) { console.warn('[undo] discard 失败:', err) }
 
     // 从这里开始真源已经改了（消息与账本都少一轮）。界面态清理即使抛错也不能
@@ -627,6 +656,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
     const snapshot: UndoSnapshot = {
       turnIndex,
+      removedTurnCount: split.removed.filter((m) => m.role === 'user').length,
       userMessageId: split.turn.user.id,
       assistantMessageId: split.turn.assistant?.id,
       userText: split.turn.user.text,
@@ -658,8 +688,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   })
   undoStateRef.current.undoing = undo.undoing
 
-  const handleUndoConfirm = useCallback(() => {
-    undo.confirmUndo()
+  const handleUndoConfirm = useCallback((target?: number) => {
+    undo.confirmUndo(target)
   }, [undo])
 
   /**
@@ -855,7 +885,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         >
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 flex-1">
-              {undoToast.error ?? '已撤销上一轮，原话已放回输入框'}
+              {undoToast.error ??
+                (undoToast.snapshot && undoToast.snapshot.removedTurnCount > 1
+                  ? `已撤销到第 ${undoToast.snapshot.turnIndex} 轮，原话已放回输入框`
+                  : '已撤销上一轮，原话已放回输入框')}
             </span>
             {undoToast.snapshot && !undoToast.error && (
               <button
@@ -902,6 +935,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
                 : null
             }
             hasDraft={inputDraft.trim().length > 0}
+            undoTargetTurn={turnCount}
             onUndo={handleUndoConfirm}
           />
         ) : undefined}
@@ -922,22 +956,30 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             analysisState={analysisStateOf(message)}
             onPlayRecording={handlePlayRecording}
             playingRecording={playingRecordingId === message.id}
-            // 撤销只挂在「我说的最后一句」上：它和「分析这句话 / 播放我的录音」
-            // 是同一类动作（针对这一句能做的事），就进同一行。
-            // 更早的轮次不给入口——撤销只能从最后一轮往回，给上任一句挂按钮会误导。
+            // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
+            // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
+            // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
             actions={
-              !isComplete && lastUserForUndo?.id === message.id ? (
-                <UndoLastTurnControl
-                  availability={buildUndoAvailability(undo.undoing)}
-                  preview={previewUndoTurn({
-                    user: message,
-                    assistant: splitLastTurn(messages)?.turn.assistant,
-                  })}
-                  hasDraft={inputDraft.trim().length > 0}
-                  onConfirm={handleUndoConfirm}
-                  variant="action"
-                />
-              ) : undefined
+              !isComplete
+                ? (() => {
+                    const turnIndex = turnIndexOfUserMessage.get(message.id)
+                    if (!turnIndex) return undefined
+                    return (
+                      <UndoLastTurnControl
+                        availability={buildUndoAvailability(undo.undoing)}
+                        preview={previewUndoTurn({
+                          user: message,
+                          assistant: findTurnAt(messages, turnIndex)?.assistant,
+                        })}
+                        hasDraft={inputDraft.trim().length > 0}
+                        targetTurn={turnIndex}
+                        removingTurns={turnCount - turnIndex + 1}
+                        onConfirm={handleUndoConfirm}
+                        variant="action"
+                      />
+                    )
+                  })()
+                : undefined
             }
           />
         )}

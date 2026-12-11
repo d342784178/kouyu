@@ -399,11 +399,12 @@ export default function ChatPage() {
    * 撤销适配器：prepare（peek + 校验）→ commit（store 原子删除）→
    * cleanup（播放/分析/语音缓冲/界面态，每步独立容错）。
    */
-  const applyUndo = useCallback((): UndoSnapshot | null => {
-    const peek = conversation.peekLastTurn()
-    if (!peek) return null
-    const turnIndex = conversation.snapshot().round
-    const removed = conversation.removeLastTurn()
+  const applyUndo = useCallback((target?: number): UndoSnapshot | null => {
+    const before = conversation.snapshot()
+    // 缺省 = 撤销最后一轮（保持既有调用点语义）；显式值 = 回到第 target 轮开始。
+    const turnIndex = target ?? before.round
+    // 同理只用 removeFromTurn：缺省值就是当前轮，与 removeLastTurn 等价。
+    const removed = conversation.removeFromTurn(turnIndex)
     if (!removed) return null
 
     const removedIds = removed.removed.map((m) => m.id)
@@ -412,8 +413,12 @@ export default function ChatPage() {
     try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
     try {
       voiceBufferRef.current?.discardPending()
-      // practice 的缓冲键是转写文本，不是消息 id。
-      voiceBufferRef.current?.discard(removed.user.content)
+      // practice 的缓冲键是转写文本（写入时还没有消息 id），所以多轮撤销要逐轮
+      // 按被删用户消息的文本丢——否则前面几轮的待评估音频会留在缓冲里，
+      // 下一次发音评估可能取到已撤销那句的录音。
+      for (const message of removed.removed) {
+        if (message.role === 'user') voiceBufferRef.current?.discard(message.content)
+      }
     } catch (err) { console.warn('[undo] discard 失败:', err) }
 
     // 这三步都是界面态（无派生写回），失败只记日志：真源已删，抛错会让调用方
@@ -428,6 +433,7 @@ export default function ChatPage() {
 
     const snapshot: UndoSnapshot = {
       turnIndex,
+      removedTurnCount: removed.removed.filter((m) => m.role === 'user').length,
       userMessageId: removed.user.id,
       assistantMessageId: removed.assistant?.id,
       userText: removed.user.content,
@@ -458,8 +464,8 @@ export default function ChatPage() {
   })
   undoStateRef.current.undoing = undo.undoing
 
-  const handleUndoConfirm = useCallback(() => {
-    undo.confirmUndo()
+  const handleUndoConfirm = useCallback((target?: number) => {
+    undo.confirmUndo(target)
   }, [undo])
 
   /** 直接重新生成：单飞由 isSubmittingRef（同步）+ isGeneratingResponse 保证；见 AI 页同名注释。 */
@@ -974,7 +980,10 @@ export default function ChatPage() {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 flex-1">
-              {undoToast.error ?? '已撤销上一轮，原话已放回输入框'}
+              {undoToast.error ??
+                (undoToast.snapshot && undoToast.snapshot.removedTurnCount > 1
+                  ? `已撤销到第 ${undoToast.snapshot.turnIndex} 轮，原话已放回输入框`
+                  : '已撤销上一轮，原话已放回输入框')}
             </span>
             {undoToast.snapshot && !undoToast.error && (
               <button

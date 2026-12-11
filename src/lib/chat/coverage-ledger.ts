@@ -196,30 +196,30 @@ export function appendCoverageTurn(
   return { records, derived: rebuildCoverageLedger(records) }
 }
 
-/** 仅供 commit 回滚：把刚 pop 的记录按原 seq 放回；seq 必须等于 records.length + 1。 */
-export function restoreCoverageTurn(
+/**
+ * 从第 turnIndex 轮（1 起）起截断账本：保留前 turnIndex−1 条记录，其余全部返回。
+ *
+ * 这是**唯一**的截断原语：撤销最后一轮就是 turnIndex = 记录数。曾经另有一个
+ * popCoverageTurn（只弹末尾、带 expectedUserMessageId 校验），在支持任意轮次后
+ * 它退化成特例，两套入口只会让「末轮」与「任意轮」的语义慢慢分叉，因此删除；
+ * 原来那个「最后一条是否匹配」的校验改由调用方对比 records[turnIndex-1] 完成，
+ * 等价且对任意轮都成立。
+ *
+ * 返回 null 表示 turnIndex 越界（不在 1..记录数+1 之间），不产生任何状态变化。
+ */
+export function truncateCoverageTo(
   ledger: CoverageLedger,
-  record: CoverageTurnRecord,
-): CoverageLedger {
-  if (record.seq !== ledger.records.length + 1) {
-    throw new Error('coverage-ledger: restore 的 seq 与账本末尾不连续')
+  turnIndex: number,
+): { ledger: CoverageLedger; removed: CoverageTurnRecord[] } | null {
+  if (!Number.isInteger(turnIndex) || turnIndex < 1) return null
+  const keep = turnIndex - 1
+  if (keep > ledger.records.length) return null
+  if (keep === ledger.records.length) return { ledger, removed: [] }
+  const records = ledger.records.slice(0, keep)
+  return {
+    ledger: { records, derived: rebuildCoverageLedger(records) },
+    removed: ledger.records.slice(keep),
   }
-  const records = [...ledger.records, record]
-  return { records, derived: rebuildCoverageLedger(records) }
-}
-
-/** expectedUserMessageId 不匹配时返回 null（不 pop）。 */
-export function popCoverageTurn(
-  ledger: CoverageLedger,
-  expectedUserMessageId?: string,
-): { ledger: CoverageLedger; removed: CoverageTurnRecord } | null {
-  if (ledger.records.length === 0) return null
-  const removed = ledger.records[ledger.records.length - 1]
-  if (expectedUserMessageId !== undefined && removed.userMessageId !== expectedUserMessageId) {
-    return null
-  }
-  const records = ledger.records.slice(0, -1)
-  return { ledger: { records, derived: rebuildCoverageLedger(records) }, removed }
 }
 
 /** 诊断：记录数/顺序是否与 user 消息一一对应；正常返回 null。 */

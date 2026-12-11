@@ -15,7 +15,11 @@
  *   13 请求体断言 / 14 正常发送双击（M18）/
  *   15 撤销后改手动发送，Toast 与「直接重新生成」必须失效（R1 回归；练习 + AI 各一条）/
  *   17 点「直接重新生成」后输入框必须清空（残留草稿会让回车静默多发一轮；练习 + AI 各一条）/
- *   16 Toast 5 秒窗口到期自动收起，但原话仍留在输入框（PRD §6.4）
+ *   16 Toast 5 秒窗口到期自动收起，但原话仍留在输入框（PRD §6.4）/
+ *   18 撤销入口挂在「我说的那一句」的动作行里，与分析并排 /
+ *   19 任意轮次撤销：点第 k 轮的入口 → 第 k 轮及之后全部消失、覆盖不回流、
+ *      回填第 k 轮原话、重生成请求体不带被删轮次（练习 + AI 各一条）。
+ *      「一起消失几轮」必须写在确认层文案里——点的是第 2 轮，删的却是 2–3 轮。
  *
  * 一处明确的覆盖边界（写在这里，避免被误读成漏测）：方案 10.4 的「aborted 轮」
  * 在浏览器层没有可达路径——页面不暴露中止按钮，abort 只发生在卸载时，卸载后
@@ -298,9 +302,28 @@ async function sendText(page: Page, text: string) {
   await input.press('Enter')
 }
 
+/**
+ * 每一条用户气泡都带一个撤销入口，所以「撤销最后一轮」= 点最后一个。
+ *
+ * 用 entryForTurn 而不是 nth(-1)：多轮撤销的用例需要点中间那一轮，
+ * 而「第几轮」是页面上唯一稳定的坐标（气泡顺序会随渲染批次变化）。
+ */
+function undoEntryForTurn(page: Page, turnIndex: number) {
+  return page.getByTestId('undo-turn-trigger').nth(turnIndex - 1)
+}
+
 async function undoLastTurn(page: Page) {
-  await page.getByTestId('undo-turn-trigger').click()
-  await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible({ timeout: 5000 })
+  const entries = page.getByTestId('undo-turn-trigger')
+  await entries.last().click()
+  await expect(page.getByRole('dialog', { name: /撤销/ })).toBeVisible({ timeout: 5000 })
+  await page.getByTestId('undo-turn-confirm').click()
+  await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
+}
+
+/** 撤销到第 turnIndex 轮（1 起）：点那一轮的入口并确认。 */
+async function undoTurn(page: Page, turnIndex: number) {
+  await undoEntryForTurn(page, turnIndex).click()
+  await expect(page.getByRole('dialog', { name: /撤销/ })).toBeVisible({ timeout: 5000 })
   await page.getByTestId('undo-turn-confirm').click()
   await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
 }
@@ -534,7 +557,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
 
     const REPLACE_HINT = '输入框现有内容会被这一轮的原话替换。'
     // 无草稿：不出现替换提示。
-    await page.getByTestId('undo-turn-trigger').click()
+    await page.getByTestId('undo-turn-trigger').last().click()
     await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible()
     await expect(page.getByText(REPLACE_HINT)).toHaveCount(0)
     await page.getByRole('button', { name: '取消' }).click()
@@ -543,7 +566,7 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     const input = page.getByPlaceholder(INPUT_PLACEHOLDER)
     await expect(input).toBeVisible()
     await input.fill('draft in progress')
-    await page.getByTestId('undo-turn-trigger').click()
+    await page.getByTestId('undo-turn-trigger').last().click()
     await expect(page.getByText(REPLACE_HINT)).toBeVisible({ timeout: 5000 })
     await page.getByTestId('undo-turn-confirm').click()
     await expect(input).toHaveValue(PRACTICE_ROUNDS[0].text)
@@ -700,7 +723,8 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     await sendText(page, PRACTICE_ROUNDS[0].text)
     await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible({ timeout: 10000 })
 
-    const trigger = page.getByTestId('undo-turn-trigger')
+    // 只有一条用户气泡时入口唯一；用 last() 保持与多轮用例同一取法。
+    const trigger = page.getByTestId('undo-turn-trigger').last()
     // 与「分析这句话」同一条动作行：同一父节点、同一行盒。
     const coLocated = await trigger.evaluate((el) => {
       const row = el.parentElement
@@ -743,10 +767,108 @@ test.describe('撤销上一轮（AI 对话 / 自主练习）', () => {
     expect(placement.rowBelowBubble).toBe(true)
     expect(placement.rightAligned).toBe(true)
 
-    // 只有最后一句用户发言带入口：发第二句后，第一句的动作行里不应再有撤销。
+    // 每条用户发言都能撤销（任意轮次），所以入口数量随轮次线性增长。
     await sendText(page, PRACTICE_ROUNDS[1].text)
     await expect(page.getByText(PRACTICE_ROUNDS[1].reply)).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(2)
+    // 每一轮的入口各就各位：第 1 条的入口在第 2 条上面。
+    const tops = await page
+      .getByTestId('undo-turn-trigger')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
+    expect(tops[0]).toBeLessThan(tops[1])
+  })
+
+  test('[19] 撤销到第 2 轮：连同之后所有轮次一起回退，覆盖不回流、请求体不带后两轮', async ({ page }) => {
+    const log = trackRequests(page)
+    await mockPracticePage(page)
+    await openPractice(page)
+    for (const round of PRACTICE_ROUNDS.slice(0, 3)) {
+      await sendText(page, round.text)
+      await expect(page.getByText(round.reply)).toBeVisible({ timeout: 10000 })
+    }
+    await expect(page.getByText('第 4 / 7 轮')).toBeVisible()
+    // 三条用户气泡 → 三个入口；第 2 轮的入口是中间那个（nth(1)）。
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(3)
+
+    const before = countOf(log, '/api/open-test/continue')
+    expect(before).toBe(3)
+
+    await undoEntryForTurn(page, 2).click()
+    // 点的是第 2 轮，但第 3 轮也会一起没：确认层必须把这件事写在标题和正文里。
+    await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible({ timeout: 5000 })
+    // 弹层的可访问名是固定的「确认撤销上一轮」，多轮语义写在标题与正文里。
+    await expect(page.getByRole('heading', { name: '撤销到第 2 轮？' })).toBeVisible()
+    await expect(page.getByText(/删除这一轮及之后共 2 轮/)).toBeVisible()
+    await page.getByTestId('undo-turn-confirm').click()
+    await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
+    // 删的轮数必须说出来：删了 2 轮却说「上一轮」，用户会以为另一轮是别的原因没的。
+    await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销到第 2 轮')
+
+    // 撤销本身不发请求。
+    expect(countOf(log, '/api/open-test/continue')).toBe(before)
+    // 只剩第 1 轮：轮次回到「第 2 / 7 轮」，第 2、3 轮的消息与入口全部消失。
+    await expect(page.getByText('第 2 / 7 轮')).toBeVisible()
     await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
+    for (const index of [1, 2]) {
+      await expect(page.getByText(PRACTICE_ROUNDS[index].reply)).toHaveCount(0)
+      await expect(page.getByText(PRACTICE_ROUNDS[index].text)).toHaveCount(0)
+    }
+    await expect(page.getByText(PRACTICE_ROUNDS[0].reply)).toBeVisible()
+    // 回填的是被点中的那一轮原话，不是最后一句。
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue(PRACTICE_ROUNDS[1].text)
+
+    // 直接重新生成：只发一次，round 从 2 起算，历史里不再有第 3 轮那句。
+    await page.getByTestId('undo-turn-regenerate').click()
+    await expect(page.getByText(PRACTICE_ROUNDS[1].reply)).toBeVisible({ timeout: 10000 })
+    expect(countOf(log, '/api/open-test/continue')).toBe(before + 1)
+    const sent = log.filter((entry) => entry.url.includes('/api/open-test/continue')).at(-1)!
+    const conversation = sent.body.conversation as Array<{ role: string; content: string }>
+    expect(sent.body.round).toBe(2)
+    expect(conversation.filter((m) => m.content === PRACTICE_ROUNDS[2].text)).toHaveLength(0)
+    expect(conversation.filter((m) => m.content === PRACTICE_ROUNDS[1].text)).toHaveLength(1)
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(2)
+  })
+
+  test('[19-AI] AI 页撤销到第 2 轮：覆盖回退到 1/2，重生成不带第 3 轮历史', async ({ page }) => {
+    const log = trackRequests(page)
+    await mockLearnPage(page)
+    await enterAiDialogue(page)
+    await expect(page.getByText('Hi! What can I get for you?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Hot please')
+    await expect(page.getByText('Great, one hot coffee coming up.')).toBeVisible({ timeout: 10000 })
+    await sendText(page, 'Iced please')
+    await expect(page.getByText('Okay, please go on.')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('button', { name: /已覆盖 2 \/ 2/ })).toBeVisible({ timeout: 8000 })
+
+    const before = countOf(log, '/ai-dialogue')
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(3)
+
+    await undoEntryForTurn(page, 2).click()
+    await expect(page.getByRole('dialog', { name: '确认撤销上一轮' })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole('heading', { name: '撤销到第 2 轮？' })).toBeVisible()
+    await page.getByTestId('undo-turn-confirm').click()
+    await expect(page.getByTestId('undo-turn-toast')).toBeVisible({ timeout: 5000 })
+    await expect(page.getByTestId('undo-turn-toast')).toContainText('已撤销到第 2 轮')
+
+    expect(countOf(log, '/ai-dialogue')).toBe(before)
+    // 覆盖是派生量：撤到第 2 轮，第 2/3 轮带来的覆盖必须一起消失（2/2 → 1/2）。
+    await expect(page.getByRole('button', { name: /已覆盖 1 \/ 2/ })).toBeVisible({ timeout: 8000 })
+    await expect(page.getByText('Okay, please go on.')).toHaveCount(0)
+    // 只剩第 1 轮：一条用户气泡、一个入口。
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(1)
+    await expect(page.getByPlaceholder(INPUT_PLACEHOLDER)).toHaveValue('Hot please')
+
+    await page.getByTestId('undo-turn-regenerate').click()
+    await expect(page.getByText('Great, one hot coffee coming up.')).toBeVisible({ timeout: 10000 })
+    expect(countOf(log, '/ai-dialogue')).toBe(before + 1)
+    const sent = log.filter((entry) => entry.url.includes('/ai-dialogue')).at(-1)!
+    const history = sent.body.conversationHistory as Array<{ text: string }>
+    expect(history.some((m) => m.text === 'Iced please')).toBe(false)
+    expect(history.some((m) => m.text === 'Okay, please go on.')).toBe(false)
+    expect(sent.body.turnCount).toBe(1)
+    await expect(page.getByTestId('undo-turn-trigger')).toHaveCount(2)
   })
 
   test('[13] 撤销最后一轮后，请求体不再带被撤销的历史与覆盖', async ({ page }) => {

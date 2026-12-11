@@ -10,8 +10,8 @@ import {
   appendCoverageTurn,
   diagnoseCoverageLedger,
   emptyCoverageLedger,
-  popCoverageTurn,
   rebuildCoverageLedger,
+  truncateCoverageTo,
   type CoverageTurnDraft,
   type CoverageTurnRecord,
 } from '@/lib/chat/coverage-ledger'
@@ -59,15 +59,16 @@ describe('appendCoverageTurn / rebuild', () => {
     expect(ledger.derived.turnCount).toBe(2)
     expect(ledger.derived.isComplete).toBe(true)
 
-    const popped = popCoverageTurn(ledger, 'u3')!
-    expect(popped.removed.outcome).toBe('success')
+    // 撤销第 3 轮（最后一轮）：只弹出那一条成功轮，前两条保留。
+    const popped = truncateCoverageTo(ledger, 3)!
+    expect(popped.removed.map((r) => r.outcome)).toEqual(['success'])
     expect(popped.ledger.derived.turnCount).toBe(1)
     expect([...popped.ledger.derived.once]).toEqual(['q1'])
     expect(popped.ledger.derived.isComplete).toBe(false)
 
     // 再撤销失败轮：turnCount 与覆盖都不变，不会误弹第 1 轮成功记录。
-    const poppedFailed = popCoverageTurn(popped.ledger, 'u2')!
-    expect(poppedFailed.removed.outcome).toBe('failed')
+    const poppedFailed = truncateCoverageTo(popped.ledger, 2)!
+    expect(poppedFailed.removed.map((r) => r.outcome)).toEqual(['failed'])
     expect(poppedFailed.ledger.derived.turnCount).toBe(1)
     expect([...poppedFailed.ledger.derived.once]).toEqual(['q1'])
   })
@@ -78,7 +79,8 @@ describe('appendCoverageTurn / rebuild', () => {
     ledger = appendCoverageTurn(ledger, aborted('u2'))
     expect(ledger.derived.turnCount).toBe(1)
     expect(ledger.derived.isComplete).toBe(true)
-    const popped = popCoverageTurn(ledger, 'u2')!
+    const popped = truncateCoverageTo(ledger, 2)!
+    expect(popped.removed.map((r) => r.outcome)).toEqual(['aborted'])
     expect(popped.ledger.derived.turnCount).toBe(1)
     expect(popped.ledger.derived.isComplete).toBe(true)
     expect([...popped.ledger.derived.once]).toEqual(['q1'])
@@ -136,15 +138,18 @@ describe('appendCoverageTurn / rebuild', () => {
   })
 })
 
-describe('popCoverageTurn', () => {
-  it('空账本返回 null', () => {
-    expect(popCoverageTurn(emptyCoverageLedger())).toBeNull()
+describe('truncateCoverageTo 的末轮特例（原 pop 语义）', () => {
+  it('空账本：只能「截断到第 1 轮」，结果为空账本', () => {
+    const truncated = truncateCoverageTo(emptyCoverageLedger(), 1)
+    expect(truncated!.ledger.records).toHaveLength(0)
+    expect(truncated!.removed).toHaveLength(0)
   })
 
-  it('expectedUserMessageId 不匹配时返回 null 且账本不变', () => {
+  it('撤销最后一轮 = truncate(records.length)，removed 恰好是那一条', () => {
     const ledger = appendCoverageTurn(emptyCoverageLedger(), success('u1', ['q1']))
-    expect(popCoverageTurn(ledger, 'other')).toBeNull()
-    expect(ledger.derived.turnCount).toBe(1)
+    const truncated = truncateCoverageTo(ledger, ledger.records.length)!
+    expect(truncated.removed.map((r) => r.userMessageId)).toEqual(['u1'])
+    expect(truncated.ledger.derived.turnCount).toBe(0)
   })
 })
 
@@ -158,6 +163,57 @@ describe('diagnoseCoverageLedger', () => {
     expect(diagnoseCoverageLedger(ledger.records, [{ id: 'u2' }, { id: 'u1' }])).toContain(
       '不一致',
     )
+  })
+})
+
+describe('truncateCoverageTo（任意轮次撤销）', () => {
+  const three = () => {
+    let ledger = emptyCoverageLedger()
+    ledger = appendCoverageTurn(ledger, success('u1', ['q1']))
+    ledger = appendCoverageTurn(ledger, success('u2', ['q2']))
+    ledger = appendCoverageTurn(ledger, failed('u3'))
+    return ledger
+  }
+
+  it('截断到第 2 轮：保留 1 条记录，返回被删的两条', () => {
+    const truncated = truncateCoverageTo(three(), 2)!
+    expect(truncated.ledger.records.map((r) => r.userMessageId)).toEqual(['u1'])
+    expect(truncated.removed.map((r) => r.userMessageId)).toEqual(['u2', 'u3'])
+    expect(truncated.ledger.derived.turnCount).toBe(1)
+  })
+
+  it('截断到第 1 轮：账本清空，派生量归零（不是减一）', () => {
+    const truncated = truncateCoverageTo(three(), 1)!
+    expect(truncated.ledger.records).toHaveLength(0)
+    expect(truncated.ledger.derived.turnCount).toBe(0)
+    expect(truncated.ledger.derived.isComplete).toBe(false)
+    expect(truncated.removed).toHaveLength(3)
+  })
+
+  it('截断到「记录数 + 1」是 no-op（等价于撤销一个不存在的轮次）', () => {
+    const ledger = three()
+    const truncated = truncateCoverageTo(ledger, ledger.records.length + 1)!
+    expect(truncated.ledger).toBe(ledger)
+    expect(truncated.removed).toEqual([])
+  })
+
+  it('越界与非整数返回 null，账本不变', () => {
+    const ledger = three()
+    expect(truncateCoverageTo(ledger, 0)).toBeNull()
+    expect(truncateCoverageTo(ledger, 5)).toBeNull()
+    expect(truncateCoverageTo(ledger, 1.5)).toBeNull()
+  })
+
+  it('截断结果等于「只保留前 k-1 条的从零重建」', () => {
+    const ledger = three()
+    for (let k = 1; k <= ledger.records.length + 1; k += 1) {
+      const truncated = truncateCoverageTo(ledger, k)!
+      const expected = rebuildCoverageLedger(ledger.records.slice(0, k - 1))
+      expect([...truncated.ledger.derived.once]).toEqual([...expected.once])
+      expect(truncated.ledger.derived.turnCount).toBe(expected.turnCount)
+      expect(truncated.ledger.derived.wasHinted).toBe(expected.wasHinted)
+      expect(truncated.ledger.derived.isComplete).toBe(expected.isComplete)
+    }
   })
 })
 
@@ -206,10 +262,8 @@ describe('属性：重建等于顺序追加，弹出前缀等于截断重建', (
           )
         })
         const keep = Math.floor(outcomes.length / 2)
-        let popped = ledger
-        while (popped.records.length > keep) {
-          popped = popCoverageTurn(popped)!.ledger
-        }
+        // 一次截断到 keep+1（保留前 keep 条），而不是循环弹末尾。
+        const popped = truncateCoverageTo(ledger, keep + 1)!.ledger
         const rebuilt = rebuildCoverageLedger(popped.records as CoverageTurnRecord[])
         expect([...rebuilt.once]).toEqual([...popped.derived.once])
         expect(rebuilt.turnCount).toBe(popped.derived.turnCount)

@@ -6,7 +6,11 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  buildTurnIndex,
+  countUserTurns,
   findLastTurn,
+  findTurnAt,
+  splitAtTurn,
   previewUndoTurn,
   resolveUndoAvailability,
   splitLastTurn,
@@ -143,6 +147,62 @@ describe('resolveUndoAvailability 优先级', () => {
 
   it('全部条件满足才 enabled', () => {
     expect(resolveUndoAvailability(base)).toEqual({ visible: true, enabled: true })
+  })
+})
+
+describe('任意轮次：buildTurnIndex / findTurnAt / splitAtTurn', () => {
+  const conversation = [
+    m('a0', 'assistant', 'opening'),
+    m('u1', 'user', 'first'),
+    m('a1', 'assistant', 'reply1'),
+    m('u2', 'user', 'second'),
+    m('a2', 'assistant', 'reply2'),
+    m('u3', 'user', 'third'),
+    m('a3', 'assistant', 'reply3'),
+  ]
+
+  it('buildTurnIndex 按用户消息计数，assistant 不占号', () => {
+    const index = buildTurnIndex(conversation)
+    expect(index.get('u1')).toBe(1)
+    expect(index.get('u2')).toBe(2)
+    expect(index.get('u3')).toBe(3)
+    expect(index.has('a1')).toBe(false)
+    expect(countUserTurns(conversation)).toBe(3)
+  })
+
+  it('findTurnAt 取该轮 user 与它的 assistant，不越到下一轮', () => {
+    expect(findTurnAt(conversation, 2)?.user.id).toBe('u2')
+    expect(findTurnAt(conversation, 2)?.assistant?.id).toBe('a2')
+    // 越界与非法序号都返回 null，不抛错。
+    expect(findTurnAt(conversation, 4)).toBeNull()
+    expect(findTurnAt(conversation, 0)).toBeNull()
+  })
+
+  it('splitAtTurn 截断到第 2 轮：保留开场白 + 第 1 轮，第 2 轮起全部落入 removed', () => {
+    const split = splitAtTurn(conversation, 2)!
+    expect(split.remaining.map((x) => x.id)).toEqual(['a0', 'u1', 'a1'])
+    expect(split.removed.map((x) => x.id)).toEqual(['u2', 'a2', 'u3', 'a3'])
+    expect(split.turn.user.id).toBe('u2')
+    expect(split.turn.assistant?.id).toBe('a2')
+  })
+
+  it('splitAtTurn 第 1 轮：remaining 只剩开场白', () => {
+    const split = splitAtTurn(conversation, 1)!
+    expect(split.remaining.map((x) => x.id)).toEqual(['a0'])
+    expect(split.removed).toHaveLength(6)
+  })
+
+  it('splitAtTurn 与 splitLastTurn 在最后一轮上等价', () => {
+    const atEnd = splitAtTurn(conversation, 3)!
+    const last = splitLastTurn(conversation)!
+    expect(atEnd.remaining.map((x) => x.id)).toEqual(last.remaining.map((x) => x.id))
+    expect(atEnd.removed.map((x) => x.id)).toEqual(last.removed.map((x) => x.id))
+  })
+
+  it('只有开场白时任何轮次都切不出来', () => {
+    const opening = [m('a0', 'assistant', 'hello')]
+    expect(splitAtTurn(opening, 1)).toBeNull()
+    expect(countUserTurns(opening)).toBe(0)
   })
 })
 

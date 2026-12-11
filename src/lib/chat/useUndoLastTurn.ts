@@ -15,15 +15,20 @@ export interface UndoAdapters {
   readAvailability: () => UndoAvailability
   /**
    * 执行撤销，内部必须按三阶段完成。
+   *
+   * target 是「要回到第几轮开始」（1 起）；不传等价于撤销最后一轮。
+   * 为什么把选择留给调用方而不是这里算：轮次是真源的事实，适配器才知道
+   * 真源长什么样（消息数组 / store），本 Hook 只负责单飞与二次校验。
+   *
    * 返回快照表示成功；返回 null 表示未删除任何东西（适配器保证原子）。
    */
-  applyUndo: () => UndoSnapshot | null
+  applyUndo: (target?: number) => UndoSnapshot | null
 }
 
 export interface UseUndoLastTurnResult {
   undoing: boolean
   /** 确认弹层点「撤销」时调用；重复调用只在第一次生效。 */
-  confirmUndo: () => UndoSnapshot | null
+  confirmUndo: (target?: number) => UndoSnapshot | null
 }
 
 export function useUndoLastTurn(adapters: UndoAdapters): UseUndoLastTurnResult {
@@ -32,7 +37,7 @@ export function useUndoLastTurn(adapters: UndoAdapters): UseUndoLastTurnResult {
   const adaptersRef = useRef(adapters)
   adaptersRef.current = adapters
 
-  const confirmUndo = useCallback((): UndoSnapshot | null => {
+  const confirmUndo = useCallback((target?: number): UndoSnapshot | null => {
     // 同步单飞：弹层连点或同 tick 两次确认，只有第一次进入。
     if (undoingRef.current) return null
     // 二次校验：弹层打开期间状态可能变化（开始生成/通话/报告提交）。
@@ -41,7 +46,7 @@ export function useUndoLastTurn(adapters: UndoAdapters): UseUndoLastTurnResult {
     undoingRef.current = true
     setUndoing(true)
     try {
-      return adaptersRef.current.applyUndo()
+      return adaptersRef.current.applyUndo(target)
     } catch (err) {
       console.error('[useUndoLastTurn] 撤销失败:', err)
       return null

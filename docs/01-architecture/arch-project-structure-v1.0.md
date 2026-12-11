@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v2.7  
+> 版本: v2.8  
 > 最后更新: 2026-12-11  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -256,8 +256,8 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/llm.ts` | GLM-4 API 调用封装 |
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
 | `src/hooks/useAudio.ts` | 音频播放 Hook |
-| `src/lib/chat/undo-turn.ts` | 撤销上一轮 L0 纯函数（切分/预览/可撤销性/提交原子性 swapMessagesWithRollback/TurnRunOutcome） |
-| `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建与 pop） |
+| `src/lib/chat/undo-turn.ts` | 撤销 L0 纯函数（末轮/任意轮次切分：splitLastTurn / splitAtTurn / findTurnAt / buildTurnIndex / countUserTurns；预览、可撤销性、提交原子性 swapMessagesWithRollback、TurnRunOutcome） |
+| `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建，pop 与 truncateCoverageTo） |
 | `src/lib/chat/useCoverageLedger.ts` | 覆盖账本的 React 接入口（同步 reader） |
 | `src/lib/chat/useUndoLastTurn.ts` | 撤销单飞协调器（二次校验 + 三阶段适配器） |
 | `src/lib/chat/useUndoToast.ts` | 撤销成功 Toast 的快照与 5 秒寿命（两页共用，避免陈旧「直接重新生成」） |
@@ -418,6 +418,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
+| v2.8 | 2026-12-11 | 撤销能力扩到任意轮次：`chat/undo-turn.ts` 职责补 `splitAtTurn / findTurnAt / buildTurnIndex / countUserTurns`（按「第几条 user 消息」定位，供两页共用同一轮次口径），`chat/coverage-ledger.ts` 补 `truncateCoverageTo`；`conversation-store.ts` 新增 `removeFromTurn`。目录结构无变化 | AI |
 | v2.6 | 2026-12-11 | 目录树补注 `tests/` 的两套测试口径：单元（vitest）与页面级（Playwright，spec 位于 `tests/e2e/tests/`）；「撤销上一轮」的页面级验收落在 `tests/e2e/tests/dialogue-undo-turn.spec.ts`（18 例，chromium + Mobile Chrome） | AI |
 | v2.5 | 2026-12-11 | 关键文件索引补「撤销上一轮」能力文件：`chat/undo-turn.ts`、`chat/coverage-ledger.ts`、`chat/useCoverageLedger.ts`、`chat/useUndoLastTurn.ts`、`components/chat/UndoLastTurnControl.tsx`；无新增目录 | AI |
 | v2.4 | 2026-12-11 | `chat/draft-reveal.ts` 增补草稿组合与切分的纯函数：`composeDraft`（已定稿句子 + 半句 → `{ text, confirmedChars }`，两个值同源产生）与 `splitDraftTail`（有定稿长度时精确切分并保护代理对，无信号时保留标点/尾部 18 字启发式） | AI |

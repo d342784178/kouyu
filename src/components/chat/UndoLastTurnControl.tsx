@@ -17,7 +17,16 @@ export interface UndoLastTurnControlProps {
   preview: { userText: string; assistantText: string } | null
   /** 来自真实草稿状态的 hasDraft；确认文案据此追加替换提示。 */
   hasDraft?: boolean
-  onConfirm: () => void
+  /**
+   * 这条入口要回到第几轮开始（1 起）。不传 = 撤销最后一轮。
+   *
+   * 为什么用轮次号而不是消息 id：撤销的语义是「回到第 N 轮重新说」，
+   * 而轮次号是用户能看懂的那个坐标（页面上就写着「第 3 / 7 轮」）。
+   */
+  targetTurn?: number
+  /** 这一次会一起删掉几轮（含目标轮）：只用于确认层文案，不参与判定。 */
+  removingTurns?: number
+  onConfirm: (targetTurn?: number) => void
   /**
    * action = 挤进消息动作行（与「分析这句话 / 播放我的录音」并排，当前位置）；
    * notice = 轮次上限提交区；summary = 完成摘要卡。
@@ -44,6 +53,8 @@ export default function UndoLastTurnControl({
   availability,
   preview,
   hasDraft = false,
+  targetTurn,
+  removingTurns = 1,
   onConfirm,
   variant = 'action',
   className = '',
@@ -97,9 +108,17 @@ export default function UndoLastTurnControl({
           aria-label="确认撤销上一轮"
         >
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <h2 className="text-base font-semibold text-gray-900">撤销上一轮？</h2>
+            {/* 多轮撤销必须把「会一起消失几轮」写进标题：用户点的是第 2 轮的按钮，
+                但第 3–5 轮也会一起没——不写清楚就是一次意外删除。 */}
+            <h2 className="text-base font-semibold text-gray-900">
+              {removingTurns > 1 && targetTurn
+                ? `撤销到第 ${targetTurn} 轮？`
+                : '撤销上一轮？'}
+            </h2>
             <p className="mt-1 text-xs text-gray-500">
-              将同时删除这一轮的用户消息、AI 回复，以及录音、发音评估、单句分析、朗读音频和本轮目标进度。
+              {removingTurns > 1
+                ? `将从第 ${targetTurn} 轮重新开始，删除这一轮及之后共 ${removingTurns} 轮的用户消息、AI 回复，以及录音、发音评估、单句分析、朗读音频和目标进度。`
+                : '将同时删除这一轮的用户消息、AI 回复，以及录音、发音评估、单句分析、朗读音频和本轮目标进度。'}
             </p>
 
             <div className="mt-4 space-y-2 rounded-xl bg-gray-50 p-3 text-xs">
@@ -115,7 +134,9 @@ export default function UndoLastTurnControl({
 
             {hasDraft && (
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                输入框现有内容会被这一轮的原话替换。
+                {removingTurns > 1
+                  ? '输入框现有内容会被第 ' + (targetTurn ?? 1) + ' 轮的原话替换。'
+                  : '输入框现有内容会被这一轮的原话替换。'}
               </p>
             )}
 
@@ -133,7 +154,7 @@ export default function UndoLastTurnControl({
                 data-testid="undo-turn-confirm"
                 onClick={() => {
                   setConfirming(false)
-                  onConfirm()
+                  onConfirm(targetTurn)
                 }}
                 className="flex-1 rounded-xl bg-[#EF4444] py-2.5 text-sm font-semibold text-white hover:bg-red-600"
               >

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.25
+> 版本: v1.27
 > 最后更新: 2026-12-11
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1468,6 +1468,12 @@ export async function assessPronunciationFromAudio(
 export interface TurnPair { user: UiMessage; assistant?: UiMessage }
 export function findLastTurn(messages: readonly UiMessage[]): TurnPair | null
 export function splitLastTurn(messages: readonly UiMessage[]): SplitLastTurn | null
+/** 任意轮次（v1.27）：轮次号 1 起，结束点 = 第 turnIndex 条 user 的 id。 */
+export function countUserTurns(messages: readonly UiMessage[]): number
+export function findTurnAt(messages: readonly UiMessage[], turnIndex: number): TurnPair | null
+export function splitAtTurn(messages: readonly UiMessage[], turnIndex: number): SplitLastTurn | null
+/** user 消息 id → 轮次号；两页共用，避免各算一套轮次。 */
+export function buildTurnIndex(messages: readonly UiMessage[]): Map<string, number>
 export function truncateByCodePoints(text: string, maxCodePoints?: number): string
 export function previewUndoTurn(turn: TurnPair, maxCodePoints?: number): { userText: string; assistantText: string }
 export type SubmitMode = 'normal' | 'regenerate'
@@ -1483,7 +1489,9 @@ export interface TurnRunOutcome {
 }
 ```
 
-**不变量**：切分只认最后一条 user 的 id，不认展示序号或文本；`remaining` 与 `removed` 互斥且并集等于原数组；尾部多个 assistant 全部计入 removed；assistant 缺失或空文本时预览与快照统一为「（无回复）」。判定优先级固定为 report_locked → loading → undoing → generating → recording → call_active → inconsistent → opening_only → enabled。
+**不变量**：切分只认 user 的 id（末轮认最后一条，任意轮次认第 k 条），不认展示序号或文本；`remaining` 与 `removed` 互斥且并集等于原数组；被截断轮次及其后所有 assistant 全部计入 removed；assistant 缺失或空文本时预览与快照统一为「（无回复）」。判定优先级固定为 report_locked → loading → undoing → generating → recording → call_active → inconsistent → opening_only → enabled。
+
+**任意轮次撤销（v1.27）**：`splitAtTurn(messages, k)` 把数组切成「前 k-1 轮」与「第 k 轮起全部」。为什么是「起全部」而不是「只切第 k 轮」：第 k+1..n 轮是在第 k 轮已发生的前提下生成的，单独删中间一轮留下的是断链历史（AI 的下一句在回答一句已经不存在的话）。所以从第 k 轮撤回，语义上必然连更晚的轮次一起消失——这一点必须写进确认层文案（见 §32），否则用户点的是「第 2 轮」却看着 2–3 轮一起没。`buildTurnIndex` 是两页共用的唯一轮次口径：不要在页面里各写一份计数（AI 页数 `messages`、练习页数 `uiMessages`，两边一旦不同源，同一个按钮在两页撤销的就是不同轮）。
 
 ---
 
@@ -1496,21 +1504,28 @@ export function emptyCoverageLedger(): CoverageLedger
 export function rebuildCoverageLedger(records: readonly CoverageTurnRecord[]): CoverageLedgerState
 export function appendCoverageTurn(ledger: CoverageLedger, draft: CoverageTurnDraft): CoverageLedger
 export function restoreCoverageTurn(ledger: CoverageLedger, record: CoverageTurnRecord): CoverageLedger
-export function popCoverageTurn(ledger: CoverageLedger, expectedUserMessageId?: string): { ledger: CoverageLedger; removed: CoverageTurnRecord } | null
+/** 唯一的截断原语（v1.27）：keep = turnIndex-1；越界或非整数返回 null。撤销最后一轮 = turnIndex 取记录数。 */
+export function truncateCoverageTo(ledger: CoverageLedger, turnIndex: number): { ledger: CoverageLedger; removed: CoverageTurnRecord[] } | null
 export function diagnoseCoverageLedger(records: readonly CoverageTurnRecord[], userMessages: readonly { id: string }[]): string | null
 ```
 
 **重建规则**：success 只认第一次出现的 qaId，`turnCount += 1`，`wasHinted = wasHintedAfter`，`isComplete = completeAfter`；failed 不合并覆盖、不增 turnCount、`wasHinted = true`；aborted 不合并覆盖、不增 turnCount、`wasHinted = wasHintedAfter（=before）`。success 的 `assistantMessageId / wasHintedAfter / completeAfter` 全部必填，缺失时 `append` 抛错；failed/aborted 的覆盖字段强制清空。`pop` 的 `expectedUserMessageId` 不匹配返回 null 且不修改账本。
 
+`truncateCoverageTo(ledger, k)` 保留前 k-1 条后**从零重放**，不是从派生量里做减法。`k = records.length + 1` 是 no-op（返回原账本、`removed = []`）；`k <= 0`、`k > length + 1` 与非整数返回 null。
+
+**只有一个截断原语（v1.27 删除 pop/restore）**：`popCoverageTurn` 与 `restoreCoverageTurn` 已删除。前者退化成 `truncate(k = records.length)`；后者只在「弹出后需要原位放回」时有用，而多轮截断的回滚形态是**整体放回**（`restoreTruncated(removed)` 在 `useCoverageLedger` 里重建 `kept + removed` 后重放），不需要按 seq 逐条校验。保留两套入口只会让「末轮」与「任意轮」的语义慢慢分叉——这正是本轮改造要消除的那种重复。原来 pop 的 `expectedUserMessageId` 校验改由调用方对比 `records[turnIndex-1].userMessageId` 完成，等价且对任意轮成立。
+
 ---
 
 ### 31. `src/lib/chat/useCoverageLedger.ts` + `useUndoLastTurn.ts`（L1，v1.19 新增）
 
-**useCoverageLedger**：账本唯一真源。返回 `records/derived/reader/commitTurn/dropLastTurn/restoreLastTurn/matchesLastTurn`；`reader` 是 ref 的同步视图，同一 tick 组装请求必须读它，不能读渲染闭包。页面不得再保留 coverageRef / wasHintedRef / userTextByQaRef / turnCount 四份缓存。
+**useCoverageLedger**：账本唯一真源。返回 `records/derived/reader/commitTurn/truncateTo/restoreTruncated/alignmentError`（`truncateTo(k)` 返回被删记录供失败回滚；`restoreTruncated(removed)` 整体还原）；`reader` 是 ref 的同步视图，同一 tick 组装请求必须读它，不能读渲染闭包。页面不得再保留 coverageRef / wasHintedRef / userTextByQaRef / turnCount 四份缓存。
 
 **useUndoLastTurn**：单飞协调器。`confirmUndo()` 先检查 `undoingRef`，再同步重读 `readAvailability().enabled`；执行期间 `undoing=true`，异常复位。适配器 `applyUndo` 返回快照表示成功、null 表示未删除任何东西（原子性由适配器保证）。
 
 **useUndoToast（v1.21）**：撤销成功 Toast 的唯一所有者。`showUndo(snapshot)` 记快照并起 5 秒表，`showError(msg)` 只留文案不留动作，`clear()` 停表并清空。为什么必须有寿命：Toast 上挂着会发请求的「直接重新生成」，参数还是刚撤掉的那一轮——不设窗口时，用户撤销后改口正常发一句，仍能点到旧按钮，凭空多一轮和一次 LLM 请求。到期只收动作、不动输入框，原话仍是草稿。
+
+**`UndoSnapshot.removedTurnCount`（v1.27）**：这一次一共删掉几轮，由适配器数 `removed` 里的 user 消息条数得出。Toast 文案据此在「已撤销上一轮」与「已撤销到第 N 轮」之间切换——删了 2 轮却只说「上一轮」，用户会以为另一轮是别的原因没的。不要把「删除量」与「`turnIndex` 落点」混用。
 
 **三阶段顺序（两页共同）**：prepare 只读（切分/peek + 消息 id 与账本最后一条比对，失败零副作用）→ commit 同步无 await（先弹账本，再删真源；删除失败时 AI 走 L0 `swapMessagesWithRollback`——回写 `originalMessages` 与 `restoreLastTurn` 由 `finally` 绑定，回写二次抛错也不跳过账本恢复；practice 由 store 原子性保证）→ cleanup 每步独立 try/catch（取消延迟播放、invalidate 分析、forget 译文、voice.stop、discard 语音缓冲、清本轮 ref、清界面态、回填 + Toast）。
 
@@ -1523,7 +1538,11 @@ export interface UndoLastTurnControlProps {
   availability: UndoAvailability
   preview: { userText: string; assistantText: string } | null
   hasDraft?: boolean
-  onConfirm: () => void
+  /** 这条入口要回到第几轮开始（1 起）。不传 = 撤销最后一轮。 */
+  targetTurn?: number
+  /** 这一次会一起删掉几轮（含目标轮）：只参与确认层文案。 */
+  removingTurns?: number
+  onConfirm: (targetTurn?: number) => void
   variant?: 'action' | 'notice' | 'summary'
   className?: string
 }
@@ -1531,7 +1550,9 @@ export interface UndoLastTurnControlProps {
 
 **职责**：按钮 + 确认弹层 + 禁用原因 + 预览 + hasDraft 替换提示。不请求、不删除、不持会话状态。`visible=false` 不渲染（报告锁定/加载中）；`inconsistent` 文案为「当前会话状态需要刷新后才能撤销」；默认焦点在「取消」。测试选择器：`undo-turn-trigger / undo-turn-confirm / undo-turn-regenerate / undo-turn-toast`。
 
-**弹层必须 portal 到 `document.body` 且 z-index 高于全局 tabbar（v1.20）**：tabbar 是 `fixed z-50` 且晚于页面内容渲染，同层级的确认弹层会被它盖住并吃掉点击（e2e 里表现为 `subtree intercepts pointer events` 无限重试）。这与 `CallOverlay` 用 `zIndex: 100` 的理由是同一条——阻塞式决策层必须压在导航之上。`action`（v1.25，当前两页使用的形态）与 `notice` 是同一个动作的两种位置：轮次到上限时只渲染 `notice` 那一份，否则屏幕上会出现两个一模一样的「撤销上一轮」。`action` 由 `UserMessage` 的 `actions` 插槽承载，只挂在「我说的最后一句」上（更早的轮次不给入口——撤销只能从最后一轮往回），与「分析这句话 / 播放我的录音」同一行、同 28px 圆形语法，名字走 `aria-label`（动作行里塞四个字会把气泡撑到换行）。
+**弹层必须 portal 到 `document.body` 且 z-index 高于全局 tabbar（v1.20）**：tabbar 是 `fixed z-50` 且晚于页面内容渲染，同层级的确认弹层会被它盖住并吃掉点击（e2e 里表现为 `subtree intercepts pointer events` 无限重试）。这与 `CallOverlay` 用 `zIndex: 100` 的理由是同一条——阻塞式决策层必须压在导航之上。`action`（v1.25，当前两页使用的形态）与 `notice` 是同一个动作的两种位置：轮次到上限时只渲染 `notice` 那一份，否则屏幕上会出现两个一模一样的「撤销上一轮」。`action` 由 `UserMessage` 的 `actions` 插槽承载，**每一条用户气泡各挂一个**（v1.27：任意轮次撤销后不再只有最后一条有入口），与「分析这句话 / 播放我的录音」同一行、同 28px 圆形语法，名字走 `aria-label`（动作行里塞四个字会把气泡撑到换行）。因此 `undo-turn-trigger` 在页面上是**复数**：e2e 取入口必须用 `nth(turnIndex - 1)` 或 `last()`，直接 `getByTestId('undo-turn-trigger').click()` 必然 strict mode violation。
+
+**多轮确认文案（v1.27）**：`removingTurns > 1` 时标题为「撤销到第 N 轮？」、正文写「将从第 N 轮重新开始，删除这一轮及之后共 M 轮…」。这不是装饰：用户点的是第 2 轮的按钮，删的却是第 2–n 轮，不写清楚就是一次意外删除。弹层的可访问名（`aria-label`）保持固定的「确认撤销上一轮」，多轮语义只走标题与正文——用 `getByRole('dialog', { name })` 断言标题会永远匹配不到。
 
 ---
 
@@ -1706,6 +1727,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |
 | v1.14 | 2026-12-11 | 首尾静音余量由 0.02/0.05 调为 0.10/0.30：原来把每段约 0.95s 空档裁到只剩 0.07s，多段拼接后句子连成一串、听感过于紧凑。保留约 0.40s 换气，与句内实测停顿（0.32–0.35s）同量级；同时删除第 21 节重复的一整段 | AI |
 | v1.13 | 2026-12-11 | 第 19 节明确朗读开关：页面从 `?voice` 解析，缺省即开启，只有 `?voice=false` 才关闭。旧写法只认 `=== 'true'`，刷新、收藏、从历史记录重进都会丢参数并静默关掉朗读 | AI |
+| v1.27 | 2026-12-11 | 撤销从「只支持最后一轮」扩为**任意轮次**：§29 补 `countUserTurns / findTurnAt / splitAtTurn / buildTurnIndex` 与「从第 k 轮撤回必然连更晚轮次一起消失」的语义；§30 用 `truncateCoverageTo` 取代 `popCoverageTurn`/`restoreCoverageTurn`（保留前 k-1 条后从零重放，末轮只是 k=len 的特例；回滚改为整体放回）；§31 的 `dropLastTurn/restoreLastTurn/matchesLastTurn` 换成 `truncateTo/restoreTruncated/alignmentError`（对齐检查从「只比最后一条」改为全量 `diagnoseCoverageLedger`，中间轮错位也能拦）；§32 补 `targetTurn / removingTurns` props、入口从「只有最后一条」改为「每条用户气泡各一个」、多轮确认文案与 `undo-turn-trigger` 复数取法、`UndoSnapshot.removedTurnCount` 与 Toast 文案 | AI |
 | v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
 | v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
 | v1.10 | 2026-12-11 | 草稿气泡改为「连续出字 + 稳定前缀/浮动尾词」：新增 L0 纯函数 `src/lib/chat/draft-reveal.ts`（`commonPrefixLen` / `nextDraftFrame`：只有追加才逐字推进，修正型差异一次性落屏）与 L1 `src/lib/chat/useDraftReveal.ts`（rAF + 32ms 帧预算 + 后台 flush + `prefers-reduced-motion` 订阅）；`InterimBubble` 内部改用二者，尾词按词边界/码点切分并以 `text-gray-600` 显示，句末标点收尾即视为整段定稿；`BubbleShell` 新增 `animateIn`，`ChatBubble` 传 `false` 消除定稿交接的 200ms 空白窗；`useAutoScroll` 增补 `ResizeObserver` 内容跟随。根因：实测字幕 12s 内仅变化 11 次（0.92/s，p90 2554ms），上传提速 8 倍只到 1.17/s，且 final 覆盖 interim 造成 3/11 次回改——不是网络/渲染问题，是增量结果成簇到达 + 尾词回写的显示问题 | AI |

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle, PhoneCall } from 'lucide-react'
 import { motion } from 'framer-motion'
 import type { UtteranceAnalysis } from '@/types'
@@ -9,6 +9,7 @@ import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/com
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
 import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
+import { buildTurnIndex, truncateByCodePoints, EMPTY_ASSISTANT_TEXT } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
@@ -94,17 +95,36 @@ export default function ActiveChatView({
    */
   const uiMessages = useMemo(() => toUiMessages(messages), [messages])
   /**
-   * 最后一条用户发言的 id：撤销入口只挂它一个。
-   *
-   * 「哪一句可撤销」是能力层判定（账本/真源一致性），但「挂在哪条气泡上」是渲染决策，
-   * 属于视图。放在这里而不是让 UserMessage 自己猜，是因为组件不该知道顺序语义。
+   * 每条用户消息 → 轮次号（1 起）。撤销入口挂在**每一条**用户气泡上：
+   * 点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失）。
+   * 计数规则在 L0（buildTurnIndex），两条链路共用同一份口径。
    */
-  const lastUserMessageId = useMemo(() => {
-    for (let i = uiMessages.length - 1; i >= 0; i -= 1) {
-      if (uiMessages[i].role === 'user') return uiMessages[i].id
-    }
-    return null
-  }, [uiMessages])
+  const turnIndexByUserMessage = useMemo(() => buildTurnIndex(uiMessages), [uiMessages])
+  /** 总轮数：确认层文案要说明「会一起删掉几轮」。 */
+  const totalTurns = turnIndexByUserMessage.size
+
+  /**
+   * 某一轮的确认层预览：这条用户消息 + 它的 AI 回复（与 L0 previewUndoTurn 同截断口径）。
+   * 不能复用 undoPreview（那是「最后一轮」的缓存），多入口后每条气泡各看各的。
+   */
+  const previewUndoTurnFor = useCallback(
+    (message: UiMessage) => {
+      const turnIndex = turnIndexByUserMessage.get(message.id)
+      if (!turnIndex) return null
+      const userTurns = uiMessages.filter((m) => m.role === 'user')
+      const nextUser = userTurns[turnIndex]
+      const start = uiMessages.findIndex((m) => m.id === message.id)
+      const end = nextUser ? uiMessages.findIndex((m) => m.id === nextUser.id) : uiMessages.length
+      const assistant = uiMessages.slice(start + 1, end).find((m) => m.role === 'assistant')
+      return {
+        userText: truncateByCodePoints(message.text),
+        assistantText: assistant?.text.trim()
+          ? truncateByCodePoints(assistant.text)
+          : EMPTY_ASSISTANT_TEXT,
+      }
+    },
+    [turnIndexByUserMessage, uiMessages],
+  )
 
   /** 最新消息 id 集合：晚到分析结果写回前先查它，撤销后不得复活失败标记。 */
   const messageIdsRef = useRef<Set<string>>(new Set())
@@ -273,6 +293,10 @@ export default function ActiveChatView({
                       availability={undoAvailability}
                       preview={undoPreview ?? null}
                       hasDraft={inputDraft.trim().length > 0}
+                      // 收束区只能撤销最后一轮：这里没有「点哪条气泡」这个信号，
+                      // 让它去猜第几轮就会给出一个用户没选过的目标。
+                      targetTurn={totalTurns}
+                      removingTurns={1}
                       onConfirm={onUndoLastTurn}
                       variant="notice"
                     />
@@ -341,17 +365,19 @@ export default function ActiveChatView({
               analysisState={analysisStateOf(message)}
               onPlayRecording={handlePlayRecording}
               playingRecording={playingRecordingId === message.id}
-              // 撤销与「分析这句话 / 播放我的录音」同类同属主：都挂在「我说的最后一句」上。
+              // 撤销与「分析这句话 / 播放我的录音」同类同属主：都挂在这条消息的动作行里。
               // 到上限/已提交时不给入口，收束区另有 notice 一份，避免出现两个。
               actions={
                 onUndoLastTurn &&
                 undoAvailability &&
                 !isRoundLimitReached &&
-                lastUserMessageId === message.id ? (
+                turnIndexByUserMessage.has(message.id) ? (
                   <UndoLastTurnControl
                     availability={undoAvailability}
-                    preview={undoPreview ?? null}
+                    preview={previewUndoTurnFor(message)}
                     hasDraft={inputDraft.trim().length > 0}
+                    targetTurn={turnIndexByUserMessage.get(message.id)}
+                    removingTurns={totalTurns - (turnIndexByUserMessage.get(message.id) ?? 1) + 1}
                     onConfirm={onUndoLastTurn}
                     variant="action"
                   />
