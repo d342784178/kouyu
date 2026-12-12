@@ -21,7 +21,9 @@
  *   · 这里保留一行 re-export 只是为了语义层的导出面完整，实现只有一份。
  */
 export { default as AiMessage } from './AiMessage'
-export type { AiMessageProps, ReplayState } from './AiMessage'
+export type { AiMessageProps } from './AiMessage'
+/** 重听三态的真源在 L0；语义层 barrel 只做转出。 */
+export type { ReplayState } from '@/lib/chat/types'
 export { default as UserMessage } from './UserMessage'
 export type { UserMessageProps, AnalysisState } from './UserMessage'
 export { default as MessageAction } from '@/components/chat/MessageAction'

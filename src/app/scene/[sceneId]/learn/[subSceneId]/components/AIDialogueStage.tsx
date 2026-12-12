@@ -31,8 +31,7 @@ import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
 import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
 import { newMessageId } from '@/lib/chat/message'
 import type { TurnResult, UiMessage } from '@/lib/chat/types'
-import { AiMessage, UserMessage } from '@/components/chat/message'
-import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
+import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
 import type { QAPair, UtteranceAnalysis } from '@/types'
 
@@ -811,10 +810,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         evidence={coverage.evidence}
         slotId="sub-scene-header-slot"
       />
-      <ChatSurface
+      <MessageList
         className="px-4"
         messages={messages}
+        actions={actions}
         isStreaming={generating}
+        streaming={streamTurn.isStreaming}
+        streamingId={streamTargetRef.current}
+        playingId={playingId}
+        loadingId={loadingId}
+        onReplay={(target) => void replay(target)}
         interimTranscript={interimTranscript}
         interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || isRecognizing}
@@ -831,41 +836,23 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             onUndo={handleUndoConfirm}
           />
         ) : undefined}
-        renderMessage={(message) => message.role === 'assistant' ? (
-          <AiMessage
-            message={message}
-            isStreaming={streamTurn.isStreaming && message.id === streamTargetRef.current}
-            onReplay={(target) => void replay(target)}
-            replayState={playingId === message.id ? 'playing' : loadingId === message.id ? 'loading' : 'idle'}
-            // 翻译 / 💡 / 分析三件套由控制器算好：页面只表达"哪些入口不给"。
-            {...actions.aiActionProps(message)}
-          />
-        ) : (
-          <UserMessage
-            message={message}
-            {...actions.userActionProps(message)}
-            // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
-            // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
-            // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
-            actions={
-              !isComplete
-                ? (() => {
-                    const turnIndex = turnIndexOfUserMessage.get(message.id)
-                    if (!turnIndex) return undefined
-                    return (
-                      <UndoLastTurnControl
-                        availability={buildUndoAvailability(undo.undoing)}
-                        targetTurn={turnIndex}
-                        removingTurns={userTurnCount - turnIndex + 1}
-                        onConfirm={handleUndoConfirm}
-                        variant="action"
-                      />
-                    )
-                  })()
-                : undefined
-            }
-          />
-        )}
+        // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
+        // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
+        // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
+        userActions={(message) => {
+          if (isComplete) return undefined
+          const turnIndex = turnIndexOfUserMessage.get(message.id)
+          if (!turnIndex) return undefined
+          return (
+            <UndoLastTurnControl
+              availability={buildUndoAvailability(undo.undoing)}
+              targetTurn={turnIndex}
+              removingTurns={userTurnCount - turnIndex + 1}
+              onConfirm={handleUndoConfirm}
+              variant="action"
+            />
+          )
+        }}
       />
     </ConversationStage>
   )

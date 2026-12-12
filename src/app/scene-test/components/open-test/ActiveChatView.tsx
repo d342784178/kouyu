@@ -6,8 +6,7 @@ import { motion } from 'framer-motion'
 import { ActiveChatViewProps } from './types'
 import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet'
 import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
-import { AiMessage, UserMessage } from '@/components/chat/message'
-import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
+import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
 import { buildTurnIndex } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
@@ -255,51 +254,33 @@ export default function ActiveChatView({
         </>
       }
     >
-      <ChatSurface
+      <MessageList
         className="px-4"
         messages={uiMessages}
+        actions={actions}
         isStreaming={isGeneratingResponse}
+        streamingId={streamingId}
+        playingId={playingMessageId}
+        loadingId={loadingMessageId}
+        onReplay={handleReplay}
         interimTranscript={interimTranscript}
         interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || Boolean(isRecognizing)}
-        renderMessage={(message) =>
-          message.role === 'assistant' ? (
-            <AiMessage
-              message={message}
-              isStreaming={message.id === streamingId}
-              onReplay={handleReplay}
-              replayState={
-                playingMessageId === message.id
-                  ? 'playing'
-                  : loadingMessageId === message.id
-                    ? 'loading'
-                    : 'idle'
-              }
-              // 翻译 / 💡 / 分析三件套由控制器算好：页面只表达"哪些入口不给"。
-              {...actions.aiActionProps(message)}
+        // 撤销与「分析这句话 / 播放我的录音」同类同属主：都挂在这条消息的动作行里。
+        // 到上限/已提交时不给入口，收束区另有 notice 一份，避免出现两个。
+        userActions={(message) =>
+          onUndoLastTurn &&
+          undoAvailability &&
+          !isRoundLimitReached &&
+          turnIndexByUserMessage.has(message.id) ? (
+            <UndoLastTurnControl
+              availability={undoAvailability}
+              targetTurn={turnIndexByUserMessage.get(message.id)}
+              removingTurns={totalTurns - (turnIndexByUserMessage.get(message.id) ?? 1) + 1}
+              onConfirm={onUndoLastTurn}
+              variant="action"
             />
-          ) : (
-            <UserMessage
-              message={message}
-              {...actions.userActionProps(message)}
-              // 撤销与「分析这句话 / 播放我的录音」同类同属主：都挂在这条消息的动作行里。
-              // 到上限/已提交时不给入口，收束区另有 notice 一份，避免出现两个。
-              actions={
-                onUndoLastTurn &&
-                undoAvailability &&
-                !isRoundLimitReached &&
-                turnIndexByUserMessage.has(message.id) ? (
-                  <UndoLastTurnControl
-                    availability={undoAvailability}
-                    targetTurn={turnIndexByUserMessage.get(message.id)}
-                    removingTurns={totalTurns - (turnIndexByUserMessage.get(message.id) ?? 1) + 1}
-                    onConfirm={onUndoLastTurn}
-                    variant="action"
-                  />
-                ) : undefined
-              }
-            />
-          )
+          ) : undefined
         }
       />
     </ConversationStage>

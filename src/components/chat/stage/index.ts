@@ -10,6 +10,8 @@
  * 页面里出现"滚动到底""打字指示要不要让步"这类词，就说明布局语义漏上去了。
  */
 export { default as ChatSurface } from './ChatSurface'
+export { default as MessageList } from './MessageList'
+export type { MessageListProps } from './MessageList'
 export type { ChatSurfaceProps } from './ChatSurface'
 export { default as InputDock } from './InputDock'
 export type { InputDockProps } from './InputDock'

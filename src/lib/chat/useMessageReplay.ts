@@ -16,6 +16,7 @@
  * 它是这个 Hook 唯一真正容易出错的地方。
  */
 import { useCallback, useRef, useState } from 'react'
+import type { ReplayState } from '@/lib/chat/types'
 
 export type ReplaySource =
   | { kind: 'sequence'; urls: string[] }
@@ -44,6 +45,22 @@ export function selectReplaySource(message: ReplayableMessage): ReplaySource {
   // 把它当 text 处理会为了同一句话再合成一次。
   if (message.audioUrl) return { kind: 'sequence', urls: [message.audioUrl] }
   return { kind: 'text', text: message.text }
+}
+
+/**
+ * 一条消息的重听按钮状态。
+ *
+ * 页面各自写 `playingId === id ? 'playing' : loadingId === id ? 'loading' : 'idle'`
+ * 时，优先级只能靠记忆保证；收成函数后，两页与共享渲染器是同一份判定。
+ */
+export function resolveReplayState(
+  messageId: string,
+  playingId: string | null | undefined,
+  loadingId: string | null | undefined,
+): ReplayState {
+  if (playingId === messageId) return 'playing'
+  if (loadingId === messageId) return 'loading'
+  return 'idle'
 }
 
 export interface UseMessageReplayOptions {

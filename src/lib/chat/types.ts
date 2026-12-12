@@ -21,6 +21,9 @@ import type {
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
 import type { ConversationMessage } from '@/lib/scene-learning/conversation/conversation-store'
 
+/** 重听按钮的三态：loading 是「正在现合成」（还没有声音），playing 是「正在播」。 */
+export type ReplayState = 'idle' | 'loading' | 'playing'
+
 /** 气泡语气：hint=系统提示，goal=目标提示，默认是正常对话。 */
 export type MessageTone = 'default' | 'hint' | 'goal'
 

@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.2  
+> 版本: v3.4  
 > 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -108,7 +108,7 @@ kouyu/
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
 | ReplyIntentSheet | 意图分析底部抽屉（一句话说清「这条回复在等什么」+ 四个固定角度的可借鉴英文句，点击复制） | `chat/ReplyIntentSheet.tsx` |
-| ChatSurface / InputDock / ConversationStage | L3 组合容器：滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
+| MessageList / ChatSurface / InputDock / ConversationStage | L3 组合容器：消息列表装配（角色分派 + 重听状态 + 动作属性包 + 额外动作）；滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
 | CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话） | `practice/CallOverlay.tsx` |
 | BackButton | 页面返回按钮（无业务语义，只收 `onClick`） | `ui/BackButton.tsx` |
 
@@ -428,6 +428,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.4 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：新增 `components/chat/stage/MessageList.tsx`（L3），两页不再各写 renderMessage；`ReplayState` 迁到 `lib/chat/types.ts`，新增 `resolveReplayState`；`components/` 表补 MessageList。目录结构无变化 | AI |
 | v3.3 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：新增 `chat/message-session.ts`（L0 通用会话内核），`conversation-store.ts` 降为其 content 特化（对外 API 不变）；AI 对话页改为直接用 `UiMessage` 建会话并删除 `messagesRef`。对应单测 `tests/unit/chat/message-session.test.ts`。目录结构无变化 | AI |
 | v3.2 | 2026-12-12 | 架构优化第一阶段的新文件入索引：`chat/message-resource.ts`（L0 消息级异步资源宿主）、`chat/translation-store.ts`（L0 翻译状态机）、`chat/useMessageActions.ts`（L1 消息动作控制器）；`useTranslation` / `useReplyIntent` 两条改为「绑定 / 薄包装」描述；对应单测在 `tests/unit/chat/`（新增 `message-resource.test.ts`、`translation-store.test.ts`）。目录结构无变化 | AI |
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
