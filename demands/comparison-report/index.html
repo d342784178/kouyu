@@ -1,454 +1,314 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TalkMe 竞品分析与语习集优化报告</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TalkMe 竞品对比与语习集 V3 优化报告</title>
 <style>
-  :root{--bg:#f5f7fb;--ink:#162033;--muted:#667085;--line:#e5e9f2;--talk:#6c5ce7;--ours:#2563eb;--ok:#16a34a;--warn:#f97316;--card:#fff}
-  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65}
-  a{color:inherit}.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
-  header{background:linear-gradient(135deg,#1e293b,#3730a3 55%,#6d28d9);color:#fff;padding:64px 0 48px;box-shadow:0 10px 40px rgba(49,46,129,.18)}
-  header .eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;opacity:.78;margin-bottom:12px}
-  header h1{font-size:42px;line-height:1.2;margin:0 0 14px}header p{max-width:820px;color:#e0e7ff;font-size:17px;margin:0}
-  .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}.meta span{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 12px;font-size:13px}
-  nav{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-  nav .wrap{display:flex;gap:22px;overflow:auto;padding-top:12px;padding-bottom:12px}nav a{white-space:nowrap;text-decoration:none;color:var(--muted);font-size:14px}nav a:hover{color:var(--ours)}
-  main{padding:34px 0 80px}section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 24px;box-shadow:0 4px 18px rgba(15,23,42,.04)}
-  h2{font-size:26px;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}h3{font-size:19px;margin:0 0 8px}
-  .lead{font-size:18px;color:#334155}.callout{border-left:4px solid var(--ours);background:#eff6ff;padding:16px 18px;border-radius:10px;margin:18px 0}.callout.warn{border-left-color:var(--warn);background:#fff7ed}
-  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}th,td{border:1px solid var(--line);padding:11px 12px;text-align:left;vertical-align:top}th{background:#f8fafc;color:#334155}tr:nth-child(even) td{background:#fbfcfe}
-  .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}.p0{background:#fee2e2;color:#b91c1c}.p1{background:#ffedd5;color:#c2410c}.p2{background:#e0e7ff;color:#4338ca}
-  .tag{display:inline-block;background:#eef2ff;color:#4338ca;border-radius:6px;padding:2px 7px;font-size:12px;margin:2px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.mini{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px}.mini strong{display:block;margin-bottom:6px}
-  .compare-head{display:flex;gap:18px;align-items:baseline;justify-content:space-between;margin-bottom:14px}.compare-head p{margin:0;color:var(--muted);font-size:14px;max-width:720px}
-  .compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.compare-col{background:#f8fafc;border:1px dashed var(--line);border-radius:14px;padding:14px}.col-label{font-weight:800;margin-bottom:12px}.talk .col-label{color:var(--talk)}.ours .col-label{color:var(--ours)}
-  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.shot{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;text-decoration:none;transition:.18s}.shot:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(15,23,42,.12)}
-  .shot img{width:100%;height:260px;object-fit:contain;object-position:top center;background:#f1f5f9;display:block}.shot.talk{border-top:4px solid var(--talk)}.shot.ours{border-top:4px solid var(--ours)}.shot-meta{padding:10px}.shot-meta strong{font-size:13px;display:block}.shot-meta span{font-size:12px;color:var(--muted);display:block;margin-top:3px}
-  .phone-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}.phone-grid .shot img{height:320px}
-  .empty{height:180px;border:2px dashed #cbd5e1;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;color:#94a3b8;background:#fff}
-  .route{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.route .mini{border-top:5px solid #cbd5e1}.route .mini.p0{border-top-color:#ef4444}.route .mini.p1{border-top-color:#f97316}.route .mini.p2{border-top-color:#6366f1}
-  code{background:#f1f5f9;border-radius:5px;padding:1px 5px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
-  footer{text-align:center;color:var(--muted);padding:20px 0 50px;font-size:13px}
-  @media(max-width:900px){.compare-grid{grid-template-columns:1fr}header h1{font-size:32px}.compare-head{display:block}table{font-size:13px}}
-  @media print{nav{display:none}body{background:#fff}section{box-shadow:none;break-inside:avoid}.shot img{height:220px}}
-  .lb{position:fixed;inset:0;background:rgba(15,23,42,.94);display:none;align-items:center;justify-content:center;z-index:9999;padding:24px;cursor:zoom-out}
-  .lb.on{display:flex}
-  .lb img{max-width:100%;max-height:88vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.55);cursor:default}
-  .lb .cap{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#e2e8f0;font-size:14px;line-height:1.5;padding:0 80px}
-  .lb .nav{position:absolute;top:50%;transform:translateY(-50%);font-size:40px;color:#fff;opacity:.7;cursor:pointer;user-select:none;padding:0 16px;line-height:1}
-  .lb .nav:hover{opacity:1}.lb .prev{left:8px}.lb .next{right:8px}
-  .lb .close{position:absolute;top:12px;right:24px;font-size:34px;color:#fff;cursor:pointer;opacity:.85;line-height:1}
-  .lb .hint{position:absolute;top:18px;left:24px;color:#94a3b8;font-size:12px}
+:root{--bg:#f5f6fa;--card:#fff;--ink:#1b1f2a;--sub:#5b6472;--line:#e8eaf0;--brand:#4f46e5;--brand2:#7c3aed;--ok:#0ea5a4;--warn:#e0873a;--bad:#e05260;--shadow:0 2px 14px rgba(30,41,90,.07)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;font-size:15px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px 80px}
+.hero{background:linear-gradient(135deg,#312e81 0%,#4f46e5 45%,#7c3aed 100%);color:#fff;padding:46px 0 40px;margin-bottom:30px}
+.hero .wrap{padding-bottom:0}
+.hero h1{font-size:30px;margin:0 0 12px;font-weight:800;letter-spacing:.5px}
+.hero .meta{font-size:13px;opacity:.9;display:flex;gap:18px;flex-wrap:wrap}
+.hero .meta span{background:rgba(255,255,255,.14);padding:5px 12px;border-radius:20px}
+.hero .lead{margin-top:18px;font-size:15px;opacity:.92;max-width:900px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:-58px 0 34px;position:relative;z-index:2}
+.kpi{background:var(--card);border-radius:14px;padding:20px 18px;box-shadow:var(--shadow);border-top:4px solid var(--brand)}
+.kpi.up{border-top-color:var(--ok)}.kpi.warn{border-top-color:var(--warn)}
+.kpi .lab{font-size:12px;color:var(--sub);font-weight:600;letter-spacing:.5px}
+.kpi .big{font-size:22px;font-weight:800;margin:8px 0 4px;color:var(--ink)}
+.kpi .big em{font-style:normal;color:var(--brand)}
+.kpi .desc{font-size:12px;color:var(--sub)}
+section{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:26px 28px;margin-bottom:22px}
+h2{font-size:20px;margin:0 0 6px;padding-left:13px;border-left:4px solid var(--brand);font-weight:800}
+h2 .en{font-size:12px;color:#9aa1b1;font-weight:500;margin-left:8px}
+.sec-sub{color:var(--sub);font-size:13px;margin:0 0 20px;padding-left:17px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+th,td{border:1px solid var(--line);padding:11px 13px;text-align:left;vertical-align:top}
+th{background:#f0f1f8;font-weight:700;color:#333a4d}
+tr:nth-child(even) td{background:#fafbfe}
+.tg{display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap}
+.tg.g{background:#e3f7f5;color:#0a7c78}.tg.b{background:#eef0ff;color:#4338ca}.tg.o{background:#fff1e3;color:#b96a1c}.tg.r{background:#fdeaed;color:#c22f40}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0 6px}
+.panel{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.panel .ph{padding:10px 14px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+.panel.talkme .ph{background:#fff6ec;color:#b96a1c}
+.panel.ours .ph{background:#eef0ff;color:#4338ca}
+.panel img{width:100%;display:block;cursor:zoom-in;border-bottom:1px solid var(--line)}
+.panel .pn{padding:11px 14px;font-size:12.5px;color:var(--sub)}
+.verdict{margin-top:14px;background:#f7f8fd;border-left:4px solid var(--ok);padding:12px 16px;border-radius:0 8px 8px 0;font-size:13.5px}
+.verdict b{color:var(--ok)}
+.blk-title{font-size:15px;font-weight:800;margin:26px 0 2px;color:#2b3145}
+.blk-title small{font-weight:500;color:#9aa1b1;font-size:12px;margin-left:6px}
+.pri{display:inline-block;width:34px;height:24px;line-height:24px;text-align:center;border-radius:6px;font-size:11px;font-weight:800;color:#fff;margin-right:8px}
+.pri.p0{background:var(--bad)}.pri.p1{background:var(--warn)}.pri.p2{background:#5b6472}
+.gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.gallery figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.gallery img{width:100%;height:150px;object-fit:cover;object-position:top;cursor:zoom-in;display:block}
+.gallery figcaption{font-size:11.5px;color:var(--sub);padding:7px 9px;line-height:1.4}
+.gtitle{font-size:13px;font-weight:700;color:#333a4d;margin:18px 0 0}
+code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-size:12px;font-family:"SFMono-Regular",Consolas,monospace}
+.note{font-size:12px;color:#98a0af;margin-top:10px}
+.lb{position:fixed;inset:0;background:rgba(9,11,20,.92);z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column}
+.lb.on{display:flex}
+.lb img{max-width:92vw;max-height:80vh;object-fit:contain;border-radius:6px;box-shadow:0 8px 40px rgba(0,0,0,.6)}
+.lb .cap{color:#e8eaf2;margin-top:16px;font-size:14px;text-align:center;max-width:88vw}
+.lb .x{position:absolute;top:22px;right:28px;font-size:34px;color:#fff;cursor:pointer;line-height:1;opacity:.85}
+.lb .nav{position:absolute;top:50%;transform:translateY(-50%);font-size:40px;color:#fff;cursor:pointer;opacity:.75;padding:0 18px;user-select:none}
+.lb .prev{left:8px}.lb .next{right:8px}
+@media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}.cmp{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:23px}}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div class="eyebrow">Competitive teardown · Product optimization</div>
-    <h1>TalkMe 竞品分析与语习集优化报告</h1>
-    <p>基于 TalkMe 产品截图、App Store / Google Play / Midoo / Pixnet 社区评论，以及语习集源码实读，整理可落地的产品优化方向。重点回答两件事：吸收什么好设计，以及如何把 TalkMe 被用户吐槽的点做成我们的差异化。</p>
-    <div class="meta"><span>项目：语习集 yu-xijia</span><span>参考：TalkMe com.talkme.ai.language</span><span>日期：2026-12-06</span><span>截图：TalkMe 20 张 / 我方 13 张</span></div>
+<div class="hero"><div class="wrap">
+  <h1>TalkMe 竞品对比与语习集 V3 优化报告</h1>
+  <div class="meta">
+    <span>基线：v3 分支 · 2fe0ae4</span>
+    <span>对比源：TalkMe 实机 10 屏 / 语习集 V3 实机 8 屏</span>
+    <span>生成：2026-12-12</span>
   </div>
-</header>
+  <p class="lead">结论先行：V3 改造后，旧版判断「TalkMe 强单句、语习集强整段」已不成立。我方在信息架构层级与单句分析深度上已追平甚至超过 TalkMe；真正的产品差距转移到外壳——复习沉淀闭环、首页数据真实化与设置页缺失。</p>
+</div></div>
 
-<nav><div class="wrap">
-  <a href="#summary">核心结论</a><a href="#visual">截图对比</a><a href="#absorb">吸收好设计</a><a href="#overtake">差评反超</a><a href="#roadmap">落地路线</a><a href="#code">代码依据</a><a href="#gallery">截图库</a>
-</div></nav>
+<div class="wrap">
 
-<main class="wrap">
-  <section id="summary">
-    <h2>一、核心结论</h2>
-    <p class="lead"><strong>我们的教学内核比 TalkMe 更扎实，但产品外壳差一整层；TalkMe 的差评，恰好是我们能绕开并反超的点。</strong></p>
-    <div class="callout">TalkMe 赢在体验层：入口清晰、<strong>单句即时反馈</strong>（语法 / 发音双维度）、学习前准备、成长可见；但它<strong>没有整段对话复盘</strong>。语习集赢在教学内核与<strong>整段复盘</strong>：scene → subScene → qaPair 三层结构、四阶段状态机、failedQaIds 定向重练、60 分流阈值——整段复盘正是 TalkMe 的差评重灾区（记录不留存）。<strong>关键错位：TalkMe 强单句、弱整段；我们强整段、弱单句。</strong>正解是把 TalkMe 式单句即时反馈接进对话过程，同时守住我方独有的整段复盘，形成「单句即纠 → 整段沉淀」完整闭环，比任何单侧都更完整。</div>
-    <div class="grid">
-      <div class="mini"><strong>TalkMe 用户为什么喜欢</strong>真实情境、AI 导师、即时纠错、双维反馈、复习沉淀、成长数据、自由度高的对话模式。</div>
-      <div class="mini"><strong>语习集已经具备</strong>结构化课程数据、三档学习要求、逐句学习、练习题、AI 对话、课内复盘、按分数 replay/retry 分支。</div>
-      <div class="mini"><strong>最大结构缺口</strong>没有全局「对话」「复习」入口；没有学习记录表；<strong>缺单句即时反馈</strong>（只有整段复盘）；成长数据 mock；设置能力缺失。</div>
+<div class="kpis">
+  <div class="kpi up"><div class="lab">信息架构层级</div><div class="big">三级 <em>→ 四级</em></div><div class="desc">V3 补齐主题层，与 TalkMe 四级对齐</div></div>
+  <div class="kpi up"><div class="lab">单句分析深度</div><div class="big">1 <em>→ 4 维</em></div><div class="desc">表达 / 发音双 tab，判据更细</div></div>
+  <div class="kpi up"><div class="lab">对话收束</div><div class="big">0 <em>→ 1</em></div><div class="desc">新增对话后处理与通过率统计</div></div>
+  <div class="kpi warn"><div class="lab">仍待补齐</div><div class="big"><em>3</em> 项 P0</div><div class="desc">复习闭环 · 首页真实数据 · 课前分级</div></div>
+</div>
+
+<section>
+  <h2>一、V3 关键变化<span class="en">What changed in V3</span></h2>
+  <p class="sec-sub">改造前后逐维度对照，事实来自 v3 分支源码实读与实机截图。</p>
+  <table>
+    <thead><tr><th style="width:14%">维度</th><th style="width:27%">V2（改造前）</th><th style="width:33%">V3（当前）</th><th style="width:26%">对标 TalkMe</th></tr></thead>
+    <tbody>
+      <tr><td><b>信息架构</b></td><td>分类→场景→子场景（三级，缺主题层）</td><td>分类→主题→场景→子场景（四级）；<code>topics</code> 表 + <code>scenes.topicId</code></td><td><span class="tg g">已对齐</span> 同为四级</td></tr>
+      <tr><td><b>场景列表</b></td><td>直接铺场景卡片</td><td>主题列表（15 个主题）+ 分类筛选 + 完整面包屑</td><td><span class="tg g">已对齐</span> 分类→主题→场景</td></tr>
+      <tr><td><b>单句反馈</b></td><td>绿勾 / 黄叹号 + 基础反馈</td><td>语义 / 身份场合 / 语法 / 地道四维判定 + 表达 / 发音双 tab + 替代表达判据</td><td><span class="tg b">更深</span> TalkMe 主要是语法 / 发音两项</td></tr>
+      <tr><td><b>发音分析</b></td><td>无</td><td>发音 tab + 音素级 + 点读（useTeacherSpeech）</td><td><span class="tg g">已对齐</span></td></tr>
+      <tr><td><b>对话收束</b></td><td>无</td><td>对话后处理 + CoverageState 账本 + 一次通过率 / 提示后通过率</td><td><span class="tg b">领先</span> TalkMe 无整段复盘</td></tr>
+      <tr><td><b>语音链路</b></td><td>基础播放</td><td>goalDialogueTransport + 开始录音 + 范读点读</td><td><span class="tg g">已对齐</span></td></tr>
+      <tr><td><b>工程分层</b></td><td><code>scene_tests</code> 等遗留、页面内联机制</td><td>L0–L4 全接入，<code>scene_tests</code> 移除，分析 / 表达接口分层</td><td><span class="tg b">更清晰</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>二、截图对比：五个关键决策点<span class="en">Side-by-side</span></h2>
+  <p class="sec-sub">左为 TalkMe，右为语习集 V3；点击任意图片放大查看细节（← / → 切换，Esc 关闭）。</p>
+
+  <div class="blk-title">1. 首屏：先行动，还是先看报表</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 首页 / 课程库</div>
+      <img class="shot" src="assets/talkme/home-plan.jpg" data-src="assets/talkme/home-plan.jpg" data-cap="TalkMe 首页：Welcome back / Today we keep going / 买一杯咖啡 / 开始课程——进来即可开课">
+      <div class="pn">欢迎语 + 当日计划 + 直接「开始课程」按钮，行动导向。</div>
     </div>
-  </section>
-
-  <section id="visual">
-    <h2>二、关键功能截图对比</h2>
-    <p>以下采用「TalkMe 截图 / 我方截图」并排展示。点击任意图片可打开原图。</p>
-    
-    <section class="compare-block">
-      <div class="compare-head"><h3>1）首页与首屏决策</h3><p>TalkMe 首页用一张试听课卡 + 单一“开始课程”按钮降低决策成本；我方首页混排进度、推荐场景、随机短语，缺少明确今天的唯一行动。</p></div>
-      <div class="compare-grid">
-        <div class="compare-col talk"><div class="col-label">TalkMe</div>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00041-003a6d63.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00041-003a6d63.jpg" alt="首页 · 计划" loading="lazy">
-        <div class="shot-meta"><strong>首页 · 计划</strong><span>Welcome back + 试听课「买一杯咖啡」+ 单一「开始课程」CTA</span></div>
-      </a></div>
-        <div class="compare-col ours"><div class="col-label">语习集</div>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-home.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-home.png" alt="我方 · 首页" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 首页</strong><span>进度、推荐场景、随机短语混排，缺单一「今日课程」CTA</span></div>
-      </a></div>
-      </div>
-    </section>
-    
-    <section class="compare-block">
-      <div class="compare-head"><h3>2）信息架构：TalkMe 四级 vs 我方三级（缺主题层）</h3><p><strong>结论：我方缺「主题」这一层。</strong>把双方叫法对齐后其实是同一套四层——TalkMe（截图叫法）：分类（出国旅行）→ <strong>课程</strong>（机场与航班 62 课，即「主题层」）→ <strong>部分</strong>（第一部分机场值机 / 第三部分安全检查，即「场景层」）→ 具体课（托运 / 行李超重，带锁，即「具体场景层」）；我方：<code>category</code>（旅行）→ <code>scenes</code>（机场登机 / 紧急求助）→ <code>subScenes</code>（登机牌 / 找座位），<strong>中间的「主题 / 课程」层缺失</strong>，用户只能在平铺场景里翻找。多一层的价值：①<strong>分块降负荷</strong>——场景按主题成组，一次聚焦一个流程阶段；②<strong>路径与进度感</strong>——「机场主题 3/6」+ 带锁顺序解锁，比「第 3 课」更有推进叙事；③<strong>主题聚合</strong>——学完一组等于掌握一个完整阶段。落地分两档：<strong>完整档</strong>新增 <code>topics</code> 表 + <code>scenes.topicId</code>，一个主题聚合多个场景，承载完成度与顺序解锁，<code>SceneOverviewClient</code> 按主题分组渲染；<strong>试水档</strong>只给 <code>scenes</code> 加 <code>topic</code> 字段（零新表），<strong>仅做分组展示，不含进度与解锁</strong>，别指望它带来「3/6」叙事。</p></div>
-      <div class="compare-grid">
-        <div class="compare-col talk"><div class="col-label">TalkMe</div>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00483-690ed447.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00483-690ed447.jpg" alt="课程库 · 三级结构入口" loading="lazy">
-        <div class="shot-meta"><strong>课程库 · 分类 → 课程（=主题层）</strong><span>出国旅行 / 职场发展 / 校园生活；机场与航班 62 课、A1-A2；这里的「课程」即正文所说的「主题」</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00485-2e00cec0.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00485-2e00cec0.jpg" alt="课程详情 · 部分分组" loading="lazy">
-        <div class="shot-meta"><strong>课程详情 · 部分（=场景层）→ 具体课（=具体场景）</strong><span>第一部分机场值机 / 第三部分安全检查；每部分 6–15 条带锁课；「部分」对应我方 scenes，「具体课」对应 subScenes</span></div>
-      </a></div>
-        <div class="compare-col ours"><div class="col-label">语习集</div>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" alt="我方 · 场景列表" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景列表</strong><span>分类 tab + 场景卡片，列表页只到「分类 → 场景」；点进才见第三层具体场景，全程缺「主题」层</span></div>
-      </a>
-      <a class="shot ours" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00531-36e9aa72.png" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00531-36e9aa72.png" alt="场景大纲 · 紧急求助" loading="lazy">
-        <div class="shot-meta"><strong>场景大纲 · 紧急求助</strong><span>旅行 / 中级 · 共 5 个子场景：寻求帮助 / 描述细节 / 确认流程 / 获取证明 / …</span></div>
-      </a></div>
-      </div>
-    </section>
-    <section class="compare-block">
-      <div class="compare-head"><h3>3）学习前准备：这是最值得吸收的设计</h3><p>TalkMe 在开口前给基础例句、进阶例句和知识点大纲；我方目前是逐句卡片折叠展开，属于边看边学，缺少“开口前看全貌”的支架层。</p></div>
-      <div class="compare-grid">
-        <div class="compare-col talk"><div class="col-label">TalkMe</div>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00019-e6c90fff.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00019-e6c90fff.jpg" alt="课前准备入口" loading="lazy">
-        <div class="shot-meta"><strong>课前准备入口</strong><span>建议初学者先预习，课前准备作为正式开始前的步骤</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00021-efe7beeb.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00021-efe7beeb.jpg" alt="课前准备 · 基础例句" loading="lazy">
-        <div class="shot-meta"><strong>课前准备 · 基础例句</strong><span>基础/进阶切换，例句、中文、收藏、快速练习</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00023-ccbaf6f0.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00023-ccbaf6f0.jpg" alt="知识点大纲" loading="lazy">
-        <div class="shot-meta"><strong>知识点大纲</strong><span>短语搭配 + 常用句型结构，解释 + 例句 + AI 标记</span></div>
-      </a></div>
-        <div class="compare-col ours"><div class="col-label">语习集</div>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-detail.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-detail.png" alt="我方 · 场景详情" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景详情</strong><span>场景内容与练习入口，结构化但缺少预习层</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test-choice.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test-choice.png" alt="我方 · 选择题练习" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 选择题练习</strong><span>choice / fill_blank / speaking 三种题型之一</span></div>
-      </a></div>
-      </div>
-    </section>
-    
-    <section class="compare-block">
-      <div class="compare-head"><h3>4）对话中的单句即时纠错与反馈（绿勾 / 黄叹号 → 单句分析页）</h3><p><strong>TalkMe 的反馈粒度是「单句」：</strong>对话中每说一句就做单句维度分析——通过显示<strong>绿色勾</strong>、不通过显示<strong>黄色叹号</strong>；点绿色勾进入的就是下方那张单句语法 / 发音分析页（语法 tab 判自然度、发音 tab 给音素级百分比 + 录音对比）。也就是说，下方两张分析图不是独立页面，而是这段对话里「绿色勾」点开后的结果。TalkMe 没有整段对话复盘。<strong>我方恰好相反：</strong>对话当下没有单句标记与即时纠错，只有结束后的整段复盘（得分环 + 对话回顾 + 定向重练）。双方互补——正解是把单句即时判定（绿勾 / 黄叹号 + 点开分析）接进对话过程，同时保留我方独有的整段复盘，形成「单句即纠 → 整段沉淀」闭环。</p></div>
-      <div class="compare-grid">
-        <div class="compare-col talk"><div class="col-label">TalkMe</div>
-<a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00015-b83aeebe.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00015-b83aeebe.jpg" alt="情境对话 · 即时反馈" loading="lazy">
-        <div class="shot-meta"><strong>情境对话 · 即时反馈</strong><span>单句判定：绿勾=通过（点开即下方语法/发音分析页），黄叹号=不通过；AI 继续追问</span></div>
-      </a>
-<a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00007-3d120b00.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00007-3d120b00.jpg" alt="对话中纠错" loading="lazy">
-        <div class="shot-meta"><strong>对话中纠错</strong><span>点「我来教你」，给出更自然表达 I'd like it hot</span></div>
-      </a>
-<a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00003-0dbaf24f.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00003-0dbaf24f.jpg" alt="反馈 · 语法" loading="lazy">
-        <div class="shot-meta"><strong>反馈 · 语法</strong><span>点绿勾进入 · 语法 tab：判定正确自然并给「换种说法」</span></div>
-      </a>
-<a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00005-4e01d523.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00005-4e01d523.jpg" alt="反馈 · 发音" loading="lazy">
-        <div class="shot-meta"><strong>反馈 · 发音</strong><span>点绿勾进入 · 发音 tab：82% 评分、音素 /aɪ/ 7%、录音对比</span></div>
-      </a></div>
-        <div class="compare-col ours"><div class="col-label">语习集</div>
-<a class="shot ours" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzOTAiIGhlaWdodD0iODIwIiB2aWV3Qm94PSIwIDAgMzkwIDgyMCIgZm9udC1mYW1pbHk9IlBpbmdGYW5nIFNDLCBNaWNyb3NvZnQgWWFIZWksIHNhbnMtc2VyaWYiPgo8cmVjdCB3aWR0aD0iMzkwIiBoZWlnaHQ9IjgyMCIgZmlsbD0iI0Y1RjdGQSIvPgo8dGV4dCB4PSIyMCIgeT0iMzAiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiMxMTEiPjk6NDE8L3RleHQ+Cjx0ZXh0IHg9IjIwIiB5PSI2NiIgZm9udC1zaXplPSIxNyIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWQjuWkhOeQhiDCtyDlpI3nm5g8L3RleHQ+CjxyZWN0IHg9IjE2IiB5PSI4NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSIxMTYiIHJ4PSIxNCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjRUVFRUVFIi8+CjxjaXJjbGUgY3g9Ijc0IiBjeT0iMTQyIiByPSIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRTVFN0VCIiBzdHJva2Utd2lkdGg9IjgiLz4KPGNpcmNsZSBjeD0iNzQiIGN5PSIxNDIiIHI9IjM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMkM1NUUiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtZGFzaGFycmF5PSIyMTMuNiIgc3Ryb2tlLWRhc2hvZmZzZXQ9IjM4LjQiIHRyYW5zZm9ybT0icm90YXRlKC05MCA3NCAxNDIpIi8+Cjx0ZXh0IHg9Ijc0IiB5PSIxNDkiIGZvbnQtc2l6ZT0iMjIiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMjJDNTVFIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj44MjwvdGV4dD4KPHRleHQgeD0iNzQiIHk9IjE2NCIgZm9udC1zaXplPSIxMCIgZmlsbD0iIzlDQTNBRiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5YiGPC90ZXh0Pgo8dGV4dCB4PSIxMjQiIHk9IjEyMiIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuihqOeOsOS4jemUme+8gTwvdGV4dD4KPHRleHQgeD0iMTI0IiB5PSIxNDYiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuS9oOW3sua1geeVheWujOaIkOacrOasoeWvueivne+8jDwvdGV4dD4KPHRleHQgeD0iMTI0IiB5PSIxNjQiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuafpeeci+aUuei/m+W7uuiuruiuqeihqOi+vuabtOWcsOmBk+OAgjwvdGV4dD4KPHJlY3QgeD0iMTI0IiB5PSIxNzIiIHdpZHRoPSI3MiIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiNGMEZERjQiLz4KPHRleHQgeD0iMTM2IiB5PSIxODUiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiMxNkEzNEEiPuWbnuWQrOWvueavlDwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjIzOCIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWbnumhvjwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjI1OCIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzlDQTNBRiI+54K55Ye75p2h55uu5p+l55yL5pu05Zyw6YGT55qE6KGo6L6+5bu66K6uPC90ZXh0Pgo8cmVjdCB4PSIxNiIgeT0iMjcyIiB3aWR0aD0iMzU4IiBoZWlnaHQ9IjgwIiByeD0iMTQiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI0VFRUVFRSIvPgo8Y2lyY2xlIGN4PSI0MiIgY3k9IjI5OCIgcj0iMTEiIGZpbGw9IiNEQ0ZDRTciLz4KPHBvbHlsaW5lIHBvaW50cz0iMzcsMjk4IDQxLDMwMiA0NywyOTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyQzU1RSIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8dGV4dCB4PSI2MiIgeT0iMjk2IiBmb250LXNpemU9IjExIiBmaWxsPSIjOUNBM0FGIj7osIPluqblkZjvvJpXaGVyZSB3b3VsZCB5b3UgbGlrZSB0byBnbz88L3RleHQ+Cjx0ZXh0IHg9IjYyIiB5PSIzMjYiIGZvbnQtc2l6ZT0iMTQiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMTExIj5UaGUgYWlycG9ydCwgcGxlYXNlLjwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9IjM2NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI5NiIgcng9IjE0IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNGRUQ3QUEiLz4KPGNpcmNsZSBjeD0iNDIiIGN5PSIzOTAiIHI9IjExIiBmaWxsPSIjRkZFREQ1Ii8+CjxsaW5lIHgxPSIzNyIgeTE9IjM4NSIgeDI9IjQ3IiB5Mj0iMzk1IiBzdHJva2U9IiNGOTczMTYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPGxpbmUgeDE9IjQ3IiB5MT0iMzg1IiB4Mj0iMzciIHkyPSIzOTUiIHN0cm9rZT0iI0Y5NzMxNiIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8dGV4dCB4PSI2MiIgeT0iMzg4IiBmb250LXNpemU9IjExIiBmaWxsPSIjOUNBM0FGIj7osIPluqblkZjvvJpXaGVuIGRvIHlvdSBuZWVkIHRoZSB0YXhpPzwvdGV4dD4KPHRleHQgeD0iNjIiIHk9IjQxOCIgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPkkgd2FudCBnbyBub3cuPC90ZXh0Pgo8cmVjdCB4PSI2MiIgeT0iNDI4IiB3aWR0aD0iNzIiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjRkZGN0VEIi8+Cjx0ZXh0IHg9IjcwIiB5PSI0NDEiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiNGOTczMTYiPuacieaUuei/m+W7uuiurjwvdGV4dD4KPHBvbHlsaW5lIHBvaW50cz0iMzUwLDQwMiAzNTYsNDA4IDM2Miw0MDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlDQTNBRiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPHRleHQgeD0iMjAiIHk9IjUwMCIgZm9udC1zaXplPSIxMSIgZmlsbD0iI0NCRDVFMSI+4oCUIOWFtuS9meWvueivneadoeebriDigJQ8L3RleHQ+Cjx0ZXh0IHg9IjE5NSIgeT0iNzAwIiBmb250LXNpemU9IjExIiBmaWxsPSIjQ0JENUUxIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7vvIjmiKrlm77mjIkgUmV2aWV3U3RhZ2UudHN4IOi/mOWOn++8iTwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9Ijc0NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI1MiIgcng9IjE0IiBmaWxsPSIjNEY3Q0YwIi8+Cjx0ZXh0IHg9IjE5NSIgeT0iNzc2IiBmb250LXNpemU9IjE1IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iI2ZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5a6M5oiQ5a2m5LmgPC90ZXh0Pgo8L3N2Zz4=" target="_blank" rel="noreferrer">
-        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzOTAiIGhlaWdodD0iODIwIiB2aWV3Qm94PSIwIDAgMzkwIDgyMCIgZm9udC1mYW1pbHk9IlBpbmdGYW5nIFNDLCBNaWNyb3NvZnQgWWFIZWksIHNhbnMtc2VyaWYiPgo8cmVjdCB3aWR0aD0iMzkwIiBoZWlnaHQ9IjgyMCIgZmlsbD0iI0Y1RjdGQSIvPgo8dGV4dCB4PSIyMCIgeT0iMzAiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiMxMTEiPjk6NDE8L3RleHQ+Cjx0ZXh0IHg9IjIwIiB5PSI2NiIgZm9udC1zaXplPSIxNyIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWQjuWkhOeQhiDCtyDlpI3nm5g8L3RleHQ+CjxyZWN0IHg9IjE2IiB5PSI4NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSIxMTYiIHJ4PSIxNCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjRUVFRUVFIi8+CjxjaXJjbGUgY3g9Ijc0IiBjeT0iMTQyIiByPSIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRTVFN0VCIiBzdHJva2Utd2lkdGg9IjgiLz4KPGNpcmNsZSBjeD0iNzQiIGN5PSIxNDIiIHI9IjM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMkM1NUUiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtZGFzaGFycmF5PSIyMTMuNiIgc3Ryb2tlLWRhc2hvZmZzZXQ9IjM4LjQiIHRyYW5zZm9ybT0icm90YXRlKC05MCA3NCAxNDIpIi8+Cjx0ZXh0IHg9Ijc0IiB5PSIxNDkiIGZvbnQtc2l6ZT0iMjIiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMjJDNTVFIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj44MjwvdGV4dD4KPHRleHQgeD0iNzQiIHk9IjE2NCIgZm9udC1zaXplPSIxMCIgZmlsbD0iIzlDQTNBRiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5YiGPC90ZXh0Pgo8dGV4dCB4PSIxMjQiIHk9IjEyMiIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuihqOeOsOS4jemUme+8gTwvdGV4dD4KPHRleHQgeD0iMTI0IiB5PSIxNDYiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuS9oOW3sua1geeVheWujOaIkOacrOasoeWvueivne+8jDwvdGV4dD4KPHRleHQgeD0iMTI0IiB5PSIxNjQiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuafpeeci+aUuei/m+W7uuiuruiuqeihqOi+vuabtOWcsOmBk+OAgjwvdGV4dD4KPHJlY3QgeD0iMTI0IiB5PSIxNzIiIHdpZHRoPSI3MiIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiNGMEZERjQiLz4KPHRleHQgeD0iMTM2IiB5PSIxODUiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiMxNkEzNEEiPuWbnuWQrOWvueavlDwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjIzOCIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWbnumhvjwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjI1OCIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzlDQTNBRiI+54K55Ye75p2h55uu5p+l55yL5pu05Zyw6YGT55qE6KGo6L6+5bu66K6uPC90ZXh0Pgo8cmVjdCB4PSIxNiIgeT0iMjcyIiB3aWR0aD0iMzU4IiBoZWlnaHQ9IjgwIiByeD0iMTQiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI0VFRUVFRSIvPgo8Y2lyY2xlIGN4PSI0MiIgY3k9IjI5OCIgcj0iMTEiIGZpbGw9IiNEQ0ZDRTciLz4KPHBvbHlsaW5lIHBvaW50cz0iMzcsMjk4IDQxLDMwMiA0NywyOTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyQzU1RSIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8dGV4dCB4PSI2MiIgeT0iMjk2IiBmb250LXNpemU9IjExIiBmaWxsPSIjOUNBM0FGIj7osIPluqblkZjvvJpXaGVyZSB3b3VsZCB5b3UgbGlrZSB0byBnbz88L3RleHQ+Cjx0ZXh0IHg9IjYyIiB5PSIzMjYiIGZvbnQtc2l6ZT0iMTQiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMTExIj5UaGUgYWlycG9ydCwgcGxlYXNlLjwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9IjM2NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI5NiIgcng9IjE0IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNGRUQ3QUEiLz4KPGNpcmNsZSBjeD0iNDIiIGN5PSIzOTAiIHI9IjExIiBmaWxsPSIjRkZFREQ1Ii8+CjxsaW5lIHgxPSIzNyIgeTE9IjM4NSIgeDI9IjQ3IiB5Mj0iMzk1IiBzdHJva2U9IiNGOTczMTYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPGxpbmUgeDE9IjQ3IiB5MT0iMzg1IiB4Mj0iMzciIHkyPSIzOTUiIHN0cm9rZT0iI0Y5NzMxNiIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8dGV4dCB4PSI2MiIgeT0iMzg4IiBmb250LXNpemU9IjExIiBmaWxsPSIjOUNBM0FGIj7osIPluqblkZjvvJpXaGVuIGRvIHlvdSBuZWVkIHRoZSB0YXhpPzwvdGV4dD4KPHRleHQgeD0iNjIiIHk9IjQxOCIgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPkkgd2FudCBnbyBub3cuPC90ZXh0Pgo8cmVjdCB4PSI2MiIgeT0iNDI4IiB3aWR0aD0iNzIiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjRkZGN0VEIi8+Cjx0ZXh0IHg9IjcwIiB5PSI0NDEiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiNGOTczMTYiPuacieaUuei/m+W7uuiurjwvdGV4dD4KPHBvbHlsaW5lIHBvaW50cz0iMzUwLDQwMiAzNTYsNDA4IDM2Miw0MDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlDQTNBRiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPHRleHQgeD0iMjAiIHk9IjUwMCIgZm9udC1zaXplPSIxMSIgZmlsbD0iI0NCRDVFMSI+4oCUIOWFtuS9meWvueivneadoeebriDigJQ8L3RleHQ+Cjx0ZXh0IHg9IjE5NSIgeT0iNzAwIiBmb250LXNpemU9IjExIiBmaWxsPSIjQ0JENUUxIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7vvIjmiKrlm77mjIkgUmV2aWV3U3RhZ2UudHN4IOi/mOWOn++8iTwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9Ijc0NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI1MiIgcng9IjE0IiBmaWxsPSIjNEY3Q0YwIi8+Cjx0ZXh0IHg9IjE5NSIgeT0iNzc2IiBmb250LXNpemU9IjE1IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iI2ZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5a6M5oiQ5a2m5LmgPC90ZXh0Pgo8L3N2Zz4=" alt="我方 · 对话后处理复盘" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 整段复盘</strong><span>得分环 + 对话回顾列表；对话当下无单句绿勾/黄叹号标记</span></div>
-      </a>
-      <a class="shot ours" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzOTAiIGhlaWdodD0iNjQwIiB2aWV3Qm94PSIwIDAgMzkwIDY0MCIgZm9udC1mYW1pbHk9IlBpbmdGYW5nIFNDLCBNaWNyb3NvZnQgWWFIZWksIHNhbnMtc2VyaWYiPgo8cmVjdCB3aWR0aD0iMzkwIiBoZWlnaHQ9IjY0MCIgZmlsbD0iI0Y1RjdGQSIvPgo8dGV4dCB4PSIyMCIgeT0iMzAiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiMxMTEiPjk6NDE8L3RleHQ+Cjx0ZXh0IHg9IjIwIiB5PSI2NiIgZm9udC1zaXplPSIxNyIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWQjuWkhOeQhiDCtyDlpI3nm5g8L3RleHQ+CjxyZWN0IHg9IjE2IiB5PSI4NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI5MiIgcng9IjE0IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNFRUVFRUUiLz4KPGNpcmNsZSBjeD0iNjAiIGN5PSIxMzAiIHI9IjI4IiBmaWxsPSJub25lIiBzdHJva2U9IiNFNUU3RUIiIHN0cm9rZS13aWR0aD0iNyIvPgo8Y2lyY2xlIGN4PSI2MCIgY3k9IjEzMCIgcj0iMjgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyQzU1RSIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1kYXNoYXJyYXk9IjE3NS45IiBzdHJva2UtZGFzaG9mZnNldD0iMzEuNyIgdHJhbnNmb3JtPSJyb3RhdGUoLTkwIDYwIDEzMCkiLz4KPHRleHQgeD0iNjAiIHk9IjEzNiIgZm9udC1zaXplPSIxOCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMyMkM1NUUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjgyPC90ZXh0Pgo8dGV4dCB4PSIxMDQiIHk9IjExOCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuihqOeOsOS4jemUme+8gTwvdGV4dD4KPHRleHQgeD0iMTA0IiB5PSIxNDIiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuafpeeci+aUuei/m+W7uuiuruiuqeihqOi+vuabtOWcsOmBk+OAgjwvdGV4dD4KPHJlY3QgeD0iMTA0IiB5PSIxNTAiIHdpZHRoPSI3MiIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiNGMEZERjQiLz4KPHRleHQgeD0iMTE2IiB5PSIxNjMiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiMxNkEzNEEiPuWbnuWQrOWvueavlDwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjIxMiIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWbnumhvjwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9IjIyNiIgd2lkdGg9IjM1OCIgaGVpZ2h0PSIzMDAiIHJ4PSIxNCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjRkVEN0FBIi8+CjxjaXJjbGUgY3g9IjQyIiBjeT0iMjUyIiByPSIxMSIgZmlsbD0iI0ZGRURENSIvPgo8bGluZSB4MT0iMzciIHkxPSIyNDciIHgyPSI0NyIgeTI9IjI1NyIgc3Ryb2tlPSIjRjk3MzE2IiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxsaW5lIHgxPSI0NyIgeTE9IjI0NyIgeDI9IjM3IiB5Mj0iMjU3IiBzdHJva2U9IiNGOTczMTYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPHRleHQgeD0iNjIiIHk9IjI1MCIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzlDQTNBRiI+6LCD5bqm5ZGY77yaV2hlbiBkbyB5b3UgbmVlZCB0aGUgdGF4aT88L3RleHQ+Cjx0ZXh0IHg9IjYyIiB5PSIyNzgiIGZvbnQtc2l6ZT0iMTQiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMTExIj5JIHdhbnQgZ28gbm93LjwvdGV4dD4KPHJlY3QgeD0iNjIiIHk9IjI4OCIgd2lkdGg9IjcyIiBoZWlnaHQ9IjE4IiByeD0iOSIgZmlsbD0iI0ZGRjdFRCIvPgo8dGV4dCB4PSI3MCIgeT0iMzAxIiBmb250LXNpemU9IjEwIiBmaWxsPSIjRjk3MzE2Ij7mnInmlLnov5vlu7rorq48L3RleHQ+Cjxwb2x5bGluZSBwb2ludHM9IjM1MCwyNTggMzU2LDI1MiAzNjIsMjU4IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Q0EzQUYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxsaW5lIHgxPSIxNiIgeTE9IjMxOCIgeDI9IjM3NCIgeTI9IjMxOCIgc3Ryb2tlPSIjRkZFREQ1Ii8+CjxyZWN0IHg9IjE2IiB5PSIzMTgiIHdpZHRoPSIzNTgiIGhlaWdodD0iMjA4IiByeD0iMCIgZmlsbD0iI0ZGRkJGNSIvPgo8dGV4dCB4PSIzMiIgeT0iMzQ4IiBmb250LXNpemU9IjEwIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iI0Y5NzMxNiI+6Zeu6aKYPC90ZXh0Pgo8dGV4dCB4PSIzMiIgeT0iMzcyIiBmb250LXNpemU9IjEzIiBmaWxsPSIjMzc0MTUxIj7igJx3YW50IGdv4oCdIOaQremFjeS4jeiHqueEtu+8jOe8uuWwkeS4jeWumuW8jyB0bzwvdGV4dD4KPHRleHQgeD0iMzIiIHk9IjQxMCIgZm9udC1zaXplPSIxMCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxNkEzNEEiPuabtOWcsOmBk+eahOivtOazlTwvdGV4dD4KPHRleHQgeD0iMzIiIHk9IjQzOCIgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPkFzIHNvb24gYXMgcG9zc2libGUsIHBsZWFzZS48L3RleHQ+Cjx0ZXh0IHg9IjMyIiB5PSI0NjQiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuaIlu+8mkkgbmVlZCB0aGUgdGF4aSBhcyBzb29uIGFzIHBvc3NpYmxlLjwvdGV4dD4KPHRleHQgeD0iMTk1IiB5PSI1NjYiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiNDQkQ1RTEiIHRleHQtYW5jaG9yPSJtaWRkbGUiPu+8iOaIquWbvuaMiSBSZXZpZXdTdGFnZS50c3gg6L+Y5Y6f77yJPC90ZXh0Pgo8cmVjdCB4PSIxNiIgeT0iNTc4IiB3aWR0aD0iMzU4IiBoZWlnaHQ9IjQ4IiByeD0iMTQiIGZpbGw9IiM0RjdDRjAiLz4KPHRleHQgeD0iMTk1IiB5PSI2MDgiIGZvbnQtc2l6ZT0iMTUiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7lrozmiJDlrabkuaA8L3RleHQ+Cjwvc3ZnPg==" target="_blank" rel="noreferrer">
-        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzOTAiIGhlaWdodD0iNjQwIiB2aWV3Qm94PSIwIDAgMzkwIDY0MCIgZm9udC1mYW1pbHk9IlBpbmdGYW5nIFNDLCBNaWNyb3NvZnQgWWFIZWksIHNhbnMtc2VyaWYiPgo8cmVjdCB3aWR0aD0iMzkwIiBoZWlnaHQ9IjY0MCIgZmlsbD0iI0Y1RjdGQSIvPgo8dGV4dCB4PSIyMCIgeT0iMzAiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiMxMTEiPjk6NDE8L3RleHQ+Cjx0ZXh0IHg9IjIwIiB5PSI2NiIgZm9udC1zaXplPSIxNyIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWQjuWkhOeQhiDCtyDlpI3nm5g8L3RleHQ+CjxyZWN0IHg9IjE2IiB5PSI4NCIgd2lkdGg9IjM1OCIgaGVpZ2h0PSI5MiIgcng9IjE0IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNFRUVFRUUiLz4KPGNpcmNsZSBjeD0iNjAiIGN5PSIxMzAiIHI9IjI4IiBmaWxsPSJub25lIiBzdHJva2U9IiNFNUU3RUIiIHN0cm9rZS13aWR0aD0iNyIvPgo8Y2lyY2xlIGN4PSI2MCIgY3k9IjEzMCIgcj0iMjgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyQzU1RSIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1kYXNoYXJyYXk9IjE3NS45IiBzdHJva2UtZGFzaG9mZnNldD0iMzEuNyIgdHJhbnNmb3JtPSJyb3RhdGUoLTkwIDYwIDEzMCkiLz4KPHRleHQgeD0iNjAiIHk9IjEzNiIgZm9udC1zaXplPSIxOCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMyMkM1NUUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjgyPC90ZXh0Pgo8dGV4dCB4PSIxMDQiIHk9IjExOCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuihqOeOsOS4jemUme+8gTwvdGV4dD4KPHRleHQgeD0iMTA0IiB5PSIxNDIiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuafpeeci+aUuei/m+W7uuiuruiuqeihqOi+vuabtOWcsOmBk+OAgjwvdGV4dD4KPHJlY3QgeD0iMTA0IiB5PSIxNTAiIHdpZHRoPSI3MiIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiNGMEZERjQiLz4KPHRleHQgeD0iMTE2IiB5PSIxNjMiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9IiMxNkEzNEEiPuWbnuWQrOWvueavlDwvdGV4dD4KPHRleHQgeD0iMjAiIHk9IjIxMiIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPuWvueivneWbnumhvjwvdGV4dD4KPHJlY3QgeD0iMTYiIHk9IjIyNiIgd2lkdGg9IjM1OCIgaGVpZ2h0PSIzMDAiIHJ4PSIxNCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjRkVEN0FBIi8+CjxjaXJjbGUgY3g9IjQyIiBjeT0iMjUyIiByPSIxMSIgZmlsbD0iI0ZGRURENSIvPgo8bGluZSB4MT0iMzciIHkxPSIyNDciIHgyPSI0NyIgeTI9IjI1NyIgc3Ryb2tlPSIjRjk3MzE2IiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxsaW5lIHgxPSI0NyIgeTE9IjI0NyIgeDI9IjM3IiB5Mj0iMjU3IiBzdHJva2U9IiNGOTczMTYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPHRleHQgeD0iNjIiIHk9IjI1MCIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzlDQTNBRiI+6LCD5bqm5ZGY77yaV2hlbiBkbyB5b3UgbmVlZCB0aGUgdGF4aT88L3RleHQ+Cjx0ZXh0IHg9IjYyIiB5PSIyNzgiIGZvbnQtc2l6ZT0iMTQiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjMTExIj5JIHdhbnQgZ28gbm93LjwvdGV4dD4KPHJlY3QgeD0iNjIiIHk9IjI4OCIgd2lkdGg9IjcyIiBoZWlnaHQ9IjE4IiByeD0iOSIgZmlsbD0iI0ZGRjdFRCIvPgo8dGV4dCB4PSI3MCIgeT0iMzAxIiBmb250LXNpemU9IjEwIiBmaWxsPSIjRjk3MzE2Ij7mnInmlLnov5vlu7rorq48L3RleHQ+Cjxwb2x5bGluZSBwb2ludHM9IjM1MCwyNTggMzU2LDI1MiAzNjIsMjU4IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Q0EzQUYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxsaW5lIHgxPSIxNiIgeTE9IjMxOCIgeDI9IjM3NCIgeTI9IjMxOCIgc3Ryb2tlPSIjRkZFREQ1Ii8+CjxyZWN0IHg9IjE2IiB5PSIzMTgiIHdpZHRoPSIzNTgiIGhlaWdodD0iMjA4IiByeD0iMCIgZmlsbD0iI0ZGRkJGNSIvPgo8dGV4dCB4PSIzMiIgeT0iMzQ4IiBmb250LXNpemU9IjEwIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iI0Y5NzMxNiI+6Zeu6aKYPC90ZXh0Pgo8dGV4dCB4PSIzMiIgeT0iMzcyIiBmb250LXNpemU9IjEzIiBmaWxsPSIjMzc0MTUxIj7igJx3YW50IGdv4oCdIOaQremFjeS4jeiHqueEtu+8jOe8uuWwkeS4jeWumuW8jyB0bzwvdGV4dD4KPHRleHQgeD0iMzIiIHk9IjQxMCIgZm9udC1zaXplPSIxMCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxNkEzNEEiPuabtOWcsOmBk+eahOivtOazlTwvdGV4dD4KPHRleHQgeD0iMzIiIHk9IjQzOCIgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiMxMTEiPkFzIHNvb24gYXMgcG9zc2libGUsIHBsZWFzZS48L3RleHQ+Cjx0ZXh0IHg9IjMyIiB5PSI0NjQiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiM5Q0EzQUYiPuaIlu+8mkkgbmVlZCB0aGUgdGF4aSBhcyBzb29uIGFzIHBvc3NpYmxlLjwvdGV4dD4KPHRleHQgeD0iMTk1IiB5PSI1NjYiIGZvbnQtc2l6ZT0iMTEiIGZpbGw9IiNDQkQ1RTEiIHRleHQtYW5jaG9yPSJtaWRkbGUiPu+8iOaIquWbvuaMiSBSZXZpZXdTdGFnZS50c3gg6L+Y5Y6f77yJPC90ZXh0Pgo8cmVjdCB4PSIxNiIgeT0iNTc4IiB3aWR0aD0iMzU4IiBoZWlnaHQ9IjQ4IiByeD0iMTQiIGZpbGw9IiM0RjdDRjAiLz4KPHRleHQgeD0iMTk1IiB5PSI2MDgiIGZvbnQtc2l6ZT0iMTUiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSIjZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7lrozmiJDlrabkuaA8L3RleHQ+Cjwvc3ZnPg==" alt="我方 · 单条改进建议" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 单条改进建议</strong><span>复盘页内展开：问题 + 更地道的说法，无对话中即时标记</span></div>
-      </a></div>
-      </div>
-    </section>
-    
-    <section class="compare-block">
-      <div class="compare-head"><h3>5）复习与自由对话入口</h3><p>TalkMe 把复习与对话做成一级入口；我方底层导航是首页/短语库/场景学习/我的，open-test API 已具备但前端入口太深。</p></div>
-      <div class="compare-grid">
-        <div class="compare-col talk"><div class="col-label">TalkMe</div>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00031-e72a686b.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00031-e72a686b.jpg" alt="复习页" loading="lazy">
-        <div class="shot-meta"><strong>复习页</strong><span>词汇 / 句子 / 纠错记录 / 课程记录四大沉淀入口</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00033-e1ea2f16.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00033-e1ea2f16.jpg" alt="对话首页" loading="lazy">
-        <div class="shot-meta"><strong>对话首页</strong><span>角色扮演 / 家教模式 / 听力讨论 / 探索 / 自由对话</span></div>
-      </a></div>
-        <div class="compare-col ours"><div class="col-label">语习集</div>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-profile.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-profile.png" alt="我方 · 我的" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 我的</strong><span>当前为 mock 徽章与菜单项</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" alt="我方 · 场景列表" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景列表</strong><span>分类筛选 + 搜索 + 分页，课程入口清晰但偏工具化</span></div>
-      </a></div>
-      </div>
-    </section>
-  </section>
-
-  <section id="absorb">
-    <h2>三、优化方向一：吸收 TalkMe 的优秀设计</h2>
-    <div class="callout"><strong>总原则：</strong>不是照抄界面，而是把 TalkMe 的体验层包在我们已有的教学内核外面。重点新增学习前准备，但不推翻四阶段状态机。</div>
-    <table>
-      <thead><tr><th>好设计</th><th>TalkMe 做法</th><th>语习集落地方案</th></tr></thead>
-      <tbody>
-        <tr><td><strong>补主题层：TalkMe 四级 vs 我方三级</strong></td><td>分类 → 课程（主题层，62 课）→ 部分（场景层）→ 具体课（具体场景层，带锁）；按主题切成 6–15 条一组，带锁顺序解锁并显示完成度</td><td>完整档：新增 <code>topics</code> 表 + <code>scenes.topicId</code>，主题聚合多场景并承载完成度 / 顺序解锁，<code>SceneOverviewClient</code> 分组渲染；试水档：<code>scenes.topic</code> 字段仅分组展示（零新表，无进度 / 解锁）</td></tr>
-        <tr><td><strong>学习前准备（重点）</strong></td><td>基础例句 + 进阶例句 + 知识点大纲，如 Can I get / I'd like to order / Extra hot / To go</td><td>在 <code>STAGES</code> 前插入「课前准备」；素材复用 <code>qaPairs.triggerText/triggerTextCn</code>（基础）、<code>followUps</code>（进阶）、<code>usageNote + scenarioHintCn</code>（知识点），无需新表</td></tr>
-        <tr><td>首屏单一行动号召</td><td>计划 / 课程库双 tab + 试听课卡 + 一个大「开始课程」按钮</td><td>首页顶部加「今日课程」卡指向最近/推荐 subScene，单一主 CTA，替换散落的 mock 进度</td></tr>
-        <tr><td>单句即时反馈（TalkMe 强、我方缺）</td><td>说话当下按句给语法 / 发音双 tab：判自然度、音素级评分、录音对比；但无整段复盘</td><td>在 <code>AIDialogueStage</code> 每轮发言后接单句评测（语法 / 自然度 / 发音，接 <code>pronunciation-assessment</code>），结果写入会话记录；与已有 <code>ReviewStage</code> 整段复盘串成「单句即纠 → 整段沉淀」，<code>qaPair.audioUrl</code> 作录音对比</td></tr>
-        <tr><td>全局复习页</td><td>词汇 / 句子 / 纠错记录 / 课程记录四栏</td><td>新增 <code>user_session / utterance / review_item</code> 表，底部加「复习」Tab 聚合四栏</td></tr>
-        <tr><td>自由对话入口前置</td><td>角色扮演 / 家教模式 / 听力讨论 / 自由对话 + 描述图片 / 单词相机</td><td><code>open-test</code> 系列 API 已齐全，只是藏在 <code>/scene/[id]/practice/chat</code>；提到一级「对话」Tab</td></tr>
-        <tr><td>个性化设置</td><td>回复风格 / 难度 / 语速 / 隐藏文本 / 翻译 / 跟读开关</td><td>新增设置页，把 <code>difficultyMap(easy/medium/hard)</code>、语速、显示开关参数化注入 prompt 和播放器</td></tr>
-        <tr><td>成长可视化</td><td>连胜 / 讲话统计 / AI 消耗 / 课程锁</td><td>用真实 session/utterance 统计替换 <code>mockUserProgress</code></td></tr>
-      </tbody>
-    </table>
-    <div class="route">
-      <div class="mini"><strong>① 复用现有字段</strong>基础 = triggerText，进阶 = followUps，知识点 = usageNote + scenarioHintCn；<code>SpeakingPracticeEmpty</code> 做跟读支架。</div>
-      <div class="mini"><strong>② 插入 STAGES</strong>在四阶段前加「课前准备」，可折叠、可勾选已掌握、可跳过，保持轻量。</div>
-      <div class="mini"><strong>③ 对话中可回看</strong>AI 对话阶段提供「回看准备」入口，把支架贯穿到输出环节，直击零基础挫败。</div>
+    <div class="panel ours"><div class="ph">语习集 V3 · 首页数据看板</div>
+      <img class="shot" src="assets/ours-v3/home.png" data-src="assets/ours-v3/home.png" data-cap="语习集 V3 首页：今日学习 60%、已学 12/20、时长 25 分钟、连续 7 天、8 个待复习、每日任务与热门场景">
+      <div class="pn">今日学习完成度 + 已学短语 / 时长 / 连续天数 / 复习提醒 + 每日任务 + 热门场景。</div>
     </div>
-  </section>
+  </div>
+  <div class="verdict"><b>判断：</b>TalkMe 首屏是「行动页」，我方是「报表页」。且我方这组数据来自 <code>mockUserProgress</code>（写死的 12/20、25 分钟、7 天、8 个待复习），是假数据。建议把「继续学习」提到第一屏首位，数据看板下沉。</div>
 
-  <section id="overtake">
-    <h2>四、优化方向二：针对 TalkMe 差评的反超方案</h2>
-    <div class="callout warn"><strong>刻意不照抄：</strong>TalkMe 的付费墙、纯脚本对话、发音硬标注、记录不留存恰是差评重灾区。我们还没定型，正好绕开：先做可留存、可纠错、可自适应的闭环，再谈课程数量和多语言。</div>
-    <table>
-      <thead><tr><th>用户痛点（来源）</th><th>能否做得更好</th><th>落地做法</th><th>优先级</th></tr></thead>
-      <tbody>
-        <tr><td>语音识别错 / 静音（App Store / Google Play）</td><td>能</td><td>低置信度不硬判，给「重说 / 手动改字 / 跳过」；扩展 <code>AIDialogueStage</code> prompted 重试态</td><td><span class="badge p0">P0</span></td></tr>
-        <tr><td>反馈修订句与理由对不上（App Store）</td><td>能</td><td>结构化输出 <code>{原句, 问题类型, 改写, 理由}</code> 并做一致性校验，改写 diff 必须落在理由指出的问题上</td><td><span class="badge p0">P0</span></td></tr>
-        <tr><td>对话记录不留存、付费也无分析（App Store）</td><td>能，最大差异化</td><td>TalkMe 无整段复盘；我方已有 <code>ReviewStage</code> 基础，补会话持久化表，角色扮演/自由对话全量留存 + AI 整体总结，把独有复盘做实</td><td><span class="badge p0">P0</span></td></tr>
-        <tr><td>零基础一句话拖 10 分钟、评分苛刻（App Store 国区）</td><td>能</td><td>学习前准备给支架 + prompted 通过 + 可跳过 + <code>learnRequirement</code> 三档分级</td><td><span class="badge p0">P0</span></td></tr>
-        <tr><td>发音标注错、无音素定位（Google Play 港台）</td><td>能</td><td>接真实发音评估 API 做音素高亮，一键报错，不手写死读音标注</td><td><span class="badge p1">P1</span></td></tr>
-        <tr><td>成长痕迹不全、做完就没了（App Store 台）</td><td>能</td><td>全局活动流聚合所有模式，接真实统计数据</td><td><span class="badge p1">P1</span></td></tr>
-        <tr><td>对话脚本感、重复、不自适应（Midoo）</td><td>能</td><td><code>qaPairs</code> 多分支 + difficulty 参数做自适应；自由对话交给 LLM 生成</td><td><span class="badge p1">P1</span></td></tr>
-        <tr><td>Bug 卡顿、客服无响应（Pixnet）</td><td>能</td><td>性能监控 + 崩溃上报 + 应用内反馈闭环</td><td><span class="badge p1">P1</span></td></tr>
-        <tr><td>付费激进、自动续费扣款（App Store / Google Play）</td><td>能</td><td>尚未商业化，设计「先体验后付费」，不设强弹窗</td><td><span class="badge p2">P2</span></td></tr>
-        <tr><td>日语无假名、翻译目标错（App Store 台）</td><td>能</td><td>多语言注音开关 + 翻译目标语言校验</td><td><span class="badge p2">P2</span></td></tr>
-      </tbody>
-    </table>
-    <p>评论来源：<a href="https://apps.apple.com/us/app/talkme-speak-learn-english/id6449895215?see-all=reviews&platform=iphone">App Store 美区</a>、<a href="https://apps.apple.com/cn/app/6449895215?see-all=reviews&platform=ipad">App Store 国区</a>、<a href="https://play.google.com/store/apps/details?id=com.talkme.ai.language&hl=zh_CN">Google Play 简中</a>、<a href="https://www.midoo.ai/reviews/talkme-review">Midoo 评测</a>、<a href="https://daid207.pixnet.net/blog/posts/16185968039">Pixnet 评测</a>。</p>
-  </section>
-
-  <section id="roadmap">
-    <h2>五、落地优先级路线</h2>
-    <div class="route">
-      <div class="mini p0"><strong>P0 · 结构性补齐</strong>学习记录 schema（session / utterance / review_item）+ 全局复习页 + 会话全量分析 + 反馈结构化一致性 + 抗挫败交互 + 首页「今日课程」单一主 CTA。</div>
-      <div class="mini p1"><strong>P1 · 体验深化</strong>学习前准备层 + 发音音素级三维反馈 + 自由对话一级入口 + 个性化设置页 + 真实成长数据替换 mock。</div>
-      <div class="mini p2"><strong>P2 · 商业化与工程</strong>克制的付费设计（先体验后付费）+ 多语言注音 + 性能/崩溃监控与反馈闭环。</div>
+  <div class="blk-title">2. 信息层级：四级结构对齐</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 分类 → 课程 → 部分分组</div>
+      <img class="shot" src="assets/talkme/category-list.jpg" data-src="assets/talkme/category-list.jpg" data-cap="TalkMe 课程库分类 → 课程列表">
+      <div class="pn">分类 tab（出国旅行等）→ 课程卡片 → 详情里的部分（Part）分组。</div>
     </div>
-    <div class="callout"><strong>一句话建议：</strong>不用追 TalkMe 的课程量，把它被骂最多的「识别错、记录丢、反馈乱、零基础崩」四件事做对，再叠加「学习前准备」，就是清晰差异化。</div>
-  </section>
+    <div class="panel ours"><div class="ph">语习集 V3 · 分类 → 主题 → 场景 → 子场景</div>
+      <img class="shot" src="assets/ours-v3/topic-list.png" data-src="assets/ours-v3/topic-list.png" data-cap="语习集 V3 场景学习：全部/旅行/日常/社交 分类筛选，共 15 个主题">
+      <div class="pn">分类筛选 + 15 个主题卡；点进主题见场景列表，再点进场景见子场景大纲。</div>
+    </div>
+  </div>
+  <div class="verdict"><b>判断：</b>V3 补齐主题层后层级与 TalkMe 对齐，面包屑完整（旅行 / 机场与行李服务 / 机场登机）。旧版报告「我方缺主题层」的问题已解决。</div>
 
-  <section id="code">
-    <h2>六、代码依据</h2>
-    <table><thead><tr><th>关注点</th><th>文件 / 符号</th></tr></thead><tbody>
-      <tr><td>静态内容表</td><td><code>src/lib/db/schema.ts</code>：phrases / phrase_examples / scenes / scene_tests / subScenes / qaPairs / subScenePracticeQuestions；无 user/session/record 表</td></tr>
-      <tr><td>场景层级基础</td><td><code>src/lib/db/schema.ts</code>：<code>scenes.category</code>（分类）/ <code>scenes</code>（场景，如机场登机、紧急求助）/ <code>subScenes.sceneId</code>（具体场景，如登机牌、找座位）/ <code>qaPairs</code>（句级）现有三级导航，缺「主题 / 课程」层；建议在 category 与 scene 间加 <code>topics</code> 表 + <code>scenes.topicId</code>；<code>src/app/scene/[sceneId]/overview/SceneOverviewClient.tsx</code> 当前把 subScenes 平铺</td></tr>
-      <tr><td>四阶段状态机</td><td><code>src/app/scene/[sceneId]/learn/[subSceneId]/page.tsx</code> <code>STAGES</code>：1 逐句学习 / 2 练习题 / 3 AI对话 / 4 对话后处理；<code>currentStage</code></td></tr>
-      <tr><td>逐句学习卡片</td><td><code>LearningStage.tsx</code>：QA 折叠展开、AudioButton、SpeakingPracticeEmpty 跟读</td></tr>
-      <tr><td>练习题</td><td><code>PracticeStage.tsx</code>：choice / fill_blank / speaking 三种题型</td></tr>
-      <tr><td>AI 对话</td><td><code>AIDialogueStage.tsx</code>：qaPairs 逐轮、语音识别、提示重试、QAPairResultStatus = fluent | prompted | failed</td></tr>
-      <tr><td>复盘</td><td><code>ReviewStage.tsx</code>：ReplayFlow(≥60) / RetryFlow(&lt;60)、issue / betterExpression</td></tr>
-      <tr><td>评分逻辑</td><td><code>src/lib/scene-learning/scoring.ts</code>：<code>calculateFluencyScore</code>、<code>getReviewBranch</code>（阈值 60）</td></tr>
-      <tr><td>AI Prompt</td><td><code>src/lib/prompts/role-play-prompts.ts</code>：<code>difficultyMap</code>（easy / medium / hard）</td></tr>
-      <tr><td>自由对话 API</td><td><code>src/app/api/open-test/...</code>、guided-roleplay、shadowing、<code>speech/pronunciation-assessment</code></td></tr>
-      <tr><td>底部导航</td><td><code>src/components/BottomNav.tsx</code>：首页 / 短语库 / 场景学习 / 我的；无对话、复习</td></tr>
-      <tr><td>首页 mock 数据</td><td><code>src/app/page.tsx</code> <code>mockUserProgress</code></td></tr>
-    </tbody></table>
-  </section>
+  <div class="blk-title">3. 课前准备：清单 vs 结构化大纲</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 课前准备 / 例句</div>
+      <img class="shot" src="assets/talkme/prep-sentences.jpg" data-src="assets/talkme/prep-sentences.jpg" data-cap="TalkMe 课前准备：基础 / 进阶例句清单">
+      <div class="pn">按基础 / 进阶分级的例句清单，先学句子再进对话。</div>
+    </div>
+    <div class="panel ours"><div class="ph">语习集 V3 · 场景大纲 / 逐句学习</div>
+      <img class="shot" src="assets/ours-v3/scene-overview.png" data-src="assets/ours-v3/scene-overview.png" data-cap="语习集 V3 场景大纲：机场登机共 5 个子场景——确认登机口/出示证件/检查行李/登机指引/道别登机">
+      <div class="pn">场景大纲拆成 5 个子场景，逐句标「需要会说 / 需要会问」。</div>
+    </div>
+  </div>
+  <div class="verdict"><b>判断：</b>我方场景大纲信息更结构化（按交际意图标注），但缺 TalkMe「基础 / 进阶」的难度分级预设，一次性铺 5 个子场景对新手偏重。</div>
 
-  <section id="gallery">
-    <h2>七、截图库</h2>
-    <h3>TalkMe 截图（22 张）</h3>
-    <div class="shots">
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00483-690ed447.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00483-690ed447.jpg" alt="课程库 · 三级结构入口" loading="lazy">
-        <div class="shot-meta"><strong>课程库 · 分类 → 课程</strong><span>出国旅行 / 职场发展 / 校园生活；机场与航班 62 课</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00485-2e00cec0.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00485-2e00cec0.jpg" alt="课程详情 · 部分分组" loading="lazy">
-        <div class="shot-meta"><strong>课程详情 · 部分 → 具体课</strong><span>第一部分机场值机 / 第三部分安全检查，带锁具体课</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00041-003a6d63.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00041-003a6d63.jpg" alt="首页 · 计划" loading="lazy">
-        <div class="shot-meta"><strong>首页 · 计划</strong><span>Welcome back + 试听课「买一杯咖啡」+ 单一「开始课程」CTA</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00039-b9dbb882.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00039-b9dbb882.jpg" alt="课程库 · 真实场景对话" loading="lazy">
-        <div class="shot-meta"><strong>课程库 · 真实场景对话</strong><span>出国旅行 / 职场发展 / 校园生活，横向场景卡片</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00027-9d1882a5.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00027-9d1882a5.jpg" alt="课程库 · 听力讨论课" loading="lazy">
-        <div class="shot-meta"><strong>课程库 · 听力讨论课</strong><span>按课型分类，课程数量与 A1-A2 标签清晰</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00035-b300ec69.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00035-b300ec69.jpg" alt="课程库 · 语法与技能" loading="lazy">
-        <div class="shot-meta"><strong>课程库 · 语法与技能</strong><span>从零开始 / 核心基础 / 表达提升，课程包结构化</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00037-cdc89da9.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00037-cdc89da9.jpg" alt="课程详情 · 机场与航班" loading="lazy">
-        <div class="shot-meta"><strong>课程详情 · 机场与航班</strong><span>62 课程、进度、关卡锁、真实机场情境列表</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00025-60c18603.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00025-60c18603.jpg" alt="课程详情 · 买一杯咖啡" loading="lazy">
-        <div class="shot-meta"><strong>课程详情 · 买一杯咖啡</strong><span>场景概览 + 3 个可选任务 + 课前准备 + 开始</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00019-e6c90fff.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00019-e6c90fff.jpg" alt="课前准备入口" loading="lazy">
-        <div class="shot-meta"><strong>课前准备入口</strong><span>建议初学者先预习，课前准备作为正式开始前的步骤</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00021-efe7beeb.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00021-efe7beeb.jpg" alt="课前准备 · 基础例句" loading="lazy">
-        <div class="shot-meta"><strong>课前准备 · 基础例句</strong><span>基础/进阶切换，例句、中文、收藏、快速练习</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00013-5718d8de.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00013-5718d8de.jpg" alt="对话内 · 示例弹层" loading="lazy">
-        <div class="shot-meta"><strong>对话内 · 示例弹层</strong><span>对话中随时打开基础/进阶例句，长按/点词学习</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00023-ccbaf6f0.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00023-ccbaf6f0.jpg" alt="知识点大纲" loading="lazy">
-        <div class="shot-meta"><strong>知识点大纲</strong><span>短语搭配 + 常用句型结构，解释 + 例句 + AI 标记</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00017-f3a9f012.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00017-f3a9f012.jpg" alt="情境对话 · 试着说" loading="lazy">
-        <div class="shot-meta"><strong>情境对话 · 试着说</strong><span>AI 导师发问，用户可语音或发送文本</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00015-b83aeebe.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00015-b83aeebe.jpg" alt="情境对话 · 即时反馈" loading="lazy">
-        <div class="shot-meta"><strong>情境对话 · 即时反馈</strong><span>用户句子绿色勾，AI 继续追问 hot or iced</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00011-c7233aa7.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00011-c7233aa7.jpg" alt="情境对话 · 任务清单" loading="lazy">
-        <div class="shot-meta"><strong>情境对话 · 任务清单</strong><span>可选任务逐条勾选，底部任务/示例/翻译/已保存</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00007-3d120b00.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00007-3d120b00.jpg" alt="对话中纠错" loading="lazy">
-        <div class="shot-meta"><strong>对话中纠错</strong><span>点「我来教你」，给出更自然表达 I'd like it hot</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00003-0dbaf24f.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00003-0dbaf24f.jpg" alt="反馈 · 语法" loading="lazy">
-        <div class="shot-meta"><strong>反馈 · 语法</strong><span>判定正确自然，并提供「换种说法」</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00005-4e01d523.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00005-4e01d523.jpg" alt="反馈 · 发音" loading="lazy">
-        <div class="shot-meta"><strong>反馈 · 发音</strong><span>82% 评分、音素 /aɪ/ 7%、老师/你录音对比</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00009-8af51c69.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00009-8af51c69.jpg" alt="设置" loading="lazy">
-        <div class="shot-meta"><strong>设置</strong><span>回复风格、难度、语速、隐藏文本、翻译、跟读模式</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00033-e1ea2f16.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00033-e1ea2f16.jpg" alt="对话首页" loading="lazy">
-        <div class="shot-meta"><strong>对话首页</strong><span>角色扮演 / 家教模式 / 听力讨论 / 探索 / 自由对话</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00031-e72a686b.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00031-e72a686b.jpg" alt="复习页" loading="lazy">
-        <div class="shot-meta"><strong>复习页</strong><span>词汇 / 句子 / 纠错记录 / 课程记录四大沉淀入口</span></div>
-      </a>
-      <a class="shot talk" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00029-69466266.jpg" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00029-69466266.jpg" alt="我的页" loading="lazy">
-        <div class="shot-meta"><strong>我的页</strong><span>正在学习、导师、讲话次数/时长、连胜、AI 消耗</span></div>
-      </a></div>
-    <h3 style="margin-top:26px">语习集截图（14 张）</h3>
-    <div class="shots phone-grid">
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-home.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-home.png" alt="我方 · 首页" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 首页</strong><span>进度、推荐场景、随机短语混排，缺单一「今日课程」CTA</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-list.png" alt="我方 · 场景列表" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景列表</strong><span>分类筛选 + 搜索 + 分页，课程入口清晰但偏工具化</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-detail.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-detail.png" alt="我方 · 场景详情" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景详情</strong><span>场景内容与练习入口，结构化但缺少预习层</span></div>
-      </a>
-      <a class="shot ours" href="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00531-36e9aa72.png" target="_blank" rel="noreferrer">
-        <img src="file:///C:/Users/Tingting/.local/state/billion-context/retrieve/img/session-5ac33110-17d9-46da-9f51-c06bafb1cc33/m00531-36e9aa72.png" alt="场景大纲 · 紧急求助" loading="lazy">
-        <div class="shot-meta"><strong>场景大纲 · 紧急求助</strong><span>旅行 / 中级 · 共 5 个子场景，三级结构缺主题层</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test.png" alt="我方 · 场景测试" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 场景测试</strong><span>测试流程入口，承担课内练习</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test-choice.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-scene-test-choice.png" alt="我方 · 选择题练习" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 选择题练习</strong><span>choice / fill_blank / speaking 三种题型之一</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-phrase-library.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-phrase-library.png" alt="我方 · 短语库" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 短语库</strong><span>短语库独立入口，偏内容沉淀</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-phrase-detail.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphone14-phrase-detail.png" alt="我方 · 短语详情" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 短语详情</strong><span>短语例句与详情展示</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-scene-list.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-scene-list.png" alt="我方 · 安卓场景列表" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 安卓场景列表</strong><span>跨端适配下的场景列表</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-profile.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/samsung-profile.png" alt="我方 · 我的" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 我的</strong><span>当前为 mock 徽章与菜单项</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphonese-home.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphonese-home.png" alt="我方 · 小屏首页" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 小屏首页</strong><span>小屏适配效果</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphonese-scene-detail.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/iphonese-scene-detail.png" alt="我方 · 小屏场景详情" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 小屏场景详情</strong><span>小屏场景详情适配</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/landscape-home.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/landscape-home.png" alt="我方 · 横屏首页" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 横屏首页</strong><span>横屏适配效果</span></div>
-      </a>
-      <a class="shot ours" href="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/landscape-scene-detail.png" target="_blank" rel="noreferrer">
-        <img src="file:///D:/Data/project/kouyu/.kiro/temp/mobile-test/landscape-scene-detail.png" alt="我方 · 横屏场景详情" loading="lazy">
-        <div class="shot-meta"><strong>我方 · 横屏场景详情</strong><span>横屏场景详情适配</span></div>
-      </a></div>
-    <p style="margin-top:16px;color:var(--muted);font-size:13px">图片引用为本地文件地址：TalkMe 截图来自本会话恢复的截图资产；我方截图来自 <code>.kiro/temp/mobile-test</code>。</p>
-  </section>
-</main>
-<footer>TalkMe 竞品分析与语习集优化报告 · 生成于 2026-12-06</footer>
-<div class="lb" id="lb"><div class="hint">点击空白处 / ESC 关闭 · ← → 切换</div><span class="close" id="lbClose">×</span><span class="nav prev" id="lbPrev">‹</span><img id="lbImg" alt="放大预览"><span class="nav next" id="lbNext">›</span><div class="cap" id="lbCap"></div></div>
+  <div class="blk-title">4. 对话中单句反馈：双方都做，我方更深</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 绿勾 → 语法 / 发音双 tab</div>
+      <img class="shot" src="assets/talkme/dialogue-feedback.jpg" data-src="assets/talkme/dialogue-feedback.jpg" data-cap="TalkMe 对话即时反馈：用户句旁绿勾 / 黄叹号">
+      <div class="pn">对话中句子旁出现绿勾或黄叹号，点开进入语法 / 发音双 tab 单句分析页。</div>
+    </div>
+    <div class="panel ours"><div class="ph">语习集 V3 · ✓ → 单句分析面板</div>
+      <img class="shot" src="assets/ours-v3/utterance-analysis.png" data-src="assets/ours-v3/utterance-analysis.png" data-cap="语习集 V3 单句分析：这句话的分析 / 表达分析 tab，语义通过、语法与表达、地道表达建议">
+      <div class="pn">AI 对话用户句带绿色 ✓；点开「这句话的分析」→ 表达 / 发音双 tab，四维判定 + 两条地道表达 + 判断依据。</div>
+    </div>
+  </div>
+  <div class="verdict"><b>判断：</b>这是 V3 最大的翻盘点。旧版结论「我方无单句分析、只强于整段复盘」已失效——V3 单句链路已补齐且比 TalkMe 更深：我方给语义 / 身份场合 / 语法 / 地道四维判定 + 替代表达判据；TalkMe 主要是语法 / 发音两项。</div>
+
+  <div class="blk-title">5. 课后复盘：有入口，缺闭环</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 复习四栏</div>
+      <img class="shot" src="assets/talkme/review-tabs.jpg" data-src="assets/talkme/review-tabs.jpg" data-cap="TalkMe 复习页：四栏复习结构">
+      <div class="pn">独立的复习模块，四个 tab 组织待复习内容。</div>
+    </div>
+    <div class="panel ours"><div class="ph">语习集 V3 · 练习题 / 对话后处理 / 复习册</div>
+      <img class="shot" src="assets/ours-v3/practice.png" data-src="assets/ours-v3/practice.png" data-cap="语习集 V3 练习题：题目 1/6，选择题，17% 进度">
+      <div class="pn">练习题（6 题）+ 对话后处理复盘 + 底部导航「复习册」入口。</div>
+    </div>
+  </div>
+  <div class="verdict"><b>判断：</b>我方有练习题、对话后处理、复习册入口，但两个问题：① 首页「去复习」仍跳 <code>/phrase-library</code>，而底部复习册是 <code>/vocab-book</code>，入口不一致；② 对话纠错结果（错句 / 生词）未沉淀成全局复习项——这是 V3 之后最大的缺口。</div>
+</section>
+
+<section>
+  <h2>三、V3 吸收了 TalkMe 什么<span class="en">What we absorbed</span></h2>
+  <p class="sec-sub">竞品已被验证的设计，V3 的落地方式。</p>
+  <table>
+    <thead><tr><th style="width:22%">TalkMe 设计</th><th style="width:40%">V3 落地</th><th>代码锚点</th></tr></thead>
+    <tbody>
+      <tr><td>课程的部分（Part）分层</td><td>新增主题层，场景按主题聚合，15 个主题 + 分类筛选</td><td><code>topics</code> 表 / <code>/api/topics</code></td></tr>
+      <tr><td>发音单句分析</td><td>发音 tab + 音素级反馈 + 点读对照</td><td><code>/api/utterance-analysis</code> · useTeacherSpeech</td></tr>
+      <tr><td>课前例句清单</td><td>场景大纲逐句学习，标注「需要会说 / 需要会问」</td><td>场景大纲 · STAGES 第一阶</td></tr>
+      <tr><td>分类筛选 tab</td><td>主题页「全部 / 旅行 / 日常 / 社交」分类切换</td><td><code>scene/page.tsx</code></td></tr>
+      <tr><td>对话中即时反馈</td><td>用户句绿色 ✓ + 单句分析面板，判定维度更细</td><td>AIDialogueStage · useTurnAnalysis</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>四、差评反超点<span class="en">Where we beat the complaints</span></h2>
+  <p class="sec-sub">针对竞品常见差评，我方 V3 已具备的反向优势。</p>
+  <table>
+    <thead><tr><th style="width:30%">竞品常见差评</th><th style="width:45%">我方 V3 的回应</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><td>广告多 / 付费墙打断学习</td><td>无广告干扰，学习链路连续（本地化体验）</td><td><span class="tg g">已具备</span></td></tr>
+      <tr><td>发音评分不准、看不到细节</td><td>音素级反馈 + 范读点读对照 + 地道表达判据</td><td><span class="tg g">已具备</span></td></tr>
+      <tr><td>单句反馈笼统、只说对错</td><td>四维判定 + 两条更地道表达 + 每条判断依据</td><td><span class="tg g">已具备</span></td></tr>
+      <tr><td>学完就结束、没有闭环</td><td>对话后处理复盘 + 一次通过率 / 提示后通过率</td><td><span class="tg o">部分具备</span></td></tr>
+      <tr><td>复习入口散落、找不到</td><td>底部导航已有统一「复习册」入口</td><td><span class="tg o">部分具备</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>五、V3 之后仍然差什么<span class="en">Remaining gaps</span></h2>
+  <p class="sec-sub">按优先级排序，P0 为下一迭代必须解决。</p>
+
+  <div class="blk-title">P0 · 最高优先</div>
+  <table>
+    <thead><tr><th style="width:5%">#</th><th style="width:22%">问题</th><th style="width:45%">现状与证据</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pri p0">P0</span></td><td><b>复习沉淀闭环</b></td><td>对话纠错结果（错句 / 生词）未落库形成全局复习项；首页「去复习」跳 <code>/phrase-library</code>，底部复习册是 <code>/vocab-book</code>，两个入口不一致。最大缺口。</td><td>把单句分析里的错句 / 生词写入复习册；统一首页与底部导航的复习入口。</td></tr>
+      <tr><td><span class="pri p0">P0</span></td><td><b>首页数据真实化</b></td><td><code>src/app/page.tsx</code> L37–42 写死 <code>mockUserProgress</code>（12 / 20、25 分钟、7 天、8 个待复习、156 总数），L89 直接作为 progress 使用。</td><td>接真实学习记录 API，未登录时给空态而非假数字。</td></tr>
+      <tr><td><span class="pri p0">P0</span></td><td><b>课前准备分级</b></td><td>场景大纲一次铺 5 个子场景，缺 TalkMe「基础 / 进阶」难度预设。</td><td>给子场景加难度标签，默认先出基础子集。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="blk-title">P1 · 重要</div>
+  <table>
+    <thead><tr><th style="width:5%">#</th><th style="width:22%">问题</th><th style="width:45%">现状与证据</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pri p1">P1</span></td><td>设置页缺失</td><td>路由清单无 <code>/settings</code>，grep「设置页 / 个人设置」命中 0。</td><td>补设置页：账号、学习目标、通知、音效。</td></tr>
+      <tr><td><span class="pri p1">P1</span></td><td>报告持久化</td><td>对话后处理与单句分析结果仅存于本次会话，无历史回看。</td><td>落库并加「我的报告 / 学习报告」历史入口。</td></tr>
+      <tr><td><span class="pri p1">P1</span></td><td>主题页决策力</td><td>主题详情信息偏薄（A2、场景数、继续学习），选择引导弱。</td><td>补主题简介、预计时长、学完收益。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="blk-title">P2 · 可延后</div>
+  <table>
+    <thead><tr><th style="width:5%">#</th><th style="width:22%">问题</th><th style="width:45%">现状与证据</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pri p2">P2</span></td><td>录音对比回放</td><td>有「开始录音」，但缺自己录音 vs 范读的对照回放。</td><td>加双轨回放与波形对比。</td></tr>
+      <tr><td><span class="pri p2">P2</span></td><td>商业化 / 成长体系</td><td>无会员、积分、成就等机制。</td><td>结合通过率设计成长激励。</td></tr>
+      <tr><td><span class="pri p2">P2</span></td><td>个人页内容单薄</td><td>底部有「我的」入口（<code>/profile</code>），但候选截图里无独立完整个人页。</td><td>沉淀学习报告、成就、设置入口。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>六、代码依据<span class="en">Code evidence</span></h2>
+  <p class="sec-sub">所有结论来自 v3 分支源码实读，行号可回溯。</p>
+  <table>
+    <thead><tr><th style="width:22%">结论</th><th style="width:48%">文件与位置</th><th>关键内容</th></tr></thead>
+    <tbody>
+      <tr><td>主题层四级结构</td><td><code>src/lib/db/schema.ts</code> L35 / L53</td><td><code>scenes.topicId</code> → <code>topics.id</code>（注释「L2 主题层」）；<code>topics</code> 表含 category/name/level/order。旧 <code>scene_tests</code> 已移除。</td></tr>
+      <tr><td>主题列表 15 个</td><td><code>src/app/scene/page.tsx</code> L38</td><td><code>fetch('/api/topics?...&category')</code> + 分类筛选。</td></tr>
+      <tr><td>主题详情面包屑</td><td><code>src/app/topic/[topicId]/page.tsx</code></td><td>服务端直查 topics + scenes + 子场景计数，含面包屑与 nextSceneId。</td></tr>
+      <tr><td>学习四阶段</td><td><code>src/app/scene/[sceneId]/learn/[subSceneId]/page.tsx</code> L18–23 / L66</td><td>STAGES = 逐句学习 / 练习题 / AI对话 / 对话后处理；<code>#sub-scene-header-slot</code> 供目标清单 portal。</td></tr>
+      <tr><td>首页假数据</td><td><code>src/app/page.tsx</code> L37–42 / L89 / L280 / L285</td><td><code>mockUserProgress</code>；「去复习」→ <code>/phrase-library</code>。</td></tr>
+      <tr><td>底部复习册入口</td><td><code>src/components/BottomNav.tsx</code> L89–112</td><td>四项：首页 / 场景学习 / <code>/vocab-book</code> 复习册 / 我的。</td></tr>
+      <tr><td>L4 对话编排</td><td><code>AIDialogueStage.tsx</code> L38–52</td><td>useTurnAnalysis + <code>/api/utterance-analysis</code>，CoverageState 账本，undo-turn，通过率统计。</td></tr>
+      <tr><td>无设置页</td><td>全量页面路由 + grep</td><td>页面路由无 <code>/settings</code>；grep「/settings|设置页|个人设置」命中 0。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>七、截图库<span class="en">Screenshot library · 18 shots</span></h2>
+  <p class="sec-sub">点击任意缩略图放大；← / → 切换，Esc 关闭。</p>
+
+  <div class="gtitle">TalkMe 实机（10 张）</div>
+  <div class="gallery">
+    <figure><img class="shot" src="assets/talkme/home-plan.jpg" data-src="assets/talkme/home-plan.jpg" data-cap="TalkMe · 首页计划"><figcaption>首页 · Welcome back / 开始课程</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/course-library.jpg" data-src="assets/talkme/course-library.jpg" data-cap="TalkMe · 课程库"><figcaption>课程库</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/course-detail.jpg" data-src="assets/talkme/course-detail.jpg" data-cap="TalkMe · 课程详情"><figcaption>课程详情 · 部分分组</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/category-list.jpg" data-src="assets/talkme/category-list.jpg" data-cap="TalkMe · 课程库分类"><figcaption>分类 → 课程</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/prep-entry.jpg" data-src="assets/talkme/prep-entry.jpg" data-cap="TalkMe · 课前准备入口"><figcaption>课前准备入口</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/prep-sentences.jpg" data-src="assets/talkme/prep-sentences.jpg" data-cap="TalkMe · 基础/进阶例句"><figcaption>基础 / 进阶例句</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/dialogue-feedback.jpg" data-src="assets/talkme/dialogue-feedback.jpg" data-cap="TalkMe · 对话即时反馈"><figcaption>对话即时反馈 · 绿勾</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/grammar-tab.jpg" data-src="assets/talkme/grammar-tab.jpg" data-cap="TalkMe · 语法 tab"><figcaption>单句分析 · 语法 tab</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/pronunciation-tab.jpg" data-src="assets/talkme/pronunciation-tab.jpg" data-cap="TalkMe · 发音 tab"><figcaption>单句分析 · 发音 tab</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/review-tabs.jpg" data-src="assets/talkme/review-tabs.jpg" data-cap="TalkMe · 复习四栏"><figcaption>复习页 · 四栏</figcaption></figure>
+  </div>
+
+  <div class="gtitle">语习集 V3 实机（8 张）</div>
+  <div class="gallery">
+    <figure><img class="shot" src="assets/ours-v3/home.png" data-src="assets/ours-v3/home.png" data-cap="语习集 V3 · 首页数据看板"><figcaption>首页 · 数据看板</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/topic-list.png" data-src="assets/ours-v3/topic-list.png" data-cap="语习集 V3 · 主题列表"><figcaption>场景学习 · 15 个主题</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/topic-detail.png" data-src="assets/ours-v3/topic-detail.png" data-cap="语习集 V3 · 主题详情"><figcaption>主题详情 · 机场与行李服务</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/scene-overview.png" data-src="assets/ours-v3/scene-overview.png" data-cap="语习集 V3 · 场景大纲"><figcaption>场景大纲 · 机场登机</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/learn-stage.png" data-src="assets/ours-v3/learn-stage.png" data-cap="语习集 V3 · 逐句学习/对话学习"><figcaption>逐句学习 · 叫出租车</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/practice.png" data-src="assets/ours-v3/practice.png" data-cap="语习集 V3 · 练习题"><figcaption>练习题 · 1/6</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/ai-dialogue.png" data-src="assets/ours-v3/ai-dialogue.png" data-cap="语习集 V3 · AI 对话中"><figcaption>AI 对话 · 用户句带绿勾</figcaption></figure>
+    <figure><img class="shot" src="assets/ours-v3/utterance-analysis.png" data-src="assets/ours-v3/utterance-analysis.png" data-cap="语习集 V3 · 单句分析面板"><figcaption>单句分析 · 表达/发音双 tab</figcaption></figure>
+  </div>
+  <p class="note">说明：TalkMe 截图为实机采集；我方 V3 截图经本地 dev server 实机运行采集。个别页面存在骨架态 / HUD 浮层，属采集时的加载状态与浏览器注入层，不影响内容判断。</p>
+</section>
+
+</div>
+
+<div class="lb" id="lb">
+  <span class="x" id="lbX">×</span>
+  <span class="nav prev" id="lbPrev">‹</span>
+  <img id="lbImg" src="" alt="">
+  <span class="nav next" id="lbNext">›</span>
+  <div class="cap" id="lbCap"></div>
+</div>
+
 <script>
 (function(){
-  var cards=[].slice.call(document.querySelectorAll('.shot'));
-  var lb=document.getElementById('lb'),img=document.getElementById('lbImg'),cap=document.getElementById('lbCap'),idx=-1;
-  function show(n){
-    if(!cards.length)return;
-    if(n<0)n=cards.length-1;
-    if(n>=cards.length)n=0;
-    idx=n;
-    var c=cards[n],im=c.querySelector('img'),m=c.querySelector('.shot-meta');
-    img.src=im?im.src:'';
-    cap.textContent=m?m.textContent:(im?im.alt:'');
-    lb.classList.add('on');
-  }
-  function hide(){lb.classList.remove('on');img.src='';}
-  cards.forEach(function(c,n){c.addEventListener('click',function(e){e.preventDefault();show(n);});});
-  document.getElementById('lbClose').addEventListener('click',hide);
-  document.getElementById('lbPrev').addEventListener('click',function(e){e.stopPropagation();show(idx-1);});
-  document.getElementById('lbNext').addEventListener('click',function(e){e.stopPropagation();show(idx+1);});
-  lb.addEventListener('click',function(e){if(e.target===lb)hide();});
-  document.addEventListener('keydown',function(e){
-    if(!lb.classList.contains('on'))return;
-    if(e.key==='Escape')hide();
-    if(e.key==='ArrowLeft')show(idx-1);
-    if(e.key==='ArrowRight')show(idx+1);
-  });
+  var shots = Array.prototype.slice.call(document.querySelectorAll('.shot'));
+  var lb = document.getElementById('lb');
+  var img = document.getElementById('lbImg');
+  var cap = document.getElementById('lbCap');
+  var cur = 0;
+  function show(i){ if(!shots.length) return; cur=(i+shots.length)%shots.length; var s=shots[cur]; img.src=s.getAttribute('data-src')||s.src; cap.textContent=(cur+1)+' / '+shots.length+'　'+(s.getAttribute('data-cap')||''); lb.classList.add('on'); }
+  function close(){ lb.classList.remove('on'); img.src=''; }
+  shots.forEach(function(s,i){ s.addEventListener('click',function(){ show(i); }); });
+  document.getElementById('lbX').addEventListener('click',close);
+  document.getElementById('lbPrev').addEventListener('click',function(e){e.stopPropagation();show(cur-1);});
+  document.getElementById('lbNext').addEventListener('click',function(e){e.stopPropagation();show(cur+1);});
+  lb.addEventListener('click',function(e){ if(e.target===lb||e.target===img) close(); });
+  document.addEventListener('keydown',function(e){ if(!lb.classList.contains('on')) return; if(e.key==='Escape') close(); else if(e.key==='ArrowLeft') show(cur-1); else if(e.key==='ArrowRight') show(cur+1); });
 })();
 </script>
 </body>
