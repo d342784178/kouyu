@@ -1993,7 +1993,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
-| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
+| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
 | AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。

@@ -5,13 +5,13 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import Loading from '@/components/Loading'
 import BackButton from '@/components/ui/BackButton'
-import TestAnalysis from '@/app/scene-test/[id]/[testId]/TestAnalysis'
+import TestAnalysis from '@/app/_shared/scene-test/[id]/[testId]/TestAnalysis'
 import {
   InitializingView,
   ActiveChatView,
   CompletedView,
   OpenDialogueContent
-} from '@/app/scene-test/components/open-test'
+} from '@/app/_shared/scene-test/components/open-test'
 import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
 import { type DialogueContext } from '@/lib/scene-learning/utterance-context'
 import { normalizeDifficultyLevel } from '@/lib/conversation/difficulty-classifier'

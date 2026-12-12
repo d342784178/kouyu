@@ -5,8 +5,8 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import Loading from '@/components/Loading'
 import BackButton from '@/components/ui/BackButton'
-import { RoleSelectionView } from '@/app/scene-test/components/open-test'
-import type { OpenDialogueContent, QuestionAnalysis, DifficultyLevel } from '@/app/scene-test/components/open-test'
+import { RoleSelectionView } from '@/app/_shared/scene-test/components/open-test'
+import type { OpenDialogueContent, QuestionAnalysis, DifficultyLevel } from '@/app/_shared/scene-test/components/open-test'
 
 interface SceneInfo {
   id: string

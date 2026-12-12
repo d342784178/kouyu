@@ -7,8 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "generate:practice": "node prepare/new_scene/scripts/generate-practice-questions.js",
-    "import:practice": "node prepare/new_scene/scripts/import-practice-questions.js",
+    "import:practice": "node prepare/scene/scripts/import-practice-questions.js",
     "db:push": "drizzle-kit push",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
@@ -21,6 +20,8 @@
     "check:contract": "node scripts/contract-lint.mjs",
     "check:review": "node scripts/review-smoke.mjs && node scripts/review-smoke.mjs docs/06-review/fixtures/clean.diff",
     "test:docs": "node docs/tests/scripts/run-structure-tests.js",
+    "test:docs:all": "node docs/tests/scripts/run-all-tests.js",
+    "test:docs:content": "node docs/tests/scripts/run-content-tests-llm.js",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:unit:coverage": "vitest run --coverage"

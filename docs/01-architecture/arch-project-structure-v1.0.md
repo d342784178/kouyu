@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.6  
+> 版本: v3.7  
 > 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -29,17 +29,23 @@
 kouyu/
 ├── src/                          # 源代码目录
 │   ├── app/                      # Next.js App Router
-│   │   ├── api/                  # API 路由
-│   │   ├── scene-list/           # 场景列表页
-│   │   ├── scene-detail/[id]/    # 场景详情页
-│   │   ├── scene-test/[id]/      # 场景测试页
+│   │   ├── api/                  # API 路由（36 个 route.ts）
+│   │   ├── _shared/              # 页面层共享装配（不可被 components/ 反向 import）
+│   │   │   ├── audio/            # GlobalAudioController（全局音频互斥，持有播放实现）
+│   │   │   ├── chat/             # MessagePanels（两个消息抽屉的唯一挂载）
+│   │   │   └── scene-test/       # 开放测试视图组件库（TestAnalysis + components/open-test/）
+│   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
+│   │   │   │                     #   / [sceneId]/learn/[subSceneId]（学习）/ practice（练习）
+│   │   │   │                     #   / practice/chat、practice/role-selection（开放对话）
 │   │   ├── phrase-library/       # 短语库页
-│   │   ├── phrase-detail/[id]/   # 短语详情页
+│   │   ├── phrase-detail/        # 短语详情页（?id= 查询参数，非动态段）
 │   │   ├── profile/              # 个人中心
+│   │   ├── topic/[topicId]/      # 话题详情页
+│   │   ├── test/                 # 测试入口页（含 role-play 模型自测）
+│   │   ├── test-speech/          # 语音能力自测页
 │   │   ├── layout.tsx            # 根布局
 │   │   ├── page.tsx              # 首页
-│   │   ├── SceneCard.tsx         # 场景卡片组件
-│   │   └── PhraseCard.tsx        # 短语卡片组件
+│   │   └── SceneCard.tsx         # 首页场景卡片（仅首页使用）
 │   ├── components/               # 公共组件
 │   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
 │   │   ├── practice/             # 语音通话全屏层（CallOverlay）
@@ -52,7 +58,7 @@ kouyu/
 │   ├── types.ts                  # 全局类型定义
 │   └── styles/                   # 全局样式
 ├── prepare/                      # 数据准备脚本（详见下方说明）
-├── demands/                      # 需求文档（详见下方说明）
+├── demands/                      # 需求与设计资料：需求/设计文档、原型工程、竞品分析报告
 ├── tests/                        # 测试文件（unit = vitest；e2e = Playwright，
 │                                 # 页面级 spec 在 tests/e2e/tests/，撤销链路见 dialogue-undo-turn.spec.ts）
 ├── .trae/                        # Trae 配置
@@ -69,31 +75,42 @@ kouyu/
 
 | 路径 | 说明 | 关键文件 |
 |------|------|----------|
-| `api/scenes/` | 场景相关 API | `route.ts`, `categories/route.ts`, `[id]/route.ts`, `[id]/tests/route.ts` |
-| `api/phrases/` | 短语相关 API | `route.ts`, `[id]/route.ts` |
-| `api/open-test/` | 开放式测试 API | `initiate/`, `continue/`（SSE 流式）, `chat/`, `analyze/`, `speech/`, `conversation-analysis/`, `audio/[id]/` |
-| `api/fill-blank/` | 填空测试 API | `evaluate/route.ts`, `evaluate-pattern/route.ts` |
-| `api/shadowing/` | 跟读评测 API | `evaluate/route.ts` |
-| `api/guided-roleplay/` | 情景再现评测 API | `evaluate/route.ts` |
-| `api/audio/` | 音频代理 | `proxy/route.ts` |
-| `api/sub-scenes/` | 子场景 API | `[subSceneId]/route.ts`, `[subSceneId]/practice/`, `[subSceneId]/ai-dialogue/`, `[subSceneId]/review/` |
-| `api/utterance-analysis/` | 单句即时分析 API | `route.ts`（语义/表达纠错；alternatives 恒为空） |
-| `api/expression-alternatives/` | 按需生成地道表达 API | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
-| `api/translate/` | 对话翻译 API | `route.ts`（英译中） |
-| `api/speech/` | 语音识别 / 发音评估 API | `recognize/route.ts`（会话式分片 + duplex + 整段识别三形态）, `pronunciation-assessment/route.ts` |
+| `api/scenes/` | 场景相关 | `route.ts`, `categories/route.ts`, `[id]/route.ts`, `[id]/sub-scenes/route.ts`, `[id]/practice-content/route.ts` |
+| `api/sub-scenes/` | 子场景相关 | `[subSceneId]/{route,practice,ai-dialogue,review,speaking-practice}`, `evaluate-speaking/route.ts` |
+| `api/topics/` | 话题相关 | `route.ts`, `[id]/route.ts` |
+| `api/phrases/` | 短语相关 | `route.ts`, `[id]/route.ts` |
+| `api/open-test/` | 开放式测试 | `initiate/`, `continue/`（SSE 流式）, `chat/`, `analyze/`, `speech/`（含 `warmup/`）, `conversation-analysis/`, `audio/[id]/`（Range） |
+| `api/fill-blank/` | 填空测试 | `evaluate/route.ts`, `evaluate-pattern/route.ts` |
+| `api/shadowing/` | 跟读评测 | `evaluate/route.ts` |
+| `api/guided-roleplay/` | 情景再现评测 | `evaluate/route.ts` |
+| `api/audio/` | 音频代理 | `route.ts`, `proxy/route.ts` |
+| `api/utterance-analysis/` | 单句即时分析 | `route.ts`（语义/表达纠错；alternatives 恒为空） |
+| `api/expression-alternatives/` | 按需生成地道表达 | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
+| `api/reply-intent/` | AI 回复意图分析 | `route.ts`（解析失败回 502，不回空壳） |
+| `api/translate/` | 对话翻译 | `route.ts`（英译中） |
+| `api/speech/` | 语音识别 / 发音评估 | `recognize/route.ts`（会话式分片 + duplex + 整段识别三形态）, `pronunciation-assessment/route.ts` |
+| `api/test/role-play/` | 角色扮演模型自测台 | `route.ts`（仅在 `/test` 页使用） |
 
 #### 页面路由
 
 | 路径 | 说明 | 组件类型 |
 |------|------|----------|
-| `/` | 首页 | Client Component |
-| `/scene-list` | 场景列表 | Client Component |
-| `/scene-detail/[id]` | 场景详情 | Server + Client Component |
-| `/scene-test/[id]` | 场景测试列表 | Server Component |
-| `/scene-test/[id]/[testId]` | 具体测试 | Client Component |
+| `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
+| `/scene` | 场景列表 | Client Component |
+| `/scene/[sceneId]/overview` | 场景详情：子场景卡片、学习入口 | Server + Client Component |
+| `/scene/[sceneId]/learn/[subSceneId]` | 学习流程：讲解 / 练习 / 复习三阶段（`AIDialogueStage` 等） | Client Component |
+| `/scene/[sceneId]/practice` | 练习入口 | Client Component |
+| `/scene/[sceneId]/practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
+| `/scene/[sceneId]/practice/role-selection` | 角色选择（`RoleSelectionView`） | Client Component |
 | `/phrase-library` | 短语库 | Server + Client Component |
-| `/phrase-detail/[id]` | 短语详情 | Server + Client Component |
+| `/phrase-detail` | 短语详情（id 走查询参数） | Server + Client Component |
 | `/profile` | 个人中心 | Client Component |
+| `/topic/[topicId]` | 话题详情 | Server + Client Component |
+| `/test` | 测试入口（含 role-play 模型自测台） | Server + Client Component |
+| `/test-speech` | 语音能力自测页 | Client Component |
+
+> `src/app/scene-test/` **不是路由**（没有 `page.tsx`），已迁至 `src/app/_shared/scene-test/`：
+> 它是一组被 `practice/chat` 与 `practice/role-selection` 复用的视图组件，不是页面。
 
 ### src/components/ - 公共组件
 
@@ -293,34 +310,43 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 ```
 prepare/
-├── phrases/                      # 短语数据准备
-│   ├── data/                     # 短语数据和音频
-│   │   ├── phrases_100_quality.json    # 100个高质量短语JSON
-│   │   ├── phrases_100_quality.sql     # PostgreSQL插入脚本
-│   │   └── audio/                # 音频文件（300个MP3）
-│   │       ├── phrases/          # 100个短语音频
-│   │       └── examples/         # 200个示例音频
-│   ├── scripts/                  # 数据处理脚本
-│   │   ├── generate_audio_edge_tts.py       # 生成音频(edge-tts)
-│   │   ├── upload_audio_and_update_json.ts  # 上传音频到Vercel Blob
-│   │   ├── generate_and_upload_all.py       # 一键生成并上传
-│   │   ├── reinit_database.ts               # 重新初始化数据库
-│   │   └── verify_database.ts               # 验证数据库数据
-│   ├── docs/                     # 交付文档
-│   ├── requirements.txt          # Python依赖
-│   └── README.md                 # 短语数据说明
+├── phrases/                      # 短语数据
+│   ├── data/
+│   │   ├── phrases_100_quality.json    # 100 个高质量短语
+│   │   ├── phrases_100_quality.sql     # PostgreSQL 插入脚本
+│   │   └── audio/              # 短语音频（*.mp3 不入库，见 .gitignore）
+│   ├── scripts/
+│   │   └── generate_audio_edge_tts.py  # edge-tts 生成音频
+│   ├── docs/                   # 交付文档
+│   ├── requirements.txt
+│   └── README.md
 │
-└── scene/                        # 场景数据准备
-    ├── data/                     # 场景数据和音频
-    │   ├── scenes_final.json           # 最终场景数据
-    │   └── audio/                # 场景音频文件
-    │       └── dialogues/        # 对话音频
-    ├── scripts/                  # 数据处理脚本
-    │   ├── scene-manager.ts             # 场景管理主脚本
-    │   ├── generate_scenes_100.js       # 生成100个场景
-    │   └── generate_scene_audio.py      # 生成音频文件
-    └── README.md                 # 场景数据说明
+├── scene/                        # 场景数据（入库主体）
+│   ├── data/
+│   │   ├── scenes_final.json           # 场景总表
+│   │   ├── sub-scenes/                 # 50 个子场景 JSON
+│   │   ├── practice-questions/         # 636 个练习题 JSON
+│   │   └── audio/              # 对话音频（*.mp3 不入库）
+│   ├── scripts/
+│   │   ├── export-database.ts          # 从数据库导出场景数据
+│   │   ├── import-sub-scenes.ts        # 导入子场景
+│   │   ├── import-practice-questions.js # 导入练习题（pnpm import:practice）
+│   │   ├── regenerate-all-v9.ts        # 全量重生成（v9 数据口径）
+│   │   ├── generate_qa_audio.py        # 生成问答音频
+│   │   └── upload_audio_to_cos.py      # 上传音频到腾讯云 COS
+│   └── README.md
+│
+├── qa_audio/                     # 问答音频流水线
+│   ├── 1_generate_audio.py
+│   └── 2_upload_to_cos.py
+│
+└── vocab/                        # 词汇数据
+    ├── data/vocab_ielts_bnc3000.jsonl
+    └── scripts/import_vocab.py
 ```
+
+> 音频（`prepare/**/audio/**/*.mp3`，约 2900 个）不入库，只入库 JSON 与脚本。
+> 需要音频时从 COS / Blob 拉取，或用上面的生成脚本重建。
 
 ### 短语数据 (prepare/phrases/)
 
@@ -337,17 +363,14 @@ prepare/
 | 脚本 | 功能 | 使用场景 |
 |------|------|----------|
 | `generate_audio_edge_tts.py` | 使用 edge-tts 生成音频 | 首次生成或更新音频 |
-| `upload_audio_and_update_json.ts` | 上传音频到 Vercel Blob | 音频生成后上传 |
-| `reinit_database.ts` | 重新初始化数据库 | 数据更新后重置数据库 |
-| `verify_database.ts` | 验证数据库数据完整性 | 数据导入后检查 |
 
 **快速使用**:
 ```bash
-# 一键生成音频并上传
-python prepare/phrases/scripts/generate_and_upload_all.py
+# 生成短语音频（输出到 prepare/phrases/data/audio/，不入库）
+python prepare/phrases/scripts/generate_audio_edge_tts.py
 
-# 重新初始化数据库
-npx ts-node prepare/phrases/scripts/reinit_database.ts
+# 导入短语数据到数据库
+psql "$DATABASE_URL" -f prepare/phrases/data/phrases_100_quality.sql
 ```
 
 ### 场景数据 (prepare/scene/)
@@ -356,35 +379,31 @@ npx ts-node prepare/phrases/scripts/reinit_database.ts
 
 | 资源类型 | 数量 | 说明 |
 |----------|------|------|
-| 场景 | 111个 | 含对话、词汇、解析 |
-| 测试题 | 963道 | 选择题、问答题、填空题、情景再现、词汇激活、开放式对话 |
-| 音频文件 | 1000+ | 对话音频，存储于腾讯云COS |
+| 场景 | 50 个子场景 | `sub-scenes/*.json`，挂在 `scenes_final.json` 的场景下 |
+| 测试题 | 636 个 JSON | 选择题、问答题、填空题、情景再现、词汇激活、开放式对话 |
+| 音频文件 | 2900+ | 对话与问答音频，存储于腾讯云 COS（mp3 不入库） |
 
 **核心脚本说明**:
 
 | 脚本 | 功能 | 使用场景 |
 |------|------|----------|
-| `scene-manager.ts` | 场景数据管理（测试/更新/重置/验证） | 日常数据维护 |
-| `generate-scene-tests.ts` | 统一生成全部6种题型测试数据，支持 `--types` 按需生成，支持 `export` 从数据库导出备份 | 新增场景后生成测试 |
-| `generate_scenes_110.js` | 使用GLM API批量生成场景数据 | 批量生成新场景 |
-| `generate_scene_audio.py` | 使用edge-tts生成音频 | 生成场景对话音频 |
+| `import-sub-scenes.ts` | 导入 `sub-scenes/*.json` 到数据库 | 子场景数据更新后 |
+| `import-practice-questions.js` | 导入 `practice-questions/*.json`；支持 `--subScene` / `--type` / `--dialogueMode` / `--force` | 练习题更新后 |
+| `export-database.ts` | 从数据库反向导出场景数据（备份） | 线上数据回写 JSON |
+| `regenerate-all-v9.ts` | 按 v9 口径全量重生成 | 数据模型升级 |
+| `generate_qa_audio.py` | 使用 edge-tts 生成问答音频 | 音频缺失时补齐 |
+| `upload_audio_to_cos.py` | 上传音频到腾讯云 COS 并回写 URL | 音频生成后 |
 
 **快速使用**:
 ```bash
-# 生成所有题型测试数据并导入
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate-and-import
+# 导入练习题（等价于 pnpm import:practice）
+node prepare/scene/scripts/import-practice-questions.js --force
 
-# 只生成指定题型
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts generate --types fill_blank,vocab_activation
+# 只导入指定题型
+node prepare/scene/scripts/import-practice-questions.js --type fill_blank
 
-# 从数据库导出当前测试数据（备份）
-npx ts-node prepare/scene/scripts/generate-scene-tests.ts export
-
-# 重置数据库场景数据
-npx ts-node prepare/scene/scripts/scene-manager.ts reset
-
-# 验证音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts verify
+# 从数据库导出当前数据（备份）
+npx ts-node prepare/scene/scripts/export-database.ts
 ```
 
 ### 音频存储说明
@@ -414,7 +433,8 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 | `demands/v2/设计文档/技术设计文档.md` | 增量技术架构设计 | 开发 |
 | `demands/v2/设计文档/英语口语场景数据模型设计.md` | 场景数据模型详细设计 | 后端开发 |
 | `demands/交互风格说明文档.md` | 项目UI/UX 设计规范 | 设计师、前端开发 |
-| `demands/原型图/yuxiji/` | 高保真交互原型（React+Vite项目） | 设计师、开发 |
+| `demands/原型图/yuxiji/` | 高保真交互原型（React+Vite 独立工程，含自身 package.json，不参与主仓构建） | 设计师、开发 |
+| `demands/comparison-report/` | TalkMe 竞品分析与 V3 优化报告（HTML + 截图资源 + 四层信息架构改造方案） | 产品、设计 |
 
 ### 快速导航
 
@@ -437,6 +457,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.7 | 2026-12-12 | 工程结构整理：目录树与路由表按真实路由重写（删除不存在的 `scene-list/`、`scene-detail/[id]/`、`/scene-test/[id]`）；`src/app/scene-test/` 迁至 `src/app/_shared/scene-test/`（它不是路由，是复用组件库）；`GlobalAudioController` 迁至 `src/app/_shared/audio/`；删除 `src/app/PhraseCard.tsx`（无引用）；`prepare/` 脚本表与快速使用改为真实存在的 6 个脚本，删除已不存在的 `scene-manager.ts` / `generate-scene-tests.ts` / `generate_scenes_110.js`；`demands/` 补 `comparison-report/`；场景与测试题数量改为实际值（50 子场景 / 636 题）| AI |
 | v3.6 | 2026-12-12 | 架构优化第五阶段（P5 后半）：新增 app 层装配件 `app/_shared/chat/MessagePanels.tsx`，两页面板挂载收敛为一份（AI 页补回缺失的 `exit` 动画）；删除 `UtteranceAnalysisSheet` 的 `subSceneId` 死参数 | AI |
 | v3.5 | 2026-12-12 | 架构优化第五阶段（P5 前半）：新增 `lib/chat/expression-alternatives.ts`（替代表达 L1 请求与去重缓存），`UtteranceAnalysisSheet` 删除组件内 cache/fetch。单测 `tests/unit/chat/expression-alternatives.test.ts`。目录结构无变化 | AI |
 | v3.4 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：新增 `components/chat/stage/MessageList.tsx`（L3），两页不再各写 renderMessage；`ReplayState` 迁到 `lib/chat/types.ts`，新增 `resolveReplayState`；`components/` 表补 MessageList。目录结构无变化 | AI |

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TalkMe 竞品对比与语习集 V3 优化报告</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--ink:#121a2b;--muted:#64748b;--line:#e6eaf2;--talk:#7c5cf0;--ours:#2563eb;--ok:#0f9d58;--warn:#e8590c;--bad:#d6336c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+  header{background:radial-gradient(1200px 420px at 12% -10%,#4338ca33,transparent),linear-gradient(135deg,#101828,#1e2a4a 46%,#312e81);color:#fff;padding:64px 0 46px}
+  header .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.72;margin-bottom:14px}
+  header h1{font-size:40px;line-height:1.22;margin:0 0 14px;letter-spacing:-.01em}
+  header p{max-width:800px;color:#c9d3f0;font-size:16.5px;margin:0}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+  .meta span{background:#ffffff14;border:1px solid #ffffff2b;border-radius:999px;padding:5px 13px;font-size:13px;color:#dbe4ff}
+  nav{position:sticky;top:0;z-index:30;background:#fffffff2;backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;gap:20px;overflow:auto;padding:13px 22px}
+  nav a{white-space:nowrap;text-decoration:none;color:#334155;font-size:14px;font-weight:600;opacity:.82}
+  nav a:hover{opacity:1;color:var(--ours)}
+  main{padding:32px 0 72px;display:flex;flex-direction:column;gap:22px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 30px;box-shadow:0 1px 2px #0f172a08,0 18px 40px -28px #0f172a30}
+  h2{font-size:24px;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--line);letter-spacing:-.01em}
+  h3{font-size:17.5px;margin:26px 0 10px}
+  h3:first-of-type{margin-top:6px}
+  p{margin:10px 0}
+  .lead{font-size:17.5px;color:#26324a}
+  .callout{border-left:4px solid var(--ours);background:#eff5ff;padding:15px 18px;border-radius:0 12px 12px 0;margin:16px 0}
+  .callout.talk{border-color:var(--talk);background:#f5f1ff}
+  .callout.warn{border-color:var(--warn);background:#fff6ee}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
+  th{background:#f7f9fd;font-size:13px;color:#475569;font-weight:700}
+  tbody tr:nth-child(even){background:#fcfdff}
+  .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+  .p0{background:#ffe4e6;color:#b42318}.p1{background:#fff3cd;color:#8a5a00}.p2{background:#e7f5ff;color:#0b5cad}
+  .done{background:#e6f7ee;color:#0b6b3a}.gap{background:#fdeaea;color:#a4161a}
+  code{background:#f2f5fa;border-radius:5px;padding:1px 6px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+  .mini{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .mini h4{margin:0 0 8px;font-size:15px}
+  .mini p{font-size:13.5px;color:#475569;margin:6px 0}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0 4px}
+  .col{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:14px;padding:14px}
+  .col .tagline{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
+  .col.talk .tagline{color:var(--talk)}
+  .col.ours .tagline{color:var(--ours)}
+  .phones{display:flex;gap:12px;overflow:auto;padding:6px 2px 12px}
+  .phone{flex:0 0 190px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:zoom-in;box-shadow:0 6px 18px -12px #0f172a55}
+  .phone img{width:100%;height:340px;object-fit:contain;object-position:top center;background:#eef2f7;display:block}
+  .phone .cap{font-size:12.5px;padding:9px 10px;color:#334155;border-top:1px solid var(--line);line-height:1.45}
+  .phones.talk .phone{border-color:#e2d9ff}
+  .grid5{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+  .shot{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:zoom-in}
+  .shot img{width:100%;height:300px;object-fit:contain;background:#f1f5f9;display:block}
+  .shot .cap{font-size:12px;padding:8px 10px;color:#475569}
+  .note{font-size:12.5px;color:var(--muted)}
+  .step{border-top:5px solid var(--ours);background:#f8fafc;border-radius:12px;padding:14px}
+  .step:nth-child(2){border-color:#6366f1}.step:nth-child(3){border-color:#8b5cf6}
+  .step h4{margin:0 0 6px;font-size:15px}.step p{font-size:13.5px;margin:4px 0;color:#475569}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 2px}
+  .kpi div{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-width:150px}
+  .kpi b{display:block;font-size:22px;letter-spacing:-.02em}
+  .kpi span{font-size:12.5px;color:var(--muted)}
+  footer{text-align:center;color:var(--muted);padding:10px 0 56px;font-size:12.5px}
+  .lb{position:fixed;inset:0;background:#0b1220f2;display:none;align-items:center;justify-content:center;z-index:100}
+  .lb.on{display:flex}
+  .lb img{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:10px;box-shadow:0 30px 80px #0009}
+  .lb .cap{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#dbe4ff;font-size:13.5px}
+  .lb .nav{position:absolute;top:50%;transform:translateY(-50%);font-size:38px;color:#fff;opacity:.65;cursor:pointer;padding:0 14px;user-select:none}
+  .lb .nav:hover{opacity:1}.lb .prev{left:6px}.lb .next{right:6px}
+  .lb .close{position:absolute;top:14px;right:18px;font-size:30px;color:#fff;opacity:.75;cursor:pointer}
+  @media(max-width:860px){.compare{grid-template-columns:1fr}header h1{font-size:30px}section{padding:22px 18px}}
+  @media print{nav{display:none}body{background:#fff}section{box-shadow:none;break-inside:avoid}.phone img{height:260px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Competitive Review · V3 Baseline</div>
+    <h1>TalkMe 竞品对比与语习集 V3 优化报告</h1>
+    <p>上一版报告指出的三个结构性缺口——主题层、单句即时反馈、发音细粒度——已经在 V3 补齐。这份报告基于 v3 分支的真实代码与实机截图重写，不再沿用旧结论。</p>
+    <div class="meta">
+      <span>2026-12-11</span><span>基线：v3 分支（2fe0ae4）</span><span>对比源：TalkMe 实机 10 屏 / 语习集 V3 实机 8 屏</span><span>方法：代码 + 运行时双证据</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#conclusion">结论</a><a href="#delta">V3 变化</a><a href="#shots">截图对比</a><a href="#absorb">吸收的设计</a><a href="#overtake">差评反超</a><a href="#gaps">仍差什么</a><a href="#code">代码依据</a><a href="#gallery">截图库</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="conclusion">
+  <h2>一、结论先行</h2>
+  <p class="lead">旧版的核心判断是「TalkMe 强单句、语习集强整段」。V3 之后这句话不成立了：单句分析、音素级发音、整段复盘，语习集现在两条链路都有，而且判定比 TalkMe 更深。</p>
+  <div class="callout">
+    <strong>真正的差距已经转移到产品外壳：</strong>复习沉淀、首页决策、设置与成长。TalkMe 赢在「课程化 + 复习闭环 + 成长可见」，语习集赢在「判定内核 + 分层工程」。下一步不是补教学能力，而是把已有的教学结果变成用户能反复消费的资产。
+  </div>
+  <div class="kpi">
+    <div><b>3 → 4 层</b><span>信息架构补齐主题层（category → topic → scene → subScene）</span></div>
+    <div><b>1 → 3 维</b><span>单句反馈：语义 / 语用 / 语法表达，另加发音 tab</span></div>
+    <div><b>0 → 1</b><span>单句分析从「无」到「点击即得 + 地道表达 + 点读」</span></div>
+    <div><b>仍缺 3 项</b><span>全局复习页、真实首页进度、设置页</span></div>
+  </div>
+</section>
+
+<section id="delta">
+  <h2>二、V3 到底改了什么（可核对的事实）</h2>
+  <table>
+    <thead><tr><th style="width:15%">维度</th><th style="width:30%">V3 之前</th><th style="width:38%">V3 现状</th><th style="width:17%">证据</th></tr></thead>
+    <tbody>
+      <tr><td>信息架构</td><td>分类 → 场景 → 子场景，缺主题层</td><td>分类 → <strong>主题（topics）</strong> → 场景 → 子场景；主题页显示级别、场景数、「继续学习」</td><td><code>src/lib/db/schema.ts</code><br><code>src/app/topic/[topicId]/page.tsx</code></td></tr>
+      <tr><td>场景列表</td><td>场景平铺</td><td>主题卡片列表 + 分类 tab + 分页；卡片带 level 与「N 个场景」</td><td><code>src/app/scene/page.tsx</code></td></tr>
+      <tr><td>单句反馈</td><td>只有整段结束后的复盘</td><td>对话中每句可点「查看单句分析」：语义是否通过、是否符合身份场合、语法/表达判定，附两条更地道说法与点读</td><td><code>UtteranceAnalysisSheet.tsx</code><br><code>/api/utterance-analysis</code></td></tr>
+      <tr><td>发音</td><td>无音素级反馈</td><td>发音 tab：发音分 + 准确度/流利度/完整度/韵律，问题词定位；无音频时明确置灰而不是编分数</td><td><code>/api/speech/pronunciation-assessment</code></td></tr>
+      <tr><td>对话收束</td><td>对话完直接进复盘</td><td>对话结束卡：表现分 + 一次通过率 + 提示后通过率；目标覆盖账本区分「一次通过 / 提示后通过」</td><td><code>AIDialogueStage.tsx</code> <code>CoverageState</code></td></tr>
+      <tr><td>语音链路</td><td>按住说话 + 单句播放</td><td>流式识别、分段朗读、TTS 连接池、全双工语音通话（<code>useVoiceCall</code> + <code>CallOverlay</code>）</td><td><code>src/lib/chat/useVoiceTurn.ts</code></td></tr>
+      <tr><td>工程分层</td><td>页面里直接写音频/SSE/滚动</td><td>L0 纯能力 / L1 Hook / L2 语义组件 / L3 容器 / L4 编排；消息单一真源 <code>UiMessage</code>；边界检查进 CI 门禁</td><td><code>docs/05-components</code><br><code>scripts/boundary-check.sh</code></td></tr>
+    </tbody>
+  </table>
+  <p class="note">核对方式：v3 分支源码 + 本地 dev server 实机操作。截图中的对话与单句分析为真实模型返回，不是静态占位。</p>
+</section>
+
+<section id="shots">
+  <h2>三、截图对比：五个关键决策点</h2>
+
+  <h3>1. 首屏：先选课，还是先看进度</h3>
+  <div class="compare">
+    <div class="col talk"><div class="tagline">TalkMe · 计划 + 课程库</div>
+      <p>首屏把「今天学什么」放在了最上面：试听课卡片直接可进，下面是课程库入口。用户不需要先理解产品结构。</p>
+      <div class="phones talk"><div class="phone" data-src="assets/talkme/home-plan.jpg" data-cap="TalkMe 首页 · 计划与试听课"><img src="assets/talkme/home-plan.jpg" alt="TalkMe 首页"><div class="cap">计划卡片 + 试听课「买一杯咖啡」</div></div></div>
+    </div>
+    <div class="col ours"><div class="tagline">语习集 V3 · 数据看板</div>
+      <p>我方首屏是「今日学习 60% / 复习提醒 / 快捷操作 / 推荐场景」。信息齐全，但进度是 mock 常量，且没有「现在开始哪一课」的单一入口。</p>
+      <div class="phones"><div class="phone" data-src="assets/ours-v3/home.png" data-cap="语习集 V3 首页"><img src="assets/ours-v3/home.png" alt="语习集首页"><div class="cap">今日学习 + 复习提醒 + 推荐场景</div></div></div>
+    </div>
+  </div>
+  <div class="callout warn"><strong>判断：</strong>TalkMe 的首屏是「行动页」，我方是「报表页」。首页的 <code>mockUserProgress</code> 是当前最大的信任缺口——用户第一次发现数字不变，后面所有成长数据都会被怀疑。</div>
+
+  <h3>2. 层级：从分类直接掉到场景，还是中间有主题</h3>
+  <div class="compare">
+    <div class="col talk"><div class="tagline">TalkMe · 分类 → 主题 → 课</div>
+      <p>出国旅行 → 机场、航班 → 值机/托运。62 课按主题切组，带完成度与顺序解锁。</p>
+      <div class="phones talk">
+        <div class="phone" data-src="assets/talkme/category-list.jpg" data-cap="TalkMe 课程库 · 分类"><img src="assets/talkme/category-list.jpg" alt="TalkMe 分类"><div class="cap">分类与主题列表</div></div>
+        <div class="phone" data-src="assets/talkme/course-library.jpg" data-cap="TalkMe 课程库 · 主题分组"><img src="assets/talkme/course-library.jpg" alt="TalkMe 课程库"><div class="cap">主题分组与课程数</div></div>
+      </div>
+    </div>
+    <div class="col ours"><div class="tagline">语习集 V3 · 主题层已补齐</div>
+      <p><code>/scene</code> 现在是主题列表（15 个主题，按分类筛选），点进 <code>/topic/[id]</code> 才看到场景。这正是上一版建议的结构，V3 已落地。</p>
+      <div class="phones">
+        <div class="phone" data-src="assets/ours-v3/scene-list.png" data-cap="语习集 V3 场景学习 · 主题列表"><img src="assets/ours-v3/scene-list.png" alt="主题列表"><div class="cap">15 个主题 + 分类 tab</div></div>
+        <div class="phone" data-src="assets/ours-v3/topic-detail.png" data-cap="语习集 V3 主题详情"><img src="assets/ours-v3/topic-detail.png" alt="主题详情"><div class="cap">主题头卡 + 场景列表 + 继续学习</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="callout"><strong>差异：</strong>层级数量已经一致，差在「主题页的决策力」。TalkMe 的主题页告诉你「这一组有几课、完成到哪、下一课是哪节」；我方的主题页只有场景清单和「继续学习」按钮，没有完成度、没有锁定、没有推荐顺序。</div>
+
+  <h3>3. 进课之前：有没有「准备」这一步</h3>
+  <div class="compare">
+    <div class="col talk"><div class="tagline">TalkMe · 课前准备</div>
+      <p>课程详情先给 3 个任务目标，再给「学习前准备」：基础例句、进阶例句、知识点大纲。用户带着语料进对话，降低开口门槛。</p>
+      <div class="phones talk">
+        <div class="phone" data-src="assets/talkme/course-detail.jpg" data-cap="TalkMe 课程详情 · 3 个任务 + 课前准备"><img src="assets/talkme/course-detail.jpg" alt="课程详情"><div class="cap">任务清单 + 课前准备入口</div></div>
+        <div class="phone" data-src="assets/talkme/prep-sentences.jpg" data-cap="TalkMe 课前准备 · 基础/进阶例句"><img src="assets/talkme/prep-sentences.jpg" alt="课前准备"><div class="cap">基础例句 / 进阶例句</div></div>
+      </div>
+    </div>
+    <div class="col ours"><div class="tagline">语习集 V3 · 直接进逐句学习</div>
+      <p>场景大纲只列 5 个子场景与预计时长；进课后第一屏就是「对方说 / 需要会说」的逐句卡。语料本身够，但没有「先看一眼全局」的准备层。</p>
+      <div class="phones">
+        <div class="phone" data-src="assets/ours-v3/scene-overview.png" data-cap="语习集 V3 场景大纲"><img src="assets/ours-v3/scene-overview.png" alt="场景大纲"><div class="cap">5 个子场景，无准备页</div></div>
+        <div class="phone" data-src="assets/ours-v3/learn-stage1.png" data-cap="语习集 V3 逐句学习"><img src="assets/ours-v3/learn-stage1.png" alt="逐句学习"><div class="cap">四阶段：学习 / 练习 / AI对话 / 复盘</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="callout"><strong>可复用资产已经存在：</strong><code>qaPairs.triggerText / followUps / usageNote / scenarioHintCn</code> 就是「基础例句 / 进阶例句 / 知识点」的原料。缺的只是把它们在阶段 1 之前组织成一屏，不需要新表。</div>
+
+  <h3>4. 对话中：错误什么时候被指出</h3>
+  <div class="compare">
+    <div class="col talk"><div class="tagline">TalkMe · 每句绿勾/黄叹号</div>
+      <p>说完一句立刻判定，点绿勾进入「语法 / 发音」双 tab：语法给自然度与换种说法，发音给 82% 总分与音素 <code>/aɪ/</code> 仅 7% 的定位，并放老师/自己的录音对比。</p>
+      <div class="phones talk">
+        <div class="phone" data-src="assets/talkme/grammar-tab.jpg" data-cap="TalkMe 单句 · 语法 tab"><img src="assets/talkme/grammar-tab.jpg" alt="语法 tab"><div class="cap">语法判定 + 换种说法</div></div>
+        <div class="phone" data-src="assets/talkme/pronunciation-tab.jpg" data-cap="TalkMe 单句 · 发音 tab"><img src="assets/talkme/pronunciation-tab.jpg" alt="发音 tab"><div class="cap">82% + 音素 /aɪ/ 7%</div></div>
+      </div>
+    </div>
+    <div class="col ours"><div class="tagline">语习集 V3 · 单句分析（已补齐）</div>
+      <p>每句气泡旁有「查看单句分析」。面板里给出：语义通过、是否符合身份与场合、语法/表达判定，再给两条带场景标签的更地道说法（可点读），最后是判断依据。</p>
+      <div class="phones">
+        <div class="phone" data-src="assets/ours-v3/practice-chat.png" data-cap="语习集 V3 对话 · 单句绿勾"><img src="assets/ours-v3/practice-chat.png" alt="对话"><div class="cap">用户句旁 ✓ + 查看单句分析</div></div>
+        <div class="phone" data-src="assets/ours-v3/utterance-analysis.png" data-cap="语习集 V3 单句分析"><img src="assets/ours-v3/utterance-analysis.png" alt="单句分析"><div class="cap">表达分析 + 地道表达 + 判断依据</div></div>
+      </div>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>比较项</th><th>TalkMe</th><th>语习集 V3</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td>触发方式</td><td>每句自动判定，点徽标进详情</td><td>每句自动判定，点「查看单句分析」</td><td>持平</td></tr>
+      <tr><td>判定维度</td><td>语法自然度 + 发音两 tab</td><td>语义 / 语用（身份场合）/ 语法 / 表达，四层并列 + 发音 tab</td><td class="badge done">我方更深</td></tr>
+      <tr><td>改进建议</td><td>换种说法（单条）</td><td>两条替代表达，标注「更平实/更口语」并带点读</td><td class="badge done">我方更可练</td></tr>
+      <tr><td>发音</td><td>总分 + 音素级百分比 + 录音对比</td><td>发音分 + 准确/流利/完整/韵律 + 问题词</td><td>各有侧重；我方缺「老师录音对比」</td></tr>
+      <tr><td>可解释性</td><td>给出理由，但用户反馈过「理由与修订句不一致」</td><td>固定输出「判断依据」段落</td><td class="badge done">我方结构更稳</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5. 课后：复盘之后，学过的东西去哪了</h3>
+  <div class="compare">
+    <div class="col talk"><div class="tagline">TalkMe · 复习四栏</div>
+      <p>词汇、句子、纠错记录、课程记录四个入口，把一次课产生的错误变成可复习条目——这是 TalkMe 最值得抄的结构。</p>
+      <div class="phones talk"><div class="phone" data-src="assets/talkme/review-tabs.jpg" data-cap="TalkMe 复习页"><img src="assets/talkme/review-tabs.jpg" alt="TalkMe 复习"><div class="cap">词汇 / 句子 / 纠错 / 课程</div></div></div>
+    </div>
+    <div class="col ours"><div class="tagline">语习集 V3 · 复盘只在本次课内</div>
+      <p>阶段 4 有表现分、问题清单、更好的说法、一键重练，还能点开「这句的完整分析（含发音）」。但退出页面即结束：没有跨课复习队列，也没有纠错本。</p>
+      <div class="phones">
+        <div class="phone" data-src="assets/ours-v3/learn-stage1.png" data-cap="语习集 V3 学习阶段条"><img src="assets/ours-v3/learn-stage1.png" alt="阶段"><div class="cap">复盘是第 4 阶段，不是一级入口</div></div>
+        <div class="phone" data-src="assets/ours-v3/profile.png" data-cap="语习集 V3 我的"><img src="assets/ours-v3/profile.png" alt="我的"><div class="cap">成长数据仍是 mock</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="callout warn"><strong>这是目前最大的一处结构性缺口。</strong>V3 已经能产出高质量纠错（单句三层 + 发音问题词 + 地道表达），但这些结果没有落库，也没有一个页面能把它们重新递给用户。TalkMe 的复习页恰恰是它复购率的来源。</div>
+</section>
+
+<section id="absorb">
+  <h2>四、值得吸收的设计（按 V3 现状标注）</h2>
+  <table>
+    <thead><tr><th style="width:22%">设计点</th><th style="width:34%">TalkMe 的做法</th><th style="width:26%">V3 现状</th><th style="width:18%">下一步</th></tr></thead>
+    <tbody>
+      <tr><td>课前准备</td><td>基础例句 + 进阶例句 + 知识点大纲，进对话前先看</td><td class="badge gap">未做</td><td>用 qaPairs 现有字段拼一屏，插在阶段 1 前</td></tr>
+      <tr><td>单句即时反馈</td><td>每句绿勾/黄叹号，点进双 tab 分析</td><td class="badge done">已做且更深</td><td>补「老师录音 vs 我的录音」对比</td></tr>
+      <tr><td>任务清单</td><td>课程详情先列 3 个任务，对话中逐项打勾</td><td class="badge done">已做</td><td>目标清单已在页头右栏，可加完成动效</td></tr>
+      <tr><td>主题分组 + 顺序解锁</td><td>62 课按主题分组，完成才解锁下一组</td><td class="badge gap">部分</td><td>topics 已有；<code>userSceneProgress.isUnlocked</code> 已有字段，缺 UI 与解锁规则</td></tr>
+      <tr><td>复习四栏</td><td>词汇 / 句子 / 纠错记录 / 课程记录</td><td class="badge gap">未做</td><td>新增 review_item 表 + 一级入口</td></tr>
+      <tr><td>成长可见</td><td>连胜、讲话统计、学习时长、课程完成度</td><td class="badge gap">假数据</td><td>用 userSceneProgress 与学习事件替换 mock</td></tr>
+      <tr><td>设置面板</td><td>回复风格、难度、语速、字幕开关</td><td class="badge gap">无页面</td><td>难度/语速能力已在，补 /settings</td></tr>
+      <tr><td>试听 + 课程库双 tab</td><td>首页计划里放试听课，降低首次体验门槛</td><td class="badge gap">未做</td><td>首页加「今日推荐一课」即可近似</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="overtake">
+  <h2>五、差评反超：TalkMe 用户不满的地方，V3 做到了多少</h2>
+  <table>
+    <thead><tr><th style="width:24%">用户差评</th><th style="width:36%">根因</th><th style="width:28%">语习集 V3</th><th style="width:12%">状态</th></tr></thead>
+    <tbody>
+      <tr><td>语音识别错、静音也判</td><td>识别与判定耦合，空输入被当成一次发言</td><td>流式识别 + 采集端静音收尾 + 分段录音按句落位；识别无内容时不产生判定</td><td class="badge done">已解决</td></tr>
+      <tr><td>角色扮演不保存，付费也没有整段分析</td><td>会话只存在于内存</td><td>本次课内有复盘（表现分 + 问题清单 + 重练）；但结果不落库，跨课不可回看</td><td class="badge gap">半解决</td></tr>
+      <tr><td>修订句和理由对不上</td><td>一次生成里理由与改写各自发挥</td><td>单句分析固定三段结构（判定 / 依据 / 替代），判定与替代同源输出</td><td class="badge done">结构更稳</td></tr>
+      <tr><td>发音标注错、没有音素定位</td><td>只给总分，不给错在哪</td><td>准确/流利/完整/韵律四项 + 问题词；无音频时明确禁用而不是给假分</td><td class="badge done">已解决</td></tr>
+      <tr><td>一句话拖十分钟、评分苛刻</td><td>没有轮次边界，判定只看分数</td><td>7 轮硬上限 + 轮次闸门不变量；通过率区分「一次通过 / 提示后通过」</td><td class="badge done">已解决</td></tr>
+      <tr><td>脚本感、重复、不自适应</td><td>对话状态与目标覆盖脱节</td><td>目标覆盖账本驱动下一轮提问，未覆盖的点优先；流失败时说「没听清」而不是假装听懂</td><td class="badge done">明显改善</td></tr>
+      <tr><td>成长痕迹不全</td><td>只记录课程完成，不记录过程</td><td>已建 <code>userSceneProgress.completedSubSceneIds</code>，但 UI 仍读 mock</td><td class="badge gap">有数据无呈现</td></tr>
+      <tr><td>付费激进、自动续费</td><td>试听后就锁课</td><td>当前无付费墙、无自动续费</td><td class="badge done">现阶段优势</td></tr>
+      <tr><td>Bug、客服无响应</td><td>工程与服务体系</td><td>L0–L4 分层 + 边界检查 + 双 provider 单测，工程侧更可控</td><td class="badge p2">持续</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="gaps">
+  <h2>六、V3 之后仍然差什么</h2>
+  <div class="cols" style="margin-bottom:6px">
+    <div class="mini"><h4><span class="badge p0">P0</span> 复习沉淀</h4><p>新增 <code>review_item</code>（错句、音素问题、地道表达、来源课次），加一级「复习」入口。数据源 V3 已经在产出，只差落库与呈现。</p></div>
+    <div class="mini"><h4><span class="badge p0">P0</span> 首页真实化</h4><p>把 <code>mockUserProgress</code> 换成 <code>userSceneProgress</code> + 学习事件；首屏加「今天从这一课开始」的单按钮。</p></div>
+    <div class="mini"><h4><span class="badge p0">P0</span> 课前准备</h4><p>用 <code>triggerText / followUps / usageNote</code> 生成准备页；不改表，只加一个阶段与一个接口聚合。</p></div>
+  </div>
+  <div class="cols" style="margin-top:14px">
+    <div class="mini"><h4><span class="badge p1">P1</span> 设置页</h4><p>回复风格、难度、语速、字幕/翻译开关。难度与语速链路已在（069d359），缺 <code>/settings</code> 与持久化。</p></div>
+    <div class="mini"><h4><span class="badge p1">P1</span> 报告持久化</h4><p>复盘结果与单句分析写入会话记录，支持「上次这课我错在哪」。</p></div>
+    <div class="mini"><h4><span class="badge p1">P1</span> 主题页决策力</h4><p>主题页补完成度、顺序解锁与下一课推荐；<code>isUnlocked</code> 字段已就绪。</p></div>
+  </div>
+  <div class="cols" style="margin-top:14px">
+    <div class="mini"><h4><span class="badge p2">P2</span> 录音对比</h4><p>单句分析补「老师示范 / 我的录音」A/B 播放，对齐 TalkMe 最强的一处体验。</p></div>
+    <div class="mini"><h4><span class="badge p2">P2</span> 商业化</h4><p>试听锁课与订阅。建议等复习闭环成立后再上，否则会重演 TalkMe 的差评。</p></div>
+    <div class="mini"><h4><span class="badge p2">P2</span> 成长体系</h4><p>连胜、时长、发音趋势图；数据来自真实会话事件。</p></div>
+  </div>
+  <div class="callout" style="margin-top:20px"><strong>路线建议：</strong>先把「单句分析 → 复习条目 → 下次课命中」这条闭环打通，再谈首页改版与商业化。V3 已经把最难的部分（判定质量）做完了，剩下的都是把结果接住。</div>
+</section>
+
+<section id="code">
+  <h2>七、代码依据</h2>
+  <table>
+    <thead><tr><th style="width:46%">文件 / 接口</th><th>事实</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/lib/db/schema.ts</code></td><td>新增 <code>topics</code>（category/name/level/order）；<code>scenes.topicId</code>、<code>scenes.order</code>；新增 <code>userSceneProgress</code>（completedSubSceneIds / isUnlocked）；旧 <code>scene_tests</code> 已移除</td></tr>
+      <tr><td><code>src/app/scene/page.tsx</code></td><td>拉 <code>/api/topics?page&amp;pageSize&amp;category</code>，主题卡显示 level 与 sceneCount，点击进 <code>/topic/[id]</code></td></tr>
+      <tr><td><code>src/app/topic/[topicId]/page.tsx</code></td><td>服务端查主题 + 场景 + 子场景计数，生成 breadcrumb 与 nextSceneId</td></tr>
+      <tr><td><code>src/app/scene/[sceneId]/learn/[subSceneId]/page.tsx</code></td><td>四阶段 STAGES：逐句学习 / 练习题 / AI对话 / 复盘；页头预留 <code>#sub-scene-header-slot</code> 供目标清单 portal</td></tr>
+      <tr><td><code>AIDialogueStage.tsx</code></td><td>L4 编排：CoverageState 账本、DialogueSummary 表现分 + 一次通过率 + 提示后通过率、失败兜底台词</td></tr>
+      <tr><td><code>UtteranceAnalysisSheet.tsx</code>（691 行）</td><td>表达 / 发音双 tab；ScoreBar 分档；替代表达模块级去重；点读走 <code>useTeacherSpeech</code></td></tr>
+      <tr><td><code>ReviewStage.tsx</code></td><td>调 <code>/api/sub-scenes/[id]/review</code>，展示 issue/polish 与 betterExpression，可展开单句完整分析（含发音）</td></tr>
+      <tr><td><code>/api/utterance-analysis</code> · <code>/api/expression-alternatives</code></td><td>单句判定与按需生成地道表达</td></tr>
+      <tr><td><code>/api/speech/pronunciation-assessment</code></td><td>Azure Speech 音素级评测（准确度/流利度/完整度/韵律/问题词）</td></tr>
+      <tr><td><code>src/components/chat/*</code></td><td>L2 ChatBubble/AiMessage/UserMessage；L3 ChatSurface/InputDock/ConversationStage；消息单一真源 UiMessage</td></tr>
+      <tr><td><code>scripts/boundary-check.sh</code></td><td>禁止页面直接 new Audio / 消费 SSE / scrollIntoView / 调翻译；消息模型只允许两处定义</td></tr>
+      <tr><td>仍缺</td><td>无 <code>/review</code> 路由；无 <code>/settings</code>；首页/个人页仍用 <code>mockUserProgress</code>；「去复习」指向 <code>/phrase-library</code></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="gallery">
+  <h2>八、截图库</h2>
+  <h3>TalkMe（实机）</h3>
+  <div class="grid5">
+    <div class="shot" data-src="assets/talkme/home-plan.jpg" data-cap="TalkMe · 首页计划"><img src="assets/talkme/home-plan.jpg" alt="首页"><div class="cap">首页 · 计划与试听</div></div>
+    <div class="shot" data-src="assets/talkme/category-list.jpg" data-cap="TalkMe · 课程库分类"><img src="assets/talkme/category-list.jpg" alt="分类"><div class="cap">课程库 · 分类</div></div>
+    <div class="shot" data-src="assets/talkme/course-library.jpg" data-cap="TalkMe · 主题分组"><img src="assets/talkme/course-library.jpg" alt="课程库"><div class="cap">课程库 · 主题</div></div>
+    <div class="shot" data-src="assets/talkme/course-detail.jpg" data-cap="TalkMe · 课程详情"><img src="assets/talkme/course-detail.jpg" alt="详情"><div class="cap">课程详情 · 任务</div></div>
+    <div class="shot" data-src="assets/talkme/prep-entry.jpg" data-cap="TalkMe · 课前准备入口"><img src="assets/talkme/prep-entry.jpg" alt="准备入口"><div class="cap">课前准备入口</div></div>
+    <div class="shot" data-src="assets/talkme/prep-sentences.jpg" data-cap="TalkMe · 基础/进阶例句"><img src="assets/talkme/prep-sentences.jpg" alt="例句"><div class="cap">基础 / 进阶例句</div></div>
+    <div class="shot" data-src="assets/talkme/dialogue-feedback.jpg" data-cap="TalkMe · 对话中纠错"><img src="assets/talkme/dialogue-feedback.jpg" alt="对话"><div class="cap">对话中纠错</div></div>
+    <div class="shot" data-src="assets/talkme/grammar-tab.jpg" data-cap="TalkMe · 语法分析"><img src="assets/talkme/grammar-tab.jpg" alt="语法"><div class="cap">语法 tab</div></div>
+    <div class="shot" data-src="assets/talkme/pronunciation-tab.jpg" data-cap="TalkMe · 发音分析"><img src="assets/talkme/pronunciation-tab.jpg" alt="发音"><div class="cap">发音 tab · 音素</div></div>
+    <div class="shot" data-src="assets/talkme/review-tabs.jpg" data-cap="TalkMe · 复习页"><img src="assets/talkme/review-tabs.jpg" alt="复习"><div class="cap">复习 · 四栏</div></div>
+  </div>
+  <h3>语习集 V3（实机，390×844）</h3>
+  <div class="grid5">
+    <div class="shot" data-src="assets/ours-v3/home.png" data-cap="语习集 · 首页"><img src="assets/ours-v3/home.png" alt="首页"><div class="cap">首页</div></div>
+    <div class="shot" data-src="assets/ours-v3/scene-list.png" data-cap="语习集 · 主题列表"><img src="assets/ours-v3/scene-list.png" alt="主题"><div class="cap">主题列表</div></div>
+    <div class="shot" data-src="assets/ours-v3/topic-detail.png" data-cap="语习集 · 主题详情"><img src="assets/ours-v3/topic-detail.png" alt="主题详情"><div class="cap">主题详情</div></div>
+    <div class="shot" data-src="assets/ours-v3/scene-overview.png" data-cap="语习集 · 场景大纲"><img src="assets/ours-v3/scene-overview.png" alt="场景大纲"><div class="cap">场景大纲</div></div>
+    <div class="shot" data-src="assets/ours-v3/learn-stage1.png" data-cap="语习集 · 逐句学习"><img src="assets/ours-v3/learn-stage1.png" alt="逐句学习"><div class="cap">逐句学习</div></div>
+    <div class="shot" data-src="assets/ours-v3/practice-chat.png" data-cap="语习集 · 对话与单句判定"><img src="assets/ours-v3/practice-chat.png" alt="对话"><div class="cap">对话 · 单句判定</div></div>
+    <div class="shot" data-src="assets/ours-v3/utterance-analysis.png" data-cap="语习集 · 单句分析"><img src="assets/ours-v3/utterance-analysis.png" alt="单句分析"><div class="cap">单句分析</div></div>
+    <div class="shot" data-src="assets/ours-v3/profile.png" data-cap="语习集 · 我的"><img src="assets/ours-v3/profile.png" alt="我的"><div class="cap">我的</div></div>
+  </div>
+  <p class="note">点击任意截图可放大；放大后支持 ← → 切换、Esc 关闭。</p>
+</section>
+
+</main>
+<footer>语习集 · 竞品对比报告（V3 基线） · 2026-12-11 · 截图均来自本地实机运行，对话内容为真实模型返回</footer>
+
+<div class="lb" id="lb">
+  <span class="close" data-act="close">×</span>
+  <span class="nav prev" data-act="prev">‹</span>
+  <img id="lbImg" alt="">
+  <span class="nav next" data-act="next">›</span>
+  <div class="cap" id="lbCap"></div>
+</div>
+<script>
+(function(){
+  var items=[].slice.call(document.querySelectorAll('[data-src]'));
+  var lb=document.getElementById('lb'), img=document.getElementById('lbImg'), cap=document.getElementById('lbCap');
+  var idx=0;
+  function show(i){
+    if(!items.length) return;
+    idx=(i+items.length)%items.length;
+    var el=items[idx];
+    img.src=el.getAttribute('data-src');
+    img.alt=el.getAttribute('data-cap')||'';
+    cap.textContent=(el.getAttribute('data-cap')||'')+'  ('+(idx+1)+'/'+items.length+')';
+    lb.classList.add('on');
+  }
+  function hide(){lb.classList.remove('on');img.src='';}
+  items.forEach(function(el,i){el.addEventListener('click',function(){show(i);});});
+  lb.addEventListener('click',function(e){
+    var act=e.target.getAttribute&&e.target.getAttribute('data-act');
+    if(act==='close'||e.target===lb) hide();
+    else if(act==='prev') show(idx-1);
+    else if(act==='next') show(idx+1);
+  });
+  document.addEventListener('keydown',function(e){
+    if(!lb.classList.contains('on')) return;
+    if(e.key==='Escape') hide();
+    if(e.key==='ArrowLeft') show(idx-1);
+    if(e.key==='ArrowRight') show(idx+1);
+  });
+})();
+</script>
+</body>
+</html>
