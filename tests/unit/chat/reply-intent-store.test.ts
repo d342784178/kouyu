@@ -10,10 +10,21 @@ const REQUEST: ReplyIntentRequest = { aiText: 'Would you like a room?', history:
 
 function raw(tag = '是非问句'): RawReplyIntent {
   return {
+    aiTranslation: '您要订房吗？',
     summary: { tag, line: '他在等你确认。' },
     angles: [
-      { key: 'direct', title: '直接回答', hint: '正面答', examples: ['Yes, please.'] },
-      { key: 'confirm', title: '确认澄清', hint: '先确认', examples: ['Do you mean tonight?'] },
+      {
+        key: 'direct',
+        title: '直接回答',
+        hint: '正面答',
+        examples: [{ text: 'Yes, please.', translation: '好的，麻烦了。' }],
+      },
+      {
+        key: 'confirm',
+        title: '确认澄清',
+        hint: '先确认',
+        examples: [{ text: 'Do you mean tonight?', translation: '你是指今晚吗？' }],
+      },
     ],
   }
 }
@@ -59,6 +70,8 @@ describe('fail-closed：forget 后晚到的响应不写回（M3）', () => {
     store.forget(['m1'])
     const intent = await store.analyze('m1', REQUEST)
     expect(intent?.id).toBe('m1')
+    // 原文由 store 从请求体回填：页面不再单独传一份，否则译文可能与原句错配。
+    expect(intent?.sourceText).toBe(REQUEST.aiText)
     expect(store.get('m1')).not.toBeNull()
     expect(calls).toBe(1)
   })

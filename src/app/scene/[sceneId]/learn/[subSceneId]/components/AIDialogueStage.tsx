@@ -903,6 +903,20 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
               key={activeIntent.id}
               intent={activeIntent}
               onClose={() => setActiveIntentId(null)}
+              // 朗读走本页的 useVoicePractice（合成/互斥/播放都在 L1），
+              // 面板只上抛「读这一句」；发送复用 handleUserSubmit 的全部闸门。
+              onSpeak={(text, key) => void speak(text, key)}
+              onStopSpeak={stopSpeech}
+              speakingKey={playingId}
+              loadingKey={loadingId}
+              onSend={(text) => void handleUserSubmit(text)}
+              sendBlockedReason={
+                isComplete
+                  ? '本段对话已结束'
+                  : isProcessing
+                    ? '正在生成回复，稍后再发'
+                    : null
+              }
             />
           )}
         </AnimatePresence>

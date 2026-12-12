@@ -51,6 +51,7 @@ export default function ActiveChatView({
   onStartRecording,
   onStopRecording,
   onPlayAudio,
+  onStopAudio,
   onSendText,
   onStartVoiceCall,
   onSubmitEvaluation,
@@ -80,6 +81,19 @@ export default function ActiveChatView({
   const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
   /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
+
+  /**
+   * 意图面板里的「快速发送」何时禁用。
+   *
+   * 这两条不是界面口味，是页面既有的两条硬闸门（handleVoiceInput 的单飞与轮次上限）：
+   * 面板不显示原因、只把按钮灰掉，用户会当成按钮坏了；而放开让页面自己拒绝，
+   * 又是「点了没反应」——所以把原因搬到按钮上（title / aria-label）。
+   */
+  const intentSendBlockedReason = isRoundLimitReached
+    ? '本轮已达轮次上限'
+    : isGeneratingResponse
+      ? '正在生成回复，稍后再发'
+      : null
 
   const translation = useTranslation()
   /**
@@ -399,6 +413,14 @@ export default function ActiveChatView({
               intent={activeIntent}
               label={analysisContext?.aiRole}
               onClose={() => setActiveIntentId(null)}
+              // 朗读与发送都上抛给页面：speak 与「发送即开一轮」的语义都在 L1/L3，
+              // 面板自己拿不到也不该拿到（boundary-check.sh 对组件内播放实现判红）。
+              onSpeak={(text, key) => onPlayAudio([], text, key)}
+              onStopSpeak={onStopAudio}
+              speakingKey={playingMessageId}
+              loadingKey={loadingMessageId}
+              onSend={onSendText}
+              sendBlockedReason={intentSendBlockedReason}
             />
           ) : null}
         </>

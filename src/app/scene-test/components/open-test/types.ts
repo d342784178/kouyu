@@ -112,6 +112,13 @@ export interface ActiveChatViewProps extends ViewProps {
    * audioUrls 是流式朗读时已按序合成好的分段；为空时用 text 现合成。
    */
   onPlayAudio: (audioUrls: string[], text: string, messageId: string) => void
+  /**
+   * 停掉当前朗读。
+   *
+   * 意图面板的朗读按钮是 toggle：再点一次同一句必须是「停」，不是「重头再播一遍」。
+   * 停的实现在 L1（useVoicePractice.stop），页面只把它递进来。
+   */
+  onStopAudio?: () => void
   onSendText: (text: string) => void
   /** 打开语音通话 Overlay（P5）；不传则入口不渲染，半双工路径完全不变 */
   onStartVoiceCall?: () => void

@@ -13,7 +13,9 @@
  *   5 撤销 → 重说 → 新回复可正常打开面板（计数=2） / 6 角度组 ≥ 2 /
  *   7 练习页同构 / 8 移动端面板可被遮罩关闭（不被 tabbar 遮挡） /
  *   9 Esc 关闭并还原 body 滚动锁 / 10 多轮后请求体只带目标之前的历史、每条回复各一个入口 /
- *   11 先点 A（慢）再点 B（快）：A 晚到不顶掉 B / 12 剪贴板写入被拒时不亮「已复制」。
+ *   11 先点 A（慢）再点 B（快）：A 晚到不顶掉 B / 12 剪贴板写入被拒时不亮「已复制」 /
+ *   13 手风琴：同时只展开一个角度，默认展开第一个 / 14 下拉拖拽过阈值即关闭、不过阈值回弹 /
+ *   15 朗读按钮真的发起一次 TTS 合成 / 16 快速发送必须二次确认，确认后进入对话并关面板。
  *
  * 两处明确的覆盖边界（写在这里，避免被误读成漏测）：
  *   · fail-closed（forget 后晚到响应不写回）在浏览器层证不了——撤销后原 id 连按钮
@@ -81,13 +83,37 @@ const PRACTICE_REPLIES: Record<string, string> = {
   'Hot please': 'Great, one hot coffee.',
 }
 
-/** 意图分析的成功响应：结构照 RawReplyIntent，文案固定以便断言。 */
+/**
+ * 意图分析的成功响应：照**服务端出参**（route 已用 parseReplyIntent 回填 title/hint），
+ * 不是照模型原始出参 RawReplyIntent。两者差一个字段就是契约漂移：
+ * 少了 title/hint，面板的角度标题行会渲染成一行空白（只有箭头），
+ * 而 E2E 只断言 aria-expanded 时完全看不出来。
+ */
 const INTENT = {
+  aiTranslation: '您要热的还是冰的？',
   summary: { tag: '是非问句', line: '他在等你确认温度。潜台词是「我马上就能做」。' },
   angles: [
-    { key: 'direct', examples: ['Hot, please.'] },
-    { key: 'confirm', examples: ['Do you mean for here?', 'Sorry, hot or iced?'] },
-    { key: 'expand', examples: ['Hot, with oat milk if you have it.'] },
+    {
+      key: 'direct',
+      title: '直接回答',
+      hint: '正面给出对方要的信息，最快解开这个问题',
+      examples: [{ text: 'Hot, please.', translation: '热的，谢谢。' }],
+    },
+    {
+      key: 'confirm',
+      title: '确认澄清',
+      hint: '先复述确认对方要什么再答，指令含糊或没听清时用',
+      examples: [
+        { text: 'Do you mean for here?', translation: '你是指在这儿喝吗？' },
+        { text: 'Sorry, hot or iced?', translation: '抱歉，热的还是冰的？' },
+      ],
+    },
+    {
+      key: 'expand',
+      title: '补充展开',
+      hint: '在答案上多给一点，让对方有话可接',
+      examples: [{ text: 'Hot, with oat milk if you have it.', translation: '热的，有燕麦奶的话加燕麦奶。' }],
+    },
   ],
 }
 
@@ -307,6 +333,12 @@ test.describe('AI 回复意图分析（💡）', () => {
     await expect(page.getByTestId('reply-intent-sheet')).toBeVisible({ timeout: 8000 })
     await expect(page.getByTestId('reply-intent-summary')).toContainText('是非问句')
     await expect(page.getByTestId('reply-intent-summary')).toContainText('他在等你确认温度')
+    // 原句 + 中文译文都要在面板里：用户核对「译文准不准」必须有原句可对照。
+    const source = page.getByTestId('reply-intent-source')
+    await expect(source).toContainText('Sure! Would you like that hot or iced?')
+    await expect(page.getByTestId('reply-intent-source-zh')).toHaveText('您要热的还是冰的？')
+    // 例句的中文意思跟在英文下面（同一块可复制区域里，译文不可点）。
+    await expect(page.getByTestId('reply-intent-example-zh').first()).toHaveText('热的，谢谢。')
   })
 
   test('[2] 同一条点两次只发一次请求（第二次复用缓存）', async ({ page }) => {
@@ -413,7 +445,16 @@ test.describe('AI 回复意图分析（💡）', () => {
     // 只断言结构，不断言文案：文案是模型侧输出，会随 prompt 演进。
     const angles = page.getByTestId('reply-intent-angle')
     expect(await angles.count()).toBeGreaterThanOrEqual(2)
-    expect(await page.getByTestId('reply-intent-chip').count()).toBeGreaterThanOrEqual(2)
+    // 手风琴默认只展开第一个角度，所以「每组至少一句」要逐组展开才数得到；
+    // 直接数 chip 只能数到首组（v1.33 起，折叠态不在 DOM 里）。
+    const toggles = page.getByTestId('reply-intent-angle-toggle')
+    const total = await toggles.count()
+    let chips = 0
+    for (let i = 0; i < total; i += 1) {
+      await toggles.nth(i).click()
+      chips += await page.getByTestId('reply-intent-chip').count()
+    }
+    expect(chips).toBeGreaterThanOrEqual(2)
   })
 
   test('[7] 练习页同构：点 💡 也能开面板', async ({ page }) => {
@@ -579,4 +620,133 @@ test.describe('AI 回复意图分析（💡）', () => {
     // 1.5s 自清：反馈是瞬时的，不该永久挂在句子上。
     await expect(copiedHint).toHaveCount(0, { timeout: 4000 })
   })
+
+  test('[13] 手风琴：默认展开第一个角度，点开第二个时第一个收起', async ({ page }) => {
+    await mockLearnPage(page)
+    await page.route('**/api/reply-intent', intentHandler())
+    await enterAiDialogue(page)
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await intentTriggerOfLast(page).click()
+    await expect(page.getByTestId('reply-intent-sheet')).toBeVisible({ timeout: 8000 })
+
+    const toggles = page.getByTestId('reply-intent-angle-toggle')
+    // 默认展开第一个：不展开会让这一屏退化成四个标题，用户得先猜哪个是自己要的。
+    await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'false')
+    // 标题行必须有字：title 来自服务端回填，缺了会渲染成「只有箭头的一行空白」，
+    // 而 aria-expanded 断言对这种情况完全免疫——所以这里钉文案。
+    await expect(toggles.first()).toContainText('直接回答')
+    await expect(toggles.first()).toContainText('正面给出对方要的信息')
+    // 首组只有一句（INTENT.angles[0].examples 长度 1）。
+    expect(await page.getByTestId('reply-intent-chip').count()).toBe(1)
+    // 每句都带一行中文：展开一组就该有几句译文（折叠态不在 DOM 里）。
+    expect(await page.getByTestId('reply-intent-example-zh').count()).toBe(1)
+
+    await toggles.nth(1).click()
+    // 手风琴的判据不是「第二个开了」，而是「第一个同时关了」——两者都开就不是手风琴。
+    await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggles.first()).toHaveAttribute('aria-expanded', 'false')
+    // confirm 组有两句：折叠态不在 DOM 里，数量就是展开那组的句数。
+    expect(await page.getByTestId('reply-intent-chip').count()).toBe(2)
+
+    // 再点自己 = 收起（允许全收起：用户可能只想扫一眼标题）。
+    await toggles.nth(1).click()
+    await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'false')
+    expect(await page.getByTestId('reply-intent-chip').count()).toBe(0)
+  })
+
+  test('[14] 下拉拖拽：过阈值关闭，不过阈值回弹且面板仍在', async ({ page }) => {
+    await mockLearnPage(page)
+    await page.route('**/api/reply-intent', intentHandler())
+    await enterAiDialogue(page)
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await intentTriggerOfLast(page).click()
+    const sheet = page.getByTestId('reply-intent-sheet')
+    await expect(sheet).toBeVisible({ timeout: 8000 })
+
+    // 只画一根拖拽条、拉下去却什么都不发生，比不画更糟——这条用例钉的是「真的能拉」。
+    const drag = page.getByTestId('reply-intent-drag')
+    const box = (await drag.boundingBox())!
+    const startX = box.x + box.width / 2
+    const startY = box.y + box.height / 2
+
+    // 小位移（20px，且慢）必须回弹：否则轻轻一碰就关，面板根本读不完。
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX, startY + 20, { steps: 6 })
+    await page.waitForTimeout(120)
+    await page.mouse.up()
+    await expect(sheet).toBeVisible()
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden')
+
+    // 过阈值（120px）松手即关闭。
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX, startY + 120, { steps: 10 })
+    await page.mouse.up()
+    await expect(sheet).toHaveCount(0)
+  })
+
+  test('[15] 朗读按钮：点击真的发起一次 TTS 合成', async ({ page }) => {
+    // 「点了有没有声音」在无头浏览器里证不了（音频设备不存在），但「有没有去合成」证得了，
+    // 而那正是这条按钮最容易坏的一环：回调没接上时按钮亮着、一个请求都不发。
+    const log = trackRequests(page)
+    await mockLearnPage(page)
+    await page.route('**/api/reply-intent', intentHandler())
+    await enterAiDialogue(page)
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await intentTriggerOfLast(page).click()
+    await expect(page.getByTestId('reply-intent-sheet')).toBeVisible({ timeout: 8000 })
+
+    const speakBtn = page.getByTestId('reply-intent-speak').first()
+    await expect(speakBtn).toBeVisible()
+    // 基线不能写死 0：开场白与流式朗读本身就会打这个接口（实测点击前已有 5 次）。
+    // 要证的是「这一次点击带来了新的一次合成」，所以比较增量。
+    const before = countOf(log, '/api/open-test/speech')
+    await speakBtn.click()
+    await expect
+      .poll(() => countOf(log, '/api/open-test/speech'), { timeout: 8000 })
+      .toBeGreaterThan(before)
+  })
+
+  test('[16] 快速发送：必须二次确认，确认后进入对话并关闭面板', async ({ page }) => {
+    const log = trackRequests(page)
+    await mockLearnPage(page)
+    await page.route('**/api/reply-intent', intentHandler())
+    await enterAiDialogue(page)
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+    await intentTriggerOfLast(page).click()
+    const sheet = page.getByTestId('reply-intent-sheet')
+    await expect(sheet).toBeVisible({ timeout: 8000 })
+
+    // 基线不能写死 0：第一轮用户发言本身已经打过一次 /ai-dialogue。
+    const turnsBefore = countOf(log, '/ai-dialogue')
+    const sendBtn = page.getByTestId('reply-intent-send').first()
+    await sendBtn.click()
+    const dialog = page.getByTestId('reply-intent-send-dialog')
+    await expect(dialog).toBeVisible()
+    // 确认层里必须能看见将要发出的原句：只写「发送这句话？」等于让用户盲签。
+    await expect(dialog).toContainText('Hot, please.')
+
+    // 取消：什么都不发，面板仍在（一次误触不该丢一句话）。
+    await page.getByTestId('reply-intent-send-cancel').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(sheet).toBeVisible()
+    expect(countOf(log, '/ai-dialogue')).toBe(turnsBefore)
+
+    // 确认：这句话成为用户发言，面板收起（接下来要看的是 AI 怎么回）。
+    await sendBtn.click()
+    await page.getByTestId('reply-intent-send-confirm').click()
+    await expect(sheet).toHaveCount(0)
+    await expect(page.getByText('Hot, please.')).toBeVisible({ timeout: 8000 })
+    // AI 对话页走的是 /ai-dialogue（/open-test/continue 是自主练习页的端点）。
+    await expect
+      .poll(() => countOf(log, '/ai-dialogue'), { timeout: 8000 })
+      .toBeGreaterThanOrEqual(1)
+  })
 })
+

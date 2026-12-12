@@ -114,7 +114,9 @@ export function createReplyIntentStore(
         const raw = await request(requestPayload)
         // 代号变了 = 这次请求已被撤销或被更新的请求接管：结果不写回、也不返回。
         if (epoch.get(messageId) !== myEpoch) return null
-        const intent: ReplyIntent = { id: messageId, ...raw }
+        // 原文从请求体回填，不从页面再传一份：译文是模型对**这段文字**产的，
+        // 两处各取一次就会出现「原句是 A、译文在说 B」的错配。
+        const intent: ReplyIntent = { id: messageId, sourceText: requestPayload.aiText, ...raw }
         cache.set(messageId, intent)
         return intent
       } catch (err) {

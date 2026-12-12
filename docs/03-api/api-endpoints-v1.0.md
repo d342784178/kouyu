@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.10
+> 版本: v2.11
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -764,21 +764,37 @@ interface ReplyIntentRequest {
 
 ```json
 {
+  "aiTranslation": "您要热的还是冰的？",
   "summary": { "tag": "是非问句", "line": "他在等你确认温度。潜台词是「我马上就能做」。" },
   "angles": [
-    { "key": "direct", "title": "直接回答", "hint": "正面给出对方要的信息", "examples": ["Hot, please."] },
-    { "key": "confirm", "title": "确认澄清", "hint": "先复述确认再答", "examples": ["Sorry, hot or iced?", "Do you mean for here?"] },
-    { "key": "expand", "title": "补充展开", "hint": "在答案上多给一点", "examples": ["Hot, with oat milk if you have it."] }
+    {
+      "key": "direct", "title": "直接回答", "hint": "正面给出对方要的信息",
+      "examples": [{ "text": "Hot, please.", "translation": "热的，谢谢。" }]
+    },
+    {
+      "key": "confirm", "title": "确认澄清", "hint": "先复述确认再答",
+      "examples": [
+        { "text": "Sorry, hot or iced?", "translation": "抱歉，热的还是冰的？" },
+        { "text": "Do you mean for here?", "translation": "你是指在这儿喝吗？" }
+      ]
+    },
+    {
+      "key": "expand", "title": "补充展开", "hint": "在答案上多给一点",
+      "examples": [{ "text": "Hot, with oat milk if you have it.", "translation": "热的，有燕麦奶的话加燕麦奶。" }]
+    }
   ]
 }
 ```
 
 - `summary.tag`：意图类型标签（如「是非问句」「要信息」，服务端截到 40 字符）；`summary.line`：他在等什么 + 一句潜台词，中文（截到 200 字符）。长度上限在服务端解析层做，防止模型偶发长篇把面板撑开。
-- `angles[].key` 只取四个固定值 `direct | confirm | expand | followup`，**模型只产 `examples`**（2–3 句可直接说出口的英文）。未知 key 在解析时丢弃。
+- `aiTranslation`：被分析那句 AI 回复的中文意思（服务端截到 300 字符）。**缺失不算失败**（返回空串），与 `summary` 缺失不同——后者是核心结论没了。原句本身由客户端 store 从请求体回填为 `ReplyIntent.sourceText`，与 `aiTranslation` 配对使用：译文是对**这段文字**的翻译，两处各取一次就会出现「原句是 A、译文在说 B」。
+- `angles[].key` 只取四个固定值 `direct | confirm | expand | followup`，**模型只产 `examples`**。未知 key 在解析时丢弃。
+- `angles[].examples[]` 是 `{ text, translation }`：`text` 是可直接说出口的英文，`translation` 是这句的中文意思（服务端截到 120 字符）。译文与英文**同源产出**（同一次 LLM 调用），不事后调 `/api/translate`——这些英文是模型刚生成的，除了它自己没人知道想表达什么；事后翻译既多一次往返、又多一套缓存，还会在「策略意图」与「字面意思」之间错位。
+- `examples[]` 元素也接受**纯字符串**（旧形状）：解析时归一为 `{ text, translation: '' }`，句子仍可复制/朗读/发送，只是少一行中文。`translation` 为空串时面板不渲染那一行，不占位、不显示「（无）」。
 - `angles[].title` / `angles[].hint`：**响应里就带着**，由服务端解析层用 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）按 key 回填，不是客户端面板现查表。这样"模型产什么、界面显示什么"只有一份真源，面板拿到数据直接渲染。
 
   回填发生在 **L0 `parseReplyIntent`**（`src/lib/chat/reply-intent.ts:184-185`）：服务端 route 与客户端解析走的是同一个函数，所以两侧规则天然一致、再跑一遍是幂等的。
-- 响应**不带 id**：消息 id 由客户端在 store 里回填（`RawReplyIntent → ReplyIntent`）。
+- 响应**不带 id 与原文**：消息 id 与 `sourceText` 都由客户端 store 回填（`RawReplyIntent → ReplyIntent`），`sourceText` 取自同一请求的 `aiText`。
 
 #### 闸门与错误响应
 
@@ -794,7 +810,7 @@ interface ReplyIntentRequest {
 
 #### 生成参数
 
-`callLLMForScene('dialogue-generation', messages, 0.4, 900)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **900**（GLM 非推理模型，全为 content 预算，JSON 实测 300–500 token）。
+`callLLMForScene('dialogue-generation', messages, 0.4, 1400)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **1400**（GLM 非推理模型，全为 content 预算）。v2.11 起由 900 提到 1400：双语之后每句多一个中文 `translation`，实测 600–900 token，900 会在中段截断——表现是「最后一组缺 examples」而不是报错，很难看出是预算不够。
 
 ---
 
@@ -1286,6 +1302,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.11 | 2026-12-12 | `POST /api/reply-intent` 双语化：① 响应新增 `aiTranslation`（被分析原句的中文意思，缺失不算失败、截 300 字符）；② `angles[].examples[]` 由 `string[]` 改为 `{ text, translation }[]`（译文与英文同源产出，不事后调 `/api/translate`，截 120 字符），同时保留对纯字符串旧形状的兼容归一；③ 明确 `sourceText` 由客户端 store 从请求体 `aiText` 回填、与 `aiTranslation` 配对，避免原句与译文错配；④ `maxTokens` 900 → 1400（双语后实测 600–900 token，900 会在中段截断成「最后一组缺 examples」而不是报错） | AI |
 | v2.10 | 2026-12-12 | `POST /api/reply-intent` 契约细化：① 补服务端长度兜底（`MAX_HISTORY = 20` 条、`MAX_CONTENT = 2000` 字符，保留首条 + 末尾 19 条），并说明它是防打爆上下文、不是第二个截断策略；② 响应示例补 `angles[].title` / `angles[].hint`——由服务端解析层按 key 用 `ANGLE_LABEL` 回填，面板只读数据、不再现查表（消除 title/hint 双真源）；③ 三个错误响应补机器可读 `code`（`EMPTY_AI_TEXT` / `UNPARSABLE_MODEL_OUTPUT` / `INTERNAL_ERROR`）；④ 补 `summary.tag` 40 字符、`summary.line` 200 字符上限与异常日志留痕要求 | AI |
 | v2.9 | 2026-12-11 | 新增 `POST /api/reply-intent`：分析 AI 回复的提问意图并给多角度回复建议（`summary.tag/line` + `angles[].key/examples`，四个固定角度键由客户端回填中文标题）。明确三条契约：① 历史窗口由客户端 L0 截好后送来、服务端不重截；② 响应不带 id，消息 id 由客户端回填；③ summary 为空或有效角度不足 2 个一律 502，不得 200 空壳 | AI |
 | v2.8 | 2026-12-11 | 记「撤销上一轮并重新生成」的协议结论：**纯客户端能力，不新增任何接口**；`open-test/continue` 与 `sub-scenes/.../ai-dialogue` 的请求/响应字段、错误码一律不变，撤销后重发只是用新的消息 id 与撤销后的历史重新组一次同样的请求（`round`/`turnCount` 由剩余轮次重算）。客户端失败语义同样不变：`regenerate` 不发错误气泡，仅回填原话 | AI |

@@ -887,6 +887,8 @@ export default function ChatPage() {
               onStartRecording={startRecording}
               onStopRecording={stopRecording}
               onPlayAudio={playAudio}
+              // 意图面板的朗读是 toggle：再点同一句要能停。停的实现在 L1，页面只递进去。
+              onStopAudio={stopSpeech}
               onSendText={handleVoiceInput}
               onStartVoiceCall={VOICE_CALL_ENABLED ? handleStartVoiceCall : undefined}
               onSubmitEvaluation={endTest}

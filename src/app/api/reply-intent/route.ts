@@ -86,8 +86,10 @@ export async function POST(request: NextRequest) {
     ]
 
     // 0.4：这是"从固定策略里选"的收敛任务，不是发散创作；0.7 会让角度互相串味。
-    // 900：GLM 非推理模型，maxTokens 全是 content 预算，JSON 实测 300-500 token。
-    const result = await callLLMForScene('dialogue-generation', messages, 0.4, 900)
+    // 1400：GLM 非推理模型，maxTokens 全是 content 预算。双语之后每句多一个中文
+    // translation（约 3 组 × 2-3 句 × 20 字），实测 600-900 token——900 会在
+    // 中段截断，表现是「最后一组缺 examples」而不是报错，很难看出是预算不够。
+    const result = await callLLMForScene('dialogue-generation', messages, 0.4, 1400)
     const parsed = parseReplyIntent(result.content)
 
     if (!parsed) {

@@ -11,11 +11,21 @@ import {
 } from '@/lib/chat/reply-intent'
 
 const VALID = {
+  aiTranslation: '您要订房吗？',
   summary: { tag: '是非问句', line: '他在等你确认要不要订房。潜台词：先探你的意向。' },
   angles: [
-    { key: 'direct', examples: ["Yes, I'd like to book a room.", "That's exactly what I need."] },
-    { key: 'confirm', examples: ["Do you mean a room for tonight?"] },
-    { key: 'expand', examples: ["Yes, a single room for two nights, please."] },
+    {
+      key: 'direct',
+      examples: [
+        { text: "Yes, I'd like to book a room.", translation: '是的，我想订一间房。' },
+        { text: "That's exactly what I need.", translation: '这正是我需要的。' },
+      ],
+    },
+    { key: 'confirm', examples: [{ text: 'Do you mean a room for tonight?', translation: '你是指今晚的房间吗？' }] },
+    {
+      key: 'expand',
+      examples: [{ text: 'Yes, a single room for two nights, please.', translation: '是的，单人间住两晚。' }],
+    },
   ],
 }
 
@@ -68,16 +78,54 @@ describe('parseReplyIntent 解析闸门', () => {
     expect(parseReplyIntent(JSON.stringify(bad))).toBeNull()
   })
 
-  it('examples 截断到 3 句、剔除空串', () => {
+  it('examples 截断到 3 句、剔除空句', () => {
     const many = {
       ...VALID,
       angles: [
-        { key: 'direct', examples: [' one ', '', 'two', 'three', 'four'] },
-        { key: 'confirm', examples: ['ok?'] },
+        {
+          key: 'direct',
+          examples: [
+            { text: ' one ', translation: ' 一 ' },
+            { text: '  ', translation: '空句被剔除' },
+            { text: 'two' },
+            { text: 'three' },
+            { text: 'four' },
+          ],
+        },
+        { key: 'confirm', examples: [{ text: 'ok?' }] },
       ],
     }
     const parsed = parseReplyIntent(JSON.stringify(many))
-    expect(parsed!.angles[0].examples).toEqual(['one', 'two', 'three'])
+    expect(parsed!.angles[0].examples).toEqual([
+      { text: 'one', translation: '一' },
+      // 缺 translation 的句子保留、译文留空：能复制能朗读，只是少一行中文。
+      { text: 'two', translation: '' },
+      { text: 'three', translation: '' },
+    ])
+  })
+
+  it('旧形状（examples 是纯字符串）仍可用，译文留空', () => {
+    const legacy = {
+      ...VALID,
+      angles: [
+        { key: 'direct', examples: ['Yes, please.'] },
+        { key: 'confirm', examples: ['Tonight?'] },
+      ],
+    }
+    const parsed = parseReplyIntent(JSON.stringify(legacy))
+    expect(parsed!.angles[0].examples).toEqual([{ text: 'Yes, please.', translation: '' }])
+  })
+
+  it('aiTranslation 缺失不算失败（摘要与建议仍完整）', () => {
+    const noTranslation = { ...VALID, aiTranslation: undefined }
+    const parsed = parseReplyIntent(JSON.stringify(noTranslation))
+    expect(parsed).not.toBeNull()
+    expect(parsed!.aiTranslation).toBe('')
+  })
+
+  it('aiTranslation 超长被截断', () => {
+    const long = { ...VALID, aiTranslation: '译'.repeat(500) }
+    expect(parseReplyIntent(JSON.stringify(long))!.aiTranslation).toHaveLength(300)
   })
 
   it('summary 空白 → null', () => {
@@ -115,5 +163,8 @@ describe('prompt 构建', () => {
     expect(shape).toContain('"key": "expand"')
     expect(shape).toContain('"key": "followup"')
     expect(shape).toContain('选 3 个')
+    // 两句都要中文：只写 text 时面板会退化成「一串英文 + 一行空白」。
+    expect(shape).toContain('"translation"')
+    expect(shape).toContain('"aiTranslation"')
   })
 })

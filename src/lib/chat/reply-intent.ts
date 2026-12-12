@@ -18,14 +18,28 @@ import {
 
 export type ReplyAngleKey = 'direct' | 'confirm' | 'expand' | 'followup'
 
+/**
+ * 一句建议：英文原句 + 它的中文意思。
+ *
+ * 译文必须与句子同源产出（同一次 LLM 调用），不能事后调 /api/translate：
+ * 这些英文是模型刚刚生成的，除了它自己没人知道这句想表达什么；
+ * 事后翻译既多一次往返、又多一套缓存，还会在「策略意图」与「字面意思」之间错位。
+ */
+export interface ReplyExample {
+  /** 可直接说出口的英文 */
+  text: string
+  /** 这句英文的中文意思；模型漏给时为空串（句子仍保留，理由见 parseReplyIntent） */
+  translation: string
+}
+
 export interface ReplyAngle {
   key: ReplyAngleKey
   /** 中文策略名（来自 ANGLE_LABEL，模型不产） */
   title: string
   /** 中文一句话：这策略干什么、何时用 */
   hint: string
-  /** 2–3 句可直接说出口的英文 */
-  examples: string[]
+  /** 2–3 句可直接说出口的英文，每句带中文意思 */
+  examples: ReplyExample[]
 }
 
 export interface ReplyIntentSummary {
@@ -38,12 +52,27 @@ export interface ReplyIntentSummary {
 export interface ReplyIntent {
   /** 消息 id（客户端回填，模型不产出） */
   id: string
+  /**
+   * 被分析的那句 AI 回复原文（客户端回填，模型不产出）。
+   *
+   * 与 aiTranslation 配对出现：译文是对**这段文字**的翻译，两者分开取用就会出现
+   * 「原句是 A、译文在说 B」。面板要把原句摆出来，用户才能核对译文准不准。
+   */
+  sourceText: string
+  /**
+   * 被分析的那句 AI 回复的中文翻译；模型漏给时为空串（面板不渲染这一块）。
+   *
+   * 与 summary 并列而非嵌进 summary：它描述的是**原句本身**，
+   * summary 是对原句的解读（他在等什么）。混在一起后，将来做
+   * 「原句 / 解读」分别折叠时就得从一句话里再拆开。
+   */
+  aiTranslation: string
   summary: ReplyIntentSummary
   angles: ReplyAngle[]
 }
 
-/** 模型产出的原始形状：没有 id，回填发生在客户端 store。 */
-export type RawReplyIntent = Omit<ReplyIntent, 'id'>
+/** 模型产出的原始形状：没有 id 与原文，两者都由客户端 store 从请求体回填。 */
+export type RawReplyIntent = Omit<ReplyIntent, 'id' | 'sourceText'>
 
 /** 请求体：历史已在 L0 截好（调用方传全量会话，窗口在组装时统一施加）。 */
 export interface ReplyIntentRequest {
@@ -86,13 +115,16 @@ export function buildReplyIntentSystemPrompt(context: DialogueContext): string {
         ? '学习者水平 hard：建议要语域得体、接近母语者的自然表达。'
         : '',
     '',
-    '请产出两层：',
+    '请产出三层：',
+    '0) aiTranslation：把「AI 刚才说」那一句原句译成自然中文（一句话，不要逐词直译，',
+    '   不要加解释或括号补充）。',
     '1) summary 意图摘要：',
     '   tag 是这条回复的句型/意图标签（中文，10 字以内，如「是非问句」「要信息」）；',
     '   line 用两段话说清：先说他在等什么，再一句话点破潜台词，中间用句号隔开',
     '   （中文，60 字以内）。直接写内容，不要输出任何方括号、占位符或标签，不要重复 tag。',
     '2) angles 回复建议：从 direct / confirm / expand / followup 四个角度里选 3 个，',
-    '   每组 2-3 句学习者能直接说出口的英文。',
+    '   每组 2-3 句学习者能直接说出口的英文，每句都配一句它的中文意思（translation）。',
+    '   translation 说这句英文在实际语境里表达什么，不是逐词直译；不要写成「这句话的意思是…」。',
     '硬要求：',
     '- 四个角度是策略差异不是措辞差异：三组若是同一句话的同义改写即为失败。',
     '- 英文句必须保留这条回复与历史里出现的事实（名字、日期、房型、航班号等），绝不编造。',
@@ -104,15 +136,16 @@ export function buildReplyIntentSystemPrompt(context: DialogueContext): string {
 export function buildReplyIntentJsonShape(): string {
   return [
     '{',
+    '  "aiTranslation": "AI 刚才那句原句的中文意思（中文，一句话）",',
     '  "summary": {',
     '    "tag": "句型/意图标签（中文，10字以内）",',
     '    "line": "他在等什么 + 潜台词（中文，60字以内）"',
     '  },',
     '  "angles": [',
-    '    { "key": "direct", "examples": ["英文句1", "英文句2"] },',
-    '    { "key": "confirm", "examples": ["英文句1", "英文句2"] },',
-    '    { "key": "expand", "examples": ["英文句1", "英文句2"] },',
-    '    { "key": "followup", "examples": ["英文句1", "英文句2"] }',
+    '    { "key": "direct", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "confirm", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "expand", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "followup", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] }',
     '  ]',
     '}',
     'key 只能是 direct / confirm / expand / followup，从中选 3 个；每组 examples 给 2-3 句英文。',
@@ -144,13 +177,40 @@ interface ParsedAngle {
   examples?: unknown
 }
 
+/** 模型可能把一句写成字符串（旧形状）或 { text, translation }（新形状），两种都收。 */
+function parseExample(item: unknown): ReplyExample | null {
+  if (typeof item === 'string') {
+    const text = item.trim()
+    // 纯字符串没有译文：句子仍然可用（能复制、能朗读、能发送），
+    // 只是少一行中文——比整组丢掉好。
+    return text ? { text, translation: '' } : null
+  }
+  if (!item || typeof item !== 'object') return null
+  const { text, translation } = item as { text?: unknown; translation?: unknown }
+  if (typeof text !== 'string') return null
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  return {
+    text: trimmed,
+    translation: typeof translation === 'string' ? translation.trim().slice(0, 120) : '',
+  }
+}
+
 /**
  * 解析模型返回。失败一律返回 null（服务端转 502）：
  * 解析不出结构时绝不能兜底造一个空摘要——那会把"没分析出来"伪装成"他什么都没等"。
  */
 export function parseReplyIntent(raw: string): RawReplyIntent | null {
-  const parsed = extractJsonObject<{ summary?: unknown; angles?: unknown }>(raw, 'summary')
+  const parsed = extractJsonObject<{ aiTranslation?: unknown; summary?: unknown; angles?: unknown }>(
+    raw,
+    'summary',
+  )
   if (!parsed) return null
+
+  // 原句译文缺失不算失败：摘要与建议本身仍然完整，缺一块中文不该让整次分析作废
+  // （与 summary 缺失不同——那是核心结论没了）。
+  const aiTranslation =
+    typeof parsed.aiTranslation === 'string' ? parsed.aiTranslation.trim().slice(0, 300) : ''
 
   const summaryRaw = parsed.summary
   if (!summaryRaw || typeof summaryRaw !== 'object') return null
@@ -171,11 +231,11 @@ export function parseReplyIntent(raw: string): RawReplyIntent | null {
     const { key, examples } = item as ParsedAngle
     if (typeof key !== 'string' || !ANGLE_KEYS.includes(key as ReplyAngleKey)) continue
     if (!Array.isArray(examples)) continue
-    const sentences = examples
-      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      .map((s) => s.trim())
+    const parsedExamples = examples
+      .map(parseExample)
+      .filter((s): s is ReplyExample => s !== null)
       .slice(0, 3)
-    if (sentences.length === 0) continue
+    if (parsedExamples.length === 0) continue
     const angleKey = key as ReplyAngleKey
     if (seen.has(angleKey)) continue
     seen.add(angleKey)
@@ -183,13 +243,13 @@ export function parseReplyIntent(raw: string): RawReplyIntent | null {
       key: angleKey,
       title: ANGLE_LABEL[angleKey].title,
       hint: ANGLE_LABEL[angleKey].hint,
-      examples: sentences,
+      examples: parsedExamples,
     })
   }
 
   // 角度少于 2 视为失败：只给一组建议等于没给选择，宁可让用户重试（评审 Q2 认可严格闸门）。
   if (angles.length < 2) return null
-  return { summary: { tag: trimmedTag, line: trimmedLine }, angles }
+  return { aiTranslation, summary: { tag: trimmedTag, line: trimmedLine }, angles }
 }
 
 /**
