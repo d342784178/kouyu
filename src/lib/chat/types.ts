@@ -25,6 +25,14 @@ import type { ConversationMessage } from '@/lib/scene-learning/conversation/conv
 export type MessageTone = 'default' | 'hint' | 'goal'
 
 /**
+ * 消息动作的四值态。
+ *
+ * 由上层（useMessageActions / 页面）算好再传给语义组件：L2 只负责画，
+ * 不判断"有没有结论、是不是失败"——否则两页各算一份，按钮状态会漂移。
+ */
+export type AnalysisState = 'idle' | 'requesting' | 'ready' | 'failed'
+
+/**
  * 界面层的唯一消息模型。
  *
  * 只保留"渲染一条消息"真正需要的字段：文本、音频、录音、分析、分析中状态。

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Pause, Volume2 } from 'lucide-react'
 import { ChatBubble } from '@/components/chat/ChatBubble'
-import type { UiMessage } from '@/lib/chat/types'
+import type { AnalysisState, UiMessage } from '@/lib/chat/types'
 import MessageAction from '@/components/chat/MessageAction'
 
 /**
@@ -23,8 +23,8 @@ import MessageAction from '@/components/chat/MessageAction'
  * 播放实现由页面注入（speech-player），组件只表达"现在是不是在播"。
  */
 
-/** 分析动作的四种已算好的状态。 */
-export type AnalysisState = 'idle' | 'requesting' | 'ready' | 'failed'
+/** 分析动作的四种状态定义在 L0（页面与动作控制器共用），这里只做语义层导出。 */
+export type { AnalysisState } from '@/lib/chat/types'
 
 export interface UserMessageProps {
   message: UiMessage

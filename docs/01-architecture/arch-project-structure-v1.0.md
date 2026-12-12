@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.1  
-> 最后更新: 2026-12-11  
+> 版本: v3.2  
+> 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -138,13 +138,16 @@ kouyu/
 | chat/useChatStreamTurn.ts | 单轮流式回合（一轮一条流、卸载必 abort、只 delta 无 done 视为失败） | `chat/useChatStreamTurn.ts` |
 | chat/useTurnAnalysis.ts | 单句分析编排（`decideAnalysis` 幂等闸门 + inflight 去重 + 失败不写回） | `chat/useTurnAnalysis.ts` |
 | chat/useMessageReplay.ts | 重听来源选择：`audioUrls` → `audioUrl` → `text`（空数组表示现合成） | `chat/useMessageReplay.ts` |
-| chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存） | `chat/useTranslation.ts` |
+| chat/message-resource.ts | 消息级异步资源的通用宿主（按 id 缓存 / 在途去重 / 失败不写缓存 / epoch 作废 / `forget` 摘在途）；不依赖 React，时序可在 node 单测钉住 | `chat/message-resource.ts` |
+| chat/translation-store.ts | 翻译状态机（建立在 `message-resource` 上，另维护 `shown` 可见集合；收起不删缓存） | `chat/translation-store.ts` |
+| chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存）；只做 store 的 React 绑定 | `chat/useTranslation.ts` |
+| chat/useMessageActions.ts | 一条消息的动作控制器（翻译 / 💡 意图 / 句子分析 / 听录音）：面板选择 + 最后一次点击守卫 + 失败态 + 消息移除自动 `forget`；消息真源仍在页面 | `chat/useMessageActions.ts` |
 | chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；deps 变化 + `ResizeObserver` 内容变高两条触发；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
 | chat/draft-reveal.ts | 草稿出字与切分的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏）、`composeDraft`（已定稿句 + 半句 → `{ text, confirmedChars }`）、`splitDraftTail`（有定稿长度精确切、保护代理对；无信号退回启发式） | `chat/draft-reveal.ts` |
 | chat/useDraftReveal.ts | 草稿出字节奏（rAF + 帧预算 + 后台 flush + reduce-motion；组件只拿 `string`） | `chat/useDraftReveal.ts` |
 | chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
 | chat/reply-intent.ts | 意图分析 L0：`buildReplyIntentRequest`（target 非 assistant/空内容 → null，历史窗口在此截）+ `parseReplyIntent`（summary 空或角度 <2 → null，未知 key 丢弃）+ `ANGLE_LABEL` 四键中文标题 | `chat/reply-intent.ts` |
-| chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent` | `chat/useReplyIntent.ts` |
+| chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent`；v1.33 起 store 是 `message-resource` 的薄包装 | `chat/useReplyIntent.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
@@ -424,6 +427,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.2 | 2026-12-12 | 架构优化第一阶段的新文件入索引：`chat/message-resource.ts`（L0 消息级异步资源宿主）、`chat/translation-store.ts`（L0 翻译状态机）、`chat/useMessageActions.ts`（L1 消息动作控制器）；`useTranslation` / `useReplyIntent` 两条改为「绑定 / 薄包装」描述；对应单测在 `tests/unit/chat/`（新增 `message-resource.test.ts`、`translation-store.test.ts`）。目录结构无变化 | AI |
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
 | v3.1 | 2026-12-11 | 新增 AI 回复「意图分析」能力文件：`components/chat/ReplyIntentSheet.tsx`（L2 抽屉）、`lib/chat/reply-intent.ts`（L0 请求组装/解析闸门/四角度标签）、`lib/chat/useReplyIntent.ts`（L1 缓存与在途去重）、`api/reply-intent/route.ts`（新路由）；`components/` 表补 ReplyIntentSheet 行、`AiMessage / UserMessage` 职责补 💡 入口；目录树两处注释同步；无新增目录 | AI |
 | v3.0 | 2026-12-11 | 交互简化带来的索引修正：`chat/useUndoToast.ts` 不再是「快照 + 5 秒寿命 + 直接重新生成」，只负责按删除轮数出文案并 4 秒收起；`conversation-store.ts` 的 `peekLastTurn / removeLastTurn` 已删除，`removeFromTurn` 是唯一截断入口（末轮 = `removeFromTurn(round)`）| AI |
