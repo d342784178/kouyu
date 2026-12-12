@@ -138,6 +138,7 @@ kouyu/
 | chat/useChatStreamTurn.ts | 单轮流式回合（一轮一条流、卸载必 abort、只 delta 无 done 视为失败） | `chat/useChatStreamTurn.ts` |
 | chat/useTurnAnalysis.ts | 单句分析编排（`decideAnalysis` 幂等闸门 + inflight 去重 + 失败不写回） | `chat/useTurnAnalysis.ts` |
 | chat/useMessageReplay.ts | 重听来源选择：`audioUrls` → `audioUrl` → `text`（空数组表示现合成） | `chat/useMessageReplay.ts` |
+| chat/message-session.ts | 会话内核（L0）：消息序列 + 轮次（round ≡ 用户发言条数）+ `appendUser/appendAssistant/patch/removeFromTurn`；消息形状是泛型 `M`，不依赖 React；`conversation-store` 是其 content 模型特化，AI 对话页直接用 `UiMessage` 建会话 | `chat/message-session.ts` |
 | chat/message-resource.ts | 消息级异步资源的通用宿主（按 id 缓存 / 在途去重 / 失败不写缓存 / epoch 作废 / `forget` 摘在途）；不依赖 React，时序可在 node 单测钉住 | `chat/message-resource.ts` |
 | chat/translation-store.ts | 翻译状态机（建立在 `message-resource` 上，另维护 `shown` 可见集合；收起不删缓存） | `chat/translation-store.ts` |
 | chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存）；只做 store 的 React 绑定 | `chat/useTranslation.ts` |
@@ -427,6 +428,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.3 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：新增 `chat/message-session.ts`（L0 通用会话内核），`conversation-store.ts` 降为其 content 特化（对外 API 不变）；AI 对话页改为直接用 `UiMessage` 建会话并删除 `messagesRef`。对应单测 `tests/unit/chat/message-session.test.ts`。目录结构无变化 | AI |
 | v3.2 | 2026-12-12 | 架构优化第一阶段的新文件入索引：`chat/message-resource.ts`（L0 消息级异步资源宿主）、`chat/translation-store.ts`（L0 翻译状态机）、`chat/useMessageActions.ts`（L1 消息动作控制器）；`useTranslation` / `useReplyIntent` 两条改为「绑定 / 薄包装」描述；对应单测在 `tests/unit/chat/`（新增 `message-resource.test.ts`、`translation-store.test.ts`）。目录结构无变化 | AI |
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
 | v3.1 | 2026-12-11 | 新增 AI 回复「意图分析」能力文件：`components/chat/ReplyIntentSheet.tsx`（L2 抽屉）、`lib/chat/reply-intent.ts`（L0 请求组装/解析闸门/四角度标签）、`lib/chat/useReplyIntent.ts`（L1 缓存与在途去重）、`api/reply-intent/route.ts`（新路由）；`components/` 表补 ReplyIntentSheet 行、`AiMessage / UserMessage` 职责补 💡 入口；目录树两处注释同步；无新增目录 | AI |

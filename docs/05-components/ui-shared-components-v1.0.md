@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.33
+> 版本: v1.34
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1724,12 +1724,73 @@ export function useMessageActions(options: {
 - **失败不写缓存、只记失败态**：失败写进缓存等于把一次网络抖动固化成结论；失败态可重试。
 - **作废用请求代号 epoch**：`forget` 与 `load` 都递增代号，响应回来先比号。用 `Set<id>` 记作废有个死结——`forget('m1')` 后再 `load('m1')` 必须清标记才能让新请求写回，可这一清，旧的在途请求也重新获得写回权，晚到就覆盖新结论。代号把「这一次请求」与「这个 id」分开，且不需要清任何标记。`forget` 还必须摘掉在途条目，否则再次点击会走 `'wait'` 拿到注定返回 `null` 的旧 promise（表现为「点了没反应」）。
 
-**控制器只做编排，不碰业务事实**：消息真源仍在页面（`messages`），请求实现由页面注入；控制器负责面板选择（含「最后一次点击」守卫）、失败标记、录音播放态，以及「消息数组变小 → 清理缓存与面板」的统一 effect。页面用 `{...actions.aiActionProps(message)}` / `{...actions.userActionProps(message)}` 一次展开，不再逐项接线。
+**控制器只做编排，不碰业务事实**：消息真源由页面或会话内核（`message-session`）持有，控制器不存消息；请求实现由页面注入；控制器负责面板选择（含「最后一次点击」守卫）、失败标记、录音播放态，以及「消息数组变小 → 清理缓存与面板」的统一 effect。页面用 `{...actions.aiActionProps(message)}` / `{...actions.userActionProps(message)}` 一次展开，不再逐项接线。
 
 **反例**：
 - 不要在页面里再存一份 `activeIntentId` / `intentSeqRef` / `failedAnalysisIds`——那就是把刚收敛的真源又拆成两份。
 - 不要把「撤销」做成控制器的插件回调：撤销改的是消息真源与账本，属于内核原语；控制器只负责收到 `forget(ids)` 后清派生态。
 - 不要给控制器加 `isPractice` 之类的布尔开关：差异只经 `intentEnabled` / `onRequestAnalysis` / `analysisUsable` 这类能力参数表达。
+
+### 36. `src/lib/chat/message-session.ts`（L0，v1.34 新增）
+
+```ts
+// 消息会话内核：消息序列 + 轮次；消息形状是泛型 M，不依赖 React
+export interface ChatMessageLike { id: string; role: 'user' | 'assistant'; timestamp?: number }
+
+/** 消息至少要有 id + role；其余字段（text/content/tone/streaming…）由各链路自己定义。 */
+export interface MessageSessionSnapshot<M> {
+  messages: M[]
+  round: number
+  maxRounds: number
+}
+
+/** append 入参：id/timestamp 可省略；role 不在入参里（由 appendUser / appendAssistant 决定）。 */
+export type MessageSessionInput<M> = Omit<M, 'id' | 'role' | 'timestamp'> & {
+  id?: string
+  timestamp?: number
+}
+
+export interface RemovedTurn<M> {
+  user: M
+  assistant?: M
+  removed: M[]
+  roundBefore: number
+  roundAfter: number
+}
+
+export function createMessageSessionStore<M extends ChatMessageLike>(init?: {
+  messages?: M[]
+  /** 省略 = 不按轮次拦截；有限值 = 写入侧硬上限 */
+  maxRounds?: number
+  /** 仅创建时生效；reset 不接受它。 */
+  createId?: () => string
+}): {
+  snapshot(): MessageSessionSnapshot<M>
+  appendUser(input: MessageSessionInput<M>): M
+  appendAssistant(input: MessageSessionInput<M>): M
+  patch(id: string, patch: Partial<Omit<M, 'id' | 'role'>>): void
+  subscribe(listener: () => void): () => void
+  /** 缺省 maxRounds = 保持当前闸门。 */
+  reset(init?: { messages?: M[]; maxRounds?: number }): void
+  removeFromTurn(turnIndex: number): RemovedTurn<M> | null
+}
+```
+
+**定位**：两条对话链路真正共用的不是「消息字段」，而是**写入协议**。字段形状（`content` / `text`、`tone`、`streaming`）各有各的事，用泛型 `M` 表达；消息序列、轮次、原子截断只有一份实现。
+
+- **`conversation-store.ts` 是它的 content 模型特化**：方法签名与行为与改造前一致（错误文案前缀随内核，为 `MessageSessionStore.appendUser`），内部委托给内核；改行为只改内核一处。
+- **AI 对话页直接以 `UiMessage` 为 M**：`useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)`，写入走 `appendUser / appendAssistant / patch`，撤销走 `reset({ messages: remaining })`。页面不再持有 `messagesRef`——store 同步提交，读侧永远是最新快照。
+
+**不变量（写在内核里，所有链路共享）**：
+- **round ≡ 用户发言条数**，由 `appendUser` 内部计数，调用方无法漏记或改写（`patch({ role })` 被忽略）。
+- **有限 `maxRounds` 是写入侧硬约束**：第 `max+1` 条用户发言直接 `RangeError`，UI 分支漏判也写不进去；省略 `maxRounds` 才表示「这条链路由页面自己的完成条件管」（AI 页）。
+- **`removeFromTurn` 是唯一截断入口**：一次 commit、一次 emit，round 由剩余消息重算；越界返回 `null` 且不通知。
+- **`reset` 缺省 `maxRounds` 保持当前闸门**，不会因为换消息把上限悄悄关掉。
+
+**反例**：
+- 不要在页面里再写 `setMessages(prev => [...prev, ...])` / `messagesRef` / 自己数轮次——那就是第三份会话内核。
+- 不要为两种消息形状各建一个 store 再写转换表：转换表正是 v1.34 删掉的东西。
+- 不要把「流式 delta 逐字 patch」改成「map 全量复制对象」：内核每次只替换命中的那一条，未命中的消息对象保持引用；数组本身仍每次重建（这是 `useSyncExternalStore` 需要的新快照）。
 
 ---
 
@@ -1905,6 +1966,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.34 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：① 新增 L0 `chat/message-session.ts`——消息序列 + 轮次 + `append/patch/removeFromTurn` 的通用内核，消息形状为泛型 `M`，不依赖 React；② `scene-learning/conversation/conversation-store.ts` 改为它的 content 特化，方法与行为不变（40 个既有 store 用例原样通过：src 内联 11 + tests/unit 29，另补 1 例上限归一化回归）；③ AI 对话页改为 `createMessageSessionStore<UiMessage>()` + `useSyncExternalStore`，删除 `useState<UiMessage[]>`、`messagesRef` 与 effect，撤销改用 `session.reset({ messages })`，两条链路共用同一套写入协议但不再需要 content ↔ text 转换；④ 新增 14 个内核单测（`tests/unit/chat/message-session.test.ts`，含快照引用稳定 / 单次通知 / reset 保留上限 / 0.5 上限归一化），全量 63 files / 642 tests；⑤ E2E：dialogue-undo-turn + reply-intent + ui-fixes 44/44；⑥ 新增 §36 契约与不变量；同步 `arch-project-structure` 索引（v3.3） | AI |
 | v1.33 | 2026-12-12 | 架构优化第一阶段（P0 + 共享动作控制器）：① 新增 L0 `message-resource.ts`，把消息级异步资源的「按 id 缓存 / 在途去重 / 失败不写缓存 / epoch 作废 / `forget` 摘在途」收成一份，`createReplyIntentStore` 与新的 `translation-store.ts` 都建在它上面；② 新增 L1 `useMessageActions.ts`，两页的翻译 / 💡 意图 / 句子分析 / 听录音与四个面板态收敛为一次接线，删除两页各自的 `activeIntentId` / `activeAnalysisId` / `failedAnalysisIds` / `playingRecordingId`、`intentSeqRef` 与「消息变少就清理」effect；③ `AnalysisState` 迁到 `types.ts`（`UserMessage` 保留 re-export）；④ 页面净减 425 行（6 文件 +115/−540），新增 3 个实现文件 + 19 个 L0 用例，全量 62 files / 627 tests；⑤ 明确本轮不做 `AIDialogueStage` 迁 `conversation-store`（P1），撤销仍是内核原语、控制器只接 `forget(ids)`；⑥ 新增 §35 契约与四条不变量；⑦ 评审返工：分析面板补 `analysisSeqRef`（原先只有 💡 有守卫）、`activeAnalysis` 改为随面板存对象（不再要求调用方写回消息）、`forget` 经 ref 进移除检测 effect（避免每个 store tick 重跑）、作废请求的失败不再上报 `onError`、并发翻译的 `translatingId` 取最后进入在途的那条；同步 `arch-project-structure` 索引（v3.2） | AI |
 | v1.32 | 2026-12-12 | 按评审结论收敛 §33/§34：① 复制高亮键由文案改为位置键 `angle.key + '-' + i`（`copiedKey`），同角度两句一字不差时不会同时亮；② 面板改为直接读 `angle.title` / `angle.hint`、不再查 `ANGLE_LABEL`，消除 title/hint 双真源，组件不再 import 该表；③ `useReplyIntent` 的作废机制由 `invalidated: Set<id>` 换成**请求代号 epoch**——Set 版本在 `forget` 后重新 `analyze` 同一 id 时必须清标记才能让新请求写回，而清标记会让旧在途响应也获得写回权、覆盖新结论；④ 明确 `forget` 必须一并摘掉在途条目（否则再次点击走 `'wait'` 拿到注定 `null` 的旧 promise，表现为「点了没反应」） | AI |
 | v1.31 | 2026-12-12 | 修正 §33 `ReplyIntentSheet` 的两处真实缺陷并补进条目：① `clipboard.writeText` 的 Promise **rejection** 之前接不到（非安全上下文是 reject 不是 throw），会同时产生 unhandled rejection 与假的「已复制」提示——改为 `.then(onOk, onErr)`，成功才亮反馈；② 芯片 `key` 由文案改为 `angle.key + '-' + i`，避免模型给出一字不差的两句时撞 key、高亮串句。校准两页行号漂移（`useReplyIntent` / `handleAnalyzeIntent` / `overlaySlot` / `forget` / `openingMessageId` / `openingIdRef`），补「最后一次点击」守卫段（`intentSeqRef`，E2E `[11]`）；删除「练习页有 `statusActions`」这条已失效的反例引用（`grep statusActions src` 无命中），改为指向 AI 页 `ActiveChatView.tsx:303-369` 唯一接法 | AI |

@@ -87,6 +87,13 @@ describe('不变量 1：round 是 messages 的派生量', () => {
     expect(createConversationStore({ maxRounds: Number.NaN }).snapshot().maxRounds).toBe(DEFAULT_MAX_ROUNDS)
     expect(DEFAULT_MAX_ROUNDS).toBe(7)
   })
+
+  it('maxRounds 为 (0,1) 的小数时向上取到 1 轮，而不是先 trunc 成 0 把闸门关掉', () => {
+    const store = createConversationStore({ maxRounds: 0.5 })
+    expect(store.snapshot().maxRounds).toBe(1)
+    store.appendUser(userInput('u1'))
+    expect(() => store.appendUser(userInput('u2'))).toThrow(RangeError)
+  })
 })
 
 describe('不变量 2：轮次上限是写入侧硬约束', () => {
