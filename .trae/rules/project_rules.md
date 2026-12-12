@@ -36,9 +36,9 @@
 | 10 | `docs/05-components/ui-shared-components-v1.0.md` | 现有公共组件与共享能力清单：L2 语义组件（ChatBubble 家族/MessageAction/AudioInputBar/CallOverlay）、L3 组合容器（ChatSurface/InputDock/ConversationStage）、L1 Hook（语音识别/通话/朗读/会话 store/流式回合/单句分析/重听/译文/自动滚动）、L0 能力层（播放/队列/流式朗读/SSE/会话真源/单句分析）的签名、复用约定与反例、分层边界、五条硬性禁止、迁移中目标 | P1 | 30分钟 |
 | 11 | `docs/README.md` | 文档中心导航：按角色快速入口、全量文档清单、图表说明与维护约定 | P0 | 8分钟 |
 | 12 | `docs/06-review/arch-review-contract.md` | 架构原则：21 条 `P-xx`，分结构分层 / 每层职责 / 组件原则 / 维护性设计原则四组，每条含为什么、判定信号、反例与例外；评审新代码的判定基线 | P0 | 12分钟 |
-| 13 | `docs/06-review/arch-review-checklist.md` | 违规清单：35 条 `ARCH-xxx` 具体实例，挂靠 `P-xx`，含判据、校验方式（脚本/待纳管/人工）与失效条件；判定已知缺陷是否复现 | P0 | 8分钟 |
+| 13 | `docs/06-review/arch-review-checklist.md` | 违规清单：37 条 `ARCH-xxx` 具体实例，挂靠 `P-xx`，含判据、校验方式（脚本/待纳管/人工）与失效条件；判定已知缺陷是否复现 | P0 | 8分钟 |
 | 14 | `docs/06-review/human-confirmations.md` | 人工确认记录：评审判不出来的项在此确认并回填（清单/原则/临时口径），含记录字段、回填去向与状态流转 | P2 | 3分钟 |
-| 15 | `docs/06-review/review-prompt.md` | 架构评审流程：先原则后清单的两段判定、输出格式（含「会导致什么」与覆盖表）、收尾三选一与反模式 | P0 | 5分钟 |
+| 15 | `docs/06-review/review-prompt.md` | 架构评审流程：先原则后清单的两段判定、执行纪律（取证回合成本、并发规则、探针陷阱）、输出格式（含「会导致什么」与覆盖表）、收尾三选一与反模式 | P0 | 8分钟 |
 
 ### 2.2 使用场景指引
 
@@ -236,4 +236,4 @@ pnpm dev
 
 ---
 
-*本文档版本: v3.3 | 最后更新: 2026-12-12 | 面向AI助手*
+*本文档版本: v3.4 | 最后更新: 2026-12-12 | 面向AI助手*

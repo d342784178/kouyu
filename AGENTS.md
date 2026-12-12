@@ -41,9 +41,9 @@ docs/
 │                                                # 何时复用 / 反例 / 已知重复与迁移目标
 ├── 06-review/                                  # 评审基线（评审/让 AI 评审前必读）
 │   ├── arch-review-contract.md                  # 21 条 P-xx 架构原则（分层/职责/组件/维护性）
-│   ├── arch-review-checklist.md                 # 35 条 ARCH-xxx 违规实例（挂靠 P-xx，判据/校验/失效条件）
+│   ├── arch-review-checklist.md                 # 37 条 ARCH-xxx 违规实例（挂靠 P-xx，判据/校验/失效条件）
 │   ├── human-confirmations.md                   # 判不出来的项：人工确认记录与回填去向
-│   └── review-prompt.md                         # 先原则后清单、判不了转人工、收尾三选一
+│   └── review-prompt.md                         # 先原则后清单、取证执行纪律（回合成本）、判不了转人工、收尾三选一
 └── tests/
     └── README.md                                # 文档质量测试的运行方法与报告说明
 ```
