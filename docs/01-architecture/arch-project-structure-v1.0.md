@@ -101,7 +101,6 @@ kouyu/
 |------|------|------|
 | BottomNav | 底部导航栏（底部带高度由 `--bottom-nav-reserve` 单一 token 表达） | `BottomNav.tsx` |
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
-| GlobalAudioController | 全局音频互斥控制器（挂载于根布局） | `GlobalAudioController.tsx` |
 | UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
@@ -119,6 +118,7 @@ kouyu/
 | 装配件 | 说明 | 文件 |
 |------|------|------|
 | chat/MessagePanels | 两个消息抽屉（句子分析 / 💡 意图）的统一挂载：外层 `AnimatePresence` + 按 id 建实例 + 关闭回调透传；只装配，不持状态、不发请求、不碰播放 | `app/_shared/chat/MessagePanels.tsx` |
+| audio/GlobalAudioController | 全局音频互斥：拦截 `HTMLMediaElement.prototype.play`，任何媒体开始播放时暂停其他媒体。**持有播放实现**，因此不能在 `components/`（L2 语义组件不得持有播放实现），只能作装配件挂根布局 | `app/_shared/audio/GlobalAudioController.tsx` |
 
 > 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
 

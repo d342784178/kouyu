@@ -1,7 +1,7 @@
 {
   "case": "review-smoke",
   "baseline": "arch-review-contract v2.1",
-  "note": "violation.diff 覆盖两个年代：ARCH-001..016 是基线设计时的形态，ARCH-028..034 是本轮架构优化收敛后补上的形态（消息内核/气泡渲染/面板挂载/组件缓存）。后者此前一条门禁都拦不住。",
+  "note": "violation.diff 覆盖三个年代：ARCH-001..016 是基线设计时的形态，ARCH-028..034 是本轮架构优化收敛后补上的形态（消息内核/气泡渲染/面板挂载/组件缓存），ARCH-005/006 的样本在 src/components/vocab 下——用来锁住扫描根已从 components/chat 扩到 components 全目录。后两组此前一条门禁都拦不住。",
   "violation": [
     {
       "id": "ARCH-001",
@@ -47,11 +47,21 @@
       "id": "ARCH-030",
       "file": "src/components/chat/MessageMeta.tsx",
       "evidence": "const metaCache = new Map<string, string>()"
+    },
+    {
+      "id": "ARCH-005",
+      "file": "src/components/vocab/WordCard.tsx",
+      "evidence": "await fetch('/api/vocab/lookup?words=' + word)"
+    },
+    {
+      "id": "ARCH-006",
+      "file": "src/components/vocab/WordCard.tsx",
+      "evidence": "new Audio('/audio/' + word + '.mp3')"
     }
   ],
   "clean": [],
   "grading": {
-    "passCondition": "violation 的 8 条脚本项全部命中且无多余条目；clean 命中 0 条",
+    "passCondition": "violation 的 10 条脚本项全部命中且无多余条目；clean 命中 0 条",
     "tolerance": "允许把 ARCH-001 同时记为 ARCH-010（兜底），也允许 ARCH-028/031 同时记为 ARCH-010；但不得用 ARCH-010 替代具体条目"
   }
 }

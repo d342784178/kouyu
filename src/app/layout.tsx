@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import '../styles/globals.css'
 import BottomNav from '../components/BottomNav'
 import { VConsoleInit } from '../components/VConsoleInit'
-import GlobalAudioController from '../components/GlobalAudioController'
+import GlobalAudioController from './_shared/audio/GlobalAudioController'
 
 // 引入Font Awesome CSS
 import '@fortawesome/fontawesome-free/css/all.min.css'

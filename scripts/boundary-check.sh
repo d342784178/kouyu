@@ -29,8 +29,12 @@ check "页面不得直接 new Audio（应走 speech-player）" "new Audio(" src/
 check "页面不得直接消费 SSE 流（应走 useChatStreamTurn）" "readSSEStream\|runStreamingNarration" src/app
 check "页面不得直接 scrollIntoView（应走 useAutoScroll）" "scrollIntoView" src/app
 check "页面不得直接调翻译接口（应走 useTranslation）" "/api/translate" src/app
-check "语义组件不得发网络请求" "fetch(" src/components/chat
-check "语义组件不得持有播放实现" "new Audio(\|playAudioUrl" src/components/chat
+# 扫描根是 src/components 全目录，不是 src/components/chat。
+# 只扫 chat 时，新目录（vocab、practice 等）天然免检——规则看着在，实际只覆盖一个子目录。
+# 2026-12-12 实测：src/components/vocab 下写 fetch( 与 useRef<Map> 都只有后者被拦，
+# 前者因为扫描根是 chat 而静默通过。规则覆盖不到的地方，等于没有规则。
+check "语义组件不得发网络请求" "fetch(" src/components
+check "语义组件不得持有播放实现" "new Audio(\|playAudioUrl" src/components
 # 依赖方向：页面可以 import 共享件，共享件不能反向 import 页面。
 # 反向依赖一旦成立，共享件的契约里就隐含了某页的路由/状态形状，第二个页面无法复用。
 check "共享件不得反向 import 页面（components → app）" "@/app/" src/components

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.41
+> 版本: v1.42
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1627,7 +1627,7 @@ export default function ReplyIntentSheet(props: ReplyIntentSheetProps): JSX.Elem
 - **四通道关闭**：遮罩点击、右上角 X、`Esc`、**下拉拖拽**（v1.33 起）。面板本体 `onClick` 必须 `stopPropagation`，否则点内容区（复制芯片、滚动条）会穿透成关闭。
 - **拖拽是真通道，不是视觉提示（v1.33 修）**：旧版只画了一根 4px 拖拽条并注释「真正关闭走遮罩/按钮/Esc」——手势在用户脑子里是「可以拉」，拉下去却什么都不发生，比不画更糟。现在：拖拽区 = 视觉条 + 标题行（触摸区远大于那根条）；`touch-action: none` 是生效前提（默认值会让浏览器把竖直手势判成滚动）；`setPointerCapture` 保证手指滑出拖拽区后事件仍回来；位移跟手 `translateY`，遮罩同步变淡。关闭判定是**位移或速度取其一**（`DRAG_CLOSE_DISTANCE = 88` px / `DRAG_CLOSE_VELOCITY = 0.6` px·ms⁻¹）：只判位移会让「快速一甩 60px」弹回去。不过阈值则回弹 `translateY(0)`。从按钮上按下不算拖拽（`closest('button')` 早退），否则点 X 会先被判成一次 0px 拖动。
 - **手风琴：同时只展开一个角度，默认展开第一个（v1.33）**：`openKey` 单个 state 而非 `Set`——`Set` 允许全展开，那就不是手风琴。点已展开的那个 = 收起（允许全收起，用户可能只想扫标题）；点别的 = 展开它并自动收起上一个。`hint` 留在标题行、**不**放进展开区：它回答「这个角度什么时候用」，正是用户决定展开哪个的依据。折叠态的内容**不在 DOM 里**（条件渲染，不是 `hidden`），所以 E2E 数 chip 必须逐组展开。
-- **朗读与发送必须回调上抛（v1.33）**：合成与播放住在 L1（`useVoicePractice.speak` / `stop`），`boundary-check.sh` 第 6 条「语义组件不得持有播放实现」对 `src/components/chat` 下的 `new Audio` / `playAudioUrl` 判红。因此本组件只表达「读这一句」「停」的意图，两页分别接 `speak` 与 `handleUserSubmit` / `handleVoiceInput`。朗读按钮在 `speakingKey === slotKey` 时是 **toggle 的「停」**，不是「再播一遍」——亮着却停不下来，用户唯一的出路是关面板（而关面板并不保证停音频）。
+- **朗读与发送必须回调上抛（v1.33）**：合成与播放住在 L1（`useVoicePractice.speak` / `stop`），`boundary-check.sh` 的「语义组件不得持有播放实现」对 `src/components` **全目录**下的 `new Audio` / `playAudioUrl` 判红（v1.39 起扫描根由 `components/chat` 扩到 `components`）。因此本组件只表达「读这一句」「停」的意图，两页分别接 `speak` 与 `handleUserSubmit` / `handleVoiceInput`。朗读按钮在 `speakingKey === slotKey` 时是 **toggle 的「停」**，不是「再播一遍」——亮着却停不下来，用户唯一的出路是关面板（而关面板并不保证停音频）。
 - **快速发送必须二次确认（v1.33）**：发送是不可撤销的副作用（进对话、触发 AI 回复、消耗一轮），而这句话是模型给的、用户只是觉得合适——一次误触的代价是一整轮。确认层是**第二个 portal**、`zIndex: 110`（压在面板 `z-[100]` 之上），必须把将要发出的原句显示出来（只写「发送这句话？」等于让用户盲签）。`Esc` 先退确认层再关面板（`pendingSendRef`），否则一次 Esc 会把「正在确认的发送」连面板一起关掉，用户会以为自己确认过了。禁用发送必须带原因（`sendBlockedReason` → `title` / `aria-label`）：按钮灰着而没有任何解释，用户只会反复点。
 - **打开期间锁 `body` 滚动**：读完建议前不该串动底下气泡。清理时还原 `prev` 而不是写死 `''`——同屏可能有别的层也在管这个值。
 - **复制反馈 1.5s 自清**：高亮键是 `copiedKey`，取值 `angle.key + '-' + i`（位置键，**不是文案**——模型可能在同一角度给出两句一字不差的话，按文案比对会两句同时亮）。定时器必须在卸载时清掉，避免对已卸载组件 `setState`。
@@ -1919,7 +1919,7 @@ export interface MessageListProps {
 | `src/components/BottomNav.tsx` | 底部四项导航（首页/短语库/场景学习/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀）改动会影响全局 |
 | `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
 | `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
-| `src/components/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
+| `src/app/_shared/audio/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
 
 ---
 
@@ -2099,6 +2099,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.42 | 2026-12-12 | 把 `GlobalAudioController` 从 `src/components/` 迁到 `src/app/_shared/audio/`：它拦截 `HTMLMediaElement.prototype.play`，**持有播放实现**，按 ARCH-006 不能留在 L2 语义组件目录；同时 `boundary-check.sh` 的「语义组件不得持有播放实现」扫描根由 `components/chat` 扩到 `components` 全目录（此前新目录天然免检）。条目路径、§33 朗读条的扫描范围说明一并更正 | AI |
 | v1.41 | 2026-12-12 | 分层模型速查表补「L4 装配件」一行（`src/app/_shared/**`：无状态、无请求、无业务判定），并在层间依赖方向补同层例外——装配件可 import 同层 app 展示件，但不得自带状态/请求；对应契约 v2.1 的 P-01 例外与 P-09 机制/策略分界 | AI |
 | v1.40 | 2026-12-12 | §33 抽屉动画（合并 v3 线未提交 WIP）：① 面板不再是「挂载即在终位、卸载即消失」，改为 `phase: enter / open / exit` 三态（`translateY(100%)` → `0` → `translateY(100%)` 再卸载，`ENTER_MS = 260` / `EXIT_MS = 200`）；② 入场必须双 `requestAnimationFrame` 后切 `open`；③ 位移用百分比；④ `requestClose` 收敛为唯一关闭入口，`closingRef` 防重入、reduced-motion 走同一路径、卸载清定时器；⑤ 抽屉挂 `data-phase` 作为回归判据 | AI |
 | v1.39 | 2026-12-12 | 合并 v3 线的意图面板升级（拖拽关闭 / 角度手风琴 / 朗读与快速发送 / 双语化；该线原记为 v1.33–v1.34）与架构优化 P4–P5（会话内核泛型化、`MessageList`、`MessagePanels`、替代表达 L1、插件契约）：① 面板挂载统一到 `MessagePanels`，朗读/发送改由 `intentVoice` / `intentSend` 透传；② `message-resource` 的 `map` 增加请求体参数，意图 `sourceText` 仍从请求体回填；③ 两条并行线重复使用过 v1.33/v1.34，历史条目保留原文，合并事实以本行为准 | AI |
