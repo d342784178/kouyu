@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.35
+> 版本: v1.36
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1840,6 +1840,37 @@ export interface MessageListProps {
 
 ---
 
+## 插件契约（消息级能力，v1.36）
+
+> 这里说的「插件」不是动态加载的模块，而是**旁挂在消息上的能力**：翻译、重听、意图分析、句子分析、录音回放、覆盖判定。它们共享同一套宿主，不各建缓存。
+
+### 契约
+
+| 项 | 规定 |
+|---|---|
+| 状态宿主 | `useMessageActions`（内部含 `message-resource` / `translation-store` / `useReplyIntent` / `useTurnAnalysis`）。页面只调用属性包与动作，不持有第二份状态 |
+| 状态四值 | `idle / requesting / ready / failed`。`failed` 只由宿主记录，页面不得自建失败集合 |
+| 身份 | 一切写回按**消息 id**；请求返回前先比号（点击顺序）与存活（消息是否还在），两条都过才落地 |
+| 失效 | 消息从真源消失（撤销 / 重建）时，宿主按 id 清理缓存、面板选择、播放态与失败标记；页面不需要也不应再手写 `forget` |
+| 页面职责 | 只声明页面才知道的三件事：`intentEnabled`（流式中 / 开场白不给入口）、`onRequestAnalysis`（本页怎么发分析）、`analysisUsable`（空壳算不算失败） |
+| 依赖方向 | 插件只依赖内核契约与 L1/L2；不得 import `src/app/**`（boundary-check 强制） |
+
+### 新增一个消息级能力（检查单）
+
+1. 能力属于「旁挂、可独立失效、页面无关」吗？是 → 宿主 + 插件；否（轮次上限、完成判定、prompt 主体）→ 留在页面或内核。
+2. 状态、在途、失败、失效是否都进宿主？页面只留「怎么发请求」与「给不给入口」。
+3. 写回是否带消息 id 与点击序号？撤销后晚到的结果是否被丢弃？
+4. 是否需要改 `AiMessage` 的 props？先确认能否走 `actions` 控制器（属性包），否则两页又会各接一次线。
+5. 文档与单测：宿主契约进本节，纯函数进 `tests/unit/chat/`；涉及气泡行为的补 E2E。
+
+### 反例
+
+- **插件各自 `fetch` + 各自缓存**：三个能力就有三份在途表与三套作废逻辑，撤销时漏一处就是「面板还开着、消息已经没了」。
+- **页面自建失败集合**：宿主已经记录 `failed`，页面再存一份只会在撤销后不同步。
+- **把插件状态提升成页面布尔开关**（`isAnalyzingIntent` 等）：开关之间的组合状态会指数增长，最后没人能说清「按钮为什么转圈」。
+
+---
+
 ## 全局基础组件
 
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
@@ -1965,6 +1996,13 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 当前为空。任何新增条目必须同时写清「层 / 将取代的现有内联实现 / 关键约束」三列，否则下一个人只会照着名字猜。
 
+### 已知遗留（有意暂不收敛，别当范本抄）
+
+| 项 | 现状 | 为什么暂不收敛 | 收敛前提 |
+|---|---|---|---|
+| 两页的面板 overlay 各写一遍 | `UtteranceAnalysisSheet` / `ReplyIntentSheet` 的挂载（含 `AnimatePresence` 差异，约 20 行/页） | sheet 自身仍持有请求（`/api/expression-alternatives` 的模块级缓存）与 `playAudioUrl` 调用；直接移入 `components/chat` 会违反「语义组件不得发请求 / 持播放」的边界检查 | 先把请求抽成 L1（含 StrictMode 去重）与音频注入，再下沉 sheet 并新增 `MessagePanels` |
+| 开场白 id 两种记法 | 练习页「首条 assistant 冻结」，AI 页「创建点写入」 | 两页对「开场白是否恒为首条」的契约不同；统一会隐含位置假设，判定失效时是静默的 | 内核提供显式「开场标记」（事件或 `appendOpening`），两页都改为登记而非推断 |
+
 ### 迁移期的写法约定（避免别人误用旧写法）
 
 1. **不要把本节的两页当成范本抄内联实现**。它们现在是「装配范例」：只该抄它们的接线方式（哪个 Hook 接哪个插槽），不该抄任何机制代码。
@@ -1994,6 +2032,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 - [ ] 页面（L4）只做装配：翻译、播放、滚动、分析请求都有对应的 L1 承接方；页面里出现的只剩「什么时候调、按业务怎么用」。
 - [ ] 只有图标的按钮都传了 `ariaLabel`。
 - [ ] 新组件没有把 L4 的业务策略变成 props 布尔开关。
+- [ ] 依赖方向：共享件没有 import `@/app/**`，chat 内核没有 import `@/components/**`（`boundary-check.sh` 会 FAIL）。
 - [ ] 如果引入了本文档没有的新共享件，同步更新本文件与 `.trae/rules/project_rules.md` 第 2.1 节。
 
 ---
@@ -2012,6 +2051,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.36 | 2026-12-12 | 架构优化第四阶段（P4 治理）：新增「插件契约（消息级能力）」——宿主/四值态/身份守卫/按 id 失效/页面三件职责/新增能力检查单/反例；与 `dev-coding-standards` v1.7 的三条机械规则配套（共享件不得反向 import 页面、chat 内核不得依赖 React 组件、页面不得直接请求消息级接口），三条均已进 `boundary-check.sh`；`AGENTS.md` 的检查清单同步；「已知重复」增补两条有意暂不收敛的遗留（面板 overlay、开场白 id）及各自收敛前提 | AI |
 | v1.35 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：① 新增 L3 `components/chat/stage/MessageList.tsx`，把「一条消息 → 气泡」的装配（角色分派 / 重听状态 / 动作属性包 / 额外动作 / 流式光标）收成一份，两页删除各自的 `renderMessage`；② `ReplayState` 从 `AiMessage` 迁到 `lib/chat/types.ts`（组件保留 re-export），新增纯函数 `resolveReplayState` 钉住 playing > loading > idle 的优先级；③ AI 页用 `streaming={streamTurn.isStreaming}` 与 `isStreaming={generating}` 区分「表面生成态」与「光标态」，行为与改造前一致；④ 新增 §37 契约与反例；⑤ 单测补 `resolveReplayState` 边界例与 `buildMessageRenderers` 装配例（`tests/unit/chat/message-list.test.ts`），全量 64 files / 650 tests（playing>loading 边界、undefined 入参、AI 不消费 userActions、非目标消息无光标均已钉住）；⑥ E2E dialogue 三套 44/44、Mobile Chrome 12/12；同步 `arch-project-structure`（v3.4） | AI |
 | v1.34 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：① 新增 L0 `chat/message-session.ts`——消息序列 + 轮次 + `append/patch/removeFromTurn` 的通用内核，消息形状为泛型 `M`，不依赖 React；② `scene-learning/conversation/conversation-store.ts` 改为它的 content 特化，方法与行为不变（40 个既有 store 用例原样通过：src 内联 11 + tests/unit 29，另补 1 例上限归一化回归）；③ AI 对话页改为 `createMessageSessionStore<UiMessage>()` + `useSyncExternalStore`，删除 `useState<UiMessage[]>`、`messagesRef` 与 effect，撤销改用 `session.reset({ messages })`，两条链路共用同一套写入协议但不再需要 content ↔ text 转换；④ 新增 14 个内核单测（`tests/unit/chat/message-session.test.ts`，含快照引用稳定 / 单次通知 / reset 保留上限 / 0.5 上限归一化），全量 63 files / 642 tests；⑤ E2E：dialogue-undo-turn + reply-intent + ui-fixes 44/44；⑥ 新增 §36 契约与不变量；同步 `arch-project-structure` 索引（v3.3） | AI |
 | v1.33 | 2026-12-12 | 架构优化第一阶段（P0 + 共享动作控制器）：① 新增 L0 `message-resource.ts`，把消息级异步资源的「按 id 缓存 / 在途去重 / 失败不写缓存 / epoch 作废 / `forget` 摘在途」收成一份，`createReplyIntentStore` 与新的 `translation-store.ts` 都建在它上面；② 新增 L1 `useMessageActions.ts`，两页的翻译 / 💡 意图 / 句子分析 / 听录音与四个面板态收敛为一次接线，删除两页各自的 `activeIntentId` / `activeAnalysisId` / `failedAnalysisIds` / `playingRecordingId`、`intentSeqRef` 与「消息变少就清理」effect；③ `AnalysisState` 迁到 `types.ts`（`UserMessage` 保留 re-export）；④ 页面净减 425 行（6 文件 +115/−540），新增 3 个实现文件 + 19 个 L0 用例，全量 62 files / 627 tests；⑤ 明确本轮不做 `AIDialogueStage` 迁 `conversation-store`（P1），撤销仍是内核原语、控制器只接 `forget(ids)`；⑥ 新增 §35 契约与四条不变量；⑦ 评审返工：分析面板补 `analysisSeqRef`（原先只有 💡 有守卫）、`activeAnalysis` 改为随面板存对象（不再要求调用方写回消息）、`forget` 经 ref 进移除检测 effect（避免每个 store tick 重跑）、作废请求的失败不再上报 `onError`、并发翻译的 `translatingId` 取最后进入在途的那条；同步 `arch-project-structure` 索引（v3.2） | AI |
