@@ -12,8 +12,6 @@ import { loadExpressionAlternatives } from '@/lib/chat/expression-alternatives'
 interface UtteranceAnalysisSheetProps {
   analysis: UtteranceAnalysis
   onClose: () => void
-  /** 所属子场景（可选，仅用于日志与语境；生成只依赖 text + goal） */
-  subSceneId?: string
   /** 场景目标，给替代表达生成提供语境 */
   sceneGoal?: string
   /**
@@ -160,7 +158,7 @@ function WordCoachCard({
   )
 }
 
-export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, sceneGoal, context }: UtteranceAnalysisSheetProps) {
+export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, context }: UtteranceAnalysisSheetProps) {
   const hasPronunciation = Boolean(analysis.pronunciation)
   // 未评估 ≠ 评估为差：只有真的拿到结论才展示判定
   const evaluated = analysis.evaluated !== false

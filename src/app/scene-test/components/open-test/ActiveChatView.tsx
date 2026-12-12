@@ -4,8 +4,7 @@ import { useMemo, useRef } from 'react'
 import { CheckCircle, PhoneCall } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { ActiveChatViewProps } from './types'
-import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet'
-import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
+import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
 import { buildTurnIndex } from '@/lib/chat/undo-turn'
@@ -232,26 +231,15 @@ export default function ActiveChatView({
         </>
       }
       overlaySlot={
-        <>
-          {actions.activeAnalysis ? (
-            <UtteranceAnalysisSheet
-              key={actions.activeAnalysis.id}
-              analysis={actions.activeAnalysis}
-              onClose={actions.closeAnalysis}
-              sceneGoal={sceneGoal}
-              context={analysisContext}
-            />
-          ) : null}
-          {actions.activeIntent ? (
-            <ReplyIntentSheet
-              // 每条结论一个独立实例：复制反馈只对当前这条成立。
-              key={actions.activeIntent.id}
-              intent={actions.activeIntent}
-              label={analysisContext?.aiRole}
-              onClose={actions.closeIntent}
-            />
-          ) : null}
-        </>
+        <MessagePanels
+          analysis={actions.activeAnalysis}
+          intent={actions.activeIntent}
+          onCloseAnalysis={actions.closeAnalysis}
+          onCloseIntent={actions.closeIntent}
+          sceneGoal={sceneGoal}
+          analysisContext={analysisContext}
+          intentLabel={analysisContext?.aiRole}
+        />
       }
     >
       <MessageList

@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
+import { motion } from 'framer-motion'
 import CoverageMenu from './CoverageMenu'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
@@ -28,7 +27,7 @@ import {
 } from '@/lib/chat/undo-turn'
 import type { CoverageMark } from '@/lib/chat/coverage-ledger'
 import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
-import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
+import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { newMessageId } from '@/lib/chat/message'
 import type { TurnResult, UiMessage } from '@/lib/chat/types'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
@@ -771,27 +770,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         />
       ) : undefined}
       overlaySlot={
-        <AnimatePresence>
-          {activeAnalysis && (
-            <UtteranceAnalysisSheet
-              // 每个分析一条独立实例：替代表达、选中的 tab 都只对当前这句成立。
-              // 复用同一个实例会让「上一条发言的更地道说法」留在这一条下面。
-              key={activeAnalysis.id}
-              analysis={activeAnalysis}
-              onClose={actions.closeAnalysis}
-              subSceneId={subSceneId}
-              sceneGoal={sceneGoal}
-              context={{ sceneContext: sceneName }}
-            />
-          )}
-          {activeIntent && (
-            <ReplyIntentSheet
-              key={activeIntent.id}
-              intent={activeIntent}
-              onClose={actions.closeIntent}
-            />
-          )}
-        </AnimatePresence>
+        <MessagePanels
+          analysis={actions.activeAnalysis}
+          intent={actions.activeIntent}
+          onCloseAnalysis={actions.closeAnalysis}
+          onCloseIntent={actions.closeIntent}
+          sceneGoal={sceneGoal}
+          analysisContext={{ sceneContext: sceneName }}
+        />
       }
     >
       {undoToast.notice && (

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.37
+> 版本: v1.38
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1945,7 +1945,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 > **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
 >
-> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
+> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`MessagePanels`（v1.38，app 层装配件，两页面板挂载统一，见下）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
 > - **待落地**：无。`components/ui/BackButton` 已于 v1.6 落地（4 个页面均改为 import 共享件，页面内局部函数已删）。
 >
 > 因此：**不要**因为某个名字出现在本节就以为可以随便复制——**也不要在页面里重写一遍**。下面两表记录的是「谁取代了谁」，用于判断新代码该往哪一层落，而不是让你照着旧实现抄。
@@ -1954,8 +1954,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
-| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 分析弹层走 `overlaySlot` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
-| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ `UtteranceAnalysisSheet` / `ReplyIntentSheet` 走 `overlaySlot` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
+| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
+| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
 
@@ -2000,9 +2000,10 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 ### 已知遗留（有意暂不收敛，别当范本抄）
 
+> **面板 overlay 已于 v1.38 收敛**，但收敛方式不是「下沉 sheet」：两页改走 app 层 `src/app/_shared/chat/MessagePanels.tsx`，sheet 仍在页面域。理由：sheet 自己调 `playAudioUrl` 与 `useTeacherSpeech`（6 个「老师慢读/常速」按钮 + 1 个「听自己」），按边界规则不能进 `components/chat`；为搬目录而新造一套 speech 注入契约（key/owner/loading 表）收益低于成本。装配件在 app 层落地的规则：只做挂载与关闭回调透传，不持状态、不发请求、不碰播放。
+
 | 项 | 现状 | 为什么暂不收敛 | 收敛前提 |
 |---|---|---|---|
-| 两页的面板 overlay 各写一遍 | `UtteranceAnalysisSheet` / `ReplyIntentSheet` 的挂载（含 `AnimatePresence` 差异，约 20 行/页） | 请求已抽到 L1（`lib/chat/expression-alternatives.ts`，含 StrictMode 去重与失败即删），但 sheet 仍直接调用 `playAudioUrl` 与 `useTeacherSpeech`；直接移入 `components/chat` 仍会违反「语义组件不得持播放实现」的边界检查 | 先把音频播放入口（自听回放 + 老师慢读）改成注入，再下沉 sheet 并新增 `MessagePanels` |
 | 开场白 id 两种记法 | 练习页「首条 assistant 冻结」，AI 页「创建点写入」 | 两页对「开场白是否恒为首条」的契约不同；统一会隐含位置假设，判定失效时是静默的 | 内核提供显式「开场标记」（事件或 `appendOpening`），两页都改为登记而非推断 |
 
 ### 迁移期的写法约定（避免别人误用旧写法）
@@ -2053,6 +2054,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.38 | 2026-12-12 | 架构优化第五阶段（P5 后半）：新增 app 层装配件 `src/app/_shared/chat/MessagePanels.tsx`，两页 `overlaySlot` 收敛为一份（顺带修回 AI 页缺失的 `AnimatePresence`——该页 sheet 的 `exit` 动画此前静默失效）；删除 `UtteranceAnalysisSheet` 无人使用的 `subSceneId` 参数；明确「面板属页面域，sheet 不下沉」的收敛结论，遗留表移除该项 | AI |
 | v1.37 | 2026-12-12 | 架构优化第五阶段（P5 前半）：替代表达请求抽到 L1 `lib/chat/expression-alternatives.ts`（`loadExpressionAlternatives` / `buildExpressionAlternativesBody` / `__clearExpressionAlternativesCacheForTests`，模块级按请求体去重、失败即删、响应形状闸门），`UtteranceAnalysisSheet` 删除自带 cache/fetch 只留调用；插件契约补「缓存位置」一条；「已知遗留」面板 overlay 一行更新为「请求已抽 L1，剩音频注入」；边界门禁把该接口并入「页面不得直接请求消息级接口」 | AI |
 | v1.36 | 2026-12-12 | 架构优化第四阶段（P4 治理）：新增「插件契约（消息级能力）」——宿主/四值态/身份守卫/按 id 失效/页面三件职责/新增能力检查单/反例；与 `dev-coding-standards` v1.7 的三条机械规则配套（共享件不得反向 import 页面、chat 内核不得依赖 React 组件、页面不得直接请求消息级接口），三条均已进 `boundary-check.sh`；`AGENTS.md` 的检查清单同步；「已知重复」增补两条有意暂不收敛的遗留（面板 overlay、开场白 id）及各自收敛前提 | AI |
 | v1.35 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：① 新增 L3 `components/chat/stage/MessageList.tsx`，把「一条消息 → 气泡」的装配（角色分派 / 重听状态 / 动作属性包 / 额外动作 / 流式光标）收成一份，两页删除各自的 `renderMessage`；② `ReplayState` 从 `AiMessage` 迁到 `lib/chat/types.ts`（组件保留 re-export），新增纯函数 `resolveReplayState` 钉住 playing > loading > idle 的优先级；③ AI 页用 `streaming={streamTurn.isStreaming}` 与 `isStreaming={generating}` 区分「表面生成态」与「光标态」，行为与改造前一致；④ 新增 §37 契约与反例；⑤ 单测补 `resolveReplayState` 边界例与 `buildMessageRenderers` 装配例（`tests/unit/chat/message-list.test.ts`），全量 64 files / 650 tests（playing>loading 边界、undefined 入参、AI 不消费 userActions、非目标消息无光标均已钉住）；⑥ E2E dialogue 三套 44/44、Mobile Chrome 12/12；同步 `arch-project-structure`（v3.4） | AI |
