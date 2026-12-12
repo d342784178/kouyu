@@ -7,6 +7,7 @@ import type { BetterExpression, UtteranceAnalysis, WordFeedback, PhonemeFeedback
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import type { DialogueContext } from '@/lib/scene-learning/utterance-context'
+import { loadExpressionAlternatives } from '@/lib/chat/expression-alternatives'
 
 interface UtteranceAnalysisSheetProps {
   analysis: UtteranceAnalysis
@@ -25,43 +26,6 @@ interface UtteranceAnalysisSheetProps {
 }
 
 type Tab = 'expression' | 'pronunciation'
-
-/**
- * 替代表达的请求缓存：key = 请求体，value = 在途或已完成的 promise。
- *
- * 为什么必须在模块层去重：开发态 StrictMode 会把 effect 执行两次，组件重渲染
- * 也可能再挂一次；两次请求都会真的打到模型上，白烧一份钱。用 cancelled 标记
- * 只能让后到的结果不落 state，拦不住请求本身。去重必须发生在"发请求"这一层，
- * 而不是"收结果"那一层。
- *
- * 失败即删：失败的 key 不能留下，否则重试按钮永远拿回同一个失败 promise。
- */
-const alternativesCache = new Map<string, Promise<BetterExpression[]>>()
-
-function fetchAlternatives(body: Record<string, unknown>): Promise<BetterExpression[]> {
-  const key = JSON.stringify(body)
-  const cached = alternativesCache.get(key)
-  if (cached) return cached
-  const task = fetch('/api/expression-alternatives', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: key,
-  })
-    .then(async (res) => {
-      if (!res.ok) throw new Error('status ' + res.status)
-      return res.json()
-    })
-    .then((data) => {
-      if (!Array.isArray(data.alternatives)) throw new Error('malformed alternatives')
-      return data.alternatives as BetterExpression[]
-    })
-    .catch((error) => {
-      alternativesCache.delete(key)
-      throw error
-    })
-  alternativesCache.set(key, task)
-  return task
-}
 
 function scoreColor(score: number): string {
   if (score >= 80) return '#22C55E'
@@ -239,7 +203,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, subSceneId, 
     let cancelled = false
     setAlternativesLoading(true)
     setAlternativesError(false)
-    fetchAlternatives({
+    loadExpressionAlternatives({
       text: analysis.userText,
       goal: sceneGoal ?? context?.dialogueGoal,
       sceneContext: context?.sceneContext,

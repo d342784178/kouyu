@@ -94,7 +94,7 @@ node docs/tests/scripts/run-structure-tests.js   # 文档结构/索引/链接，
   **不要**在脚本里加白名单。它当前检查：页面不得直接 `new Audio` / 消费 SSE /
   `scrollIntoView` / 调翻译接口；语义组件不得发网络请求或持有播放实现；
   页面不得自定义 `BackButton`；共享件不得反向 import `@/app/**`；chat 内核不得
-  import `@/components/**`；页面不得直接请求句子分析 / 意图接口；消息模型只允许
+  import `@/components/**`；页面不得直接请求句子分析 / 意图 / 替代表达接口；消息模型只允许
   `src/lib/chat/types.ts` 与 `conversation-store.ts` 两处。
 - 涉及交互的改动（点击、布局、播放、滚动）还要在浏览器里实测，不能只靠单测。
 

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.36
+> 版本: v1.37
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1871,6 +1871,8 @@ export interface MessageListProps {
 
 ---
 
+**缓存位置（v1.37 补）**：插件请求的模块级缓存必须落在 L1 模块（范例：`lib/chat/expression-alternatives.ts` 的 `loadExpressionAlternatives`——按请求体去重、失败即删、`cancelled` 只负责不落 state）。组件只调用 L1，不自带第二份 Map；否则「同一句不重复打模型」的保证会随组件卸载/挂载失效。
+
 ## 全局基础组件
 
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
@@ -2000,7 +2002,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 项 | 现状 | 为什么暂不收敛 | 收敛前提 |
 |---|---|---|---|
-| 两页的面板 overlay 各写一遍 | `UtteranceAnalysisSheet` / `ReplyIntentSheet` 的挂载（含 `AnimatePresence` 差异，约 20 行/页） | sheet 自身仍持有请求（`/api/expression-alternatives` 的模块级缓存）与 `playAudioUrl` 调用；直接移入 `components/chat` 会违反「语义组件不得发请求 / 持播放」的边界检查 | 先把请求抽成 L1（含 StrictMode 去重）与音频注入，再下沉 sheet 并新增 `MessagePanels` |
+| 两页的面板 overlay 各写一遍 | `UtteranceAnalysisSheet` / `ReplyIntentSheet` 的挂载（含 `AnimatePresence` 差异，约 20 行/页） | 请求已抽到 L1（`lib/chat/expression-alternatives.ts`，含 StrictMode 去重与失败即删），但 sheet 仍直接调用 `playAudioUrl` 与 `useTeacherSpeech`；直接移入 `components/chat` 仍会违反「语义组件不得持播放实现」的边界检查 | 先把音频播放入口（自听回放 + 老师慢读）改成注入，再下沉 sheet 并新增 `MessagePanels` |
 | 开场白 id 两种记法 | 练习页「首条 assistant 冻结」，AI 页「创建点写入」 | 两页对「开场白是否恒为首条」的契约不同；统一会隐含位置假设，判定失效时是静默的 | 内核提供显式「开场标记」（事件或 `appendOpening`），两页都改为登记而非推断 |
 
 ### 迁移期的写法约定（避免别人误用旧写法）
@@ -2051,6 +2053,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.37 | 2026-12-12 | 架构优化第五阶段（P5 前半）：替代表达请求抽到 L1 `lib/chat/expression-alternatives.ts`（`loadExpressionAlternatives` / `buildExpressionAlternativesBody` / `__clearExpressionAlternativesCacheForTests`，模块级按请求体去重、失败即删、响应形状闸门），`UtteranceAnalysisSheet` 删除自带 cache/fetch 只留调用；插件契约补「缓存位置」一条；「已知遗留」面板 overlay 一行更新为「请求已抽 L1，剩音频注入」；边界门禁把该接口并入「页面不得直接请求消息级接口」 | AI |
 | v1.36 | 2026-12-12 | 架构优化第四阶段（P4 治理）：新增「插件契约（消息级能力）」——宿主/四值态/身份守卫/按 id 失效/页面三件职责/新增能力检查单/反例；与 `dev-coding-standards` v1.7 的三条机械规则配套（共享件不得反向 import 页面、chat 内核不得依赖 React 组件、页面不得直接请求消息级接口），三条均已进 `boundary-check.sh`；`AGENTS.md` 的检查清单同步；「已知重复」增补两条有意暂不收敛的遗留（面板 overlay、开场白 id）及各自收敛前提 | AI |
 | v1.35 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：① 新增 L3 `components/chat/stage/MessageList.tsx`，把「一条消息 → 气泡」的装配（角色分派 / 重听状态 / 动作属性包 / 额外动作 / 流式光标）收成一份，两页删除各自的 `renderMessage`；② `ReplayState` 从 `AiMessage` 迁到 `lib/chat/types.ts`（组件保留 re-export），新增纯函数 `resolveReplayState` 钉住 playing > loading > idle 的优先级；③ AI 页用 `streaming={streamTurn.isStreaming}` 与 `isStreaming={generating}` 区分「表面生成态」与「光标态」，行为与改造前一致；④ 新增 §37 契约与反例；⑤ 单测补 `resolveReplayState` 边界例与 `buildMessageRenderers` 装配例（`tests/unit/chat/message-list.test.ts`），全量 64 files / 650 tests（playing>loading 边界、undefined 入参、AI 不消费 userActions、非目标消息无光标均已钉住）；⑥ E2E dialogue 三套 44/44、Mobile Chrome 12/12；同步 `arch-project-structure`（v3.4） | AI |
 | v1.34 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：① 新增 L0 `chat/message-session.ts`——消息序列 + 轮次 + `append/patch/removeFromTurn` 的通用内核，消息形状为泛型 `M`，不依赖 React；② `scene-learning/conversation/conversation-store.ts` 改为它的 content 特化，方法与行为不变（40 个既有 store 用例原样通过：src 内联 11 + tests/unit 29，另补 1 例上限归一化回归）；③ AI 对话页改为 `createMessageSessionStore<UiMessage>()` + `useSyncExternalStore`，删除 `useState<UiMessage[]>`、`messagesRef` 与 effect，撤销改用 `session.reset({ messages })`，两条链路共用同一套写入协议但不再需要 content ↔ text 转换；④ 新增 14 个内核单测（`tests/unit/chat/message-session.test.ts`，含快照引用稳定 / 单次通知 / reset 保留上限 / 0.5 上限归一化），全量 63 files / 642 tests；⑤ E2E：dialogue-undo-turn + reply-intent + ui-fixes 44/44；⑥ 新增 §36 契约与不变量；同步 `arch-project-structure` 索引（v3.3） | AI |

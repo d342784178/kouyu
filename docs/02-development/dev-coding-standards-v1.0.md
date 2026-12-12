@@ -143,7 +143,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 1. **共享件不得反向 import 页面**：`src/components/**` 不得出现 `@/app/`。依赖方向只能是「页面 → 共享件」；共享件一旦 import 页面，它的契约里就隐含了某个页面的路由或状态形状，第二个页面无法复用。
 2. **chat 内核不得依赖 React 组件**：`src/lib/chat/**` 不得 import `@/components/**`。其中 L0（`message-session` / `message-resource` / `translation-store`）连 React 都不 import——纯函数才能在 node 环境直接单测。
-3. **页面不得直接请求消息级能力**：页面里不得 `fetch('/api/utterance-analysis')` / `fetch('/api/reply-intent')`（翻译接口同理）。缓存、在途去重、失败集合与「撤销后晚到作废」全在 L1，绕过它就会各页各写一套守卫。
+3. **页面不得直接请求消息级能力**：页面里不得 `fetch('/api/utterance-analysis')` / `fetch('/api/reply-intent')` / `fetch('/api/expression-alternatives')`（翻译接口同理）。缓存、在途去重、失败集合与「撤销后晚到作废」全在 L1，绕过它就会各页各写一套守卫。替代表达的宿主是 `lib/chat/expression-alternatives.ts`（暂落 chat，随面板装配收敛再评估归属）。
 
 以下两条是**评审约定**（不进脚本，靠 review 把关）：
 

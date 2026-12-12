@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.4  
+> 版本: v3.5  
 > 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -142,6 +142,7 @@ kouyu/
 | chat/message-resource.ts | 消息级异步资源的通用宿主（按 id 缓存 / 在途去重 / 失败不写缓存 / epoch 作废 / `forget` 摘在途）；不依赖 React，时序可在 node 单测钉住 | `chat/message-resource.ts` |
 | chat/translation-store.ts | 翻译状态机（建立在 `message-resource` 上，另维护 `shown` 可见集合；收起不删缓存） | `chat/translation-store.ts` |
 | chat/useTranslation.ts | 按 id 缓存的译文（失败不写缓存、收起不删缓存）；只做 store 的 React 绑定 | `chat/useTranslation.ts` |
+| chat/expression-alternatives.ts | 替代表达请求（L1）：按请求体去重的模块级缓存 + 失败即删 + 响应形状闸门；`UtteranceAnalysisSheet` 只调用它，不自带请求与缓存 | `chat/expression-alternatives.ts` |
 | chat/useMessageActions.ts | 一条消息的动作控制器（翻译 / 💡 意图 / 句子分析 / 听录音）：面板选择 + 最后一次点击守卫 + 失败态 + 消息移除自动 `forget`；消息真源仍在页面 | `chat/useMessageActions.ts` |
 | chat/useAutoScroll.ts | 贴底跟随滚动（宿主由 `container` 决定；deps 变化 + `ResizeObserver` 内容变高两条触发；页面不要另挂第二个） | `chat/useAutoScroll.ts` |
 | chat/draft-reveal.ts | 草稿出字与切分的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏）、`composeDraft`（已定稿句 + 半句 → `{ text, confirmedChars }`）、`splitDraftTail`（有定稿长度精确切、保护代理对；无信号退回启发式） | `chat/draft-reveal.ts` |
@@ -428,6 +429,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.5 | 2026-12-12 | 架构优化第五阶段（P5 前半）：新增 `lib/chat/expression-alternatives.ts`（替代表达 L1 请求与去重缓存），`UtteranceAnalysisSheet` 删除组件内 cache/fetch。单测 `tests/unit/chat/expression-alternatives.test.ts`。目录结构无变化 | AI |
 | v3.4 | 2026-12-12 | 架构优化第三阶段（P2 渲染装配统一）：新增 `components/chat/stage/MessageList.tsx`（L3），两页不再各写 renderMessage；`ReplayState` 迁到 `lib/chat/types.ts`，新增 `resolveReplayState`；`components/` 表补 MessageList。目录结构无变化 | AI |
 | v3.3 | 2026-12-12 | 架构优化第二阶段（P1 会话内核统一）：新增 `chat/message-session.ts`（L0 通用会话内核），`conversation-store.ts` 降为其 content 特化（对外 API 不变）；AI 对话页改为直接用 `UiMessage` 建会话并删除 `messagesRef`。对应单测 `tests/unit/chat/message-session.test.ts`。目录结构无变化 | AI |
 | v3.2 | 2026-12-12 | 架构优化第一阶段的新文件入索引：`chat/message-resource.ts`（L0 消息级异步资源宿主）、`chat/translation-store.ts`（L0 翻译状态机）、`chat/useMessageActions.ts`（L1 消息动作控制器）；`useTranslation` / `useReplyIntent` 两条改为「绑定 / 薄包装」描述；对应单测在 `tests/unit/chat/`（新增 `message-resource.test.ts`、`translation-store.test.ts`）。目录结构无变化 | AI |
