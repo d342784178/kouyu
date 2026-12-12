@@ -21,8 +21,19 @@ import type {
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
 import type { ConversationMessage } from '@/lib/scene-learning/conversation/conversation-store'
 
+/** 重听按钮的三态：loading 是「正在现合成」（还没有声音），playing 是「正在播」。 */
+export type ReplayState = 'idle' | 'loading' | 'playing'
+
 /** 气泡语气：hint=系统提示，goal=目标提示，默认是正常对话。 */
 export type MessageTone = 'default' | 'hint' | 'goal'
+
+/**
+ * 消息动作的四值态。
+ *
+ * 由上层（useMessageActions / 页面）算好再传给语义组件：L2 只负责画，
+ * 不判断"有没有结论、是不是失败"——否则两页各算一份，按钮状态会漂移。
+ */
+export type AnalysisState = 'idle' | 'requesting' | 'ready' | 'failed'
 
 /**
  * 界面层的唯一消息模型。

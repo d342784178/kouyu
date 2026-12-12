@@ -64,10 +64,10 @@ export function toAnalysisViews(
 /**
  * 在快照上应用「一条消息刚被 patch」的结果。
  *
- * 存在的理由：patchMessage 只写 React state，messagesRef 要等下一次 effect
- * 才更新。分析在同一次同步代码里紧接着 patch 触发时，读 ref 拿到的是 patch
- * 之前的文本——aiResponse 会缺成空占位或上一段残留，语用判断因此失真。
- * 调用方用这个纯函数显式合成快照，不赌调度顺序。
+ * 存在的理由：调用方可能在同一次同步代码里「先 patch、紧接着分析」。v1.34 起
+ * 会话内核的 patch 是同步提交，这里的覆盖通常是空操作；保留它是为了不把
+ * 「分析必须看到本轮最终台词」这个契约押在调用顺序上——这是纯函数，合成快照
+ * 不赌调度，也不读消息数组。
  */
 export function mergeMessagePatch(
   messages: readonly AnalysisMessageView[],
@@ -79,9 +79,10 @@ export function mergeMessagePatch(
 /**
  * 把本轮最终 assistant 文本写入分析快照（M21 路线 B）。
  *
- * patchMessage 只写 React state，messagesRef 当 tick 尚未更新。runTurn 返回后
- * 立即分析时，快照里的 assistant 可能还是空占位。此函数按 id 覆盖文本，
- * id 不存在则按原顺序追加；不读 ref、不触发 setState。
+ * runTurn 返回后立即分析时，快照里的 assistant 在旧实现里可能还是空占位。
+ * 此函数按 id 覆盖文本，id 不存在则按原顺序追加；不读消息数组、不触发 setState。
+ * v1.34 后内核同步提交，这段覆盖多为空操作，但仍保留为「证据 = 本轮最终台词」
+ * 的显式保证。
  */
 export function withAssistantText(
   messages: readonly AnalysisMessageView[],

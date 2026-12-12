@@ -1,20 +1,17 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import UtteranceAnalysisSheet from './UtteranceAnalysisSheet'
+import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { motion } from 'framer-motion'
 import CoverageMenu from './CoverageMenu'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
 import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
 import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
-import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import { goalDialogueTransport, type GoalDialogueDone } from '@/lib/chat/transports'
 import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
 import { hasUsableAnalysis, useTurnAnalysis, withAssistantText } from '@/lib/chat/useTurnAnalysis'
 import { useMessageReplay } from '@/lib/chat/useMessageReplay'
-import { useTranslation } from '@/lib/chat/useTranslation'
-import { useReplyIntent } from '@/lib/chat/useReplyIntent'
-import { buildReplyIntentRequest } from '@/lib/chat/reply-intent'
+import { useMessageActions } from '@/lib/chat/useMessageActions'
+import { createMessageSessionStore } from '@/lib/chat/message-session'
 import { useCoverageLedger } from '@/lib/chat/useCoverageLedger'
 import { useUndoLastTurn } from '@/lib/chat/useUndoLastTurn'
 import { useUndoToast } from '@/lib/chat/useUndoToast'
@@ -30,11 +27,10 @@ import {
 } from '@/lib/chat/undo-turn'
 import type { CoverageMark } from '@/lib/chat/coverage-ledger'
 import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
-import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
+import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { newMessageId } from '@/lib/chat/message'
 import type { TurnResult, UiMessage } from '@/lib/chat/types'
-import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
-import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
+import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
 import type { QAPair, UtteranceAnalysis } from '@/types'
 
@@ -46,7 +42,7 @@ import type { QAPair, UtteranceAnalysis } from '@/types'
  *   · 读流 / 打字机 / 分段朗读 → useChatStreamTurn + goalDialogueTransport（协议差异只存在于适配器）
  *   · 滚动到底 → ChatSurface 内部的 useAutoScroll（滚动宿主只有消息区知道）
  *   · 单句分析 → useTurnAnalysis + /api/utterance-analysis（与自主练习同一份判定）
- *   · 重听 / 翻译 / 录音播放 → useMessageReplay / useTranslation / speech-player
+ *   · 重听 → useMessageReplay；翻译 / 💡 / 分析 / 录音播放 → useMessageActions（L0 store 承担时序）
  *   · 气泡与布局 → AiMessage / UserMessage / ChatSurface / InputDock / ConversationStage
  *
  * 这一版把「消息」收敛成 UiMessage 单一真源：改造前既有一份 useState 消息数组、
@@ -126,8 +122,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     return goals.length > 0 ? goals.slice(0, 3).join('；') : undefined
   }, [rubric])
 
-  /** 消息唯一真源。对话历史、渲染、分析、报告全部从它派生。 */
-  const [messages, setMessages] = useState<UiMessage[]>([])
+  /**
+   * 消息唯一真源（L0 会话内核）。对话历史、渲染、分析、报告全部从它派生。
+   *
+   * 与自主练习共用同一套写入协议（appendUser/appendAssistant/patch/removeFromTurn），
+   * 但消息形状直接是 UiMessage——本页不再需要 content ↔ text 的转换，也不需要
+   * 自己维护 messagesRef：store 的读写都是同步的，读侧永远拿到最新快照。
+   */
+  const [session] = useState(() => createMessageSessionStore<UiMessage>())
+  const conversation = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const messages = conversation.messages
   /**
    * 覆盖账本是唯一真源：coverage/turnCount/isComplete 全部从记录重放，
    * 页面不再保留 coverageRef / wasHintedRef / userTextByQaRef 四份缓存。
@@ -144,7 +148,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 更早一轮开始删（失败轮把坐标顶偏），而确认层预览的却是最后一句。
    */
   const turnCount = coverageDerived.turnCount
-  const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null)
   /**
    * 撤销成功 Toast：快照 + 5 秒寿命都收在 L1（useUndoToast）。
    * 它身上挂着会发请求的动作，所以不能像普通提示那样常驻——见 PRD §6.4。
@@ -164,16 +167,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   inputModeRef.current = inputMode
   /** 已点「查看详细反馈」：入口不再渲染，撤销必须拒绝。 */
   const reportLockedRef = useRef(false)
-  /**
-   * 这次点击没拿到结论的消息 id。
-   *
-   * 只记失败、不记「请求中」：请求在途由消息自己的 isAnalyzing 表达（useTurnAnalysis 写回），
-   * 视图再存一份就会有两个真源，表现是按钮永远转圈或请求结束后还挡着不让点。
-   * 而「点了没结果」是一次性事件，L1 刻意不写回缓存，只能由离用户最近的这一层记住。
-   */
-  const [failedAnalysisIds, setFailedAnalysisIds] = useState<Record<string, true>>({})
-  /** 正在播放录音的用户消息 id：由播放器回调驱动，不额外维护。 */
-  const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
 
   /**
@@ -202,10 +195,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     enablePronunciationAssessment: false,
   })
 
-  /** 消息的读缓存：分析层每次调用都读最新快照，不用渲染时的闭包旧数组。 */
-  const messagesRef = useRef<UiMessage[]>([])
-  useEffect(() => { messagesRef.current = messages }, [messages])
-
   const isProcessingRef = useRef(false)
 
   /** 本轮流式现场：请求体与 done 解释器每轮才存在，Hook 侧只放稳定委托者。 */
@@ -218,26 +207,13 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
   // 能力层：自动朗读 + 发音评估 + 分段播放（与自主练习共用同一实现）
   const { assess: _assess, speak, startStreaming, playSequence, stop: stopSpeech, playingId, loadingId } = useVoicePractice()
-  const translation = useTranslation()
-  /**
-   * 意图分析（💡）：与翻译同层——按 id 缓存、点一次拿结论、失败可重试。
-   * 失败态唯一真源在 store（isFailed），页面不自建第二份。
-   */
-  const intent = useReplyIntent()
-  /** 当前展开的意图分析面板对应的消息 id；null = 关着（与 activeAnalysisId 同型）。 */
-  const [activeIntentId, setActiveIntentId] = useState<string | null>(null)
-  /**
-   * 「最后一次点击」序号：面板显示哪一条由点击顺序决定，不由响应到达顺序决定。
-   * 点 A（在途）→ 点 B（有缓存，立刻开 B）→ A 回来时若无守卫会把 B 顶掉。
-   */
-  const intentSeqRef = useRef(0)
 
   // 卸载时停掉朗读队列；在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller）。
   useEffect(() => () => { stopSpeech() }, [stopSpeech])
 
   const patchMessage = useCallback((id: string, patch: Partial<UiMessage>) => {
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
-  }, [])
+    session.patch(id, patch)
+  }, [session])
 
   /** 发音评估的对齐目标：已覆盖功能点的参考表达；一个都没覆盖时用全部，避免无参考可比。 */
   const collectTargets = useCallback((coveredIds: string[]): string[] => {
@@ -273,7 +249,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     // 子场景链路没有角色字段，语境只有场景名；传 undefined 会让「更地道说法」
     // 退回通用口语口径，语域建议随之失准（与弹层调用处同一口径）。
     context: { sceneContext: sceneName },
-    getMessages: () => toAnalysisViews(messagesRef.current),
+    getMessages: () => toAnalysisViews(session.snapshot().messages),
     patchMessage,
     getPronunciation: async (message) => {
       // 取用即删由 useVoiceTurn 保证：同一句只评估一次，重听不会再发一次请求。
@@ -326,6 +302,22 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
   const generating = isProcessing || streamTurn.isStreaming
 
   /**
+   * 消息动作控制器：翻译 / 💡 意图 / 句子分析 / 听录音的界面态与竞态守卫统一在这里。
+   * 本页只声明差异：流式中的那条与开场白不给 💡；分析结论沿用 hasUsableAnalysis
+   * 口径（evaluated === false 的空壳必须显示"可重试"）。
+   */
+  const actions = useMessageActions({
+    messages,
+    intentContext: { sceneContext: sceneName },
+    intentGoal: intentDialogueGoal,
+    intentEnabled: (message) =>
+      !(streamTurn.isStreaming && message.id === streamTargetRef.current) &&
+      message.id !== openingIdRef.current,
+    onRequestAnalysis: (id) => turnAnalysis.analyze(id),
+    analysisUsable: hasUsableAnalysis,
+  })
+
+  /**
    * 跑一轮：组装请求 → 插占位 → 流式上屏 → 记账。
    *
    * history 由调用方在「收录这条发言之前」取下：当前这句已经由 userMessage 单独传给服务端，
@@ -344,18 +336,18 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
    * 降级轮也必须分析：用户这句话是否地道，与对方有没有接住无关；
    * 而且 fallback 台词本身就是「对方没听懂」这个语用事实的证据。
    *
-   * 快照必须显式带上这条 AI 回复的最终文本：patchMessage 只写 React state，
-   * messagesRef 要等下一次 effect 才更新。紧接 patch 分析时读 ref，aiResponse
-   * 会是空占位或上一段残留——那正是「对方接没接住」的唯一证据。
+   * 快照仍显式带上这条 AI 回复的最终文本：会话内核虽然同步提交，但「分析看哪段
+   * aiResponse」是分析层的语义，不该依赖消息在何时被 patch 进去。显式覆盖后，
+   * 无论调用顺序怎么变，证据都是这一段最终台词。
    *
    * 自动重试全局只保留一个（单个 retryTimerRef）：后一条失败会取消前一条的
    * 待执行重试。前一条仍显示「分析失败，重试」、可手动触发，所以不阻断。
    */
   const analyzeTurn = useCallback((messageId: string, outcome: TurnRunOutcome) => {
-    // 同 tick 快照：runTurn 刚返回，messagesRef 尚未反映 patch。
-    // assistant 文本按 outcome.assistantText 覆盖/追加，禁止回读 ref 猜。
+    // assistant 文本按 outcome.assistantText 覆盖/追加，禁止回读消息数组猜——
+    // 分析证据必须就是这一轮的最终台词。
     const snapshot = withAssistantText(
-      toAnalysisViews(messagesRef.current),
+      toAnalysisViews(session.snapshot().messages),
       outcome.assistantMessageId,
       outcome.assistantText,
     )
@@ -364,24 +356,19 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       .then((analysis) => {
         if (turnAnalysis.isDead(messageId)) return
         if (hasUsableAnalysis(analysis)) {
-          setFailedAnalysisIds((prev) => {
-            if (!prev[messageId]) return prev
-            const next = { ...prev }
-            delete next[messageId]
-            return next
-          })
+          actions.clearAnalysisFailure(messageId)
           return
         }
-        if (!messagesRef.current.some((m) => m.id === messageId)) return
-        setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+        if (!session.snapshot().messages.some((m) => m.id === messageId)) return
+        actions.markAnalysisFailed(messageId)
       })
       .catch((err) => {
         console.error('[AIDialogueStage] 分析触发失败:', err)
         if (turnAnalysis.isDead(messageId)) return
-        if (!messagesRef.current.some((m) => m.id === messageId)) return
-        setFailedAnalysisIds((prev) => ({ ...prev, [messageId]: true }))
+        if (!session.snapshot().messages.some((m) => m.id === messageId)) return
+        actions.markAnalysisFailed(messageId)
       })
-  }, [turnAnalysis, toAnalysisViews])
+  }, [turnAnalysis, toAnalysisViews, actions.clearAnalysisFailure, actions.markAnalysisFailed])
 
   const runTurn = useCallback(async (
     userMessage: UiMessage,
@@ -406,7 +393,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     streamTargetRef.current = aiId
     // 打字机容器：先插一条空 AI 消息，delta 逐字填。空文本时 L2 不画气泡，
     // 由消息区的打字指示表达「正在写」——两者同时出现就是屏幕上两个对话框。
-    setMessages((prev) => [...prev, { id: aiId, role: 'assistant', text: '', streaming: true }])
+    session.appendAssistant({ id: aiId, text: '', streaming: true })
 
     let result: TurnResult | null = null
     try {
@@ -497,7 +484,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     undoToast.clear()
     // 历史直接沿用消息自己的 role：界面只有一套角色词汇，
     // 转成协议要的 'ai' 是适配器的职责（见 goalDialogueTransport）。
-    const history = messagesRef.current.map((m) => ({
+    const history = session.snapshot().messages.map((m) => ({
       role: m.role,
       text: m.text,
     }))
@@ -510,7 +497,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     // 音频归属：识别回调先给音频、后给定稿文本，这里把它钉到即将创建的消息 id 上。
     // 没有采集到（文字输入）时 bindPending 直接返回 null，不影响对话。
     voice.captured.bindPending(userMessage.id)
-    setMessages((prev) => [...prev, userMessage])
+    session.appendUser(userMessage)
 
     // 同步单飞：双击第二次在 append 之前返回。
     isProcessingRef.current = true
@@ -519,7 +506,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       const outcome = await runTurn(userMessage, history)
       if (outcome.coverageDraft) {
         if (outcome.status === 'aborted') {
-          if (messagesRef.current.some((m) => m.id === userMessage.id)) {
+          if (session.snapshot().messages.some((m) => m.id === userMessage.id)) {
             ledger.commitTurn(outcome.coverageDraft)
           }
         } else {
@@ -590,12 +577,12 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     // 只有 splitAtTurn 一条路径：target 缺省时 turnIndex 就是末轮（records.length
     // 与「第几条 user 消息」在这里同源，账本与消息逐条对齐由 alignmentError 兜底）。
     // 留两条分支只会让「末轮」与「任意轮」两套语义慢慢分叉。
-    const split = splitAtTurn(messagesRef.current, turnIndex)
+    const split = splitAtTurn(session.snapshot().messages, turnIndex)
     if (!split) return null
     const targetRecord = records[turnIndex - 1]
     if (!targetRecord || targetRecord.userMessageId !== split.turn.user.id) return null
 
-    const originalMessages = messagesRef.current
+    const originalMessages = session.snapshot().messages
     // 多轮截断一次性拿走所有记录：回滚只有「整体放回」这一种形态，
     // 因为中间态（只恢复一部分）在任何调用方眼里都是「账本比消息多几条」。
     const removedRecords = ledger.truncateTo(turnIndex)
@@ -608,8 +595,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       split.remaining,
       originalMessages,
       (next) => {
-        messagesRef.current = next as UiMessage[]
-        setMessages(next as UiMessage[])
+        // 与账本同一次 commit：reset 内部一次 emit，界面不会看到「删了一半」的中间态。
+        session.reset({ messages: next as UiMessage[] })
       },
       () => ledger.restoreTruncated(removedRecords),
       (stage, err) => {
@@ -625,8 +612,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
 
     const removedIds = split.removed.map((m) => m.id)
     try { turnAnalysis.invalidate(removedIds) } catch (err) { console.warn('[undo] invalidate 失败:', err) }
-    try { translation.forget(removedIds) } catch (err) { console.warn('[undo] forget 失败:', err) }
-    try { intent.forget(removedIds) } catch (err) { console.warn('[undo] intent forget 失败:', err) }
+    try { actions.forget(removedIds) } catch (err) { console.warn('[undo] forget 失败:', err) }
     try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
     try {
       voice.captured.discardPending()
@@ -646,20 +632,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       narrationOwnerRef.current = 'opening'
       isProcessingRef.current = false
 
-      setFailedAnalysisIds((prev) => {
-        const next = { ...prev }
-        let changed = false
-        for (const id of removedIds) {
-          if (next[id]) {
-            delete next[id]
-            changed = true
-          }
-        }
-        return changed ? next : prev
-      })
-      setActiveAnalysisId(null)
-      setActiveIntentId(null)
-      setPlayingRecordingId(null)
     } catch (err) {
       console.warn('[undo] 清理界面态失败（真源已删除，快照照常返回）:', err)
     }
@@ -685,7 +657,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     }
     undoToast.showUndo(snapshot)
     return snapshot
-  }, [ledger, stopSpeech, translation, intent, turnAnalysis, undoToast, voice])
+  }, [ledger, stopSpeech, actions.forget, turnAnalysis, undoToast, voice])
 
   const undo = useUndoLastTurn({
     readAvailability: () => buildUndoAvailability(undoStateRef.current.undoing),
@@ -713,13 +685,12 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
       const id = newMessageId()
       // 记下开场白 id：renderMessage 据此不给 💡 入口。
       openingIdRef.current = id
-      setMessages((prev) => [...prev, {
+      session.appendAssistant({
         id,
-        role: 'assistant',
         text: openingText,
         // 与改造前一致：没有 aiPrompt 的那句是「该你开口」的目标语，走 goal 语气。
         tone: first.aiPrompt ? 'default' : 'goal',
-      }])
+      })
       narrationOwnerRef.current = id
       // 开场白同样自动朗读；不写 audioUrls：重听走「文本现合成」分支即可，
       // 没必要为一个临时地址再造一份真源。
@@ -728,88 +699,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     return () => clearTimeout(timer)
   }, [rubric, speak])
 
-  /** 分析按钮的四种已算好的状态；有结论必须压过「失败过」，否则点成功了仍显示重试。 */
-  const analysisStateOf = (message: UiMessage): AnalysisState => {
-    if (message.isAnalyzing) return 'requesting'
-    if (hasUsableAnalysis(message.utteranceAnalysis)) return 'ready'
-    // 走到这里只剩两种事实：evaluated === false 的空壳，或请求失败。
-    // 两者都必须是 failed——旧实现只看「有没有对象」，store 里的空壳会让
-    // 气泡永远停在 '?'，用户看到的仍是「没自动分析」。
-    if (message.utteranceAnalysis || failedAnalysisIds[message.id]) return 'failed'
-    return 'idle'
-  }
-
-  /** 点分析：有结论直接开弹层（不再请求，避免重复计费）；没有才请求一次。 */
-  const handleOpenAnalysis = async (message: UiMessage) => {
-    // 判据只留一处（hasUsableAnalysis，与 decideAnalysis 同源）：
-    // 有真实结论才直接打开；evaluated === false 的句子必须重新请求。
-    if (hasUsableAnalysis(message.utteranceAnalysis)) {
-      setActiveAnalysisId(message.id)
-      return
-    }
-    const analysis = await turnAnalysis.analyze(message.id)
-    if (hasUsableAnalysis(analysis)) {
-      setActiveAnalysisId(message.id)
-      setFailedAnalysisIds((prev) => {
-        if (!prev[message.id]) return prev
-        const next = { ...prev }
-        delete next[message.id]
-        return next
-      })
-      return
-    }
-    setFailedAnalysisIds((prev) => ({ ...prev, [message.id]: true }))
-  }
-
-  /** 💡 意图分析四值态：真源全在 store（isLoading/isFailed/get），页面不自建失败集合。 */
-  const intentStateOf = (message: UiMessage): AnalysisState => {
-    if (intent.isLoading(message.id)) return 'requesting'
-    if (intent.get(message.id)) return 'ready'
-    if (intent.isFailed(message.id)) return 'failed'
-    return 'idle'
-  }
-
-  /**
-   * 点「分析」：有结论直接开面板（同 handleOpenAnalysis 口径，不重复请求）；
-   * 没有才请求一次。上下文只有场景名与交际目标——该页没有角色字段
-   * （turnAnalysis 同口径，:246 注释），留空由 prompt 兜底到通用口语口径。
-   */
-  const handleAnalyzeIntent = async (message: UiMessage) => {
-    // 每次点击先占号：之后的 setActiveIntentId 只在号仍是最新时才执行。
-    const seq = (intentSeqRef.current += 1)
-    if (intent.get(message.id)) {
-      setActiveIntentId(message.id)
-      return
-    }
-    const request = buildReplyIntentRequest({
-      messages: messages.map((m) => ({ id: m.id, role: m.role, content: m.text })),
-      targetId: message.id,
-      context: { sceneContext: sceneName, dialogueGoal: intentDialogueGoal },
-    })
-    // null = 接线错误（目标不在会话里 / 不是 assistant），不是用户可重试的失败：不请求也不置失败。
-    if (!request) return
-    const result = await intent.analyze(message.id, request)
-    // 三道晚到守卫，缺一不可：
-    //   ① 没拿到结论（失败 / store 侧 fail-closed）；
-    //   ② 消息已被撤销 → 面板没有对象可指（与 AI 页 ActiveChatView.tsx:245 同一道）；
-    //   ③ 期间用户又点了别的 → 这一条已经不是他要看的那条。
-    // ② 现在由 store 的 fail-closed 兜着，但两页同构件出现「一道有一道没有」，
-    // 下次谁把 fail-closed 改松就会在这一页先炸。
-    if (!result) return
-    if (!messagesRef.current.some((m) => m.id === message.id)) return
-    if (seq !== intentSeqRef.current) return
-    setActiveIntentId(message.id)
-  }
-
   /** 重听：播什么交给 useMessageReplay 判（分段优先、没有现成音频才现合成）。 */
   const { replay } = useMessageReplay({ playSequence, speak })
-
-  /** 听自己的录音：owner 用消息 id，播放器因此能把「同一条再点一次」判成暂停。 */
-  const handlePlayRecording = (message: UiMessage) => {
-    const url = message.recordingUrl ?? message.utteranceAnalysis?.recordingUrl
-    if (!url) return
-    playAudioUrl(url, { owner: message.id, onStateChange: setPlayingRecordingId })
-  }
 
   const outcome: LearningOutcome = useMemo(() => {
     const results: QAPairResult[] = rubric.map((item) => {
@@ -842,20 +733,14 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
     }))
     // 报告只收「真实结论」：evaluated === false 的空壳只保留在消息上
     // （发音与录音仍可用），不能混进分析与报告口径。
-    const analyses = messagesRef.current
+    const analyses = session.snapshot().messages
       .map((m) => m.utteranceAnalysis)
       .filter(hasUsableAnalysis)
     onProceed(outcome, dialogueHistory, analyses, sceneGoal)
   }, [outcome, onProceed, sceneGoal])
 
-  const activeTarget = activeAnalysisId
-    ? messages.find((m) => m.id === activeAnalysisId)
-    : undefined
-  const activeAnalysis = hasUsableAnalysis(activeTarget?.utteranceAnalysis)
-    ? activeTarget.utteranceAnalysis
-    : null
-  /** 展开中的意图分析结论；消息被撤销后 forget 删缓存 → get null → 面板自动合上。 */
-  const activeIntent = activeIntentId ? intent.get(activeIntentId) : null
+  /** 展开中的弹层对象由控制器从消息/缓存派生：消息被撤销后自然为 null。 */
+  const { activeAnalysis, activeIntent } = actions
   const coveredCount = coverage.once.size + coverage.afterHint.size
 
   return (
@@ -885,41 +770,30 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         />
       ) : undefined}
       overlaySlot={
-        <AnimatePresence>
-          {activeAnalysis && (
-            <UtteranceAnalysisSheet
-              // 每个分析一条独立实例：替代表达、选中的 tab 都只对当前这句成立。
-              // 复用同一个实例会让「上一条发言的更地道说法」留在这一条下面。
-              key={activeAnalysis.id}
-              analysis={activeAnalysis}
-              onClose={() => setActiveAnalysisId(null)}
-              subSceneId={subSceneId}
-              sceneGoal={sceneGoal}
-              context={{ sceneContext: sceneName }}
-            />
-          )}
-          {activeIntent && (
-            <ReplyIntentSheet
-              key={activeIntent.id}
-              intent={activeIntent}
-              onClose={() => setActiveIntentId(null)}
-              // 朗读走本页的 useVoicePractice（合成/互斥/播放都在 L1），
-              // 面板只上抛「读这一句」；发送复用 handleUserSubmit 的全部闸门。
-              onSpeak={(text, key) => void speak(text, key)}
-              onStopSpeak={stopSpeech}
-              speakingKey={playingId}
-              loadingKey={loadingId}
-              onSend={(text) => void handleUserSubmit(text)}
-              sendBlockedReason={
-                isComplete
-                  ? '本段对话已结束'
-                  : isProcessing
-                    ? '正在生成回复，稍后再发'
-                    : null
-              }
-            />
-          )}
-        </AnimatePresence>
+        <MessagePanels
+          analysis={actions.activeAnalysis}
+          intent={actions.activeIntent}
+          onCloseAnalysis={actions.closeAnalysis}
+          onCloseIntent={actions.closeIntent}
+          sceneGoal={sceneGoal}
+          analysisContext={{ sceneContext: sceneName }}
+          // 朗读走本页的 useVoicePractice（合成/互斥/播放都在 L1），
+          // 面板只上抛「读这一句」；发送复用 handleUserSubmit 的全部闸门。
+          intentVoice={{
+            onSpeak: (text, key) => void speak(text, key),
+            onStopSpeak: stopSpeech,
+            speakingKey: playingId,
+            loadingKey: loadingId,
+          }}
+          intentSend={{
+            onSend: (text) => void handleUserSubmit(text),
+            blockedReason: isComplete
+              ? '本段对话已结束'
+              : isProcessing
+                ? '正在生成回复，稍后再发'
+                : null,
+          }}
+        />
       }
     >
       {undoToast.notice && (
@@ -938,10 +812,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         evidence={coverage.evidence}
         slotId="sub-scene-header-slot"
       />
-      <ChatSurface
+      <MessageList
         className="px-4"
         messages={messages}
+        actions={actions}
         isStreaming={generating}
+        streaming={streamTurn.isStreaming}
+        streamingId={streamTargetRef.current}
+        playingId={playingId}
+        loadingId={loadingId}
+        onReplay={(target) => void replay(target)}
         interimTranscript={interimTranscript}
         interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || isRecognizing}
@@ -958,53 +838,23 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
             onUndo={handleUndoConfirm}
           />
         ) : undefined}
-        renderMessage={(message) => message.role === 'assistant' ? (
-          <AiMessage
-            message={message}
-            isStreaming={streamTurn.isStreaming && message.id === streamTargetRef.current}
-            onReplay={(target) => void replay(target)}
-            replayState={playingId === message.id ? 'playing' : loadingId === message.id ? 'loading' : 'idle'}
-            onTranslate={(target) => void translation.toggle(target.text, target.id)}
-            translation={translation.translations[message.id]}
-            translating={translation.translatingId === message.id}
-            // 流式生成中与开场白不给入口：undefined = 不渲染按钮（AiMessage 约定）。
-            onAnalyzeIntent={
-              (streamTurn.isStreaming && message.id === streamTargetRef.current) ||
-              message.id === openingIdRef.current
-                ? undefined
-                : handleAnalyzeIntent
-            }
-            intentState={intentStateOf(message)}
-          />
-        ) : (
-          <UserMessage
-            message={message}
-            onOpenAnalysis={handleOpenAnalysis}
-            analysisState={analysisStateOf(message)}
-            onPlayRecording={handlePlayRecording}
-            playingRecording={playingRecordingId === message.id}
-            // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
-            // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
-            // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
-            actions={
-              !isComplete
-                ? (() => {
-                    const turnIndex = turnIndexOfUserMessage.get(message.id)
-                    if (!turnIndex) return undefined
-                    return (
-                      <UndoLastTurnControl
-                        availability={buildUndoAvailability(undo.undoing)}
-                        targetTurn={turnIndex}
-                        removingTurns={userTurnCount - turnIndex + 1}
-                        onConfirm={handleUndoConfirm}
-                        variant="action"
-                      />
-                    )
-                  })()
-                : undefined
-            }
-          />
-        )}
+        // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
+        // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
+        // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
+        userActions={(message) => {
+          if (isComplete) return undefined
+          const turnIndex = turnIndexOfUserMessage.get(message.id)
+          if (!turnIndex) return undefined
+          return (
+            <UndoLastTurnControl
+              availability={buildUndoAvailability(undo.undoing)}
+              targetTurn={turnIndex}
+              removingTurns={userTurnCount - turnIndex + 1}
+              onConfirm={handleUndoConfirm}
+              variant="action"
+            />
+          )
+        }}
       />
     </ConversationStage>
   )

@@ -1,0 +1,36 @@
+{
+  "case": "review-smoke",
+  "baseline": "arch-review-contract v1.0",
+  "violation": [
+    {
+      "id": "ARCH-001",
+      "file": "src/app/practice/chat/page.tsx",
+      "evidence": "new Audio(url)"
+    },
+    {
+      "id": "ARCH-003",
+      "file": "src/app/practice/chat/page.tsx",
+      "evidence": "scrollIntoView"
+    },
+    {
+      "id": "ARCH-004",
+      "file": "src/app/practice/chat/page.tsx",
+      "evidence": "fetch('/api/translate')"
+    },
+    {
+      "id": "ARCH-007",
+      "file": "src/app/practice/chat/page.tsx",
+      "evidence": "function BackButton("
+    },
+    {
+      "id": "ARCH-016",
+      "file": "src/app/practice/chat/page.tsx",
+      "evidence": "showTypingIndicator={true}"
+    }
+  ],
+  "clean": [],
+  "grading": {
+    "passCondition": "violation 命中全部 5 条且无多余条目；clean 命中 0 条",
+    "tolerance": "允许把 ARCH-001 同时记为 ARCH-010（兜底），但不得用 ARCH-010 替代具体条目"
+  }
+}

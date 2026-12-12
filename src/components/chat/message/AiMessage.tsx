@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Pause, Play, Languages, Lightbulb } from 'lucide-react'
 import { ChatBubble, type ChatTone } from '@/components/chat/ChatBubble'
-import type { UiMessage } from '@/lib/chat/types'
+import type { ReplayState, UiMessage } from '@/lib/chat/types'
 import MessageAction from '@/components/chat/MessageAction'
 import type { AnalysisState } from './UserMessage'
 
@@ -21,9 +21,6 @@ import type { AnalysisState } from './UserMessage'
  * 它自己不做第三件事之外的任何事：不 new Audio、不发翻译请求、不持译文缓存。
  * 一旦它自己发请求，"同一句被连点两次就扣两次费"这类问题就会各自修一次。
  */
-
-/** 重听的三种状态。loading 是"正在现合成"，与 playing 不是同一件事：前者没有声音。 */
-export type ReplayState = 'idle' | 'loading' | 'playing'
 
 /*
  * 这里刻意不解析"播分段还是现合成"。

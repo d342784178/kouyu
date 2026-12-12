@@ -5,7 +5,28 @@
  * 只有文本        → text（兜底现合成）
  */
 import { describe, it, expect } from 'vitest'
-import { selectReplaySource } from '@/lib/chat/useMessageReplay'
+import { resolveReplayState, selectReplaySource } from '@/lib/chat/useMessageReplay'
+
+describe('resolveReplayState', () => {
+  it('playing 优先于 loading：同一条不可能既在播又在合成，但播放态必须先赢', () => {
+    expect(resolveReplayState('m1', 'm1', 'm1')).toBe('playing')
+  })
+
+  it('playing 与 loading 各指一条时互不串台', () => {
+    expect(resolveReplayState('m1', 'm1', 'm2')).toBe('playing')
+    expect(resolveReplayState('m2', 'm1', 'm2')).toBe('loading')
+  })
+
+  it('undefined 入参按未命中处理', () => {
+    expect(resolveReplayState('m1', undefined, undefined)).toBe('idle')
+  })
+
+  it('只有当前 id 命中才亮，其它消息一律 idle', () => {
+    expect(resolveReplayState('m1', null, 'm1')).toBe('loading')
+    expect(resolveReplayState('m1', 'm2', 'm2')).toBe('idle')
+    expect(resolveReplayState('m1', null, null)).toBe('idle')
+  })
+})
 
 describe('selectReplaySource', () => {
   it('audioUrls 非空时按序播现成分段，不触发合成', () => {

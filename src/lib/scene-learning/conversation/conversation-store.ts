@@ -1,13 +1,18 @@
 import type { PronunciationAssessmentResult, UtteranceAnalysis } from '@/types'
+import {
+  createMessageSessionStore,
+  type MessageSessionStore,
+  type RemovedTurn as RemovedTurnOf,
+} from '@/lib/chat/message-session'
 
 /**
- * ConversationStore —— 一次练习会话的唯一消息/轮次真源。
+ * ConversationStore —— 自主练习会话的消息/轮次真源。
  *
- * 第一性原理：
- *  - 文本输入与语音通话只是两种输入形态，消息与轮次不能各存一份；
- *  - UI 通过 useSyncExternalStore 订阅，快照引用必须稳定到下一次变更；
- *  - 所有写入（append/patch/round/reset）同步提交并通知，读侧永远拿到最新值。
- *  - 本模块不依赖 React/DOM，可在页面、适配器、单测中复用。
+ * v1.34 起，消息序列与轮次的不变量由通用内核 `lib/chat/message-session.ts` 承担；
+ * 本文件是它面向「content 模型」的特化：字段叫 content，API 与改造前逐字一致。
+ * AI 对话页不经过本文件，直接用 `createMessageSessionStore<UiMessage>` 建会话——
+ * 两条链路共用同一套写入协议（append/patch/removeFromTurn/轮次派生），
+ * 但各自保留自己的消息形状，不再需要一张 content ↔ text 的转换表。
  */
 
 export interface ConversationMessage {
@@ -35,14 +40,7 @@ export interface ConversationSnapshot {
 }
 
 /** 一次原子撤销的结果：用户消息、assistant、尾部异常消息与前后轮次。 */
-export interface RemovedTurn {
-  user: ConversationMessage
-  assistant?: ConversationMessage
-  /** 从最后一个 user 到数组末尾的全部消息，按原顺序。 */
-  removed: ConversationMessage[]
-  roundBefore: number
-  roundAfter: number
-}
+export type RemovedTurn = RemovedTurnOf<ConversationMessage>
 
 /** append 入参：id/timestamp 可省略，role 由方法决定。 */
 export type ConversationMessageInput = Omit<ConversationMessage, 'id' | 'timestamp'> & {
@@ -67,15 +65,11 @@ export interface ConversationStore {
   patch(id: string, patch: Partial<ConversationMessage>): void
   subscribe(callback: () => void): () => void
   reset(init?: { messages?: ConversationMessage[]; maxRounds?: number }): void
-
   /**
    * 原子移除「第 turnIndex 轮（1 起）及之后」的全部内容：一次 commit、一次 emit，
    * round 由剩余消息重算。turnIndex 越界返回 null 且不 emit。
    *
-   * 这是**唯一**的截断入口。曾经并存 peekLastTurn / removeLastTurn（只认最后一轮），
-   * 它们唯一的调用方是「撤销最后一轮」那条路径——也就是 removeFromTurn(round)。
-   * 两套入口并存的结果是：确认层预览与真正执行的截断点各算一次「最后一轮」，
-   * 一旦两者的计数规则有一天分叉，预览说撤一句、实际撤两句。
+   * 这是**唯一**的截断入口（内核同名方法）：预览与执行不能再各算一次「最后一轮」。
    */
   removeFromTurn(turnIndex: number): RemovedTurn | null
 }
@@ -89,143 +83,32 @@ export interface ConversationStoreInit {
   maxRounds?: number
 }
 
-function createMessageId(): string {
-  const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined
-  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
-    return cryptoApi.randomUUID()
-  }
-  return `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
-}
-
-/**
- * round 不是可写状态，而是 messages 的派生量：数 user 发言条数。
- * 这样 setRound/incrementRound/patch({role}) 都不可能绕过不变量——
- * 唯一能改变轮次的入口就是 appendUser（它唯一能增加 user 消息）。
- */
-function countUserRounds(messages: ConversationMessage[]): number {
-  return messages.reduce((n, m) => n + (m.role === 'user' ? 1 : 0), 0)
-}
-
-function normalize(init: ConversationStoreInit | undefined, fallbackMaxRounds: number): ConversationSnapshot {
-  const maxRounds = Number.isFinite(init?.maxRounds) && (init!.maxRounds as number) > 0
-    ? Math.trunc(init!.maxRounds as number)
-    : fallbackMaxRounds
-  const messages = [...(init?.messages ?? [])]
-  return { messages, round: Math.min(countUserRounds(messages), maxRounds), maxRounds }
-}
-
 export function createConversationStore(init?: ConversationStoreInit): ConversationStore {
-  let state = normalize(init, DEFAULT_MAX_ROUNDS)
-  const listeners = new Set<() => void>()
-
-  const emit = (): void => {
-    for (const listener of listeners) listener()
-  }
-
-  const commit = (next: ConversationSnapshot): void => {
-    state = next
-    emit()
-  }
-
-  const append = (
-    role: ConversationMessage['role'],
-    input: ConversationMessageInput,
-  ): ConversationMessage => {
-    const message: ConversationMessage = {
-      ...input,
-      role,
-      id: input.id ?? createMessageId(),
-      timestamp: input.timestamp ?? Date.now(),
-    }
-    // 不变量 1：round ≡ 用户发言条数（且夹在 [0, maxRounds]）。
-    // 计轮写在 appendUser 内部，而不是交给每个调用方——调用方漏调一次，
-    // round 就会与实际发言脱节，闸门（round >= maxRounds）随之失效，
-    // 第 8 句就会被收录（E2E 7.8 复现的正是这个脱节）。
-    //
-    // 不变量 2：上限是写入侧的硬约束，不是渲染侧的好意。第 maxRounds+1 条
-    // 用户发言直接抛错，任何 UI 分支漏判都无法把它写进会话（报告因此不会
-    // 出现 7/7 却 8 条发言）。
-    if (role === 'user' && state.round >= state.maxRounds) {
-      throw new RangeError('ConversationStore.appendUser: 已达到轮次上限，拒绝收录新发言')
-    }
-    const nextRound = Math.min(countUserRounds([...state.messages, message]), state.maxRounds)
-    commit({ ...state, messages: [...state.messages, message], round: nextRound })
-    return message
-  }
+  // 非法上限（0 / NaN / 负数）回落到默认 7 轮，而不是把闸门关掉。
+  const requestedMax = init?.maxRounds
+  // 注意先判 > 0 再取整：0.5 若先 trunc 成 0，内核会把它当非法值回落成 Infinity，
+  // 上限反而消失。归一化只在这一处做，内核只负责「有限值即上限」。
+  const maxRounds = typeof requestedMax === 'number' && Number.isFinite(requestedMax) && requestedMax > 0
+    ? Math.max(1, Math.trunc(requestedMax))
+    : DEFAULT_MAX_ROUNDS
+  const session: MessageSessionStore<ConversationMessage> = createMessageSessionStore<ConversationMessage>({
+    messages: init?.messages,
+    maxRounds,
+  })
 
   return {
-    snapshot: () => state,
-
+    snapshot: session.snapshot,
     historyForLLM: () =>
-      state.messages
-        .filter((message) => message.content.trim().length > 0)
+      session
+        .snapshot()
+        .messages.filter((message) => message.content.trim().length > 0)
         .map((message) => ({ role: message.role, content: message.content })),
-
-    roundForRequest: () => Math.max(1, state.round),
-
-    appendUser: (message) => append('user', message),
-    appendAssistant: (message) => append('assistant', message),
-
-    patch: (id, patch) => {
-      const index = state.messages.findIndex((message) => message.id === id)
-      if (index < 0) return
-      const current = state.messages[index]
-      // 身份与角色是消息的不变量，不允许补丁改写（否则 round ≡ 用户发言数
-      // 会被 patch({role}) 绕过；id 改写会让历史引用失效）。
-      const { id: _ignoredId, role: _ignoredRole, ...allowed } = patch as Partial<ConversationMessage>
-      const nextMessage: ConversationMessage = { ...current, ...allowed }
-      if (
-        nextMessage.id === current.id &&
-        nextMessage.role === current.role &&
-        Object.keys(allowed).every((key) =>
-          Object.is(
-            (nextMessage as unknown as Record<string, unknown>)[key],
-            (current as unknown as Record<string, unknown>)[key],
-          ),
-        )
-      ) return
-      const messages = state.messages.slice()
-      messages[index] = nextMessage
-      commit({ ...state, messages, round: Math.min(countUserRounds(messages), state.maxRounds) })
-    },
-
-    subscribe: (callback) => {
-      listeners.add(callback)
-      return () => {
-        listeners.delete(callback)
-      }
-    },
-
-    reset: (nextInit) => {
-      commit(normalize(nextInit, state.maxRounds))
-    },
-
-    /**
-     * 截断到第 turnIndex 轮之前：一次 commit、一次通知。
-     * round 由剩余消息重算，因此「撤销后 appendUser 重新可用」无需单独解锁。
-     */
-    removeFromTurn: (turnIndex) => {
-      if (!Number.isInteger(turnIndex) || turnIndex < 1) return null
-      let seen = 0
-      let userIndex = -1
-      for (let i = 0; i < state.messages.length; i += 1) {
-        if (state.messages[i].role === 'user') {
-          seen += 1
-          if (seen === turnIndex) {
-            userIndex = i
-            break
-          }
-        }
-      }
-      if (userIndex < 0) return null
-      const removed = state.messages.slice(userIndex)
-      const remaining = state.messages.slice(0, userIndex)
-      const roundBefore = state.round
-      const roundAfter = Math.min(countUserRounds(remaining), state.maxRounds)
-      const user = removed.find((message) => message.role === 'user')!
-      const assistant = removed.find((message) => message.role === 'assistant')
-      commit({ ...state, messages: remaining, round: roundAfter })
-      return { user, assistant, removed, roundBefore, roundAfter }
-    },
+    roundForRequest: () => Math.max(1, session.snapshot().round),
+    appendUser: session.appendUser,
+    appendAssistant: session.appendAssistant,
+    patch: session.patch,
+    subscribe: session.subscribe,
+    reset: session.reset,
+    removeFromTurn: session.removeFromTurn,
   }
 }

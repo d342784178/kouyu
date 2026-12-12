@@ -1,0 +1,38 @@
+diff --git a/src/app/practice/chat/page.tsx b/src/app/practice/chat/page.tsx
+index 1111111..2222222 100644
+--- a/src/app/practice/chat/page.tsx
++++ b/src/app/practice/chat/page.tsx
+@@ -10,6 +10,24 @@ import { useState, useRef } from 'react';
+ import ChatSurface from '@/components/chat/ChatSurface';
+ 
++function BackButton({ onClick }: { onClick: () => void }) {
++  return <button onClick={onClick}>返回</button>;
++}
++
+ export default function Page() {
+   const [playing, setPlaying] = useState(false);
++  const endRef = useRef<HTMLDivElement>(null);
++
++  const play = async (url: string) => {
++    const audio = new Audio(url);
++    await audio.play();
++    setPlaying(true);
++  };
++
++  const jump = () => {
++    endRef.current?.scrollIntoView({ behavior: 'smooth' });
++  };
++
++  const translate = async (text: string) => {
++    await fetch('/api/translate', { method: 'POST', body: text });
++  };
++
+   return (
+-    <ChatSurface messages={messages} />
++    <ChatSurface
++      messages={messages}
++      showTypingIndicator={true}
++      onPlay={play}
++    />
+   );
+ }
