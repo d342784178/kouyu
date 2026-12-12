@@ -18,6 +18,8 @@
     "test:e2e:report": "playwright show-report e2e-report",
     "verify": "bash scripts/verify.sh",
     "check:boundary": "bash scripts/boundary-check.sh",
+    "check:contract": "node scripts/contract-lint.mjs",
+    "check:review": "node scripts/review-smoke.mjs && node scripts/review-smoke.mjs docs/06-review/fixtures/clean.diff",
     "test:docs": "node docs/tests/scripts/run-structure-tests.js",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",

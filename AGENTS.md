@@ -39,6 +39,11 @@ docs/
 ├── 05-components/                              # 复用清单（写 UI 前必读）
 │   └── ui-shared-components-v1.0.md             # 分层 L0–L4、每个共享件的真实签名、
 │                                                # 何时复用 / 反例 / 已知重复与迁移目标
+├── 06-review/                                  # 评审基线（评审/让 AI 评审前必读）
+│   ├── arch-review-contract.md                  # 21 条 P-xx 架构原则（分层/职责/组件/维护性）
+│   ├── arch-review-checklist.md                 # 35 条 ARCH-xxx 违规实例（挂靠 P-xx，判据/校验/失效条件）
+│   ├── human-confirmations.md                   # 判不出来的项：人工确认记录与回填去向
+│   └── review-prompt.md                         # 先原则后清单、判不了转人工、收尾三选一
 └── tests/
     └── README.md                                # 文档质量测试的运行方法与报告说明
 ```
@@ -53,6 +58,7 @@ docs/
 | 新增/移动目录或文件 | `01-architecture/arch-project-structure-v1.0.md` | 目录职责划分与命名规范 |
 | 换依赖、换模型、换语音服务 | `01-architecture/arch-tech-stack-v1.0.md` | 选型理由与版本约束 |
 | 页面点不动 / 遮住 / 404 / 音频不响 | `04-operations/ops-troubleshooting-v1.0.md` | 先看是不是已记录过的形态 |
+| **做代码评审 / 让 AI 审架构** | `06-review/arch-review-contract.md` + `arch-review-checklist.md` + `review-prompt.md` | 只引用 `P-xx` / `ARCH-xxx` 编号；判不了转人工确认（`human-confirmations.md`），不硬判、不写模糊建议；结论不落代码 |
 | 一开始不知道读哪篇 | `docs/README.md` | 按角色与任务的入口表 |
 
 > `05-components/ui-shared-components-v1.0.md` 有几条**能直接救命的硬性禁止**：
@@ -84,6 +90,8 @@ docs/
 pnpm verify          # tsc（仅 src）+ vitest 全量；等价于 bash scripts/verify.sh
 pnpm check:boundary  # 分层边界硬规则，必须 0 FAIL；等价于 bash scripts/boundary-check.sh
 node docs/tests/scripts/run-structure-tests.js   # 文档结构/索引/链接，通过率需 ≥ 95%
+pnpm check:contract  # 评审契约自检（改契约后必跑）
+pnpm check:review    # 评审链路冒烟（改契约或 boundary-check 后必跑）
 ```
 
 三个脚本都在 `scripts/` 与 `docs/tests/scripts/` 下、随仓库入库——不是某台机器上的私有脚本。
@@ -95,7 +103,12 @@ node docs/tests/scripts/run-structure-tests.js   # 文档结构/索引/链接，
   `scrollIntoView` / 调翻译接口；语义组件不得发网络请求或持有播放实现；
   页面不得自定义 `BackButton`；共享件不得反向 import `@/app/**`；chat 内核不得
   import `@/components/**`；页面不得直接请求句子分析 / 意图 / 替代表达接口；消息模型只允许
-  `src/lib/chat/types.ts` 与 `conversation-store.ts` 两处。
+  `src/lib/chat/types.ts` 与 `conversation-store.ts` 两处；页面不得自持消息数组真源
+  （`useState<UiMessage` / `setMessages(`）、不得直接渲染气泡（走 `MessageList`）、消息面板只在
+  `src/app/_shared/chat/MessagePanels.tsx` 挂载、`src/components/**` 不得自带缓存（`new Map<` /
+  `useRef<Map<`）。
+- `contract-lint.mjs` 校验评审基线自身：原则文件 `P-xx` 编号递增且字段齐全；人工确认记录每条必须有触发条件、是非题、两个方向的结论与回填去向；清单文件每条都有判据/校验/失效条件，且「原则」字段必须指向真实原则；脚本绑定双向对齐（脚本有而清单无 = 记忆没覆盖；清单有而脚本无 = 假权威）。标「待纳管」的条目是已知可脚本化、但还没进 `boundary-check.sh` 的部分。
+- `review-smoke.mjs` 用 `docs/06-review/fixtures/` 的 diff 验证「契约编号 ↔ 边界正则 ↔ 实际命中」链路，含一份应 0 命中的干净样本。
 - 涉及交互的改动（点击、布局、播放、滚动）还要在浏览器里实测，不能只靠单测。
 
 ### 3.3 临时文件

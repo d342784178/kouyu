@@ -1,9 +1,9 @@
 # 语习集 - 编码规范
 
-> 版本: v1.7
-> 最后更新: 2026-12-11
+> 版本: v1.9
+> 最后更新: 2026-12-12
 > 优先级: P1
-> 阅读时间: 15分钟
+> 阅读时间: 16分钟
 
 ---
 
@@ -137,18 +137,26 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 **「协议轮次」不是「界面轮次」（v1.28，一次真实缺陷）**：覆盖账本的 `turnCount` 只数 `outcome === 'success'` 的记录（它是发给服务端的协议字段）；界面上的「第几轮」是「第几条 user 消息」，含 failed/aborted。两者只在「一轮都没失败」时相等。用协议字段当界面坐标的后果是可复现的：「第 2 轮失败、第 3 轮成功」时，摘要卡的撤销会从第 1 轮开始删（多删一轮），气泡的 `removingTurns` 会算成 1（确认层少报删除量）。规则：凡是拼进 `splitAtTurn` 的 `turnIndex`、`UndoLastTurnControl` 的 `targetTurn/removingTurns`、以及任何「共几轮」的文案，一律用 `buildTurnIndex(...).size` / `countUserTurns(...)`；`coverageDerived.turnCount` 只允许出现在请求体里。
 
-### 依赖方向与消息级能力（v1.3）
+### 依赖方向与消息级能力（v1.3 / v1.8）
 
-三条**机械规则**，已纳入 `scripts/boundary-check.sh`：
+**机械规则**，已纳入 `scripts/boundary-check.sh`：
 
 1. **共享件不得反向 import 页面**：`src/components/**` 不得出现 `@/app/`。依赖方向只能是「页面 → 共享件」；共享件一旦 import 页面，它的契约里就隐含了某个页面的路由或状态形状，第二个页面无法复用。
 2. **chat 内核不得依赖 React 组件**：`src/lib/chat/**` 不得 import `@/components/**`。其中 L0（`message-session` / `message-resource` / `translation-store`）连 React 都不 import——纯函数才能在 node 环境直接单测。
 3. **页面不得直接请求消息级能力**：页面里不得 `fetch('/api/utterance-analysis')` / `fetch('/api/reply-intent')` / `fetch('/api/expression-alternatives')`（翻译接口同理）。缓存、在途去重、失败集合与「撤销后晚到作废」全在 L1，绕过它就会各页各写一套守卫。替代表达的宿主是 `lib/chat/expression-alternatives.ts`（暂落 chat，随面板装配收敛再评估归属）。
+4. **页面不得自持消息数组真源**：`src/app/**` 不得出现 `useState<UiMessage` / `setMessages(`。消息数组只能来自内核的 `snapshot()`（`createMessageSessionStore` / `createConversationStore`）。写第二份的代价是撤销、流式写回、分析快照各读各的数组——AI 页曾因此让「已撤销的那条」继续被当成活消息参与分析。
+5. **页面不得直接渲染消息气泡**：`src/app/**` 不得 import `AiMessage` / `UserMessage`，一律走 `MessageList`。气泡渲染里含装配决策（哪条带流式光标、播放态怎么解、用户侧插不插动作条），两页各写一遍必然漂移。
+6. **消息面板挂载唯一**：`ReplyIntentSheet` / `UtteranceAnalysisSheet` 只在 `src/app/_shared/chat/MessagePanels.tsx` 挂载。挂载顺序（外层 `AnimatePresence`、每条一个 key）是退场动画成立的前提，抄到第二处就会漏。
+7. **组件不得自带第二份缓存**：`src/components/**` 不得出现 `new Map<` / `useRef<Map<`。缓存与失败集合归 L1/L0；组件持有会随挂载卸载失效，且「同一句不重复打模型」的保证随之消失。
 
 以下两条是**评审约定**（不进脚本，靠 review 把关）：
 
 - **新消息级能力只能落成「宿主 + 插件」**：状态由 `useMessageActions` / `message-resource` 持有；页面只声明 `intentEnabled` / `onRequestAnalysis` / `analysisUsable` 这类「页面才知道的事」。
 - **插件不得自带第二份缓存或失败集合**：失效统一按消息 id；晚到结果必须带身份判断。插件契约见 `docs/05-components/ui-shared-components-v1.0.md` 的「插件契约」一节。
+
+**为什么后四条要进脚本（v1.8）**：它们是本轮架构优化的产物——机制已经抽到 L1/L3，页面只剩接线。此时「又接了一份」不会报错、不会有类型差异，只会让两页慢慢长得不一样；评审靠人眼也拦不住，因为 diff 看起来完全正常，只有 grep 能拦。对应清单条目是 `ARCH-028..034`。
+
+**写回守卫三件套（v1.9）**：上面第 4 条的「带身份」经常被实现成 `Set<id>` 记作废，这是错的——`forget('m1')` 之后又 `load('m1')`，为了让新请求能写回必须清标记，一清，**旧的在途请求也重新获得写回权**，晚到的成功就会盖掉新结论。正确形态是三件事各管一段：`cache`（已得结论）、`inflight`（在途去重）、`epoch`（每次 load/forget 自增的请求代号，写回前只认自己那一次）。参考实现 `src/lib/chat/message-resource.ts:59-119`；原则见 `P-21`，清单见 `ARCH-035`。同类形态还有 `src/lib/scene-learning/audio-bytes.ts` 的 `generation`。
 
 ---
 
@@ -478,6 +486,8 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.9 | 2026-12-12 | 「依赖方向与消息级能力」节末补「写回守卫三件套」：`cache` / `inflight` / `epoch` 各管一段，说明 `Set<id>` 记作废为何会在「撤销后重新加载」时复活旧请求；挂 `P-21` 与 `ARCH-035` | AI |
+| v1.8 | 2026-12-12 | 「依赖方向与消息级能力」补齐本轮架构优化收敛后的四条机械规则：页面不得自持消息数组真源（`useState<UiMessage` / `setMessages(`）、页面不得直接渲染气泡（走 `MessageList`）、消息面板挂载唯一（只 `MessagePanels.tsx`）、组件不得自带第二份缓存（`new Map<` / `useRef<Map<`）；四条已进 `boundary-check.sh`，清单对应 `ARCH-028..034`。理由：机制抽到 L1/L3 之后，「页面又接一份」不报错、无类型差异，只有 grep 能拦 | AI |
 | v1.7 | 2026-12-12 | 新增「依赖方向与消息级能力」：共享件不得反向 import 页面、chat 内核不得依赖 React 组件、页面不得直接请求句子分析/意图接口（三条已进 boundary-check）；评审约定补「新能力只能落成宿主 + 插件」「插件不得自带第二份缓存/失败集合」 | AI |
 | v1.6 | 2026-12-11 | 补一条：「撤销后不做重生成」——用户要重说就在输入框直接发一次，不额外造一个会发请求的按钮（它还要带寿命、单飞、失败回滚三条约束）。连带约定：撤销回填只在键盘输入态发生，语音态不回填（那里输入框是按住说话替身，写进去看不见且会被识别覆盖）；store 侧只有 `removeFromTurn` 一个截断入口，预览不再单独读「最后一轮」 | AI |
 | v1.5 | 2026-12-11 | 补一条独立约定：「协议轮次」不是「界面轮次」。账本 `turnCount` 只数 success（发给服务端的字段），界面「第几轮」是 user 消息条数（含 failed/aborted），两者只在无失败轮时相等；混用会让撤销从错误轮次开始删。规则：进 `splitAtTurn` 的 `turnIndex`、`UndoLastTurnControl` 的 `targetTurn/removingTurns`、任何「共几轮」文案一律用 `buildTurnIndex(...).size` / `countUserTurns(...)`。同时更新两处既有约定：单轮原语清单删掉 `splitLastTurn`（已删除，末轮 = `splitAtTurn(messages, countUserTurns(messages))`）| AI |

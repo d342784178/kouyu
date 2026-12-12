@@ -24,6 +24,10 @@ const target = arg ? path.resolve(root, arg) : path.join(root, 'docs/06-review/f
 const diff = fs.readFileSync(target, 'utf-8')
 
 // boundary-check.sh 用的是 grep BRE：括号是字面量。转成 JS 正则时要补转义。
+// 注意：这个转换只对「从脚本里解析出来的 BRE」成立。硬编码的检查项（见下方 checks.push）
+// 本来就是 JS 正则，若也走这里，分组括号会被转成字面量，顶层 \| 之外的分支会散开成
+// 独立 alternative——「消息模型唯一」那条因此变成「出现 UiMessage 就算」，
+// 于是把 useState<UiMessage[]> 误判成新定义了第二份消息模型。
 const breToJs = (p) => p.replace(/\\\|/g, '|').replace(/([()+?{}])/g, '\\$1')
 
 // 解析 check("label", "pattern", roots...)
@@ -35,12 +39,24 @@ checks.push({
   label: '消息模型唯一',
   pattern: '(export )?(interface|type) +(Message|ChatMessage|UiMessage|ConversationMessage|OpenTestMessage|PracticeMessage|CallTranscriptMessage)\\b',
   roots: ['src'],
+  // 这条是 JS 正则原文（分组要生效），不是从脚本解析出的 BRE，不能再转义一遍。
+  raw: true,
 })
 
-// 契约 label → ARCH
+/**
+ * 契约 label → ARCH。
+ *
+ * 必须按条目切块再找，不能用一条跨条目的正则：`### ARCH-010 [\s\S]*?- 校验：脚本 →`
+ * 会越过「校验：人工」一直找到后面第一条脚本条目，于是人工条目抢走脚本条目的 label，
+ * 而真正的脚本条目（连同它的 ### 头）已被前一次匹配消耗掉，永远进不了 map。
+ * 表现为「新加的脚本规则在样本里永远漏报，而某条人工规则莫名命中」。
+ */
 const map = new Map()
-for (const mm of contract.matchAll(/### (ARCH-\d{3})[\s\S]*?- 校验：脚本 → BOUNDARY\("([^"]+)"\)/g)) {
-  map.set(mm[2], mm[1])
+for (const block of contract.split(/^(?=### ARCH-\d{3} )/m)) {
+  const id = (block.match(/^### (ARCH-\d{3}) /) || [])[1]
+  if (!id) continue
+  const bm = block.match(/- 校验：脚本 → BOUNDARY\("([^"]+)"\)/)
+  if (bm) map.set(bm[1], id)
 }
 
 /**
@@ -69,7 +85,7 @@ for (const c of checks) {
   const arch = map.get(c.label)
   if (!arch) continue
   let re
-  try { re = new RegExp(breToJs(c.pattern)) } catch { continue }
+  try { re = new RegExp(c.raw ? c.pattern : breToJs(c.pattern)) } catch { continue }
   for (const sec of sections) {
     if (!sec.path || !inRoots(c.roots, sec.path)) continue
     const line = sec.added.find((l) => re.test(l))

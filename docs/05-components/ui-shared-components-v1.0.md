@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.40
+> 版本: v1.41
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -41,6 +41,7 @@
 | L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn` |
 | L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay` |
 | L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
+| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点） |
 | L4 页面编排 | 轮次上限、目标覆盖、完成报告等业务策略 | 有分支、有业务状态机 | `practice/chat/page.tsx` + 视图 `ActiveChatView.tsx`、`AIDialogueStage.tsx` |
 
 判断一段逻辑该放哪一层，只问一个问题：**换个页面它还一样吗？** 一样就往下降一层，不一样就留在 L4。
@@ -1968,7 +1969,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
                     └────────── 只允许单向 ─────┘
 ```
 
-反向依赖（L0 import L2、L2 import L4）一律视为分层破坏。L2 组件只接收「已经算好的数据」与回调：**不发起请求、不持有业务状态、不读 store**。需要 store 的是 L3/L4。
+反向依赖（L0 import L2、L2 import L4）一律视为分层破坏。**同层例外**：app 层装配件（`src/app/_shared/**`）可以 import 同层其它 app 目录的展示件（例如 `MessagePanels` 引用 `UtteranceAnalysisSheet`）——它们同属 L4，不是下层反向依赖；但装配件自己不得持状态、发请求或做业务判定，否则它就成了「藏起来的页面」。L2 组件只接收「已经算好的数据」与回调：**不发起请求、不持有业务状态、不读 store**。需要 store 的是 L3/L4。
 
 ### 判断某段逻辑该不该下沉
 
@@ -2098,6 +2099,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.41 | 2026-12-12 | 分层模型速查表补「L4 装配件」一行（`src/app/_shared/**`：无状态、无请求、无业务判定），并在层间依赖方向补同层例外——装配件可 import 同层 app 展示件，但不得自带状态/请求；对应契约 v2.1 的 P-01 例外与 P-09 机制/策略分界 | AI |
 | v1.40 | 2026-12-12 | §33 抽屉动画（合并 v3 线未提交 WIP）：① 面板不再是「挂载即在终位、卸载即消失」，改为 `phase: enter / open / exit` 三态（`translateY(100%)` → `0` → `translateY(100%)` 再卸载，`ENTER_MS = 260` / `EXIT_MS = 200`）；② 入场必须双 `requestAnimationFrame` 后切 `open`；③ 位移用百分比；④ `requestClose` 收敛为唯一关闭入口，`closingRef` 防重入、reduced-motion 走同一路径、卸载清定时器；⑤ 抽屉挂 `data-phase` 作为回归判据 | AI |
 | v1.39 | 2026-12-12 | 合并 v3 线的意图面板升级（拖拽关闭 / 角度手风琴 / 朗读与快速发送 / 双语化；该线原记为 v1.33–v1.34）与架构优化 P4–P5（会话内核泛型化、`MessageList`、`MessagePanels`、替代表达 L1、插件契约）：① 面板挂载统一到 `MessagePanels`，朗读/发送改由 `intentVoice` / `intentSend` 透传；② `message-resource` 的 `map` 增加请求体参数，意图 `sourceText` 仍从请求体回填；③ 两条并行线重复使用过 v1.33/v1.34，历史条目保留原文，合并事实以本行为准 | AI |
 | v1.34 | 2026-12-12 | `33 双语化：① 面板顶部新增**原句卡**（`sourceText` + `aiTranslation`，`reply-intent-source` / `reply-intent-source-zh`），摘要讲潜台词之前先给事实；② 每句建议由纯字符串改为 `{ text, translation }`（`ReplyExample`），中文在英文下方同一块可复制区域内（`reply-intent-example-zh`），复制与快速发送仍只取英文；③ 确认层补中文，用户确认的是「说这句」而不是「发这串字母」；④ 明确译文必须与英文同源产出、不得事后调 `/api/translate`；⑤ `sourceText` 由 store 从请求体回填、与 `aiTranslation` 配对，防止原句与译文错配 | AI |

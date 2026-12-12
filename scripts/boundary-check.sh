@@ -38,8 +38,28 @@ check "chat 内核不得依赖 React 组件（lib/chat → components）" "@/com
 # 消息级能力只能经 L1 请求；页面直接 fetch 会绕过缓存、去重与作废守卫。
 check "页面不得直接调句子分析/意图/替代表达接口（应走 useTurnAnalysis / useReplyIntent / loadExpressionAlternatives）" "fetch(.*/api/utterance-analysis\|fetch(.*/api/reply-intent\|fetch(.*/api/expression-alternatives" src/app
 
+# 能力层反向依赖页面会让分层失效：lib 一旦 import app，页面就成了 lib 的隐式依赖方。
+check "能力层不得反向依赖页面（src/lib 不得 import src/app）" "from .*@/app/\|from .*\.\./app/" src/lib
+
+# 消息真源必须只有内核一份。页面自持数组 = 第二个真源，撤销、流式写回、分析快照会各读各的。
+# 命中形态只认"把消息数组当 state 存"与"自己 setMessages 拼数组"；读快照用 session.snapshot() 不触发。
+check "页面不得自持消息数组真源（应走会话内核）" "useState<UiMessage\|setMessages(" src/app
+
+# 气泡渲染含装配决策（哪条带光标、播放态怎么解、用户侧插不插动作），两页各写一遍必然漂移。
+# 只拦"页面直接 import 气泡"，气泡经 MessageList 间接使用不受影响。
+check "页面不得直接渲染消息气泡（应走 MessageList）" "from '@/components/chat/AiMessage'\|from '@/components/chat/UserMessage'" src/app
+
+# 模块级缓存放进组件会随挂载/卸载失效，"同一句不重复打模型"的保证就没了；缓存归 L1。
+check "组件不得自带第二份缓存（模块级缓存应落 L1）" "new Map<\|useRef<Map<" src/components
+
 # 返回按钮必须只有一份实现。页面里再写一个同名局部函数 = 又回到 4 份拷贝。
 check "页面不得自定义 BackButton（应走 components/ui/BackButton）" "function BackButton(" src/app
+
+# 两个抽屉的挂载是两页完全相同的一段接线，抄两遍就会漂移（AI 页曾漏外层 AnimatePresence，
+# exit 动画一直不生效，而单测与其它边界检查都不报）。允许位置只有 app 层装配件 MessagePanels.tsx。
+# 用 --exclude 表达"唯一挂载点"而不是再写一段 if：块式检查无法被清单与冒烟样本引用，
+# 等于把一条硬规则留在脚本里但不可回归（ARCH-026 说的正是这件事）。
+check "消息面板挂载唯一（应只在 src/app/_shared/chat/MessagePanels.tsx 挂载）" "from '@/components/chat/ReplyIntentSheet'\|UtteranceAnalysisSheet'" src/app --exclude=MessagePanels.tsx
 
 echo "--- 消息模型唯一性 ---"
 # 白名单是两条：src/lib/chat/types.ts 的 UiMessage、conversation-store 的 ConversationMessage。

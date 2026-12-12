@@ -1,9 +1,9 @@
 # 已知违规清单（缺陷防回归）
 
-> 版本: v1.0
+> 版本: v1.2
 > 最后更新: 2026-12-12
 > 优先级: P1
-> 阅读时间: 8分钟
+> 阅读时间: 11分钟
 
 ---
 
@@ -29,15 +29,16 @@
 - [三、错误与降级](#三错误与降级)
 - [四、真源与文档同步](#四真源与文档同步)
 - [五、规则生命周期](#五规则生命周期)
+- [六、消息内核与装配唯一性](#六消息内核与装配唯一性)
 - [变更日志](#变更日志)
 
 ---
 
 ## 使用方式
 
-本清单的 27 条规则**不再**独立承担"架构是否合理"的判断，只用于：
+本清单的 35 条规则**不再**独立承担"架构是否合理"的判断，只用于：
 
-1. **机器门禁**：标「脚本」的 9 条由 `boundary-check.sh` 强制执行，是硬约束。
+1. **机器门禁**：标「脚本」的 17 条（16 条 `BOUNDARY` + 1 条结构测试）由 `boundary-check.sh` / `docs/tests` 强制执行，是硬约束。
 2. **回归比对**：评审时把 diff 与本清单逐条比对，命中即记为已知缺陷复现。
 3. **原则实例**：每条末尾的「原则」字段指向 [arch-review-contract.md](./arch-review-contract.md) 中的 `P-xx`，用于解释"为什么这条算违规"。
 
@@ -304,8 +305,86 @@
 - 校验：人工
 - 原则：P-15
 - 失效条件：无。
+- 来源：本次评审基线设计；与 ARCH-026 成对——026 管「该进脚本的没进」，027 管「留在记忆里的也没法被推翻」
 
 ---
+
+## 六、消息内核与装配唯一性
+
+本节 7 条都是 v1.1 新增：它们对应的形态在本轮架构优化里已经收敛（消息真源、气泡渲染、面板挂载各只剩一份），但当时没有任何门禁拦得住回退。与 ARCH-001..009 的区别是，那几条拦「页面自己实现机制」，本节拦「机制已经被抽走了，页面又接了一份」。
+
+### ARCH-028 页面不得直接渲染消息气泡
+
+- 规则：消息气泡只能经 `MessageList`（`src/components/chat/stage/MessageList.tsx`）渲染；`src/app/**` 不得 import `AiMessage` / `UserMessage`。
+- 判据：diff 在 `src/app/**` 新增 `from '@/components/chat/AiMessage'` 或 `'@/components/chat/UserMessage'` → 违反。
+- 校验：脚本 → BOUNDARY("页面不得直接渲染消息气泡（应走 MessageList）")
+- 原则：P-15
+- 失效条件：若 `MessageList` 被移除或换用其它统一渲染入口，本条改指向新入口；「气泡渲染只有一处」本身不失效。
+- 来源：三阶段重构（545e1f8）：两页各写一份 `renderMessage`，AI 页那份漏了光标判定与播放态解算，表现是「流式时没有光标」。
+
+### ARCH-029 页面不得自持消息数组真源
+
+- 规则：消息数组只能来自会话内核（`createMessageSessionStore` / `createConversationStore`）的 `snapshot()`；页面不得用 `useState<UiMessage[]>` 或 `setMessages` 持有第二份。
+- 判据：diff 在 `src/app/**` 新增 `useState<UiMessage` 或 `setMessages(` → 违反。
+- 校验：脚本 → BOUNDARY("页面不得自持消息数组真源（应走会话内核）")
+- 原则：P-15
+- 失效条件：内核被替换为其它状态容器时，本条改指向新容器的读取入口；「页面不得持有第二份消息数组」不失效。
+- 来源：二阶段重构（d7cbc68）：AI 页 `messagesRef` 与 store 双真源，撤销后分析快照读到已删消息。
+
+### ARCH-030 组件不得自带第二份缓存
+
+- 规则：缓存（模块级 `new Map` / `useRef<Map>`）只能落在 L1 Hook 或 L0 能力模块；`src/components/**` 不得自建。
+- 判据：diff 在 `src/components/**` 新增 `new Map<` 或 `useRef<Map<` → 违反。
+- 校验：脚本 → BOUNDARY("组件不得自带第二份缓存（模块级缓存应落 L1）")
+- 原则：P-06
+- 失效条件：纯视觉推导用的短生命周期容器（例如测量用的元素引用表）不属于缓存，可在组件内联，但要在 diff 注明用途——脚本无法区分作用域，命中后由评审判这一条。
+- 来源：一阶段重构：翻译/分析结果原本在两个组件里各存一份，同一句换页就重打一次模型。
+
+### ARCH-031 消息面板挂载唯一
+
+- 规则：`ReplyIntentSheet` / `UtteranceAnalysisSheet` 的挂载只能出现在 `src/app/_shared/chat/MessagePanels.tsx`；页面不得自己挂。
+- 判据：diff 在 `src/app/**`（`_shared/` 除外）新增上述任一抽屉的 import → 违反。
+- 校验：脚本 → BOUNDARY("消息面板挂载唯一（应只在 src/app/_shared/chat/MessagePanels.tsx 挂载）")
+- 原则：P-15
+- 失效条件：若两个抽屉下沉为共享件、由 `MessageList` 内部挂载，本条改为「组件层不得各自挂载」。
+- 来源：一阶段重构：AI 页漏了外层 `AnimatePresence`，exit 动画长期不生效，单测与其它边界检查都不报——只有人眼能看出来。
+
+### ARCH-032 共享件不得反向 import 页面
+
+- 规则：`src/components/**` 不得 import `@/app/**`。
+- 判据：diff 在 `src/components/**` 新增 `@/app/` 引用 → 违反。
+- 校验：脚本 → BOUNDARY("共享件不得反向 import 页面（components → app）")
+- 原则：P-01
+- 失效条件：无。反向依赖一旦成立，共享件的契约就绑死了某个页面的路由与状态形状。
+- 来源：一阶段重构前的实测：`MessagePanels` 之前住在页面目录，第二个页面要复用时只能连页面一起复制。
+
+### ARCH-033 chat 内核不得依赖 React 组件
+
+- 规则：`src/lib/chat/**` 只能依赖类型与纯函数，不得 import `@/components/**`。
+- 判据：diff 在 `src/lib/chat/**` 新增 `@/components/` 引用 → 违反。
+- 校验：脚本 → BOUNDARY("chat 内核不得依赖 React 组件（lib/chat → components）")
+- 原则：P-01
+- 失效条件：无。内核被 React 组件绑住后，任何组件改动都会反向要求改内核。
+- 来源：二阶段重构：`ReplayState` 一度同时住在 `components/chat` 与内核里，两处真源。
+
+### ARCH-034 页面不得直接请求句子分析/意图/替代表达接口
+
+- 规则：这三类能力只能经 L1（`useTurnAnalysis` / `useReplyIntent` / `loadExpressionAlternatives`）请求；`src/app/**` 不得直接 `fetch` 这三个端点。
+- 判据：diff 在 `src/app/**` 新增 `fetch(...)` 指向 `/api/utterance-analysis`、`/api/reply-intent`、`/api/expression-alternatives` → 违反。
+- 校验：脚本 → BOUNDARY("页面不得直接调句子分析/意图/替代表达接口（应走 useTurnAnalysis / useReplyIntent / loadExpressionAlternatives）")
+- 原则：P-06
+- 失效条件：无。绕过 L1 就同时绕过缓存、去重与作废守卫——三者都只在 Hook 里。
+- 来源：一阶段重构：页面直连时同一句被点两次会并发打两次模型，回包顺序还可能反。
+
+### ARCH-035 异步结果必须带身份与时效
+
+- 规则：任何异步写回（缓存写入、状态 patch、面板回填）必须同时携带「属于哪一条」（消息 id / 资源 key）与「是否仍然有效」（请求代号 / 代际）。缓存、在途去重、作废标记是三件不同的事，不得共用一个集合。
+- 判据：diff 出现 `await` 之后直接 `setState` / `cache.set` 而没有 id 或代号校验 → 违反；用 `Set<id>` 记作废（新请求要写回就得清标记，一清旧的也复活）→ 违反。
+- 校验：人工（对照 `src/lib/chat/message-resource.ts` 的 `epoch` 实现判断；脚本无法区分「校验过」与「没校验」）
+- 原则：P-21
+- 失效条件：请求发出到写回之间不存在删除/重建可能的纯读取可省略代号，但须在注释写明「此期间该 id 不会失效」；写不出来即视为需要代号。
+- 来源：三次同形态故障——撤销后译文贴回新气泡、意图结论挂到已删消息、预取任务在 clear 之后回写缓存。前两次的修法是「加一个 Set 记作废」，第三次又栽在同一处，才把代号（epoch）固定进 `message-resource`。
+
 ---
 
 ## 附：规则格式约定
@@ -329,3 +408,5 @@
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v1.0 | 2026-12-12 | 从原 `arch-review-contract.md` 拆出：27 条具体规则改为"原则实例 + 回归清单"，每条新增「原则」字段指向 `P-xx`；架构定义迁至重写后的 `arch-review-contract.md` | AI |
+| v1.1 | 2026-12-12 | 新增第六节「消息内核与装配唯一性」7 条（ARCH-028..034）：气泡渲染唯一、消息真源唯一、组件缓存归 L1、面板挂载唯一，以及此前只有脚本没有清单的三条反向依赖/直连接口。全部挂靠既有 P-01 / P-06 / P-15，不新增原则——本轮架构优化收敛的形态原本一条门禁都拦不住 | AI |
+| v1.2 | 2026-12-12 | 新增 ARCH-035（异步结果必须带身份与时效），挂靠新原则 P-21：本项目三次同形态故障（撤销后译文贴回、意图结论挂到已删消息、预取回写已清缓存）都是「晚到的成功」，清单此前无对应实例 | AI |
