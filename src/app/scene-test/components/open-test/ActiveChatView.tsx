@@ -6,12 +6,15 @@ import { motion } from 'framer-motion'
 import type { UtteranceAnalysis } from '@/types'
 import { ActiveChatViewProps } from './types'
 import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet'
+import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
 import { AiMessage, UserMessage, type AnalysisState } from '@/components/chat/message'
 import { ChatSurface, ConversationStage, InputDock } from '@/components/chat/stage'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
 import { buildTurnIndex } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
 import { useTranslation } from '@/lib/chat/useTranslation'
+import { useReplyIntent } from '@/lib/chat/useReplyIntent'
+import { buildReplyIntentRequest } from '@/lib/chat/reply-intent'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
 import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
 
@@ -79,6 +82,23 @@ export default function ActiveChatView({
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null)
 
   const translation = useTranslation()
+  /**
+   * 意图分析（💡）：与翻译同层——按 id 缓存、点一次拿结论、失败可重试。
+   * 失败态唯一真源在 store（isFailed），页面不另存失败集合：
+   * 两份真源迟早不同步（failedAnalysisIds 那份就是教训）。
+   */
+  const intent = useReplyIntent()
+  /** 当前展开的意图分析面板对应的消息 id；null = 关着。与 activeAnalysis 同型：界面选择，不是消息状态。 */
+  const [activeIntentId, setActiveIntentId] = useState<string | null>(null)
+  /**
+   * 「最后一次点击」序号。面板该显示哪一条由**点击顺序**决定，不由响应到达顺序决定。
+   *
+   * 竞态现场：点 A（请求在途）→ 点 B（B 有缓存，面板立刻开 B）→ A 的响应回来，
+   * 若无守卫会执行 setActiveIntentId('A')，把用户刚打开的 B 顶掉。用户点的是 B，
+   * 看到的是 A，而且再也说不清是哪一步错了。有缓存那条路径同样要占号：
+   * 它也是「一次点击」，晚到的旧请求不该越过它。
+   */
+  const intentSeqRef = useRef(0)
 
   /**
    * 页面消息 → 能力层消息视图。
@@ -113,7 +133,11 @@ export default function ActiveChatView({
       if (!current.has(id)) removed.push(id)
     }
     knownIdsRef.current = current
-    if (removed.length > 0) translation.forget(removed)
+    if (removed.length > 0) {
+      translation.forget(removed)
+      intent.forget(removed)
+    }
+    setActiveIntentId((prev) => (prev && !current.has(prev) ? null : prev))
     // analysis.id 是分析层自己的 id，不是消息 id；只能按对象身份确认它仍挂在某条现存消息上。
     setActiveAnalysis((prev) =>
       prev && !uiMessages.some((m) => m.utteranceAnalysis === prev) ? null : prev,
@@ -126,12 +150,31 @@ export default function ActiveChatView({
       for (const id of stale) delete next[id]
       return next
     })
-  }, [translation, uiMessages])
+  }, [translation, intent, uiMessages])
 
   /** 正在上屏的那一条：只有它该显示流式光标，否则每条历史回复都挂一个光标。 */
   const streamingId = isGeneratingResponse
     ? [...uiMessages].reverse().find((m) => m.role === 'assistant')?.id ?? null
     : null
+
+  /**
+   * 开场白按 id 排除：initiate 的开场恒为首条 assistant（practice/chat/page.tsx
+   * 两条路径都 resetConversation({ messages: [initialMessage] })）。开场白不是
+   * 「对你上一句的回应」，没有可接的话头，分析它只白烧一次请求。
+   *
+   * id 只在「首条是 assistant」的那一刻**冻结一次**，而不是每帧重新按位置取：
+   * 位置判定依赖「开场白永远是第 0 条」这条隐式契约，将来若在头部插入系统提示
+   * 或中断气泡，开场白会突然多出一个 💡（判定失效时是静默的，不会报错）。
+   * 冻结之后列表怎么变都不影响；新一轮会话（messages 清空）时重置。
+   * 练习页用 openingIdRef 在创建点记录（AIDialogueStage.tsx:691/703），同一个思路。
+   */
+  const openingIdRef = useRef<string | null>(null)
+  if (uiMessages.length === 0) {
+    openingIdRef.current = null
+  } else if (openingIdRef.current === null && uiMessages[0].role === 'assistant') {
+    openingIdRef.current = uiMessages[0].id
+  }
+  const openingMessageId = openingIdRef.current ?? undefined
 
   /**
    * 分析按钮的四种状态（由 L2 约定，这里只负责算）。
@@ -174,6 +217,49 @@ export default function ActiveChatView({
   }
 
   /**
+   * 💡 意图分析的四值状态：真源全在 store（isLoading/isFailed/get），
+   * 页面不自建失败集合——判定顺序同 analysisStateOf：在手的结论压过失败过。
+   */
+  const intentStateOf = (message: UiMessage): AnalysisState => {
+    if (intent.isLoading(message.id)) return 'requesting'
+    if (intent.get(message.id)) return 'ready'
+    if (intent.isFailed(message.id)) return 'failed'
+    return 'idle'
+  }
+
+  /**
+   * 点「分析」：有结论直接开面板（同 handleOpenAnalysis 口径，不重复请求）；
+   * 没有才请求一次。历史窗口与身份字段的组装收敛在 L0 buildReplyIntentRequest，
+   * 页面只给「完整会话 + 目标 id + 身份上下文」。
+   */
+  const handleAnalyzeIntent = async (message: UiMessage) => {
+    // 每次点击先占号：之后的 setActiveIntentId 只在号仍是最新时才执行。
+    const seq = (intentSeqRef.current += 1)
+    if (intent.get(message.id)) {
+      setActiveIntentId(message.id)
+      return
+    }
+    const request = buildReplyIntentRequest({
+      messages: uiMessages.map((m) => ({ id: m.id, role: m.role, content: m.text })),
+      targetId: message.id,
+      context: {
+        ...analysisContext,
+        // 交际目标由 sceneGoal 兜底；analysisContext 五项齐全时以它为准。
+        dialogueGoal: analysisContext?.dialogueGoal ?? sceneGoal,
+      },
+    })
+    // null = 接线错误（目标不在会话里 / 不是 assistant），不是用户可重试的失败：不请求也不置失败。
+    if (!request) return
+    const result = await intent.analyze(message.id, request)
+    // 两道晚到守卫，缺一不可：
+    //   1) 消息已被撤销 → 面板没有对象可指（store 侧 fail-closed 已拦写回）；
+    //   2) 期间用户又点了别的 → 这一条已经不是他要看的那条。
+    if (!result || !messageIdsRef.current.has(message.id)) return
+    if (seq !== intentSeqRef.current) return
+    setActiveIntentId(message.id)
+  }
+
+  /**
    * AI 重听：播什么交给 selectReplaySource 判（分段优先、没有才现合成），
    * 播的实现在页面（它持有朗读队列与 streaming 现场），所以这里只把参数递过去。
    */
@@ -197,6 +283,9 @@ export default function ActiveChatView({
     if (!url) return
     playAudioUrl(url, { owner: message.id, onStateChange: setPlayingRecordingId })
   }
+
+  /** 展开中的意图分析结论；消息被撤销后 forget 会删缓存，get 返回 null → 面板自动合上。 */
+  const activeIntent = activeIntentId ? intent.get(activeIntentId) : null
 
   return (
     <ConversationStage
@@ -293,15 +382,26 @@ export default function ActiveChatView({
         </>
       }
       overlaySlot={
-        activeAnalysis ? (
-          <UtteranceAnalysisSheet
-            key={activeAnalysis.id}
-            analysis={activeAnalysis}
-            onClose={() => setActiveAnalysis(null)}
-            sceneGoal={sceneGoal}
-            context={analysisContext}
-          />
-        ) : null
+        <>
+          {activeAnalysis ? (
+            <UtteranceAnalysisSheet
+              key={activeAnalysis.id}
+              analysis={activeAnalysis}
+              onClose={() => setActiveAnalysis(null)}
+              sceneGoal={sceneGoal}
+              context={analysisContext}
+            />
+          ) : null}
+          {activeIntent ? (
+            <ReplyIntentSheet
+              // 每条结论一个独立实例：复制反馈只对当前这条成立。
+              key={activeIntent.id}
+              intent={activeIntent}
+              label={analysisContext?.aiRole}
+              onClose={() => setActiveIntentId(null)}
+            />
+          ) : null}
+        </>
       }
     >
       <ChatSurface
@@ -327,6 +427,13 @@ export default function ActiveChatView({
               onTranslate={(target) => void translation.toggle(target.text, target.id)}
               translation={translation.translations[message.id]}
               translating={translation.translatingId === message.id}
+              // 流式生成中与开场白不给入口：undefined = 不渲染按钮（AiMessage 约定）。
+              onAnalyzeIntent={
+                message.id === streamingId || message.id === openingMessageId
+                  ? undefined
+                  : handleAnalyzeIntent
+              }
+              intentState={intentStateOf(message)}
             />
           ) : (
             <UserMessage

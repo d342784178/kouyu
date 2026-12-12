@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.29
-> 最后更新: 2026-12-11
+> 版本: v1.32
+> 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -161,6 +161,11 @@ export interface MessageActionProps {
   title?: string
   className?: string
   children?: ReactNode
+  /**
+   * 测试锚点：透传给 button 的 `data-testid`。
+   * 只服务 E2E 选择器（`aria-label` 会随状态变化，testid 不会），不是业务状态。
+   */
+  testId?: string
 }
 
 export default function MessageAction(props: MessageActionProps): JSX.Element
@@ -205,6 +210,14 @@ export interface AiMessageProps {
   /** 已拿到的译文；undefined 表示未翻译（而不是"翻译成空"）。 */
   translation?: string
   translating?: boolean
+  /**
+   * 分析这条回复的意图（翻译的下游：翻译说"对方说了什么"，
+   * 分析说"对方想要什么、我怎么接"）。undefined = 这条不给入口
+   * （流式生成中 / 开场白）。
+   */
+  onAnalyzeIntent?: (message: UiMessage) => void
+  /** 意图分析的四值状态：复用单句分析的 AnalysisState，不定义第二份。 */
+  intentState?: AnalysisState
   /** 页面额外要挂的动作（AI 对话的目标/提示相关操作等） */
   actions?: ReactNode
   /** 覆盖说话人名字（如角色扮演里的对方身份） */
@@ -220,7 +233,13 @@ export default function AiMessage(props: AiMessageProps): JSX.Element | null
 - **重听门槛是「这条消息说过话」**，不是「有没有现成音频」：有 `text` 就说明能播（没有分段时由页面现合成）。按音频存在与否判断，会出现「已经在播却按钮消失」。
 - **流式光标走 `trailing`，不进 `children`**：光标必须和正文在一个行盒里，否则会落到正文块之后、单独占一行（看起来像气泡底部凭空多了个字符）。样式是 4px 圆角方块 + `animate-caret` 呼吸（1.3s，透明度 0.25↔0.85）；2px 细线在中文里会被读成一个 `|` 字符，`animate-pulse` 的硬闪又太扎眼。
 
-**动作顺序固定**：`actions`（页面额外）→ 译文 → 重听，挂在气泡下方动作条。
+**动作顺序固定**：`actions`（页面额外）→ 💡 意图分析 → 译文 → 重听，挂在气泡下方动作条。
+
+**💡 的三条约定（v1.30）**
+- **入口有无由 `onAnalyzeIntent` 决定，不由状态决定**：页面传 `undefined` 就不渲染。流式生成中（回复还没定稿，分析只能分析半句话）与开场白（它不是「对你上一句的回应」，没有可接的话头）都靠这一条排除。
+- **三态走 `MessageAction`，不新增状态机**：`requesting` → `loading`（它自带 `disabled`，是防连点的物理闸）；`ready` → `primary`；`failed` → `warn` + `!` 字形，`aria-label` 写「分析失败，点击重试」。**失败不能只画一个黄点**——用户会理解为「这句有问题」，而不是「分析没拿到」。
+- **`intentAction` 必须并入 `actions` 的渲染条件**：只判断 `replayAction || translateAction || actions` 会让「没有译文、没有音频、页面也没挂额外动作」的气泡上 💡 整个不渲染。
+- **`testId="reply-intent-trigger"` 在页面上是复数**：每条可分析的 AI 回复各一个，e2e 取入口必须 `last()` 或 `nth()`，直接 `.click()` 必然 strict mode violation（与 `undo-turn-trigger` 同款）。
 
 **何时复用它**：任何 AI 回复气泡。译文与重听实现分别由 `useTranslation` / `useMessageReplay` 注入。
 
@@ -323,7 +342,7 @@ export default function AudioInputBar(props: AudioInputBarProps): JSX.Element
 - 需要通话入口、轮次提示时，**包在外层插槽里**（`InputDock` 的 `leading / voiceEntry`），不要往本组件的 props 里塞布尔开关。
 
 **反例**
-- 不要在本组件里加「轮次 N/7」「语音通话入口」「提交评测」这类业务元素——它们由 `InputDock` 的 `leading / voiceEntry / notice` 三个插槽承载（`ActiveChatView.tsx:220-268` 的 `leading / voiceEntry / notice`、`AIDialogueStage.tsx:801-828` 的 `statusActions` 是现有接法），属于 L3/L4。
+- 不要在本组件里加「轮次 N/7」「语音通话入口」「提交评测」这类业务元素——它们由 `InputDock` 的 `leading / voiceEntry / notice` 三个插槽承载，属于 L3/L4。现有接法只有一处：AI 对话页 `ActiveChatView.tsx:303-369`（`leading` 轮次、`voiceEntry` 通话圆钮、`notice` 收束区）。自主练习页 `AIDialogueStage.tsx:851` 只传 `inputBarProps`、一个插槽都没用，所以「练习页有 `statusActions`」这句已不成立——`grep statusActions src` 无命中，不要再照它抄。
 - 不要在页面里复制它的录音按钮样式做「停止录音」自定义按钮：四种忙碌态文案（停止录音 / 识别中 / 发音评估中 / AI 思考中）是验收口径，重复实现必然漂移。
 
 ---
@@ -1561,6 +1580,100 @@ export interface UndoLastTurnControlProps {
 
 ---
 
+### 33. `src/components/chat/ReplyIntentSheet.tsx`（L2，v1.30 新增）
+
+```ts
+export interface ReplyIntentSheetProps {
+  /** 已就绪的分析结论。页面只在它非 null 时渲染本组件。 */
+  intent: ReplyIntent
+  /** 说话人标签（如「AI 前台」），缺省不显示。 */
+  label?: string
+  onClose: () => void
+}
+
+export default function ReplyIntentSheet(props: ReplyIntentSheetProps): JSX.Element | null
+```
+
+**职责**：`AiMessage` 的 💡 按钮展开后的面板（底部抽屉）。顶部一句话说清「这条回复在等什么」（`summary.tag` 定性 + `summary.line` 点破潜台词），下面按四个固定角度列可借鉴的英文句。翻译说「对方说了什么」，这里说「对方想要什么、我怎么接」。
+
+**L2 硬边界**：只渲染 props，不发请求、不持加载态、不碰播放与滚动机制。三值状态（`requesting / ready / failed`）与请求全部由页面持有；组件拿到的永远是**已就绪的结论**——`null` 时页面根本不渲染它，所以组件里没有 `loading` 分支，也不需要「空结论」占位。
+
+**四件事必须保持**
+- **portal 到 `document.body` + `z-[100]`**：与 `UndoLastTurnControl` / `CallOverlay` 同一条理由——全局 tabbar 是 `fixed z-50` 且晚于页面内容渲染，同层级的抽屉会被它盖住并吃掉点击（e2e 表现为 `subtree intercepts pointer events` 无限重试）。阻塞式浮层必须压在导航之上。
+- **三通道关闭**：遮罩点击、右上角 X、`Esc`。面板本体 `onClick` 必须 `stopPropagation`，否则点内容区（复制芯片、滚动条）会穿透成关闭。
+- **打开期间锁 `body` 滚动**：读完建议前不该串动底下气泡。清理时还原 `prev` 而不是写死 `''`——同屏可能有别的层也在管这个值。
+- **复制反馈 1.5s 自清**：高亮键是 `copiedKey`，取值 `angle.key + '-' + i`（位置键，**不是文案**——模型可能在同一角度给出两句一字不差的话，按文案比对会两句同时亮）。定时器必须在卸载时清掉，避免对已卸载组件 `setState`。
+- **「已复制」只能在写入成功之后亮（v1.31 修）**：`navigator.clipboard.writeText` 返回 Promise，非安全上下文（http 局域网调试、部分内嵌 WebView）里它是 **reject 而不是 throw**，`try/catch` 接不到。旧写法先 `setCopiedText` 再吞掉 Promise，结果是控制台一条 unhandled rejection、界面上却已经打出「已复制，去输入框粘贴吧」——用户粘出上一句旧内容时只会怀疑自己点错了。现在 `.then(onOk, onErr)`：成功才亮反馈，拒绝静默不亮。
+- **芯片 `key` 不能用文案**：模型完全可能在同一角度里给出两句一字不差的话，文案撞 key 会触发重复 key 警告并让 React 复用错节点，「已复制」高亮会串到另一句上。用 `angle.key + '-' + i`。
+
+**角度标题由谁给**：`angles[].key` 只有四个固定值（`direct / confirm / expand / followup`），中文 `title` 与 `hint` 一律由 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）回填，模型只产 `examples`。让模型写标题会得到四个同义短语，界面看起来像四段重复内容。
+
+**面板只读数据，不查表（v1.32 修）**：`parseReplyIntent` 已经把 `title` / `hint` 写进 `angles[]`，面板渲染时直接读 `angle.title` / `angle.hint`，**不要**再写 `const meta = ANGLE_LABEL[angle.key]`。后者会让同一份文案有两个真源：改 `ANGLE_LABEL` 时数据里是新的、面板显示旧的（或反过来），而且面板一旦查表就绕过了「未知 key 在解析时丢弃」这条闸门。组件里不应 import `ANGLE_LABEL`。
+
+**测试选择器**：`reply-intent-sheet / reply-intent-close / reply-intent-summary / reply-intent-angle / reply-intent-chip`。`reply-intent-angle` 与 `reply-intent-chip` 在页面上是**复数**，断言要 `count()` 或 `nth()`，直接 `getByTestId(...).click()` 必然 strict mode violation。
+
+**何时复用它**：任何「AI 说了什么、我该怎么接」的展开面板。数据由 `useReplyIntent` + `reply-intent`（L1/L0）准备。
+
+**反例**
+- 不要在组件里发分析请求或持缓存：连点两次扣两次费的问题就会在每个调用点各修一次（`useTranslation` 同一条教训）。
+- 不要给它加 `isPractice / isAIDialogue` 开关：两页差异只经 `label` 表达。
+- 不要用 `summary.line` 做 `dangerouslySetInnerHTML`：模型输出里的 `[潜台词]` 这类方括号已在 prompt 层禁掉，界面层不要再给一条执行通道。
+
+---
+
+### 34. `src/lib/chat/reply-intent.ts` + `useReplyIntent.ts`（L0/L1，v1.30 新增）
+
+```ts
+// L0：纯函数，可在单测里直接跑
+export type ReplyAngleKey = 'direct' | 'confirm' | 'expand' | 'followup'
+export interface ReplyAngle { key: ReplyAngleKey; title: string; hint: string; examples: string[] }
+export interface ReplyIntentSummary { tag: string; line: string }
+export interface ReplyIntent { id: string; summary: ReplyIntentSummary; angles: ReplyAngle[] }
+export type RawReplyIntent = Omit<ReplyIntent, 'id'>   // 服务端响应形态：不带 id
+
+export function buildReplyIntentRequest(input: {
+  messages: readonly { id: string; role: string; content: string }[]
+  targetId: string
+  context: DialogueContext
+}): ReplyIntentRequest | null
+export function parseReplyIntent(raw: string): RawReplyIntent | null
+export function decideReplyIntent(state: {
+  cached?: boolean; inflight?: boolean
+}): 'fetch' | 'reuse' | 'wait'
+
+// L1：React 接入口
+export function useReplyIntent(options?: { request?: (body: ReplyIntentRequest) => Promise<RawReplyIntent> }): {
+  analyze: (id: string, body: ReplyIntentRequest) => Promise<ReplyIntent | null>
+  get: (id: string) => ReplyIntent | null
+  isLoading: (id: string) => boolean
+  isFailed: (id: string) => boolean
+  /** 删除这些 id 的缓存与失败态；在途请求晚到不得写回。 */
+  forget: (ids: readonly string[]) => void
+}
+```
+
+**分工**：`reply-intent.ts` 是唯一懂「这条消息能不能分析」和「模型输出怎么变成四个角度」的地方；`useReplyIntent` 只管缓存与在途去重，不含任何页面语义。服务端 `POST /api/reply-intent` 只负责调模型与解析，历史窗口由 L0 截好送来。
+
+**四条必须保持的判定**
+- **`buildReplyIntentRequest` 的三种 `null`**：target 不存在、target 不是 `assistant`、内容为空——都返回 `null`，页面据此不渲染 💡。这不是防御式编程，是「没有可分析的对象」的唯一定义。
+- **`parseReplyIntent` 的闸门**：`summary` 为空、或有效角度 < 2 → `null`（服务端据此回 502，绝不 200 空壳）。未知 `key` 直接丢弃而不是兜底成 `direct`；`examples` 截 3 条。兜底会让「模型编了个新角度」看起来像正常结论。
+- **`decideReplyIntent` 不看作废状态**：只看 `cached / inflight`。把作废放进决策，会让「撤销后重新分析同一条」被自己的作废记录误杀（`useTranslation` 的 `forget` 也踩过同一个坑）。
+- **失败不写缓存、只进 `failed` 集合**：失败进缓存等于把一次网络抖动固化成结论；而 `failed` 必须可重试，所以它不参与 `decideReplyIntent` 的 `reuse` 分支。
+
+**作废用「请求代号（epoch）」，不用 `Set<id>`（v1.32 修）**：`forget(ids)` 删缓存、删失败标记、删在途条目，并给每个 id `bumpEpoch(id)`；`analyze` 开头也 `bumpEpoch` 占一个新代号，响应回来先比号 `if (epoch.get(messageId) !== myEpoch) return null` 才写回。
+
+为什么不用 `invalidated: Set<id>`：作废是**这一次请求**的属性，不是这个 id 的属性。用 Set 记有个必须清标记的动作——`forget('m1')` 之后又 `analyze('m1')`，为了让新请求能写回就得 `invalidated.delete('m1')`，可这一清**旧的那次在途请求也重新获得写回权**，旧响应晚到会覆盖新结论（用户看到撤销前那条的摘要）。代号把两者分开，且不需要清任何标记。
+
+`forget` 还必须**删掉在途条目**：留着它，被撤销的 id 在旧请求 settle 前 `isLoading` 仍为 `true`，此时再 `analyze` 同一条会走 `decideReplyIntent` 的 `'wait'` 分支，拿到那个注定返回 `null` 的旧 promise——界面表现为「点了没反应」，要等旧请求自己结束。旧 promise 的 `finally` 用 `inflight.get(id) === pending` 判等，摘掉后不会误删新条目。
+
+撤销掉的那条消息连同它的 💡 一起从界面消失，晚到的响应若写回缓存，会留下一条永远打不开的孤儿结论。
+
+**反例**
+- 不要在页面里自己写 `if (intent.get(id)) return`：幂等判断必须只有一处（`decideReplyIntent`），两页各写一份就会出现「一处复用缓存、一处重复计费」。
+- 不要用数组下标做缓存键：列表一变（撤销、插入系统提示）结论就串到别的气泡上。
+- 不要在 store 里存 `UiMessage`：它只认 id，消息真源在 `conversation-store`。
+
+---
 ## 全局基础组件
 
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
@@ -1633,7 +1746,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 > **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
 >
-> - **已接入**：`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
+> - **已接入**：`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛）；`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
 > - **待落地**：无。`components/ui/BackButton` 已于 v1.6 落地（4 个页面均改为 import 共享件，页面内局部函数已删）。
 >
 > 因此：**不要**因为某个名字出现在本节就以为可以随便复制——**也不要在页面里重写一遍**。下面两表记录的是「谁取代了谁」，用于判断新代码该往哪一层落，而不是让你照着旧实现抄。
@@ -1642,10 +1755,18 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
-| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:157`）→ `ChatSurface`（`:240`）+ `InputDock`（`:175`）+ 分析弹层走 `overlaySlot` | `useChatStreamTurn`（page `:183`）、`useTurnAnalysis`（`:285`）、`useVoiceTurn`（`:322`，`captureKey: 'transcript'`）、`useVoiceCall`（`:135`）、`useTranslation`（`ActiveChatView.tsx:75`）、`selectReplaySource`（`:136`）、`playAudioUrl`（`:153`） |
-| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:512`）→ `ChatSurface`（`:554`）+ `InputDock`（`:523`）+ `UtteranceAnalysisSheet` 走 `overlaySlot` | `useChatStreamTurn`（`:272`）、`useTurnAnalysis`（`:239`）、`useVoiceTurn`（`:190`，`captureKey: 'pending'`）、`useMessageReplay`（`:462`）、`useTranslation`（`:471`）、`playAudioUrl`（`:468`） |
+| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `ChatSurface`（`:395`）+ `InputDock`（`:303`）+ 分析弹层走 `overlaySlot` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useTranslation`（`ActiveChatView.tsx:84`）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
+| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `ChatSurface`（`:910`）+ `InputDock`（`:851`）+ `UtteranceAnalysisSheet` / `ReplyIntentSheet` 走 `overlaySlot` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useTranslation`（`:209`）、`playAudioUrl`（`:794`） |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
+
+**意图分析接入事实（v1.31 校准行号）**：两页都是 `useReplyIntent()`（AI 页 `ActiveChatView.tsx:90`、练习页 `AIDialogueStage.tsx:214`）+ 页面级 `activeIntentId` state（AI 页 `:92`、练习页 `:216`）+ `intentStateOf` 三值映射 + `handleAnalyzeIntent`（AI 页 `:223`、练习页 `:765`）+ `ReplyIntentSheet` 与 `UtteranceAnalysisSheet` **并列**放进 `overlaySlot`（AI 页 `:372`、练习页 `:870`）；撤销时两页都调 `intent.forget(removedIds)`（AI 页 `:138`、练习页 `:617`）。
+
+**「最后一次点击」守卫（v1.31 补）**：两页各有一个 `intentSeqRef`（AI 页 `:101`、练习页 `:221`），`handleAnalyzeIntent` 开头占号（AI 页 `:225`、练习页 `:767`），请求回来先比号再 `setActiveIntentId`（AI 页 `:246`、练习页 `:783`）。竞态现场：点 A（在途）→ 点 B（B 有缓存，面板立刻开 B）→ A 的响应回来把 B 顶掉，用户点的是 B 却看到 A。**有缓存直开那条路径也必须占号**——它同样是一次点击，晚到的旧请求不该越过它。E2E 钉在 `tests/e2e/tests/dialogue-reply-intent.spec.ts` 的 `[11]`。
+
+「开场白不给入口」两页的判定方式不同，因为两页拿到开场白的路径不同：AI 页用 `openingMessageId = uiMessages[0]?.role === 'assistant' ? uiMessages[0].id : undefined`（`:165`）——`practice/chat/page.tsx` 的两条 reset 路径都 `resetConversation({ messages: [initialMessage] })`，开场白恒为第 0 条；练习页用 `openingIdRef`（`:691`，在开场 id 创建处 `:703` 写入），因为它不在 `messages` 首条这个位置上。两处都是「页面才知道的事」，不要下沉到 `AiMessage`。
+
+`buildReplyIntentRequest` 的入参要 map 一次：`UiMessage` 用 `text`，L0 契约用 `content`（`{ id: m.id, role: m.role, content: m.text }`）。这个不一致是刻意的——`content` 是协议字段，`text` 是界面字段，在接线处显式转换比让 L0 猜两种形状好。
 
 **撤销接入事实（v1.19）**：AI 对话用 `useCoverageLedger` 替代六个覆盖真源，runTurn 返回 `TurnRunOutcome`，成功/failed+normal/aborted 由调用方 `commitTurn`，regenerate 失败回滚新轮次；入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与 `DialogueSummary`（summary）。自主练习用 `ConversationStore.peekLastTurn/removeLastTurn` 原子删除，入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与轮次上限 notice（variant=notice，到上限时动作行让位）；延迟播放统一收口到 `schedulePlayback`，撤销先清定时器并提升 `playbackEpoch`；`isSubmittingRef` 同时守 normal 与 regenerate，regenerate 失败不写错误气泡。两页 Toast 都提供「直接重新生成」。
 
@@ -1658,6 +1779,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | `ConversationStage` | L3 | `src/components/chat/stage/ConversationStage.tsx` | 两个页面的整屏骨架 | `headerSlot/inputSlot/overlaySlot`；主体必须 `flex-1 min-h-0`。`goalSlot` 已于 v1.9 删除（目标清单改为 portal 进页头，见 `CoverageMenu`） |
 | `MessageAction` | L2 | `src/components/chat/MessageAction.tsx`（`message/MessageAction.tsx` 只做 re-export） | 各页裸 `motion.button`（`ChatBubble` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除） | 三态（loading/disabled/active）互不替代；`ariaLabel` 必填；名字只有 `MessageAction` 一个 |
 | `AiMessage` | L2 | `src/components/chat/message/AiMessage.tsx` | 两页各自的 AI 分支（翻译 + 重听 + 译文展开 + 气泡 tone） | 空占位在 `isStreaming` 时不渲染；tone 必须透传；重听门槛是「说过话」不是「有音频」 |
+| `ReplyIntentSheet` | L2 | `src/components/chat/ReplyIntentSheet.tsx` | 两页各自手写的「意图分析」弹层（若写过） | 只渲染已就绪结论、无 loading 分支；portal + `z-[100]`；三通道关闭；`reply-intent-angle` 是复数 |
+| `reply-intent` / `useReplyIntent` | L0/L1 | `src/lib/chat/reply-intent.ts` + `useReplyIntent.ts` | 页面里自写的「这条能不能分析 / 分析过没有 / 撤销后要不要清」 | 幂等判断只有 `decideReplyIntent` 一处；失败不写缓存；作废按**请求代号 epoch**（不是 `Set<id>`），`forget` 后晚到响应 fail-closed 不写回，且 `forget` 必须一并摘掉在途条目 |
 | `UserMessage` | L2 | `src/components/chat/message/UserMessage.tsx` | 两页各自的「分析中三点 + 分析按钮 + 播放我的录音」 | 四态 `idle/requesting/ready/failed`；`failed` 必须是带文字的可重试按钮，不能只是一个 `!` |
 | `UiMessage` / `TurnResult` | L0 | `src/lib/chat/types.ts` | 三种消息模型各自映射 | 只在这里做字段映射；不 import `src/app/**` |
 | 协议适配器 | L0 | `src/lib/chat/transports.ts` | 两页各自的 `fetch` + done 解析 | `isEnd` 与 `isComplete` 语义不同，不可合并；不做业务判定 |
@@ -1697,6 +1820,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 - [ ] 滚动只出现在一处（`useAutoScroll` 或 `ChatSurface` 内），页面没有裸 `scrollIntoView`。
 - [ ] 流式请求走 `useChatStreamTurn` + `transports`，页面里没有自拼的 done 解析。
 - [ ] 分析走 `useTurnAnalysis`，页面里没有自己的幂等判断。
+- [ ] 意图分析走 `buildReplyIntentRequest` + `useReplyIntent`，页面里没有 `fetch('/api/reply-intent')`、没有自己的缓存 Map、没有「分析过没有」的判断。
 - [ ] 语音轮次走 `useVoiceTurn`，页面里没有自己的 PCM 缓冲 Map，也没有直调 `assessPronunciationFromAudio`。
 - [ ] 页面（L4）只做装配：翻译、播放、滚动、分析请求都有对应的 L1 承接方；页面里出现的只剩「什么时候调、按业务怎么用」。
 - [ ] 只有图标的按钮都传了 `ariaLabel`。
@@ -1719,6 +1843,9 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.32 | 2026-12-12 | 按评审结论收敛 §33/§34：① 复制高亮键由文案改为位置键 `angle.key + '-' + i`（`copiedKey`），同角度两句一字不差时不会同时亮；② 面板改为直接读 `angle.title` / `angle.hint`、不再查 `ANGLE_LABEL`，消除 title/hint 双真源，组件不再 import 该表；③ `useReplyIntent` 的作废机制由 `invalidated: Set<id>` 换成**请求代号 epoch**——Set 版本在 `forget` 后重新 `analyze` 同一 id 时必须清标记才能让新请求写回，而清标记会让旧在途响应也获得写回权、覆盖新结论；④ 明确 `forget` 必须一并摘掉在途条目（否则再次点击走 `'wait'` 拿到注定 `null` 的旧 promise，表现为「点了没反应」） | AI |
+| v1.31 | 2026-12-12 | 修正 §33 `ReplyIntentSheet` 的两处真实缺陷并补进条目：① `clipboard.writeText` 的 Promise **rejection** 之前接不到（非安全上下文是 reject 不是 throw），会同时产生 unhandled rejection 与假的「已复制」提示——改为 `.then(onOk, onErr)`，成功才亮反馈；② 芯片 `key` 由文案改为 `angle.key + '-' + i`，避免模型给出一字不差的两句时撞 key、高亮串句。校准两页行号漂移（`useReplyIntent` / `handleAnalyzeIntent` / `overlaySlot` / `forget` / `openingMessageId` / `openingIdRef`），补「最后一次点击」守卫段（`intentSeqRef`，E2E `[11]`）；删除「练习页有 `statusActions`」这条已失效的反例引用（`grep statusActions src` 无命中），改为指向 AI 页 `ActiveChatView.tsx:303-369` 唯一接法 | AI |
+| v1.30 | 2026-12-11 | 新增 AI 回复「意图分析」（💡）：§33 `ReplyIntentSheet`（L2 展示件，portal + `z-[100]`、三通道关闭、锁 body 滚动、复制 1.5s 自清、角度标题由 `ANGLE_LABEL` 回填）+ §34 `reply-intent.ts` / `useReplyIntent.ts`（L0 三种 `null` 判定与 `parseReplyIntent` 闸门、`decideReplyIntent` 不看 `invalidated`、失败不写缓存、`forget` 后 fail-closed）；§1 `MessageAction` 补 `testId?: string`（只服务 E2E 锚点）；§3 `AiMessage` 补 `onAnalyzeIntent / intentState` 与「入口有无由回调决定、失败必须可重试、`intentAction` 必须并入渲染条件」，动作顺序改为 `actions → 💡 → 译文 → 重听`；两页接入事实补「意图分析接入事实」段（含两页「开场白不给入口」的不同判定与 `text → content` 的接线转换）；取代关系表补两行；检查清单补一条 | AI |
 | v1.29 | 2026-12-11 | 按产品要求简化撤销交互：① 确认层只留「标题 + 一行删除量 + 两按钮」，删掉「你说/AI 回复」预览块与六类被删数据清单，`UndoLastTurnControl` 的 `preview / hasDraft` 两个 props 一并删除；② 下线「直接重新生成」——`useUndoToast` 去掉 `error` 与动作（`notice: string` 单一状态、TTL 4s），两页删除 `handleRegenerate` 与 `SubmitMode: 'regenerate'` 分支（含 runTurn 的 `mode` 参数、practice `suppressErrorBubble`、失败整轮回滚路径），`UndoSnapshot` 再减一个 `userText`；③ 撤销回填只在键盘输入态发生（两页持 `inputMode`），语音态不回填——那里输入框是「按住说话」替身，写进去看不见且会被识别结果覆盖；④ 随之把 store 的 `peekLastTurn / removeLastTurn` 删除，`removeFromTurn` 成为唯一截断入口（末轮 = `removeFromTurn(round)`），预览与执行不再各算一次「最后一轮」 | AI |
 | v1.28 | 2026-12-11 | 评审返工：**界面轮次坐标与协议轮次彻底分开**——AI 页新增 `userTurnCount = buildTurnIndex().size`（用户开口次数，含失败/中止轮），修复两处真实缺陷：① 完成摘要卡的 `undoTargetTurn` 曾传 `coverage.turnCount`（只数成功轮），「第 2 轮失败、第 3 轮成功」时点摘要撤销会从第 1 轮开始删；② 气泡入口的 `removingTurns` 同根因，会少报甚至报 0 轮，多轮确认文案整句失效。其余：删除 `findLastTurn/splitLastTurn`（末轮 = `splitAtTurn(messages, countUserTurns(messages))`，两条写路径由此归一）；`SplitLastTurn` 改名 `SplitTurn`；`UndoSnapshot` 从 9 字段缩到 3（其余六个读侧 0 处）；练习页语音缓冲键由识别文本改为消息 id（`captureKey: 'pending'` + `bindPending`），修「同文本两轮撤销时误删在用录音」；练习视图的确认层预览改调 L0 `findTurnAt/previewUndoTurn`，不再本地重写 assistant 定位；`ledgerInconsistent` 的 memo 依赖由 `ledger` 对象改为 `ledger.records`（原依赖每帧变，memo 是假的） | AI |
 | v1.27 | 2026-12-11 | 撤销从「只支持最后一轮」扩为**任意轮次**：§29 补 `countUserTurns / findTurnAt / splitAtTurn / buildTurnIndex` 与「从第 k 轮撤回必然连更晚轮次一起消失」的语义；§30 用 `truncateCoverageTo` 取代 `popCoverageTurn`/`restoreCoverageTurn`（保留前 k-1 条后从零重放，末轮只是 k=len 的特例；回滚改为整体放回）；§31 的 `dropLastTurn/restoreLastTurn/matchesLastTurn` 换成 `truncateTo/restoreTruncated/alignmentError`（对齐检查从「只比最后一条」改为全量 `diagnoseCoverageLedger`，中间轮错位也能拦）；§32 补 `targetTurn / removingTurns` props、入口从「只有最后一条」改为「每条用户气泡各一个」、多轮确认文案与 `undo-turn-trigger` 复数取法、`UndoSnapshot.removedTurnCount` 与 Toast 文案 | AI |

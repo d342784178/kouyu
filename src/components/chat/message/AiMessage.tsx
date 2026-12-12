@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Pause, Play, Languages } from 'lucide-react'
+import { Pause, Play, Languages, Lightbulb } from 'lucide-react'
 import { ChatBubble, type ChatTone } from '@/components/chat/ChatBubble'
 import type { UiMessage } from '@/lib/chat/types'
 import MessageAction from '@/components/chat/MessageAction'
+import type { AnalysisState } from './UserMessage'
 
 /**
  * 一条 AI 回复（L2 语义组件）。
@@ -49,6 +50,14 @@ export interface AiMessageProps {
   /** 已拿到的译文；undefined 表示未翻译（而不是"翻译成空"）。 */
   translation?: string
   translating?: boolean
+  /**
+   * 分析这条回复的意图（翻译的下游：翻译说"对方说了什么"，
+   * 分析说"对方想要什么、我怎么接"）。undefined = 这条不给入口
+   * （流式生成中 / 开场白），与 ActiveChatView 传 undefined 的既有约定同型。
+   */
+  onAnalyzeIntent?: (message: UiMessage) => void
+  /** 意图分析的四值状态：复用单句分析的 AnalysisState，不定义第二份。 */
+  intentState?: AnalysisState
   /** 页面额外要挂的动作（AI 对话的目标/提示相关操作等） */
   actions?: ReactNode
   /** 覆盖说话人名字（如角色扮演里的对方身份） */
@@ -63,6 +72,8 @@ export default function AiMessage({
   onTranslate,
   translation,
   translating = false,
+  onAnalyzeIntent,
+  intentState = 'idle',
   actions,
   label,
 }: AiMessageProps) {
@@ -116,6 +127,36 @@ export default function AiMessage({
     </MessageAction>
   ) : null
 
+  /**
+   * 💡 意图分析入口。三态由页面算好传进来：组件不发请求、不持结论
+   * （L2 硬边界，message/index.ts:9-14）。requesting 走 MessageAction 的
+   * loading——它会 disabled，这是防连点的物理闸。
+   */
+  const intentAction = onAnalyzeIntent ? (
+    <MessageAction
+      ariaLabel={
+        intentState === 'ready'
+          ? '查看回复分析'
+          : intentState === 'failed'
+            ? '分析失败，点击重试'
+            : intentState === 'requesting'
+              ? '正在分析这条回复'
+              : '分析这条回复的意图'
+      }
+      onClick={() => onAnalyzeIntent(message)}
+      loading={intentState === 'requesting'}
+      tone={intentState === 'ready' ? 'primary' : intentState === 'failed' ? 'warn' : 'neutral'}
+      testId="reply-intent-trigger"
+    >
+      {intentState === 'failed' ? (
+        // 失败用 ! 字形 + 黄色调：与"分析没拿到"区分开，点一次即重试。
+        <span className="text-xs font-bold">!</span>
+      ) : (
+        <Lightbulb className="h-3.5 w-3.5" />
+      )}
+    </MessageAction>
+  ) : null
+
   return (
     <ChatBubble
       role="assistant"
@@ -123,9 +164,11 @@ export default function AiMessage({
       tone={tone}
       label={label}
       actions={
-        replayAction || translateAction || actions ? (
+        // intentAction 必须并入渲染条件：否则没有翻译/重听/附加动作的气泡上 💡 不渲染。
+        replayAction || translateAction || intentAction || actions ? (
           <>
             {actions}
+            {intentAction}
             {translateAction}
             {replayAction}
           </>

@@ -46,6 +46,11 @@ export interface MessageActionProps {
   label?: string
   /** 悬停提示，缺省用 ariaLabel */
   title?: string
+  /**
+   * 测试锚点：透传给 button 的 data-testid。
+   * 只服务 E2E 选择器（aria-label 会随状态变化，testid 不会），不是业务状态。
+   */
+  testId?: string
   className?: string
   children?: ReactNode
 }
@@ -59,6 +64,7 @@ export default function MessageAction({
   active,
   label,
   title,
+  testId,
   className = '',
   children,
 }: MessageActionProps) {
@@ -71,6 +77,7 @@ export default function MessageAction({
     <button
       type="button"
       aria-label={ariaLabel}
+      data-testid={testId}
       aria-pressed={active === undefined ? undefined : active}
       title={title || ariaLabel}
       onClick={onClick}

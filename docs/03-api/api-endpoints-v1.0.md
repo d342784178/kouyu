@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.8
-> 最后更新: 2026-12-11
+> 版本: v2.10
+> 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -47,6 +47,7 @@
 | 语音识别 | `/api/speech` | 流式识别（会话分片 / duplex 双形态）、整段识别、发音评估（Azure Speech SDK，含音素级反馈） |
 | 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
 | 地道表达 | `/api/expression-alternatives` | 按需生成"学习更多地道表达"的替代表达 |
+| 回复意图 | `/api/reply-intent` | 分析 AI 回复的提问意图，给多角度回复建议 |
 | 翻译 | `/api/translate` | 英文对话气泡翻译成中文 |
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
@@ -733,6 +734,70 @@ interface ExpressionAlternativesRequest {
 
 ---
 
+## 回复意图API
+
+### POST /api/reply-intent
+
+AI 回复气泡上「💡 分析」按钮的数据源。只在用户点开时按需调用一次，结果按消息 id 缓存在客户端。
+
+**分工不是按页面划的，是按问题划的**：`/api/utterance-analysis` 分析**学习者说的一句**（语用/语法/表达），本接口分析 **AI 说的一条**（他在等什么、我可以怎么接）。翻译回答"对方说了什么"，本接口回答"对方想要什么"。
+
+#### 请求体
+
+```typescript
+interface ReplyIntentRequest {
+  aiText: string                     // 被分析的 AI 回复全文，必填
+  history: { role: string; content: string }[]  // 该回复之前的历史（不含它自己）
+  sceneContext?: string              // 场景语境（场景名 / 场景描述）
+  userRole?: string                  // 学习者扮演的角色名
+  aiRole?: string                    // AI 扮演的角色名
+  dialogueGoal?: string              // 本轮交际目的
+  difficultyLevel?: string           // 难度等级
+}
+```
+
+**历史窗口由客户端截好后送来**（L0 `buildReplyIntentRequest` → `selectHistoryWindow`，两端保留：开场白交代身份、末尾交代聊到哪）。服务端**不再截一次**——两边各截一次会让模型看到的上下文与页面看到的悄悄不一致。
+
+服务端只做**长度兜底**，不做窗口语义：`MAX_HISTORY = 20` 条（超了保留首条 + 末尾 19 条，首条通常是开场白）、`MAX_CONTENT = 2000` 字符/条。这两条是防超长 prompt 打爆上下文，不是第二个截断策略——客户端的窗口决定"看到什么"，这里的上限只决定"最多能塞多少"。
+
+#### 响应示例
+
+```json
+{
+  "summary": { "tag": "是非问句", "line": "他在等你确认温度。潜台词是「我马上就能做」。" },
+  "angles": [
+    { "key": "direct", "title": "直接回答", "hint": "正面给出对方要的信息", "examples": ["Hot, please."] },
+    { "key": "confirm", "title": "确认澄清", "hint": "先复述确认再答", "examples": ["Sorry, hot or iced?", "Do you mean for here?"] },
+    { "key": "expand", "title": "补充展开", "hint": "在答案上多给一点", "examples": ["Hot, with oat milk if you have it."] }
+  ]
+}
+```
+
+- `summary.tag`：意图类型标签（如「是非问句」「要信息」，服务端截到 40 字符）；`summary.line`：他在等什么 + 一句潜台词，中文（截到 200 字符）。长度上限在服务端解析层做，防止模型偶发长篇把面板撑开。
+- `angles[].key` 只取四个固定值 `direct | confirm | expand | followup`，**模型只产 `examples`**（2–3 句可直接说出口的英文）。未知 key 在解析时丢弃。
+- `angles[].title` / `angles[].hint`：**响应里就带着**，由服务端解析层用 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）按 key 回填，不是客户端面板现查表。这样"模型产什么、界面显示什么"只有一份真源，面板拿到数据直接渲染。
+
+  回填发生在 **L0 `parseReplyIntent`**（`src/lib/chat/reply-intent.ts:184-185`）：服务端 route 与客户端解析走的是同一个函数，所以两侧规则天然一致、再跑一遍是幂等的。
+- 响应**不带 id**：消息 id 由客户端在 store 里回填（`RawReplyIntent → ReplyIntent`）。
+
+#### 闸门与错误响应
+
+解析后必须满足「summary 非空 + 至少 2 个有效角度」，否则一律 502——**绝不 200 空壳**：那会让面板显示"他什么都没等"，把失败伪装成结论。
+
+```json
+{ "error": "aiText is required", "code": "EMPTY_AI_TEXT" }              // 400 - 缺少 aiText
+{ "error": "model returned unparsable content", "code": "UNPARSABLE_MODEL_OUTPUT" } // 502 - 解析不出结构 / 角度不足 2 个
+{ "error": "internal error", "code": "INTERNAL_ERROR" }                 // 500 - 服务异常
+```
+
+`code` 是给调用方分支用的稳定标识（`error` 是给人看的话术，措辞会改、`code` 不会）。服务端异常路径统一走 `console.error('[POST /api/reply-intent] 分析失败:', error)` 留痕——静默 500 会让"模型超时"和"代码抛错"在日志里长得一样。
+
+#### 生成参数
+
+`callLLMForScene('dialogue-generation', messages, 0.4, 900)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **900**（GLM 非推理模型，全为 content 预算，JSON 实测 300–500 token）。
+
+---
+
 ## 翻译API
 
 ### POST /api/translate
@@ -1221,6 +1286,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.10 | 2026-12-12 | `POST /api/reply-intent` 契约细化：① 补服务端长度兜底（`MAX_HISTORY = 20` 条、`MAX_CONTENT = 2000` 字符，保留首条 + 末尾 19 条），并说明它是防打爆上下文、不是第二个截断策略；② 响应示例补 `angles[].title` / `angles[].hint`——由服务端解析层按 key 用 `ANGLE_LABEL` 回填，面板只读数据、不再现查表（消除 title/hint 双真源）；③ 三个错误响应补机器可读 `code`（`EMPTY_AI_TEXT` / `UNPARSABLE_MODEL_OUTPUT` / `INTERNAL_ERROR`）；④ 补 `summary.tag` 40 字符、`summary.line` 200 字符上限与异常日志留痕要求 | AI |
+| v2.9 | 2026-12-11 | 新增 `POST /api/reply-intent`：分析 AI 回复的提问意图并给多角度回复建议（`summary.tag/line` + `angles[].key/examples`，四个固定角度键由客户端回填中文标题）。明确三条契约：① 历史窗口由客户端 L0 截好后送来、服务端不重截；② 响应不带 id，消息 id 由客户端回填；③ summary 为空或有效角度不足 2 个一律 502，不得 200 空壳 | AI |
 | v2.8 | 2026-12-11 | 记「撤销上一轮并重新生成」的协议结论：**纯客户端能力，不新增任何接口**；`open-test/continue` 与 `sub-scenes/.../ai-dialogue` 的请求/响应字段、错误码一律不变，撤销后重发只是用新的消息 id 与撤销后的历史重新组一次同样的请求（`round`/`turnCount` 由剩余轮次重算）。客户端失败语义同样不变：`regenerate` 不发错误气泡，仅回填原话 | AI |
 | v2.7 | 2026-12-11 | 收尾延迟下调：`silenceTimeout` 1600→1000，新增 `sentenceSilenceTimeout` 600（句末标点即视为说完），主动停止改为 250ms 宽限后本地定稿；实测停止→出消息 1421ms→330ms | AI |
 | v2.6 | 2026-12-11 | `open-test/audio/[id]` 补 Range 语义（单区间 206 / 不可满足 416 / 语法非法与多段忽略回 200）、`Accept-Ranges`、`Cache-Control: private, max-age=86400, immutable`、`Content-Disposition: inline`、id 白名单 `^[0-9]+_[0-9]+$`；解析收敛到 `src/lib/audio-range.ts`（`parseByteRange`），404/416 一律 `no-store`；注明本地 `tmpdir()` 在多实例部署下的 404 边界 | AI |

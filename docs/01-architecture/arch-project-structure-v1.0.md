@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.0  
+> 版本: v3.1  
 > 最后更新: 2026-12-11  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -41,12 +41,12 @@ kouyu/
 │   │   ├── SceneCard.tsx         # 场景卡片组件
 │   │   └── PhraseCard.tsx        # 短语卡片组件
 │   ├── components/               # 公共组件
-│   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）
+│   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
 │   │   ├── practice/             # 语音通话全屏层（CallOverlay）
 │   │   └── ui/                   # 无业务语义的原子件（BackButton）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
-│   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次）
+│   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
 │   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
 │   │   └── scene-learning/       # 底层语音与练习能力（播放、队列、SSE、会话真源…）
 │   ├── types.ts                  # 全局类型定义
@@ -106,7 +106,8 @@ kouyu/
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
-| AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
+| AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
+| ReplyIntentSheet | 意图分析底部抽屉（一句话说清「这条回复在等什么」+ 四个固定角度的可借鉴英文句，点击复制） | `chat/ReplyIntentSheet.tsx` |
 | ChatSurface / InputDock / ConversationStage | L3 组合容器：滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
 | CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话） | `practice/CallOverlay.tsx` |
 | BackButton | 页面返回按钮（无业务语义，只收 `onClick`） | `ui/BackButton.tsx` |
@@ -142,6 +143,8 @@ kouyu/
 | chat/draft-reveal.ts | 草稿出字与切分的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏）、`composeDraft`（已定稿句 + 半句 → `{ text, confirmedChars }`）、`splitDraftTail`（有定稿长度精确切、保护代理对；无信号退回启发式） | `chat/draft-reveal.ts` |
 | chat/useDraftReveal.ts | 草稿出字节奏（rAF + 帧预算 + 后台 flush + reduce-motion；组件只拿 `string`） | `chat/useDraftReveal.ts` |
 | chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
+| chat/reply-intent.ts | 意图分析 L0：`buildReplyIntentRequest`（target 非 assistant/空内容 → null，历史窗口在此截）+ `parseReplyIntent`（summary 空或角度 <2 → null，未知 key 丢弃）+ `ANGLE_LABEL` 四键中文标题 | `chat/reply-intent.ts` |
+| chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent` | `chat/useReplyIntent.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
@@ -262,6 +265,10 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/chat/useUndoLastTurn.ts` | 撤销单飞协调器（二次校验 + 三阶段适配器） |
 | `src/lib/chat/useUndoToast.ts` | 撤销提示的唯一所有者：按删除轮数生成文案 + 4 秒寿命（两页共用；不带动作） |
 | `src/components/chat/UndoLastTurnControl.tsx` | 撤销入口与确认弹层（inline/notice/summary） |
+| `src/components/chat/ReplyIntentSheet.tsx` | AI 回复意图分析抽屉（portal + `z-[100]`，三通道关闭，复制芯片） |
+| `src/lib/chat/reply-intent.ts` | 意图分析 L0 纯函数与类型（请求组装 / 解析闸门 / 四角度中文标签） |
+| `src/lib/chat/useReplyIntent.ts` | 意图分析缓存与在途去重（React 接入口，失败不写缓存、撤销后晚到响应不写回） |
+| `src/app/api/reply-intent/route.ts` | `POST /api/reply-intent`：调模型分析 AI 回复的意图，解析失败回 502 而非空壳 |
 
 ---
 
@@ -418,6 +425,7 @@ npx ts-node prepare/scene/scripts/scene-manager.ts verify
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v2.7 | 2026-12-11 | 关键文件索引补 `chat/useUndoToast.ts`（撤销 Toast 快照与 5 秒寿命，两页共用） | AI |
+| v3.1 | 2026-12-11 | 新增 AI 回复「意图分析」能力文件：`components/chat/ReplyIntentSheet.tsx`（L2 抽屉）、`lib/chat/reply-intent.ts`（L0 请求组装/解析闸门/四角度标签）、`lib/chat/useReplyIntent.ts`（L1 缓存与在途去重）、`api/reply-intent/route.ts`（新路由）；`components/` 表补 ReplyIntentSheet 行、`AiMessage / UserMessage` 职责补 💡 入口；目录树两处注释同步；无新增目录 | AI |
 | v3.0 | 2026-12-11 | 交互简化带来的索引修正：`chat/useUndoToast.ts` 不再是「快照 + 5 秒寿命 + 直接重新生成」，只负责按删除轮数出文案并 4 秒收起；`conversation-store.ts` 的 `peekLastTurn / removeLastTurn` 已删除，`removeFromTurn` 是唯一截断入口（末轮 = `removeFromTurn(round)`）| AI |
 | v2.9 | 2026-12-11 | 撤销原语归一：`chat/undo-turn.ts` 删除 `findLastTurn/splitLastTurn`（末轮 = `splitAtTurn(messages, countUserTurns(messages))`），`SplitLastTurn` 改名 `SplitTurn`；`coverage-ledger.ts` 条目删掉已删除的 `pop` | AI |
 | v2.8 | 2026-12-11 | 撤销能力扩到任意轮次：`chat/undo-turn.ts` 职责补 `splitAtTurn / findTurnAt / buildTurnIndex / countUserTurns`（按「第几条 user 消息」定位，供两页共用同一轮次口径），`chat/coverage-ledger.ts` 补 `truncateCoverageTo`；`conversation-store.ts` 新增 `removeFromTurn`。目录结构无变化 | AI |
