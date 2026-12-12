@@ -59,6 +59,8 @@ export interface AiMessageProps {
   actions?: ReactNode
   /** 覆盖说话人名字（如角色扮演里的对方身份） */
   label?: string
+  /** 正文渲染插槽（可点词）；不传则渲染纯文本，行为与改造前一致 */
+  renderText?: (text: string) => ReactNode
 }
 
 export default function AiMessage({
@@ -73,6 +75,7 @@ export default function AiMessage({
   intentState = 'idle',
   actions,
   label,
+  renderText,
 }: AiMessageProps) {
   const hasText = message.text.trim() !== ''
 
@@ -160,6 +163,7 @@ export default function AiMessage({
       text={message.text}
       tone={tone}
       label={label}
+      renderText={renderText}
       actions={
         // intentAction 必须并入渲染条件：否则没有翻译/重听/附加动作的气泡上 💡 不渲染。
         replayAction || translateAction || intentAction || actions ? (

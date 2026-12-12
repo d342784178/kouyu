@@ -36,6 +36,8 @@ export interface UserMessageProps {
   /** 页面额外要挂的动作 */
   actions?: ReactNode
   label?: string
+  /** 正文渲染插槽（可点词）；不传则渲染纯文本，行为与改造前一致 */
+  renderText?: (text: string) => ReactNode
 }
 
 export default function UserMessage({
@@ -46,6 +48,7 @@ export default function UserMessage({
   playingRecording = false,
   actions,
   label,
+  renderText,
 }: UserMessageProps) {
   const analysis = message.utteranceAnalysis
 
@@ -112,6 +115,7 @@ export default function UserMessage({
       role="user"
       text={message.text}
       label={label}
+      renderText={renderText}
       actions={
         analysisAction || recordingAction || actions ? (
           <>

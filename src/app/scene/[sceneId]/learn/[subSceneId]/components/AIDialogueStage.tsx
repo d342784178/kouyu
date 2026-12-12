@@ -31,6 +31,7 @@ import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { newMessageId } from '@/lib/chat/message'
 import type { TurnResult, UiMessage } from '@/lib/chat/types'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
+import { ClickableText } from '@/components/vocab/ClickableText'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
 import type { QAPair, UtteranceAnalysis } from '@/types'
 
@@ -53,6 +54,8 @@ import type { QAPair, UtteranceAnalysis } from '@/types'
 interface AIDialogueStageProps {
   subSceneId: string
   sceneName: string
+  /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
+  sceneId?: string
   qaPairs: QAPair[]
   onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
 }
@@ -106,7 +109,7 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
   )
 }
 
-export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProceed }: AIDialogueStageProps) {
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed }: AIDialogueStageProps) {
   const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
   const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
   /**
@@ -822,6 +825,13 @@ export default function AIDialogueStage({ subSceneId, sceneName, qaPairs, onProc
         playingId={playingId}
         loadingId={loadingId}
         onReplay={(target) => void replay(target)}
+        // 定稿消息可点词；正在上屏的那条不切词——正文每帧都在变，
+        // 切一次就是一次全句重算加一次整句预取，白白打满接口。
+        renderText={(message) =>
+          message.id === streamTargetRef.current && streamTurn.isStreaming
+            ? null
+            : (text) => <ClickableText text={text} sceneName={sceneName} sceneId={sceneId} />
+        }
         interimTranscript={interimTranscript}
         interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || isRecognizing}

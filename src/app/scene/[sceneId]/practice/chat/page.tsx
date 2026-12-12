@@ -874,6 +874,8 @@ export default function ChatPage() {
           {status === 'active' && (
             <ActiveChatView
               messages={messages}
+              sceneId={sceneId}
+              sceneName={practiceContent?.scene?.name}
               currentRound={displayRound}
               maxRounds={maxRounds}
               isRecording={isRecording}

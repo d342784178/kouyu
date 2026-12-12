@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.42
+> 版本: v1.47
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -24,6 +24,7 @@
 - [L3 组合容器与 chat 能力层（已落地）](#l3-组合容器与-chat-能力层已落地)
 - [L1 能力 Hook](#l1-能力-hook)
 - [L0 纯能力层（scene-learning）](#l0-纯能力层scene-learning)
+- [单词查词与复习册（v1.43 新增，已接入）](#单词查词与复习册v143-新增已接入)
 - [全局基础组件](#全局基础组件)
 - [分层边界](#分层边界)
 - [已知重复与迁移中目标](#已知重复与迁移中目标)
@@ -37,11 +38,11 @@
 
 | 层 | 定义 | 判定标准 | 现有代表 |
 |----|------|----------|----------|
-| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message` |
-| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn` |
+| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard` |
+| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice` |
 | L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay` |
 | L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
-| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点） |
+| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider） |
 | L4 页面编排 | 轮次上限、目标覆盖、完成报告等业务策略 | 有分支、有业务状态机 | `practice/chat/page.tsx` + 视图 `ActiveChatView.tsx`、`AIDialogueStage.tsx` |
 
 判断一段逻辑该放哪一层，只问一个问题：**换个页面它还一样吗？** 一样就往下降一层，不一样就留在 L4。
@@ -72,6 +73,12 @@ export interface ChatBubbleProps {
   trailing?: ReactNode
   /** 覆盖说话人名字（默认 AI 助手 / 我） */
   label?: string
+  /**
+   * 正文渲染插槽（v1.43）。存在理由只有一个：让「正文可点词」不必改动气泡的其余部分。
+   * 不传时行为与改造前完全一致；传了也只替换正文那一段文本节点，
+   * 外壳、色调、动作条、trailing 的位置都不动。
+   */
+  renderText?: (text: string) => ReactNode
 }
 
 export function BubbleShell(props: {
@@ -86,7 +93,7 @@ export function BubbleShell(props: {
   children: ReactNode
 }): JSX.Element
 
-export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label }: ChatBubbleProps): JSX.Element
+export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label, renderText }: ChatBubbleProps): JSX.Element
 
 export function TypingBubble({ label }: { label?: string }): JSX.Element
 
@@ -224,6 +231,8 @@ export interface AiMessageProps {
   actions?: ReactNode
   /** 覆盖说话人名字（如角色扮演里的对方身份） */
   label?: string
+  /** 正文渲染插槽（可点词，v1.43）；不传则渲染纯文本，行为与改造前一致 */
+  renderText?: (text: string) => ReactNode
 }
 
 export default function AiMessage(props: AiMessageProps): JSX.Element | null
@@ -234,6 +243,7 @@ export default function AiMessage(props: AiMessageProps): JSX.Element | null
 - **tone 必须透传**：`goal/hint` 的边框、底色、角标都挂在 tone 上；组件自己归一成 `default`，AI 对话的目标卡与提示语会退化成普通白气泡。
 - **重听门槛是「这条消息说过话」**，不是「有没有现成音频」：有 `text` 就说明能播（没有分段时由页面现合成）。按音频存在与否判断，会出现「已经在播却按钮消失」。
 - **流式光标走 `trailing`，不进 `children`**：光标必须和正文在一个行盒里，否则会落到正文块之后、单独占一行（看起来像气泡底部凭空多了个字符）。样式是 4px 圆角方块 + `animate-caret` 呼吸（1.3s，透明度 0.25↔0.85）；2px 细线在中文里会被读成一个 `|` 字符，`animate-pulse` 的硬闪又太扎眼。
+- **`renderText` 只替换正文那一段文本节点**（v1.43）：外壳、色调、动作条、`trailing` 的位置都不动。它存在的唯一理由是让「正文可点词」不必改动气泡其余部分——写成一个 `children` 用法会逼调用方自己重画正文容器，光标就会掉到正文块外面。
 
 **动作顺序固定**：`actions`（页面额外）→ 💡 意图分析 → 译文 → 重听，挂在气泡下方动作条。
 
@@ -269,6 +279,8 @@ export interface UserMessageProps {
   playingRecording?: boolean
   actions?: ReactNode
   label?: string
+  /** 正文渲染插槽（可点词，v1.43）；不传则渲染纯文本，行为与改造前一致 */
+  renderText?: (text: string) => ReactNode
 }
 
 export default function UserMessage(props: UserMessageProps): JSX.Element
@@ -1878,6 +1890,266 @@ export interface MessageListProps {
 
 ---
 
+## 单词查词与复习册（v1.43 新增，已接入）
+
+> 场景：用户在任意英文句子上点一个词 → 底部抽屉弹词卡（音标/英美发音/标签/义项/例句/来源）→ 可加入复习册 → `/vocab-book` 管理。
+> 三条**唯一真源**是这一节的全部要点，其余都是它们的推论：
+> 1. **tokens 只算一次**：由 L4 页面/组件 `useMemo(() => tokenize(text), [text])` 得出，不在渲染里现算；
+> 2. **词条缓存以归一化键 `sw` 为键**，不用消息 id、不用下标；
+> 3. **发音只有 `speech-player` 一条链路**，本功能不新开播放实现。
+
+### 38. `src/lib/vocab/tokenize.ts`（L0）
+
+```ts
+export type TokenType = 'word' | 'contraction' | 'hyphenated' | 'number' | 'punctuation' | 'space'
+export interface Token {
+  raw: string            // 原样字符
+  surface: string        // 展示/送 TTS 用的形态
+  lookupKey: string | null   // 查词主键（= sw）；不可查为 null
+  fallbackKeys: string[]     // 回退键（don't → do not → donot；连字符词拆成单词）
+  type: TokenType
+  start: number          // 在原文中的起点（含）
+  end: number            // 终点（不含）
+}
+export function normalizeKey(word: string): string   // toLowerCase().replace(/[^a-z0-9]/g, '')
+export function tokenize(sentence: string): Token[]
+export function isLookupable(token: Token): boolean
+```
+
+**五条不变量**（`tests/unit/vocab/tokenize.test.ts`，24 条）：拼回等于原句；`t.raw === s.slice(t.start, t.end)`；幂等；不可查 token 的 `lookupKey` 为 `null`；`don't` 的 `lookupKey === 'dont'` 且 `fallbackKeys` 含 `'donot'`。
+
+**`normalizeKey` 是三处同构的唯一一份**：它必须与 ECDICT 的 `sw` 列、`prepare/vocab/scripts/import_vocab.py` 的 `norm()` 完全一致——分词器算出的 key 直接当 `vocabulary.id` 查，中间不做第二次映射。三处任一漂移，表现是「这个词明明在库里，点开却说没收录」。
+
+**撇号必须同时认弯的**：语料实测 U+2019 出现 3163 次、U+0027 出现 1903 次、U+2018 出现 14 次。`APOSTROPHES` 收 `' ‘ ’ ´ ʼ ′` 与反引号；`HYPHENS` 收 `-` 与 U+2010–U+2015。撇号/连字符**只在「前有字母且后是字母」时并入词**（`Rosie's` 是一个 token，`well-known` 是一个 token，但 `3-4` 是两个数字）。
+
+**反例**
+- 不要用正则 `\w+` 一把梭：它会把 `don't` 切成 `don` + `t`，把 `well-known` 切成两个词——前者会去查一个不存在的 `t`，后者丢掉整体释义。
+- 不要在渲染函数里现算 token：一条消息每帧重切一次就是每帧一次全句预取。
+
+### 39. `src/lib/vocab/types.ts` + `speech.ts` + `senses.ts` + `book-filter.ts` + `book-guard.ts`（L0）
+
+```ts
+// 词卡视图（判别联合）住在这里而不是 components/vocab/WordCard：
+// L1 的 useVocabHost 要推导它，而 L1 不得依赖 L2（ARCH-037）。
+export type WordCardView =
+  | { status: 'loading'; word: string }
+  | { status: 'ready'; entry: WordEntry; fallbackFrom?: string }
+  | { status: 'notfound'; word: string }
+  | { status: 'error'; word: string }
+
+export interface WordEntry {
+  id: string; word: string; type: 'word' | 'phrase'
+  phonetic: string | null; phoneticUs: string | null
+  translation: string | null; definition: string | null
+  examples: WordExample[]          // { en, zh, from: 'dict' | 'scene' | 'ai' }
+  frequency: number; bnc: number; tags: string[]
+  isIelts: boolean; collins: number | null; oxford: boolean
+  exchange: string | null; source: 'ecdict' | 'ai' | 'manual'
+}
+export interface LookupTarget { key: string; fallbackKeys?: string[] }
+export interface WordLookup {
+  ensure(targets: LookupTarget[]): Promise<void>
+  get(key: string): WordEntry | null | undefined   // null=查过没有，undefined=还没查
+  loading: boolean
+  isPending(key: string): boolean
+  failedKeys: Set<string>
+  retry(key: string): Promise<void>
+  explain(word: string): Promise<WordEntry | null>
+  clear(): void
+  /** 缓存版本号：每次缓存变化 +1。这是消费方判断「缓存变了」的唯一信号（见下面的坑）。 */
+  version: number
+}
+
+// speech.ts
+export const ACCENT_VOICE: Record<'uk' | 'us', string>
+  = { uk: 'en-GB-SoniaNeural', us: 'en-US-AriaNeural' }
+export async function playWord(word: string, accent: 'uk' | 'us', owner?: string): Promise<boolean>
+export async function playSentence(sentence: string, owner?: string): Promise<boolean>
+
+// senses.ts
+export function splitSenses(translation: string | null | undefined): string[]
+
+// book-filter.ts
+export function filterBookItems(items: VocabBookItem[], options?: FilterOptions): VocabBookItem[]
+
+// book-guard.ts
+export function createGenerationGuard(): GenerationGuard
+
+// add-outcome.ts（收藏失败码 → 三态，B-1 的判定唯一处）
+export function readAddOutcome(res: { ok: boolean; status: number; code: string | null }): AddOutcome
+
+// view.ts（回退链解析：命中 > 在途 > 失败 > 全空）
+export function resolveWordView(input: ResolveInput): WordCardView
+```
+
+**`splitSenses` 存在的理由（一次真实的显示缺陷）**：ECDICT 的 `translation` 里义项分隔符**有两种并存**——真实换行，与**字面量反斜杠 + n**（CSV 导入时转义未还原）。库里两种都有，不处理就会在词卡上显示成一整行带反斜杠的乱码。实现必须先 `replace(/\\r\\n|\\n/g, '\n')` 再按 `\n` 切。凡是消费 `translation` 的地方都走它，不要各自 `split('\n')`。
+
+**`ACCENT_VOICE` 为什么是两个 voice 而不是一个 accent 字段**：`SpeechProfile` 只有 `voice` / `difficultyLevel`，没有 `accent`。英美要真的不同声，只能落成两个 voice id；写个 `accent` 参数再映射，映射表就成了第二个真源。
+
+**`filterBookItems` / `createGenerationGuard` 是纯函数**：筛选（`all / ielts / recent`、关键词同时匹配词形与释义）与「晚到响应不覆盖新状态」的代数守卫都不需要 React，放 L0 才能在 node 单测里钉住（`tests/unit/vocab/book-filter.test.ts` 9 条、`book-guard.test.ts` 5 条）。
+
+### 40. `src/hooks/useWordLookup.ts`（L1）
+
+```ts
+export function useWordLookup(options?: {
+  request?: (keys: string[]) => Promise<Record<string, WordEntry | null>>
+  explainRequest?: (word: string, context?: string) => Promise<WordEntry | null>
+}): WordLookup
+```
+
+**四条缓存规则**：命中不发请求；在途合并（同 key 的第二次 `ensure` 复用同一个 promise）；查无写 `null` 负缓存；**网络失败不写缓存**（只进 `failedKeys`，可重试）。`ensure` 只查缺失的 key，按 40 个一片（与服务端 `MAX_WORDS` 对齐）。LRU 上限 500。
+
+**所有「要不要发请求」的判断读 `ref` 不读 `state`**：`setState` 的 updater 不是同步执行的，靠它里面的副作用决定流程等于让判断晚一拍——连点两次会发两次请求。这条教训的原文在 `src/lib/chat/useTranslation.ts:16-18`。
+
+**必须暴露 `version`（一次真实缺陷，值得单列）**：缓存住在 `cacheRef`（`Map`），查完只调 `forceRender()` 触发重渲染；但返回对象是 `useMemo` 出来的，依赖里没有任何「缓存变了」的信号，引用不变。下游 `useVocabHost` 的 `view = useMemo(..., [active, explaining, lookup])` 因此永远算出 `status: 'loading'`——**词卡一直转圈，直到点第二个词才显示第一个词的内容**。修法是在接口上加 `version: number`（每次缓存变化 +1），并让消费方把它写进依赖数组（`[active, explaining, lookup, lookup.version]`）。
+
+> 通用结论：**以 ref 为存储的 Hook，返回对象必须带一个可比较的版本信号**。否则「缓存变了」这件事在 React 的依赖图里不可见，下游 `useMemo` 会把它缓存成常量。
+
+### 41. `src/hooks/useVocabBook.ts` + `useUndoNotice.ts`（L1）
+
+```ts
+// useVocabBook
+export function useVocabBook(options?: {
+  listRequest?: (params) => Promise<{ items: VocabBookItem[]; stats: VocabBookStats }>
+  keysRequest?: () => Promise<string[]>
+  addRequest?: (sw, meta) => Promise<AddOutcome>
+  removeRequest?: (sw: string) => Promise<void>
+}): {
+  keys: Set<string>; items: VocabBookItem[]; stats: VocabBookStats; loading: boolean
+  add(entry: WordEntry, meta?: BookMeta): Promise<AddOutcome>
+  remove(sw: string): Promise<void>
+  /** 只拉收藏键（几十字节）：句子下划线用，首次点词时触发 */
+  ensureKeys(): Promise<void>
+  /** 拉全量列表 + 统计：仅复习册页进入时调用 */
+  refresh(): Promise<void>
+}
+
+// AddOutcome = 'created' | 'existed' | 'skipped'
+// BookMeta = { sceneId?, sceneName?, sentence? }
+
+// useUndoNotice
+export const UNDO_NOTICE_TTL_MS = 5000
+export function useUndoNotice(ttlMs?: number): {
+  message: string | null
+  show(message: string, onUndo: () => void): void
+  dismiss(): void
+  runUndo(): void
+}
+```
+
+**收藏失败必须按 `code` 判，不能按状态码（v1.44 修，B-1）**：服务端用**同一个 400** 表达三种语义——`UNKNOWN_WORD`（词不在词库，什么都没写）、`INVALID_BODY`、`INVALID_WORDS`。按状态码归一等于把第一种当成功：乐观更新已把 key 塞进 `keys`，下划线一直显示、`stats.total` 一直虚高，直到冷启动才无声消失。判定收在 `lib/vocab/add-outcome.ts` 的 `readAddOutcome`（纯函数，6 条单测）：2xx → `created`/`existed`；400 + `UNKNOWN_WORD` → `skipped`；其余抛错。`skipped` 必须**回滚乐观更新并给可见提示**，不能静默——用户点了收藏什么都没发生，会以为是自己没点上。
+
+**取数时机归属页面，不归 L1 的 mount effect（v1.44 修，B-3）**：`ensureKeys`（键，几十字节）与 `refresh`（整份列表，需翻 ⌈N/100⌉ 页）拆成两个入口。装配件挂在根布局，若在 Hook 里 mount 即拉全量，则首页/详情页的每次冷启动都付整份复习册的代价，而绝大多数会话根本没打开词卡。现在的调用点只有两个：`openWord` 里 `ensureKeys()`、`/vocab-book` 页进入时 `refresh()`。
+
+**`keys` 与 `items` 必须来自同一次 `refresh`**：`Promise.all` 并发拉列表与键，**键失败时退回从 `items` 推导**——宁可少几个下划线，也不能让「已收藏集合」变成空集（那样所有下划线会一起消失，看起来像收藏全丢了）。
+
+**`remove` 的回滚要单独维护 `itemsRef`**：乐观删除失败要还原被删条目，而闭包里读到的 `items` 是渲染时那一份旧值，还原回去的是过期快照。所以另存 `itemsRef` 同步快照。
+
+**代数守卫按 key bump**：`add`/`remove` 各自 `bump(key)` 占一个代号，响应回来 `isCurrent(key, gen)` 不符就丢弃。与 `message-resource` 的 `epoch` 是同一条原则（`P-21` / `ARCH-035`）在非消息场景的形态。
+
+### 42. `src/hooks/useVocabHost.ts` + `src/app/_shared/vocab/VocabHost.tsx`（L1 + L4 装配件）
+
+```ts
+export function useVocabHost(): VocabHostValue   // 组合 useWordLookup + useVocabBook + active 态
+// 暴露：openWord / closeWord / view / inBook / meta / bookedKeys
+//       bookItems / bookStats / bookLoading / addToBook / removeFromBook / refreshBook
+//       onPlay / onPlayExample / onToggleBook / onExplain / onRetry
+```
+
+`VocabHost` 在 `src/app/layout.tsx` 里挂一次，Provider 包住 `main`，并渲染**唯一**的 `WordSheet`/`WordCard`。它是 L4 装配件：只做挂载与回调透传，不持状态、不发请求（状态与请求都在 `useVocabHost`）。
+
+> **context 值是 `const ctx: VocabContextValue = host` 直接赋值，不是 `useMemo` 手写镜像（v1.47 修）**。这里曾经是 `useMemo(() => ({ openWord: host.openWord, ... }), [host.openWord, ...])`——字段列一遍、依赖再列一遍，**依赖数组漏了 `activeKey`**。症状：点开过一次的词永远蓝着（`rgb(79,124,240)` + inset 下划线），关词卡、点别的词都擦不掉，刷新页面才复原。根因不是「忘了某一项」而是「这个结构允许忘记」：少写一个字段对象依然满足形状，编译与单测都过。直接赋值后，漏字段是编译错误。
+
+**context 暴露 12 项**：`openWord` / `closeWord` / `prefetch` / `bookedKeys` / `activeKey` / `bookItems` / `bookStats` / `bookLoading` / `addToBook` / `removeFromBook` / `ensureBookKeys` / `refreshBook`。其中 `ensureBookKeys` 与 `refreshBook` 分开是刻意的：前者只拉键（下划线用，首次点词触发），后者拉整份列表（仅复习册页）。合成一个入口就等于把「什么时候付翻页代价」交给装配件替所有路由决定。
+
+**`prefetch(text, tokens)` 是整句预取（v1.45 补，HC-003）**：一句话 12–18 词，逐个查就是十几条往返，表现是「点第一个词后面的还没到」。触发时机是**本句第一次点词**，不是挂载——挂载即预取会让每个含英文的页面在冷启动时各发一条批量请求。守卫在 L1：`prefetchedRef` 按句文本去重（同一句在对话里被反复渲染只取一次），整句全部失败才放开守卫以便下次重试；只要有一个成功就记为已预取，避免网络抖动时反复重打同一句。
+
+**为什么复习册页也从 context 取数据，而不是自己再调一次 `useVocabBook`**：那样会得到**第二个 keys 集合**——页面里删掉一个词，句子上的下划线不会消失；词卡里点收藏，列表不会多一条。跨页共享的收藏集合必须只有一份。
+
+**`useVocab()` 未挂载时直接抛错**，不静默降级成空集合：静默降级的表现是「词能点但什么都没发生」，比报错难查得多。
+
+### 43. `src/components/vocab/ClickableText.tsx` + `ClickableSentence.tsx`（L2）
+
+```ts
+export interface ClickableTextProps {
+  text: string
+  sentence?: string     // 来源句子（收藏时存下），默认取 text
+  sceneName?: string    // 词卡底部「来自本场景」
+  sceneId?: string      // 收藏时存下，复习册按场景筛选用
+  disabled?: boolean    // 关闭点词（如练习题答案区）
+  className?: string
+}
+export function ClickableText(props: ClickableTextProps): JSX.Element
+```
+
+**全站唯一入口**：12 个渲染点都用它，不各自 `tokenize` + 拼 `ClickableSentence`。三件套（下划线样式、禁用态、预取时机）收在一处，否则会漂成「对话页能点、场景学习点不了」。
+
+**它调 `useVocab()` 不违反「L2 不发请求」**：拿到的是「打开某个词」的动作引用，真正的网络往返在 `useVocabHost`（L1）。反例是把查词请求写进本组件。
+
+**下划线有两种语义**：`active`（当前打开的词，蓝字 + inset 下划线）与 `booked`（已在复习册，绿色 `textDecorationColor: rgba(52,211,153,.55)`）。两个集合都来自 context，不在本组件里算。
+
+> **`activeKey` 必须由 context 提供（v1.44 修，M-4）**：此前恒传 `null`，`ClickableSentence` 的 active 分支成了永假代码——用户点开词卡后，原句里没有任何「我点的是哪个词」的定位反馈。现在 `VocabHost` 把 `active?.key ?? null` 放进 context。
+
+**`openWord` 收 `Token` 不收裸字符串（v1.44 修，M-1/M-2）**：`token.lookupKey` 是主键、`token.fallbackKeys` 是回退链（`well-known → well/known`、`don't → do/not`）。只传 `surface` 会逼钩子再算一遍归一化键，那就是第四处同构（与 ECDICT `sw`、`import_vocab.py` 的 `norm()`、`tokenize.normalizeKey` 各写一份）。回退解析在 `lib/vocab/view.ts` 的 `resolveWordView`（纯函数，7 条单测），判定顺序不可换：**命中 > 在途 > 失败 > 全空**。
+
+**已接入的渲染点**（改 tokenize 或 ClickableText 契约前先对一遍）：
+`LearningStage`（5 处）、`PracticeStage`（2 处：`ChoiceQuestion` / `FillBlankQuestion`）、`ReviewStage`（1 处）、`AIDialogueStage`（1 处，经 `renderText`）、`ActiveChatView`（1 处，经 `renderText`）、`phrase-detail/ClientComponent`（2 处）、`phrase-library/ClientComponent`（1 处，**`disabled`**）。
+
+> **`phrase-library` 那一处必须 `disabled`**：整张卡片是 `<a>`，词按钮嵌在链接里会抢走导航（点了词不跳详情），而 `<button>` 套在 `<a>` 内本身也是非法嵌套。列表只做跳转，点词留给详情页——那里没有外层链接。
+
+`sceneId` 沿组件链一路透传（`page.tsx` → 阶段组件 → 子组件 → `ClickableText`），**不通过 context 反查**：某个句子属于哪个场景是页面才知道的事实。
+
+`sceneName` 传的是**当前学习单元的展示名**（场景学习里是子场景名「入座问候」，短语页是 `phrase.scene`），而收藏时存的 `sceneId` 是**场景级 id**（`daily_001`）——复习册列表 JOIN `scenes` 得到的是场景名「餐厅点餐」。两者层级不同是刻意的：词卡要回答「这句话我在哪看到的」，复习册要回答「这批词属于哪个场景」。
+
+### 44. `src/components/vocab/WordSheet.tsx` + `WordCard.tsx`（L2）
+
+```ts
+export type WordCardView =
+  | { status: 'loading' }
+  | { status: 'ready'; entry: WordEntry }
+  | { status: 'notfound'; word: string }
+  | { status: 'error'; word: string }
+
+export interface WordCardProps {
+  view: WordCardView
+  inBook: boolean
+  sourceSentence?: string
+  sourceSceneName?: string
+  onPlay(accent: 'uk' | 'us'): void
+  onPlayExample(sentence: string): void
+  onToggleBook(): void
+  onExplain(): void
+  onRetry(): void
+  onClose(): void
+}
+```
+
+`WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩 `rgba(17,24,39,.38)` + `blur(1.5px)`、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`）。
+
+`WordCard` 只接数据与回调，**不自己查词、不自己发请求**。信息层级：词头（24px）+ 音标 + 英/美按钮 → 标签行（雅思 / 短语 / 柯林斯★ / BNC）→ 中文义项（最多 4 条，多条带序号）→ 英文释义 `<details>` **默认折叠**（功能词的英文释义极长，`of` 有十余条，展开会淹没中文）→ 例句（最多 2 条，可发音）→ 来源 → 主按钮「加入复习册 / 已在复习册」。
+
+**`view` 是判别联合而不是 `entry | null` + `loading` 布尔**：`loading` / `notfound` / `error` 三态在界面上的动作完全不同（转圈 / 「AI 释义」/「重试」），用布尔拼会让「查过没有」和「还没查」共用同一个分支。
+
+### 45. `src/app/vocab-book/`（L4 页面）
+
+`page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 + 共 N 个词 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
+
+**撤销时用列表项字段重拼一个最小 `WordEntry`** 交给 `addToBook`（`source: 'ecdict'`，其余空）：撤销的语义是「把刚才删掉的那条放回去」，不是「重新查一次词」。
+
+**`VocabBookItem` 必须带 `sceneId`（v1.44 修，M-8）**：只带 `sceneName` 时，撤销会把那条收藏的场景归因永久丢掉（行已删除，`COALESCE(EXCLUDED.scene_id, ...)` 无从取旧值）。`listBook` 的 SELECT 本来已取 `uv.scene_id`，只是没映射出来。
+
+**「今日待复习 / 已掌握」暂不渲染（v1.45，HC-005 定稿，取代 v1.44 的「显示 \`—\`」）**：SRS 字段一期留空（`due_at` 恒 NULL、`status` 恒 `'new'`），这两个数结构性为 0。
+
+- 显示 `0` 是**错误信息**：它会被读成「今天没有要复习的」——一个由无数据推导出的结论。
+- 显示 `—` 虽然诚实，但统计卡是「一眼看指标」的位置，占位符仍需解释，等于把「功能未启用」的解释成本转嫁给每个用户。
+- 结论：**没有值的指标不占位置**。统计卡只保留 `total`（已收藏单词）与 `scenes`（来自几个场景）。
+
+`VocabBookStats` 仍保留 `dueToday` / `mastered` 两个字段：SRS 调度落地时只改这一处渲染，不动接口形状与客户端映射。这个取舍写进了 `types.ts` 的字段注释与页面注释里——两处都在提醒下一个改这里的人「不是忘了渲染，是刻意不渲染」。
+
+**底部导航第三位已从「短语库」换成「复习册」**（首页 / 场景学习 / 复习册 / 我的）。`/phrase-library` 仍可从首页「复习提醒 → 去复习」进入。
+
+---
+
 ## 插件契约（消息级能力，v1.36）
 
 > 这里说的「插件」不是动态加载的模块，而是**旁挂在消息上的能力**：翻译、重听、意图分析、句子分析、录音回放、覆盖判定。它们共享同一套宿主，不各建缓存。
@@ -2099,6 +2371,11 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.47 | 2026-12-12 | 修 `VocabHost` 的 context 依赖数组漏 `activeKey` 导致「点开过的词永远蓝着、关词卡也擦不掉」（YG 从截图报出）：改为 `const ctx: VocabContextValue = host` 直接赋值，删掉手写的字段清单与依赖数组——手写镜像与真源之间没有一致性保证，漏项不会报错。同类形态已第三次出现，规矩写进 docs/02 §3.6 | AI |
+| v1.46 | 2026-12-12 | 按 HC-005 定稿把统计卡的「今日待复习 / 已掌握」从「显示 `—`」改为**不渲染**：没有值的指标不该占位置，占位符仍需解释等于把「功能未启用」的成本转给用户（`0` 则直接是错误信息）。`VocabBookStats` 保留两个字段，SRS 落地时只改渲染处 | AI |
+| v1.45 | 2026-12-12 | 补整句预取（HC-003）：`VocabContextValue` 新增 `prefetch(text, tokens)`（context 项数 9→12 的计数此前本就不齐，现改为实际 12 项）；触发时机是**本句第一次点词**而非挂载，`prefetchedRef` 按句文本去重、整句全失败才放开守卫；`useVocabHost` 用 `lookupRef` 保持 `prefetch` 引用终身不变，避免缓存版本 +1 时全站每个 `ClickableText` 跟着重渲染。实测：点 `trip` 发出 `lookup?words=when,will,you,come,back,from,your,trip`（整句一次），同句改点 `your` 零请求，换句点 `Come` 单独预取 `anytime,youre,are,always,welcome` | AI |
+| v1.44 | 2026-12-12 |  按评审（`temp/code-review-vocab.md`）整改 5 项 Blocker + M-1/M-2/M-4/M-6/M-8：① 收藏失败按 `code` 判三态（`readAddOutcome`），`skipped` 回滚并提示；② `WordCardView` 下沉 L0 并新增 ARCH-037 与 `hooks→components` 边界规则；③ `ensureKeys`/`refresh` 分离，取数时机移出 L1 mount effect；④ `openWord` 收 `Token`、`resolveWordView` 走回退链、`activeKey` 由 context 提供；⑤ `VocabBookItem` 补 `sceneId`；⑥ 统计卡「今日待复习/已掌握」改 `—`；⑦ 词卡未就绪态不再渲染假发音按钮 | AI |
+| v1.43 | 2026-12-12 | 新增「单词查词与复习册」整节（§38–§45，已接入）：L0 `tokenize`（五条不变量、弯撇号实测 3163 次、`normalizeKey` 与 ECDICT `sw` 三处同构）/ `types` / `speech`（英美落成两个 voice，因为 `SpeechProfile` 无 accent 字段）/ `senses`（ECDICT 义项分隔符「真实换行 + 字面量反斜杠 n」两种并存）/ `book-filter` / `book-guard`；L1 `useWordLookup`（命中不发请求、在途合并、查无负缓存、失败不写缓存；**新增 `version` 版本信号——ref 存储的 Hook 不带版本信号时下游 `useMemo` 会缓存成常量，词卡曾因此永远转圈**）/ `useVocabBook`（keys 与 items 同一次 refresh、键失败退回从 items 推导、remove 回滚用 `itemsRef`、按 key bump 代数）/ `useVocabHost` / `useUndoNotice`；L4 `VocabHost` 唯一挂载 + 跨页共享收藏集合（复习册页不自己再调 `useVocabBook`，否则得到第二个 keys 集合）；L2 `ClickableText`（全站唯一入口 + 已接入 12 个渲染点清单 + `sceneId` 沿组件链透传）/ `WordSheet` / `WordCard`（`view` 判别联合四态）。分层速查表补单词相关代表件 | AI |
 | v1.42 | 2026-12-12 | 把 `GlobalAudioController` 从 `src/components/` 迁到 `src/app/_shared/audio/`：它拦截 `HTMLMediaElement.prototype.play`，**持有播放实现**，按 ARCH-006 不能留在 L2 语义组件目录；同时 `boundary-check.sh` 的「语义组件不得持有播放实现」扫描根由 `components/chat` 扩到 `components` 全目录（此前新目录天然免检）。条目路径、§33 朗读条的扫描范围说明一并更正 | AI |
 | v1.41 | 2026-12-12 | 分层模型速查表补「L4 装配件」一行（`src/app/_shared/**`：无状态、无请求、无业务判定），并在层间依赖方向补同层例外——装配件可 import 同层 app 展示件，但不得自带状态/请求；对应契约 v2.1 的 P-01 例外与 P-09 机制/策略分界 | AI |
 | v1.40 | 2026-12-12 | §33 抽屉动画（合并 v3 线未提交 WIP）：① 面板不再是「挂载即在终位、卸载即消失」，改为 `phase: enter / open / exit` 三态（`translateY(100%)` → `0` → `translateY(100%)` 再卸载，`ENTER_MS = 260` / `EXIT_MS = 200`）；② 入场必须双 `requestAnimationFrame` 后切 `open`；③ 位移用百分比；④ `requestClose` 收敛为唯一关闭入口，`closingRef` 防重入、reduced-motion 走同一路径、卸载清定时器；⑤ 抽屉挂 `data-phase` 作为回归判据 | AI |

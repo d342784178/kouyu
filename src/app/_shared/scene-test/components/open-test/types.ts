@@ -88,6 +88,10 @@ export interface InitializingViewProps extends ViewProps {
 
 export interface ActiveChatViewProps extends ViewProps {
   messages: Message[]
+  /** 场景 id：点词收藏时存下，复习册才能按场景筛选（不传则只记句子） */
+  sceneId?: string
+  /** 场景名：同上，词卡里显示「来自本场景」 */
+  sceneName?: string
   currentRound: number
   maxRounds: number
   isRecording: boolean

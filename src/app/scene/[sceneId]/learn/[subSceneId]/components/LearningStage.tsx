@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAudio } from '@/hooks/useAudio'
 import SpeakingPracticeEmpty from './SpeakingPracticeEmpty'
+import { ClickableText } from '@/components/vocab/ClickableText'
 import type { QAPair, FollowUp } from '@/types'
 
 // ============================================================
@@ -176,6 +177,10 @@ interface QAPairCardProps {
   playingUrl: string | null
   isAudioLoading: boolean
   onPlayAudio: (url: string) => void
+  /** 来源场景名，收藏单词时存下（词卡底部显示「来自本场景」） */
+  sceneName?: string
+  /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
+  sceneId?: string
 }
 
 function QAPairCard({
@@ -189,6 +194,8 @@ function QAPairCard({
   playingUrl,
   isAudioLoading,
   onPlayAudio,
+  sceneName,
+  sceneId,
 }: QAPairCardProps) {
   const followUps = parseFollowUps(qaPair.followUps)
   const { isExpanded, answerPracticeCompleted } = practiceState
@@ -226,7 +233,7 @@ function QAPairCard({
                 <p className="text-xs text-gray-400 mb-1">对方说：</p>
                 <div className="flex items-center justify-between mb-1">
                   <p className="text-sm font-semibold text-gray-900 leading-snug">
-                    {qaPair.triggerText}
+                    <ClickableText text={qaPair.triggerText} sentence={qaPair.triggerText} sceneName={sceneName} sceneId={sceneId} />
                   </p>
                   {qaPair.audioUrl && (
                     <AudioButton
@@ -249,7 +256,7 @@ function QAPairCard({
                 )}
                 <div className="flex items-center justify-between mb-1">
                   <p className="text-sm font-semibold text-gray-900 leading-snug">
-                    {qaPair.triggerText}
+                    <ClickableText text={qaPair.triggerText} sentence={qaPair.triggerText} sceneName={sceneName} sceneId={sceneId} />
                   </p>
                   {qaPair.audioUrl && (
                     <AudioButton
@@ -299,7 +306,9 @@ function QAPairCard({
                       <div key={i} className="bg-gray-50 rounded-lg p-3">
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900">{followUp.text}</p>
+                            <p className="text-sm font-medium text-gray-900">
+                              <ClickableText text={followUp.text} sentence={followUp.text} sceneName={sceneName} sceneId={sceneId} />
+                            </p>
                             <p className="text-xs text-gray-400 mt-0.5">{followUp.text_cn}</p>
                           </div>
                           {followUp.audio_url && (
@@ -335,7 +344,9 @@ function QAPairCard({
                   <div className="bg-purple-50 rounded-lg p-3 mb-4">
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900">{qaPair.triggerText}</p>
+                        <p className="text-sm font-medium text-gray-900">
+                          <ClickableText text={qaPair.triggerText} sentence={qaPair.triggerText} sceneName={sceneName} sceneId={sceneId} />
+                        </p>
                         <p className="text-xs text-gray-400 mt-0.5">{qaPair.triggerTextCn}</p>
                       </div>
                       {qaPair.audioUrl && (
@@ -369,7 +380,9 @@ function QAPairCard({
                       <div key={i} className="bg-gray-50 rounded-lg p-3">
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900">{followUp.text}</p>
+                            <p className="text-sm font-medium text-gray-900">
+                              <ClickableText text={followUp.text} sentence={followUp.text} sceneName={sceneName} sceneId={sceneId} />
+                            </p>
                             <p className="text-xs text-gray-400 mt-0.5">{followUp.text_cn}</p>
                           </div>
                           {followUp.audio_url && (
@@ -417,6 +430,10 @@ interface LearningStageProps {
   failedQaIds?: string[]
   /** 进入下一阶段回调 */
   onProceed?: () => void
+  /** 来源场景名，透传给问答卡（收藏单词时存下） */
+  sceneName?: string
+  /** 来源场景 id，透传给问答卡（复习册按场景筛选用） */
+  sceneId?: string
 }
 
 /** 安全解析 followUps JSON 字段 */
@@ -427,7 +444,7 @@ function parseFollowUps(raw: unknown): FollowUp[] {
   return []
 }
 
-export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], onProceed }: LearningStageProps) {
+export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], onProceed, sceneName, sceneId }: LearningStageProps) {
   // 按 order 字段排序（如果没有 order 则按索引）
   const sortedPairs = [...qaPairs].sort((a, b) => (a.order || 0) - (b.order || 0))
 
@@ -588,6 +605,8 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
             playingUrl={playingUrl}
             isAudioLoading={isLoading}
             onPlayAudio={handlePlayAudio}
+            sceneName={sceneName}
+            sceneId={sceneId}
           />
         ))}
       </div>

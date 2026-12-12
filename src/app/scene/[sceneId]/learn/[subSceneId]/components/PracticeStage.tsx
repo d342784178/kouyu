@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { ClickableText } from '@/components/vocab/ClickableText'
 
 import type { PracticeQuestion, ChoiceOption } from '@/types'
 
@@ -19,6 +20,10 @@ interface PracticeStageProps {
   subSceneId: string
   /** 进入下一阶段（AI对话）的回调 */
   onProceed: () => void
+  /** 来源场景名，收藏单词时存下 */
+  sceneName?: string
+  /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
+  sceneId?: string
 }
 
 // ============================================================
@@ -63,9 +68,11 @@ function WaveformAnimation() {
 interface ChoiceQuestionProps {
   question: Extract<PracticeQuestion, { type: 'choice' }>
   onNext: () => void
+  sceneName?: string
+  sceneId?: string
 }
 
-function ChoiceQuestion({ question, onNext }: ChoiceQuestionProps) {
+function ChoiceQuestion({ question, onNext, sceneName, sceneId }: ChoiceQuestionProps) {
   const [selected, setSelected] = useState<string | null>(null)
   const [hasAnswered, setHasAnswered] = useState(false)
 
@@ -109,7 +116,11 @@ function ChoiceQuestion({ question, onNext }: ChoiceQuestionProps) {
       ) : (
         <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-5">
           <p className="text-xs text-gray-400 mb-1">对方说：</p>
-          <p className="text-base font-medium text-gray-900 leading-snug">{question.triggerText}</p>
+          <p className="text-base font-medium text-gray-900 leading-snug">
+            {/* 选择题的 triggerText 是可选的：user_asks 模式下题干在 scenarioHint 里，
+                此时这里本来就不渲染文字，包一层空文本即可 */}
+            <ClickableText text={question.triggerText ?? ''} sentence={question.triggerText} sceneName={sceneName} sceneId={sceneId} />
+          </p>
           <p className="text-sm text-gray-400 mt-1">{question.triggerTextCn}</p>
         </div>
       )}
@@ -184,9 +195,11 @@ function ChoiceQuestion({ question, onNext }: ChoiceQuestionProps) {
 interface FillBlankQuestionProps {
   question: Extract<PracticeQuestion, { type: 'fill_blank' }>
   onNext: () => void
+  sceneName?: string
+  sceneId?: string
 }
 
-function FillBlankQuestion({ question, onNext }: FillBlankQuestionProps) {
+function FillBlankQuestion({ question, onNext, sceneName, sceneId }: FillBlankQuestionProps) {
   // 每个空格对应一个选中的答案
   const [selectedAnswers, setSelectedAnswers] = useState<(string | null)[]>(
     question.blanks.map(() => null)
@@ -211,7 +224,8 @@ function FillBlankQuestion({ question, onNext }: FillBlankQuestionProps) {
     const parts = template.split('___')
     return parts.map((part, i) => (
       <span key={i} className="inline">
-        <span className="text-gray-800">{part}</span>
+        {/* 只对非空片段包：模板按 ___ 切开后首尾常是空串，包了只是一层无用嵌套 */}
+        <span className="text-gray-800">{part ? <ClickableText text={part} sceneName={sceneName} sceneId={sceneId} /> : null}</span>
         {i < question.blanks.length && (
           <span className="inline-flex items-center mx-1">
             {/* 已选择的答案或空格占位 */}
@@ -765,7 +779,7 @@ function SpeakingQuestion({ question, onNext }: SpeakingQuestionProps) {
 // 主组件：PracticeStage
 // ============================================================
 
-export default function PracticeStage({ subSceneId, onProceed }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId }: PracticeStageProps) {
   const [questions, setQuestions] = useState<PracticeQuestion[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -936,12 +950,16 @@ export default function PracticeStage({ subSceneId, onProceed }: PracticeStagePr
                 <ChoiceQuestion
                   question={currentQuestion}
                   onNext={handleNext}
+                  sceneName={sceneName}
+                  sceneId={sceneId}
                 />
               )}
               {currentQuestion.type === 'fill_blank' && (
                 <FillBlankQuestion
                   question={currentQuestion}
                   onNext={handleNext}
+                  sceneName={sceneName}
+                  sceneId={sceneId}
                 />
               )}
               {currentQuestion.type === 'speaking' && (

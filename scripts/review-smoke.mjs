@@ -28,7 +28,10 @@ const diff = fs.readFileSync(target, 'utf-8')
 // 本来就是 JS 正则，若也走这里，分组括号会被转成字面量，顶层 \| 之外的分支会散开成
 // 独立 alternative——「消息模型唯一」那条因此变成「出现 UiMessage 就算」，
 // 于是把 useState<UiMessage[]> 误判成新定义了第二份消息模型。
-const breToJs = (p) => p.replace(/\\\|/g, '|').replace(/([()+?{}])/g, '\\$1')
+// grep BRE 的 \< / \> 是词首/词尾锚点，JS 里没有这两个转义——不转换会退化成字面的 "<"，
+// 于是「\<fetch(」只匹配 "<fetch("，样本里的 fetch( 变成漏报。统一映射到 \b。
+const breToJs = (p) =>
+  p.replace(/\\\|/g, '|').replace(/\\[<>]/g, '\\b').replace(/([()+?{}])/g, '\\$1')
 
 // 解析 check("label", "pattern", roots...)
 const checks = []

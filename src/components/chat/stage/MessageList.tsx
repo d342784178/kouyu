@@ -41,6 +41,15 @@ export interface MessageListProps {
    * 只对 user 分支生效：AiMessage 没有 actions 插槽，AI 侧入口走 actions 控制器。
    */
   userActions?: (message: UiMessage) => ReactNode
+  /**
+   * 正文渲染插槽：按消息返回一个「文本 → 节点」的函数，返回 null 表示这条走纯文本。
+   *
+   * 为什么是「按消息返回函数」而不是「传一个全局函数」：切词必须知道是哪条消息——
+   * 流式中的那条不能切（正文每帧都在变，切一次就是一次全句重算 + 一次预取），
+   * 而判断「这条是不是流式中」只有列表层知道（streamingId）。页面只表达
+   * 「这条要不要可点」，不用把 streamingId 再算一遍。
+   */
+  renderText?: (message: UiMessage) => ((text: string) => ReactNode) | null
   interimTranscript?: string
   interimConfirmedChars?: number
   isCapturing?: boolean
@@ -72,6 +81,7 @@ export function buildMessageRenderers(options: MessageRenderersOptions): Message
     loadingId,
     onReplay,
     userActions,
+    renderText,
   } = options
   const cursorActive = streaming ?? isStreaming
 
@@ -84,12 +94,14 @@ export function buildMessageRenderers(options: MessageRenderersOptions): Message
         onReplay,
         replayState: resolveReplayState(message.id, playingId, loadingId),
         ...actions.aiActionProps(message),
+        renderText: renderText?.(message) ?? undefined,
       }),
     user: (message) =>
       createElement(UserMessage, {
         message,
         ...actions.userActionProps(message),
         actions: userActions?.(message),
+        renderText: renderText?.(message) ?? undefined,
       }),
   }
 }
@@ -104,6 +116,7 @@ export default function MessageList({
   loadingId,
   onReplay,
   userActions,
+  renderText,
   interimTranscript,
   interimConfirmedChars,
   isCapturing,
@@ -120,6 +133,7 @@ export default function MessageList({
     loadingId,
     onReplay,
     userActions,
+    renderText,
   })
 
   return (

@@ -45,8 +45,8 @@ function HomeIcon({ active }: { active: boolean }) {
   )
 }
 
-// 短语库图标
-function BookIcon({ active }: { active: boolean }) {
+// 复习册图标：卡片叠放（比书本更贴「我收藏的词」这件事，书本留给短语库）
+function VocabIcon({ active }: { active: boolean }) {
   return (
     <svg
       width="24"
@@ -59,8 +59,9 @@ function BookIcon({ active }: { active: boolean }) {
       strokeLinejoin="round"
       className={active ? 'text-[#4F7CF0]' : 'text-gray-400'}
     >
-      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+      <rect x="3" y="8" width="14" height="12" rx="2" />
+      <path d="M7 5h11a2 2 0 0 1 2 2v9" />
+      <path d="M7 13h6" />
     </svg>
   )
 }
@@ -92,14 +93,16 @@ const navItems = [
     icon: HomeIcon,
   },
   {
-    path: '/phrase-library',
-    label: '短语库',
-    icon: BookIcon,
-  },
-  {
     path: '/scene',
     label: '场景学习',
     icon: SceneIcon,
+  },
+  {
+    // 第三位是复习册：它承接的是「我学过的词」，与首页/场景学习同属学习主链路。
+    // 短语库被挤下去之后仍有入口（首页的短语库卡片），不是孤儿页。
+    path: '/vocab-book',
+    label: '复习册',
+    icon: VocabIcon,
   },
   {
     path: '/profile',

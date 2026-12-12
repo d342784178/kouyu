@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.0
-> 最后更新: 2026-12-07
+> 版本: v2.3
+> 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -27,6 +27,9 @@
 - [qa_pairs 表](#qa_pairs-表v2新增)
 - [sub_scene_practice_questions 表](#sub_scene_practice_questions-表v2新增)
 - [user_scene_progress 表](#user_scene_progress-表v2新增)
+- [vocabulary 表](#vocabulary-表单词功能新增)
+- [users 表](#users-表单词功能新增)
+- [user_vocab 表](#user_vocab-表单词功能新增)
 - [场景分类](#场景分类)
 - [数据查询示例](#数据查询示例)
 - [数据格式规范](#数据格式规范)
@@ -46,12 +49,15 @@
 | `phrases` | 短语表 | 英文短语、中文翻译、音频URL | 约200条 |
 | `phrase_examples` | 短语示例表 | 示例句子、用法说明 | 约400条 |
 | `user_scene_progress` | 用户场景进度表（v2新增） | 已完成子场景、解锁状态 | 按用户 |
+| `vocabulary` | 系统词库（单词功能） | 词形、音标、释义、词频、标签 | 8201 条 |
+| `users` | 用户表（单词功能） | 名称、是否默认用户 | 一期 1 条默认用户 |
+| `user_vocab` | 用户复习册（单词功能） | 用户、来源设备、词条、来源场景/句子、SRS 字段 | 按用户 |
 
 ---
 
 ## 表关系图
 
-下面的 ER 图展示 8 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）`：
+下面的 ER 图展示 10 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）`：
 
 ```mermaid
 erDiagram
@@ -61,6 +67,8 @@ erDiagram
     sub_scenes    ||--o{ qa_pairs           : "问答对"
     sub_scenes    ||--o{ sub_scene_practice_questions : "练习题"
     phrases       ||--o{ phrase_examples    : "示例"
+    vocabulary    ||--o{ user_vocab         : "被收藏"
+    users         ||--o{ user_vocab         : "拥有"
 
     topics {
         text id PK "主题ID"
@@ -118,6 +126,30 @@ erDiagram
         text english "英文例句"
         text chinese "中文翻译"
     }
+    vocabulary {
+        text id PK "sw（归一化键）"
+        text word "词形"
+        text type "word/phrase"
+        text phonetic "英式音标"
+        text translation "中文释义"
+        int bnc "BNC 词频排名"
+        boolean is_ielts "是否雅思"
+        text source "ecdict/ai/manual"
+    }
+    users {
+        text id PK "用户ID"
+        text name "显示名"
+        boolean is_default "是否当前用户"
+    }
+    user_vocab {
+        text id PK "{userId}_{sw}"
+        text user_id FK "用户ID（归属真源）"
+        text device_id "来源设备（仅归因）"
+        text vocab_id FK "词条ID"
+        text scene_id "来源场景"
+        timestamptz due_at "SRS 到期"
+        text status "new/learning/mastered"
+    }
 ```
 
 **关系要点**：
@@ -126,6 +158,9 @@ erDiagram
 - `user_scene_progress` 通过 `scene_id` 记录用户对场景的学习进度与解锁状态。
 - `phrases` 与 `phrase_examples` 是独立的一对多关系，与场景体系没有外键连接（短语通过 `scene` 文本字段做逻辑关联）。
 - `practice_content_cache`、`follow_ups`、`content`、`completed_sub_scene_ids` 都是 JSONB 字段，内部结构见各表章节。
+- `users` 与 `user_vocab` 是一对多：一个词条可被多个用户收藏，同一用户同一词条只有一条（唯一约束 `user_id + vocab_id`）。
+- `user_vocab.device_id` 只是来源归因，**不参与鉴权**：判断「这是谁的复习册」只看 `user_id`。
+- `vocabulary` 与 `phrases` **不是同一件事**：`phrases` 是「要教的表达」（人工挑选、带场景与难度），`vocabulary` 是「要查的词条」（ECDICT 导入、按 `sw` 归一化）。
 
 ---
 
@@ -676,6 +711,184 @@ export const userSceneProgress = pgTable('user_scene_progress', {
 - 一个用户在一个场景上对应一条进度记录。
 
 ---
+## vocabulary 表（单词功能新增）
+
+系统词库。数据来自 ECDICT（`prepare/vocab/data/vocab_ielts_bnc3000.jsonl`，导入脚本 `prepare/vocab/scripts/import-vocab-db.mjs`），当前 8201 条（雅思标签 5038 条，有音标 7447 条）。
+
+> **口径（第一性原理）**：词表不是「雅思词 ∪ BNC 前 3000」这么简单。按那个口径，项目真实语料（5851 句 / 51292 token / 3483 distinct key）的 token 覆盖率只有 **76.99%**，缺的恰好是 is / am / are / me / them / was / were / had / did —— 它们在 ECDICT 里 bnc 排名两万多（`is` 是 24648），既不在 BNC3000 也没有 ielts 标签。并入语料词后覆盖率 **98.40%**；全 ECDICT 上限是 99.69%，剩余缺口是 `thatll` / `everythings` / `budgetfriendly` 这类 ECDICT 本身没有的口语缩写，交给 `/api/vocab/explain` 兜底。
+
+### 表定义
+
+```typescript
+// src/lib/db/schema.ts
+export const vocabulary = pgTable('vocabulary', {
+  id: text('id').primaryKey(),                                    // = sw（normalizeKey 结果）
+  word: text('word').notNull(),                                   // 原形（保留大小写与空格）
+  type: text('type').notNull(),                                   // 'word' | 'phrase'
+  phonetic: text('phonetic'),                                     // 英式音标
+  phoneticUs: text('phonetic_us'),                                // 美式音标
+  translation: text('translation'),                               // 中文释义（换行分隔义项）
+  definition: text('definition'),                                 // 英文释义
+  examples: jsonb('examples').default([]),                        // WordExample[]
+  frequency: integer('frequency').default(0),                     // ECDICT frq（越小越常用）
+  bnc: integer('bnc').default(0),                                 // BNC 词频排名
+  collins: integer('collins'),                                    // 柯林斯星级 1-5
+  oxford: boolean('oxford').default(false),                       // 牛津 3000 核心词
+  exchange: text('exchange'),                                     // 词形变换
+  tags: jsonb('tags').default([]),                                // ECDICT tag 数组
+  isIelts: boolean('is_ielts').default(false),                    // 是否带 ielts 标签
+  source: text('source').default('ecdict'),                       // 'ecdict' | 'ai' | 'manual'
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+})
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | text | ✅ | **就是 `sw`**：去非字母数字后转小写（`normalizeKey`）。分词器算出的 key 能直接当主键查，中间不需要再映射 |
+| `word` | text | ✅ | 原形，保留大小写与空格 |
+| `type` | text | ✅ | `word` / `phrase` |
+| `phonetic` | text | - | 英式音标（ECDICT 原始形态，不带斜杠） |
+| `phonetic_us` | text | - | 美式音标；ECDICT 源数据无此列，AI 回写时可填 |
+| `translation` | text | - | 中文释义。**义项分隔符有两种并存**：真实换行与字面量反斜杠 n（CSV 导入转义未还原），见 `src/lib/vocab/senses.ts` |
+| `definition` | text | - | 英文释义（可能很长，界面上默认折叠） |
+| `examples` | jsonb | - | `WordExample[]`：`{ en, zh, from }`，`from` 为 `dict` / `scene` / `ai` |
+| `frequency` | integer | - | ECDICT `frq`（越小越常用），0 表示无数据 |
+| `bnc` | integer | - | BNC 词频排名，0 表示无数据 |
+| `collins` | integer | - | 柯林斯星级 1–5，null 表示非柯林斯词 |
+| `oxford` | boolean | - | 是否牛津 3000 核心词 |
+| `exchange` | text | - | 词形变换，格式 `p:过去式/d:过去分词/i:现在分词/3:三单/s:复数/r:比较级/t:最高级` |
+| `tags` | jsonb | - | ECDICT `tag` 数组（ielts / cet4 / cet6 / ky / toefl / gre） |
+| `is_ielts` | boolean | - | 是否带 ielts 标签。**只对单词有效，筛不出短语**——ECDICT 里带 ielts 标签且含空格的词组只有 2 条（account for / bring about） |
+| `source` | text | - | `ecdict`（词库导入）/ `ai`（AI 现场释义回写）/ `manual` |
+
+### 关联关系
+
+- 被 `user_vocab.vocab_id` 引用；删除词条会连带失败（外键约束），不做级联删除。
+- 与 `phrases` 无外键关系，两者键空间与用途不同。
+
+### 数据导入
+
+```bash
+python prepare/vocab/scripts/import_vocab.py    # ECDICT + 项目语料 → vocab_ielts_bnc3000.jsonl
+node   prepare/vocab/scripts/import-vocab-db.mjs # jsonb_to_recordset 批量 250 条 upsert，幂等
+```
+
+**两份输入不入库，都得自己准备**（产物 jsonl 已入库，但它是产物、不是输入）：
+
+| 输入 | 路径 | 为什么需要 |
+|------|------|------------|
+| ECDICT 词表 | `temp/ecdict.csv` | 词形/音标/释义/词频的原始来源 |
+| 项目语料键 | `temp/vocab-corpus.json` | 由 `temp/vocab-corpus-dump.mjs` 从库导出（5851 句）。没有它覆盖率从 98.40% 掉回 76.99%——缺的正是 is/am/are/me/were 这类高频词 |
+
+`temp/` 在 `.gitignore` 里，所以换机器重跑必须重新导出；`corpus_keys()` 在语料缺失时**直接报错退出**（早期版本静默返回空集，产出一份少 1500+ 行的词表却照常打印 `WROTE n`）。
+
+同 `sw` 多行时按 `rank()` 取舍：**ielts 标签 > 有 bnc > bnc 更小 > 有中文释义 > 有音标**。
+
+---
+
+## users 表（单词功能新增）
+
+身份的唯一真源。一期没有登录入口，初始化一条 `is_default = true` 的记录（`local-default`）作为当前用户，所有 `/api/vocab/*` 请求归属它。
+
+> **口径（第一性原理）**：身份的判据必须是「库里有一条记录」，而不是「请求里带了个字符串」。
+> 此前用 httpOnly cookie 里的 `deviceId` 当身份，同时有三个问题：① 能被设备所有者重设（httpOnly 只挡读、不挡写）；② 猜不到不等于不存在伪造路径；③ 没有任何记录证明这个 id 存在过——查不出「它是谁」。
+> 现在读写权限只看 `user_id`；`device_id` 降级为「首次收藏发生在哪台设备」的归因字段，可空、不参与鉴权。
+
+### 表定义
+
+```typescript
+// src/lib/db/schema.ts
+export const users = pgTable('users', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** 一期唯一的那条「当前用户」；改成 false 即可让位给真实登录用户 */
+  isDefault: boolean('is_default').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+})
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | text | ✅ | 用户ID。一期固定为 `local-default` |
+| `name` | text | ✅ | 显示名，一期为「本地默认用户」 |
+| `is_default` | boolean | ✅ | 是否当前用户。由部分唯一索引保证「全库最多一条为 true」 |
+
+### 约束
+
+- `users_single_default_idx`：`UNIQUE (is_default) WHERE is_default`。**默认用户只能有一个**，用部分唯一索引表达而不是靠应用层自觉——「同时存在两个默认用户」会让所有请求归属不确定，属于数据事故，必须由库挡住。
+- 二期接入登录后：把这条记录的 `is_default` 置 false、插入真实用户，并把 `getCurrentUser()` 改为解析登录态。调用方（`repo` 与五个路由）一行都不用改，它们只认 `userId`。
+
+---
+## user_vocab 表（单词功能新增）
+
+用户复习册。一条记录 = 「某个用户收藏了某个词」。`device_id` 只记「首次收藏发生在哪台设备」，不参与鉴权。
+
+### 表定义
+
+```typescript
+export const userVocab = pgTable('user_vocab', {
+  id: text('id').primaryKey(),                                    // {userId}_{sw}
+  userId: text('user_id').notNull().references(() => users.id),
+  /** 首次收藏的来源设备；仅归因，不参与鉴权，老数据可能为空 */
+  deviceId: text('device_id'),
+  vocabId: text('vocab_id').notNull().references(() => vocabulary.id),
+  sceneId: text('scene_id'),                                      // 来源场景，可空
+  sentence: text('sentence'),                                     // 收藏时的原句
+  status: text('status').default('new'),                          // 'new' | 'learning' | 'mastered'
+  ease: real('ease').default(2.5),
+  intervalDays: integer('interval_days').default(0),
+  repetitions: integer('repetitions').default(0),
+  dueAt: timestamp('due_at', { withTimezone: true }),             // 一期留空，二期 SRS 用
+  correctCount: integer('correct_count').default(0),
+  wrongCount: integer('wrong_count').default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+})
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | text | ✅ | `{userId}_{sw}` |
+| `user_id` | text | ✅ | **归属真源**，外键指向 `users.id`。读写权限只看它 |
+| `device_id` | text | - | 首次收藏的来源设备（来自 httpOnly cookie，不参与鉴权）。可空：老数据在 0003 之前可能没有 |
+| `vocab_id` | text | ✅ | 关联 `vocabulary.id`，外键 |
+| `scene_id` | text | - | 来源场景（复习册按场景筛选用），可空 |
+| `sentence` | text | - | 收藏时的原句，最长 500 字符 |
+| `status` | text | - | `new` / `learning` / `mastered`，默认 `new` |
+| `ease` | real | - | SRS 难度因子，默认 2.5 |
+| `interval_days` | integer | - | SRS 间隔天数，默认 0 |
+| `repetitions` | integer | - | SRS 复习次数，默认 0 |
+| `due_at` | timestamptz | - | SRS 下次到期时间。**一期留空**，二期启用翻卡复习时不需要再迁移表结构 |
+| `correct_count` / `wrong_count` | integer | - | 答对 / 答错次数，默认 0 |
+
+### 约束与索引
+
+- `UNIQUE(user_id, vocab_id)`：同一用户同一词条只有一条，「加入复习册」据此做成幂等（`ON CONFLICT (user_id, vocab_id) DO UPDATE` + `RETURNING (xmax = 0) AS inserted` 区分 201/200）。
+- `INDEX (user_id, created_at DESC)`：复习册按加入时间倒序分页。
+- `INDEX (user_id, due_at) WHERE due_at IS NOT NULL`：二期「今日待复习」查询。
+
+### 迁移 0003 的三个必做步骤
+
+`drizzle/0003_users.sql` 顺序不能换，每步都有理由：
+
+1. **先加可空 `user_id` → 回填 → 再收紧为 NOT NULL**。一步到位会让存量行在 `ALTER` 那一刻违反约束。
+2. **必须去重**。多台设备各有自己的收藏集合，合并到一个用户后同一个 `vocab_id` 会出现多行，直接建唯一约束必然撞键（实测：6 行里 reservation 与 swim 各两行）。保留最早那条（`created_at` 决定排序，不能被后来的收藏覆盖），来源句与场景取最新非空值——那才是用户最后一次见到它的上下文。
+3. **主键从 `{deviceId}_{sw}` 改写成 `{userId}_{sw}`，且必须在换约束之前**。反过来会在窗口期内出现「约束要求新列、id 还是旧值」的矛盾。
+
+### 时间列口径
+
+新表的 `created_at` / `updated_at` / `due_at` 一律 **`timestamptz`**，不是老表那种 text。老表用 text 存时间戳是在 timezone 缺失下的妥协，新表没有历史包袱，不必跟着错——而且 text 列会让 `due_at <= now()` 直接报 `operator does not exist: text <= timestamp with time zone`。
+
+---
+
 ## 场景分类
 
 下面的饼图展示 50 个高频场景在三个分类中的分布：
@@ -781,6 +994,9 @@ const examples = await db.query.phraseExamples.findMany({
 | qa_pairs | `{sub_scene_id}_qa_{n}` | `daily_001_sub_1_qa_1` |
 | sub_scene_practice_questions | `{sub_scene_id}_pq_{n}` | `daily_001_sub_1_pq_1` |
 | user_scene_progress | `{user_id}_{scene_id}`（复合） | `user1_daily_001` |
+| vocabulary | `sw`（去非字母数字转小写） | `reservation` / `dont` |
+| users | 固定 `local-default`，二期由服务端生成 | `local-default` |
+| user_vocab | `{user_id}_{sw}`（复合） | `local-default_reservation` |
 
 ### 音频URL规范
 
@@ -814,6 +1030,18 @@ CREATE INDEX idx_phrase_examples_phrase_id ON phrase_examples(phrase_id);
 
 -- 场景搜索索引（用于全文搜索）
 CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('chinese', name || ' ' || description));
+
+-- 词库：大小写不敏感的词形查找（drizzle/0002_vocab.sql 已建，索引名以迁移为准）
+CREATE INDEX vocabulary_word_lower_idx ON vocabulary (lower(word));
+-- 词库：按词频排序（部分索引，只覆盖有 bnc 的词）
+CREATE INDEX vocabulary_bnc_idx ON vocabulary (bnc) WHERE bnc > 0;
+
+-- 复习册：按用户 + 加入时间倒序分页
+CREATE INDEX user_vocab_user_created_idx ON user_vocab (user_id, created_at DESC);
+-- 复习册：今日待复习（部分索引）
+CREATE INDEX user_vocab_user_due_idx ON user_vocab (user_id, due_at) WHERE due_at IS NOT NULL;
+-- 用户：全库最多一条默认用户
+CREATE UNIQUE INDEX users_single_default_idx ON users (is_default) WHERE is_default;
 ```
 
 ---
@@ -830,6 +1058,9 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('chinese', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.3 | 2026-12-12 | 新增 `users` 表，复习册归属从 `device_id` 改为 `user_id`（迁移 `0003_users`）：① 身份唯一真源改为库里的一条记录，`getCurrentUser()` 读 `is_default = true` 那条；② `device_id` 降级为来源归因、可空、不参与鉴权；③ 主键改 `{userId}_{sw}`、唯一约束改 `(user_id, vocab_id)`、索引全部改 `user_id` 前缀；④ 0003 必须先去重（多设备合并到同一用户会撞键，实测 6 行里 2 个重复），并写明「先加可空列 → 回填 → 收紧」与「id 改写先于换约束」的理由 | AI |
+| v2.2 | 2026-12-12 | 校正（评审 D-8/D-11）：① 索引名改为与 `drizzle/0002_vocab.sql` 实际一致（`vocabulary_word_lower_idx` / `vocabulary_bnc_idx` / `user_vocab_device_idx` / `user_vocab_due_idx`），此前文档写的 `idx_*` 在库里不存在；② 补「两份输入不入库」——`temp/ecdict.csv` 与 `temp/vocab-corpus.json` 都不在版本库，语料缺失时脚本改为显式报错而非静默降级 | AI |
+| v2.1 | 2026-12-12 | 新增单词功能两张表：`vocabulary`（系统词库，8201 条 ECDICT 导入，`id` 即 `sw` 归一化键）与 `user_vocab`（用户复习册，`device_id` 来自 httpOnly cookie，SRS 字段一期留空）；补 ER 图、概览表、ID 规则与索引；明确新表时间列一律 `timestamptz`（老表 text 时间戳会让 `due_at <= now()` 直接报错），以及 `translation` 义项分隔符「真实换行 + 字面量反斜杠 n」两种并存的既成事实 | AI |
 | v2.0 | 2026-12-07 | 删除 scene_tests 表及相关 API / 类型定义，移除对已废弃测试体系的引用，表数量从 9 调整为 8 | AI |
 | v1.9 | 2026-12-07 | 标注 dialogue / dialogue analysis / vocabulary 为废弃字段并说明替代方案；清理字段值规范与音频URL规范中的旧字段规则 | AI |
 | v1.8 | 2026-12-07 | 补入 topics、user_scene_progress、sub_scene_practice_questions 三张表；按 schema.ts 校正 scenes / qa_pairs 字段；更新 ER 图、概览表与 ID 规则 | AI |

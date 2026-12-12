@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse, UtteranceAnalysis } from '@/types'
 import { buildReviewPlan } from '@/lib/scene-learning/outcome'
+import { ClickableText } from '@/components/vocab/ClickableText'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
 
 interface ReviewStageProps {
@@ -27,7 +28,7 @@ interface ReviewStageProps {
  * 结构：顶部表现分 → 纵向建议清单（issue + polish）→ 一键重练。
  */
 export default function ReviewStage({
-  subSceneId, sceneId, qaPairs, outcome, sceneGoal, dialogueHistory,
+  subSceneId, sceneId, sceneName, qaPairs, outcome, sceneGoal, dialogueHistory,
   utteranceAnalyses, onComplete, onRetry,
 }: ReviewStageProps) {
   const router = useRouter()
@@ -93,7 +94,13 @@ export default function ReviewStage({
                   {isPolish ? '说得不错 · 可更地道' : '需要改进'}
                 </span>
               </div>
-              {qa && <p className="text-xs text-gray-400 mb-1 truncate">{qa.triggerText}</p>}
+              {qa && (
+                <p className="text-xs text-gray-400 mb-1 truncate">
+                  <ClickableText text={qa.triggerText} sentence={qa.triggerText} sceneName={sceneName} sceneId={sceneId} />
+                </p>
+              )}
+              {/* 学生自己的原话不接可点词：它已经在下方的分析弹层里逐词评过分，
+                  这里再点一次会出现两个入口指向同一句话 */}
               <p className="text-sm text-gray-800 font-medium">{h.userText || <span className="text-gray-300 italic">（未作答）</span>}</p>
               <p className="text-xs text-gray-500 mt-1.5">{h.issue}</p>
             </div>

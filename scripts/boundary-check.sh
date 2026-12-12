@@ -33,12 +33,20 @@ check "页面不得直接调翻译接口（应走 useTranslation）" "/api/trans
 # 只扫 chat 时，新目录（vocab、practice 等）天然免检——规则看着在，实际只覆盖一个子目录。
 # 2026-12-12 实测：src/components/vocab 下写 fetch( 与 useRef<Map> 都只有后者被拦，
 # 前者因为扫描根是 chat 而静默通过。规则覆盖不到的地方，等于没有规则。
-check "语义组件不得发网络请求" "fetch(" src/components
+# 用词边界 \< 而不是裸子串 "fetch("：裸子串会把 prefetch(...) 这类「组件调用 L1 交下来的
+# 动作」误判成「组件自己发请求」。判据是「这里有没有一个以 fetch 开头的标识符被调用」，
+# 不是「这一行出现过 fetch( 这四个字符」。误报会让人开始怀疑规则本身，从而真的去加白名单。
+check "语义组件不得发网络请求" "\<fetch(" src/components
 check "语义组件不得持有播放实现" "new Audio(\|playAudioUrl" src/components
 # 依赖方向：页面可以 import 共享件，共享件不能反向 import 页面。
 # 反向依赖一旦成立，共享件的契约里就隐含了某页的路由/状态形状，第二个页面无法复用。
 check "共享件不得反向 import 页面（components → app）" "@/app/" src/components
 check "chat 内核不得依赖 React 组件（lib/chat → components）" "@/components/" src/lib/chat
+# L1 只能依赖 L0：钩子一旦 import 语义组件，组件的视图类型就变成钩子的契约，
+# 换一个展示实现（抽屉 → 弹窗）得改钩子。2026-12-12 实测漏网：
+# useVocabHost 曾 import type { WordCardView } from '@/components/vocab/WordCard'，
+# 而当时的扫描根只覆盖 lib/chat 与 components→app，src/hooks 完全没人扫。
+check "L1 不得 import 语义组件（hooks → components）" "@/components/" src/hooks
 # 消息级能力只能经 L1 请求；页面直接 fetch 会绕过缓存、去重与作废守卫。
 check "页面不得直接调句子分析/意图/替代表达接口（应走 useTurnAnalysis / useReplyIntent / loadExpressionAlternatives）" "fetch(.*/api/utterance-analysis\|fetch(.*/api/reply-intent\|fetch(.*/api/expression-alternatives" src/app
 

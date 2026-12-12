@@ -36,7 +36,7 @@
 
 ## 使用方式
 
-本清单的 35 条规则**不再**独立承担"架构是否合理"的判断，只用于：
+本清单的 37 条规则**不再**独立承担"架构是否合理"的判断，只用于：
 
 1. **机器门禁**：标「脚本」的 17 条（16 条 `BOUNDARY` + 1 条结构测试）由 `boundary-check.sh` / `docs/tests` 强制执行，是硬约束。
 2. **回归比对**：评审时把 diff 与本清单逐条比对，命中即记为已知缺陷复现。
@@ -87,11 +87,11 @@
 ### ARCH-005 语义组件不得发网络请求
 
 - 规则：L2 语义组件（`src/components/**`）只接收已算好的数据与回调，不自己取数。
-- 判据：该目录出现 `fetch(` 即违反。
+- 判据：该目录出现**以 `fetch` 为标识符名**的调用（正则 `\<fetch(`）即违反。裸子串匹配会把 `prefetch(...)` 这类「组件调用 L1 交下来的动作」误判成组件自己取数——判据是「这里有没有一个叫 fetch 的东西被调用」，不是「这一行出现过 fetch( 四个字符」。误报一旦发生，下一步就会有人去加白名单，规则随之失效。
 - 校验：脚本 → BOUNDARY("语义组件不得发网络请求")
 - 原则：P-07
 - 失效条件：无。
-- 来源：05-components 语义组件反例（AiMessage 内发请求）；扫描根 2026-12-12 由 `components/chat` 扩到 `components`——只扫子目录时新目录天然免检，规则看着在、实际只覆盖一处
+- 来源：05-components 语义组件反例（AiMessage 内发请求）；扫描根 2026-12-12 由 `components/chat` 扩到 `components`——只扫子目录时新目录天然免检，规则看着在、实际只覆盖一处；同日 `vocab/ClickableText.tsx` 调 `prefetch` 被裸子串误报，改为词边界匹配
 
 ### ARCH-006 语义组件不得持有播放实现
 
@@ -396,6 +396,16 @@
 
 ---
 
+### ARCH-037 L1 不得 import 语义组件
+
+- 规则：`src/hooks/**`（L1 能力 Hook）只能依赖 L0；不得 import `@/components/**`。组件可以依赖 Hook，反过来不成立——一旦钩子认识组件，组件的 props/视图类型就变成钩子的契约，换一个展示实现（抽屉 → 弹窗）就得改钩子。
+- 判据：diff 在 `src/hooks/**` 出现 `from '@/components/` 或 `from '../../components/`（含 `import type`）→ 违反。类型也算：`import type { WordCardView }` 同样让 L1 依赖 L2 的形状。
+- 校验：脚本 → BOUNDARY("L1 不得 import 语义组件（hooks → components）")
+- 原则：P-01
+- 失效条件：文件位于 `src/components/**` 的 Hook 目录下（如 `components/chat/**` 内部的局部 Hook）时，它本来就属于 L2/L3 的组成部分，不适用本条。
+- 来源：2026-12-12 单词功能评审 B-2——`useVocabHost.ts:8` `import type { WordCardView } from '@/components/vocab/WordCard'`；当时脚本的依赖方向规则只覆盖 `components→app`、`lib/chat→components`、`lib→app`，`src/hooks` 完全没人扫，属「规则看不见、原则看得见」。
+
+---
 ## 附：规则格式约定
 
 ```text
@@ -418,5 +428,6 @@
 |------|------|----------|------|
 | v1.0 | 2026-12-12 | 从原 `arch-review-contract.md` 拆出：27 条具体规则改为"原则实例 + 回归清单"，每条新增「原则」字段指向 `P-xx`；架构定义迁至重写后的 `arch-review-contract.md` | AI |
 | v1.1 | 2026-12-12 | 新增第六节「消息内核与装配唯一性」7 条（ARCH-028..034）：气泡渲染唯一、消息真源唯一、组件缓存归 L1、面板挂载唯一，以及此前只有脚本没有清单的三条反向依赖/直连接口。全部挂靠既有 P-01 / P-06 / P-15，不新增原则——本轮架构优化收敛的形态原本一条门禁都拦不住 | AI |
+| v1.4 | 2026-12-12 | 新增 ARCH-037（L1 不得 import 语义组件，挂靠 P-01），来源单词功能评审 B-2；同时给 `scripts/boundary-check.sh` 补 `hooks → components` 规则。清单计数据实为 36 条（v1.3 加入 ARCH-036 后未改） | AI |
 | v1.3 | 2026-12-12 | 新增 ARCH-036（跨页状态必须走显式 Provider + 强类型 Hook，挂靠 P-12），来源 HC-001；ARCH-005/006 的规则范围由 `src/components/chat/**` 改为 `src/components/**`，与脚本扫描根对齐——此前新目录（如 `components/vocab`）天然免检 | AI |
 | v1.2 | 2026-12-12 | 新增 ARCH-035（异步结果必须带身份与时效），挂靠新原则 P-21：本项目三次同形态故障（撤销后译文贴回、意图结论挂到已删消息、预取回写已清缓存）都是「晚到的成功」，清单此前无对应实例 | AI |

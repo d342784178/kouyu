@@ -51,6 +51,14 @@ export interface ChatBubbleProps {
   trailing?: ReactNode
   /** 覆盖说话人名字（默认 AI 助手 / 我） */
   label?: string
+  /**
+   * 正文渲染插槽。
+   *
+   * 存在理由只有一个：让「正文可点词」不必改动气泡的其余部分。
+   * 不传时行为与改造前完全一致；传了也只是替换正文那一段文本节点，
+   * 外壳、色调、动作条、trailing 的位置都不动。
+   */
+  renderText?: (text: string) => ReactNode
 }
 
 /** 气泡外壳：只负责容器、圆角、阴影、对齐与说话人标签 */
@@ -104,7 +112,7 @@ export function BubbleShell({
   )
 }
 
-export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label }: ChatBubbleProps) {
+export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label, renderText }: ChatBubbleProps) {
   const isAI = role === 'assistant'
   return (
     <BubbleShell
@@ -118,7 +126,7 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, tr
       {isAI && tone === 'goal' && <span className="text-xs text-[#4CAF50] font-medium block mb-1.5">🎯 对话目标</span>}
       {isAI && tone === 'hint' && <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>}
       <div className="leading-relaxed whitespace-pre-wrap">
-        {text}
+        {renderText ? renderText(text) : text}
         {trailing}
       </div>
       {children}

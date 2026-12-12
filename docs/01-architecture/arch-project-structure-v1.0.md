@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.7  
+> 版本: v3.10  
 > 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -87,6 +87,7 @@ kouyu/
 | `api/utterance-analysis/` | 单句即时分析 | `route.ts`（语义/表达纠错；alternatives 恒为空） |
 | `api/expression-alternatives/` | 按需生成地道表达 | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
 | `api/reply-intent/` | AI 回复意图分析 | `route.ts`（解析失败回 502，不回空壳） |
+| `api/vocab/` | 单词查词与复习册 | `lookup/route.ts`（批量查词）、`explain/route.ts`（AI 现场释义+回写）、`book/route.ts`（列表+幂等收藏）、`book/keys/route.ts`（全量收藏键）、`book/[sw]/route.ts`（移出） |
 | `api/translate/` | 对话翻译 | `route.ts`（英译中） |
 | `api/speech/` | 语音识别 / 发音评估 | `recognize/route.ts`（会话式分片 + duplex + 整段识别三形态）, `pronunciation-assessment/route.ts` |
 | `api/test/role-play/` | 角色扮演模型自测台 | `route.ts`（仅在 `/test` 页使用） |
@@ -102,6 +103,7 @@ kouyu/
 | `/scene/[sceneId]/practice` | 练习入口 | Client Component |
 | `/scene/[sceneId]/practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
 | `/scene/[sceneId]/practice/role-selection` | 角色选择（`RoleSelectionView`） | Client Component |
+| `/vocab-book` | 复习册：收藏的单词列表、搜索/筛选、移出+撤销 | Client Component（`page.tsx` + `VocabBookClient.tsx`） |
 | `/phrase-library` | 短语库 | Server + Client Component |
 | `/phrase-detail` | 短语详情（id 走查询参数） | Server + Client Component |
 | `/profile` | 个人中心 | Client Component |
@@ -127,6 +129,9 @@ kouyu/
 | MessageList / ChatSurface / InputDock / ConversationStage | L3 组合容器：消息列表装配（角色分派 + 重听状态 + 动作属性包 + 额外动作）；滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
 | CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话） | `practice/CallOverlay.tsx` |
 | BackButton | 页面返回按钮（无业务语义，只收 `onClick`） | `ui/BackButton.tsx` |
+| ClickableText / ClickableSentence | 全站唯一「可点词的句子」入口：tokenize + 下划线（active/booked）+ 禁用态，12 个渲染点共用 | `vocab/ClickableText.tsx`, `vocab/ClickableSentence.tsx` |
+| WordSheet / WordCard | 词卡底部抽屉外壳 + 词卡本体（四态判别联合：loading/ready/notfound/error） | `vocab/WordSheet.tsx`, `vocab/WordCard.tsx` |
+| vocab-context | 词卡的跨页通道：`openWord` / `closeWord` / `bookedKeys` / 复习册数据；未挂载时抛错，不静默降级 | `vocab/vocab-context.ts` |
 
 ### src/app/_shared/ - 页面层共享装配
 
@@ -136,6 +141,7 @@ kouyu/
 |------|------|------|
 | chat/MessagePanels | 两个消息抽屉（句子分析 / 💡 意图）的统一挂载：外层 `AnimatePresence` + 按 id 建实例 + 关闭回调透传；只装配，不持状态、不发请求、不碰播放 | `app/_shared/chat/MessagePanels.tsx` |
 | audio/GlobalAudioController | 全局音频互斥：拦截 `HTMLMediaElement.prototype.play`，任何媒体开始播放时暂停其他媒体。**持有播放实现**，因此不能在 `components/`（L2 语义组件不得持有播放实现），只能作装配件挂根布局 | `app/_shared/audio/GlobalAudioController.tsx` |
+| vocab/VocabHost | 词卡唯一挂载点：调一次 `useVocabHost`，Provider 包住 children 并渲染唯一的 `WordSheet`/`WordCard`；跨页共享同一份收藏集合（复习册页也读它，不自己再调 `useVocabBook`） | `app/_shared/vocab/VocabHost.tsx` |
 
 > 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
 
@@ -148,6 +154,10 @@ kouyu/
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 | useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
 | useConversationStore | 订阅 `conversation-store` 的 `useSyncExternalStore` 适配 | `lib/scene-learning/conversation/use-conversation-store.ts` |
+| useWordLookup | 查词缓存（命中不发请求 / 在途合并 / 查无负缓存 / 失败不写缓存 / LRU 500）；返回对象带 `version` 版本信号 | `hooks/useWordLookup.ts` |
+| useVocabBook | 复习册数据（keys 与 items 同一次 refresh、乐观增删 + 代数守卫 + 失败回滚） | `hooks/useVocabBook.ts` |
+| useVocabHost | 组合 useWordLookup + useVocabBook + 当前打开的词；VocabHost 的唯一数据源 | `hooks/useVocabHost.ts` |
+| useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
 
 ### src/lib/ - 工具库
 
@@ -195,6 +205,17 @@ kouyu/
 | scene-learning/asr-capability.ts | 识别能力判定单一真源（原生 API 可用性、脏 UA 黑名单、引擎选择） | `scene-learning/asr-capability.ts` |
 | scene-learning/streaming-asr.ts | 流式识别客户端（PCM 采集 → 分片上传 → SSE 收结果；按句切分 PCM 供评估） | `scene-learning/streaming-asr.ts` |
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
+| vocab/tokenize.ts | 分词器（L0）：单遍状态机切 word/contraction/hyphenated/number/punctuation/space；`normalizeKey` 与 ECDICT `sw` 同构 | `vocab/tokenize.ts` |
+| vocab/types.ts | 词条与查词契约（`WordEntry` / `WordLookup` / `VocabBookItem`） | `vocab/types.ts` |
+| vocab/speech.ts | 单词/例句发音：`ACCENT_VOICE`（uk/us 两个 voice）+ `playWord` / `playSentence`，只调 speech-player | `vocab/speech.ts` |
+| vocab/senses.ts | 义项拆分（ECDICT 分隔符「真实换行 + 字面量反斜杠 n」两种并存） | `vocab/senses.ts` |
+| vocab/book-filter.ts | 复习册筛选纯函数（all/ielts/recent + 关键词） | `vocab/book-filter.ts` |
+| vocab/view.ts | 词卡视图解析：回退链（命中 > 在途 > 失败 > 全空） | `vocab/view.ts` |
+| vocab/add-outcome.ts | 收藏失败码 → 三态（`UNKNOWN_WORD` 判 skipped，其余抛错） | `vocab/add-outcome.ts` |
+| vocab/book-guard.ts | 代数守卫（晚到响应不覆盖新状态） | `vocab/book-guard.ts` |
+| vocab/server/identity.ts | 当前用户解析（`users` 表 `is_default` 那条）——身份唯一真源，二期只改这里 | `vocab/server/identity.ts` |
+| vocab/server/device.ts | 来源设备：httpOnly cookie `deviceId` 的签发/读取（仅归因，不参与鉴权） | `vocab/server/device.ts` |
+| vocab/server/repo.ts | 词库与复习册 SQL（neon 原始 SQL + 手工映射；复习册按 `user_id` 取数） | `vocab/server/repo.ts` |
 
 ---
 
@@ -340,9 +361,12 @@ prepare/
 │   ├── 1_generate_audio.py
 │   └── 2_upload_to_cos.py
 │
-└── vocab/                        # 词汇数据
-    ├── data/vocab_ielts_bnc3000.jsonl
-    └── scripts/import_vocab.py
+└── vocab/                        # 词汇数据（单词功能词库）
+    ├── data/
+    │   └── vocab_ielts_bnc3000.jsonl    # 8201 条（项目语料 ∪ ielts 标签 ∪ BNC 前 3000）
+    └── scripts/
+        ├── import_vocab.py              # 生成 jsonl（口径见数据库文档 vocabulary 节）
+        └── import-vocab-db.mjs          # jsonb_to_recordset 批量 250 条 upsert，幂等
 ```
 
 > 音频（`prepare/**/audio/**/*.mp3`，约 2900 个）不入库，只入库 JSON 与脚本。
@@ -457,6 +481,9 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.10 | 2026-12-12 | 新增 `lib/vocab/server/identity.ts`（当前用户解析）；`device.ts` 职责收窄为「来源设备归因」，不再承担鉴权 | AI |
+| v3.9 | 2026-12-12 | 补 `lib/vocab/view.ts`（回退链解析）与 `lib/vocab/add-outcome.ts`（收藏失败码判定）；两者都是评审整改抽出的 L0 纯函数 | AI |
+| v3.8 | 2026-12-12 | 补入单词功能：API 路由 `api/vocab/**`（lookup / explain / book / book/keys / book/[sw]）、页面路由 `/vocab-book`、`components/vocab/**`（ClickableText / ClickableSentence / WordSheet / WordCard / vocab-context）、`app/_shared/vocab/VocabHost`（词卡唯一挂载点）、`hooks/`（useWordLookup / useVocabBook / useVocabHost / useUndoNotice）、`lib/vocab/**`（tokenize / types / speech / senses / book-filter / book-guard / server/{device,repo}）；`prepare/vocab/` 补导入脚本 | AI |
 | v3.7 | 2026-12-12 | 工程结构整理：目录树与路由表按真实路由重写（删除不存在的 `scene-list/`、`scene-detail/[id]/`、`/scene-test/[id]`）；`src/app/scene-test/` 迁至 `src/app/_shared/scene-test/`（它不是路由，是复用组件库）；`GlobalAudioController` 迁至 `src/app/_shared/audio/`；删除 `src/app/PhraseCard.tsx`（无引用）；`prepare/` 脚本表与快速使用改为真实存在的 6 个脚本，删除已不存在的 `scene-manager.ts` / `generate-scene-tests.ts` / `generate_scenes_110.js`；`demands/` 补 `comparison-report/`；场景与测试题数量改为实际值（50 子场景 / 636 题）| AI |
 | v3.6 | 2026-12-12 | 架构优化第五阶段（P5 后半）：新增 app 层装配件 `app/_shared/chat/MessagePanels.tsx`，两页面板挂载收敛为一份（AI 页补回缺失的 `exit` 动画）；删除 `UtteranceAnalysisSheet` 的 `subSceneId` 死参数 | AI |
 | v3.5 | 2026-12-12 | 架构优化第五阶段（P5 前半）：新增 `lib/chat/expression-alternatives.ts`（替代表达 L1 请求与去重缓存），`UtteranceAnalysisSheet` 删除组件内 cache/fetch。单测 `tests/unit/chat/expression-alternatives.test.ts`。目录结构无变化 | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 编码规范
 
-> 版本: v1.10
+> 版本: v1.14
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 16分钟
@@ -149,6 +149,33 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 6. **消息面板挂载唯一**：`ReplyIntentSheet` / `UtteranceAnalysisSheet` 只在 `src/app/_shared/chat/MessagePanels.tsx` 挂载。挂载顺序（外层 `AnimatePresence`、每条一个 key）是退场动画成立的前提，抄到第二处就会漏。
 7. **组件不得自带第二份缓存**：`src/components/**` 不得出现 `new Map<` / `useRef<Map<`。缓存与失败集合归 L1/L0；组件持有会随挂载卸载失效，且「同一句不重复打模型」的保证随之消失。
 8. **语义组件不得发请求、不得持有播放实现**：`src/components/**` 不得出现 `fetch(`、`new Audio(`、`playAudioUrl`。播放与取数归 L1，组件只表达状态。v1.10 起扫描根由 `components/chat` 扩到 `components` 全目录——此前新目录（如 `components/vocab`）天然免检，规则只在 chat 一个子目录生效。
+
+### 单词查词与复习册（v1.11）
+
+这一块的四条约定不是风格偏好，每条背后都有一次可复现的缺陷：
+
+1. **可点词的句子只有 `ClickableText` 一个入口**。12 个渲染点都走它，不各自 `tokenize` + 拼 `ClickableSentence`。三件套（下划线样式、禁用态、预取时机）收在一处，否则会漂成「对话页能点、场景学习点不了」。它调 `useVocab()` 拿动作引用不违反第 8 条——真正的网络往返在 L1 `useVocabHost`。
+
+2. **`normalizeKey` 必须与 ECDICT 的 `sw` 完全一致**。现在有三处同构：`src/lib/vocab/tokenize.ts` 的 `normalizeKey`、`prepare/vocab/scripts/import_vocab.py` 的 `norm()`、数据库 `vocabulary.id`。三处任一漂移，表现是「这个词明明在库里，点开却说没收录」——而这类错配在界面上完全看不出原因。**不得在任何新位置再写第四遍**：L1 的 `openWord` 曾经手写过同一条正则，后被评审抓出（`ARCH-037` 同批）。凡需要主键就 `import { normalizeKey }`。
+
+2.1 **查词走 Token，不走裸字符串**。`Token` 带着 `lookupKey`（主键）与 `fallbackKeys`（`well-known → well/known`、`don't → do/not`）。只传词面会丢掉回退能力，结果是「词库里有 well 和 known，但 well-known 点开说没收录」。回退解析用 `lib/vocab/view.ts` 的 `resolveWordView`，判定顺序是**命中 > 在途 > 失败 > 全空**：只要有键还没回来就先等，别提前给重试按钮。
+
+3. **以 ref 为存储的 Hook，返回对象必须带可比较的版本信号**。`useWordLookup` 的缓存住在 `cacheRef`（`Map`），查完只 `forceRender()`；返回对象是 `useMemo` 出来的，引用不变，下游 `useMemo([...lookup])` 就会把「加载中」缓存成常量——词卡曾因此永远转圈，直到点第二个词才显示第一个词的内容。修法是接口上加 `version: number`（每次缓存变化 +1）并让消费方写进依赖数组。
+
+3.6 **不要手写「字段清单 + 依赖数组」的双份镜像**。装配件往 context / props 里透传一个 Hook 的返回值时，`const ctx: Ctx = host` 直接赋值，**不要**写成 `useMemo(() => ({ a: host.a, b: host.b }), [host.a, host.b])`。
+
+真源只有一份（Hook 的返回值），镜像却有两处（字段列一遍、依赖再列一遍），二者之间没有任何机制保证一致：少写一个字段，对象依然满足形状，编译通过、单测通过、评审也看不出 diff 有问题。
+
+这个病在本项目已经犯过三次，症状各不相同：
+- `useVocabHost` 的 `view` 漏 `lookup.version` → 词卡永远转圈，点第二个词才显示第一个；
+- `VocabHost` 的 context 漏 `activeKey` → 点开过一次之后那个词永远蓝着，关词卡、点别的词都擦不掉；
+- 缓存住在 ref 里却不返回可比较的版本信号 → 同上第一例。
+
+`const ctx: Ctx = host` 把「漏字段」变成编译错误（`VocabHostValue` 必须是 `VocabContextValue` 的超集），契约新增字段时钩子不实现就报错，静默漂移不可能发生。代价是 context 值每次渲染换引用——但当 Hook 每次渲染都返回新对象时，原来的 memo 几乎从不命中，它在保的是一个不存在的稳定引用。
+
+3.5 **身份只能来自库里的一条记录，不能来自 cookie 或请求参数**。凡是要回答「这是谁的」的读写，一律经 `getCurrentUser()` 取 `userId`；`device_id` 这类客户端可设置的字段只能当**归因**，不得进 `WHERE` 的鉴权条件。反例形态是「用 cookie 当主键前缀」——换台设备数据就没了，改个 cookie 就能读别人的。
+
+4. **消费 `translation` 一律走 `splitSenses`**。ECDICT 的义项分隔符**有两种并存**：真实换行，与字面量反斜杠 + n（CSV 导入转义未还原）。各自 `split('\n')` 会在词卡上显示成一整行带反斜杠的乱码。
 
 以下两条是**评审约定**（不进脚本，靠 review 把关）：
 
@@ -487,6 +514,10 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.14 | 2026-12-12 | 新增 §3.6「不要手写字段清单 + 依赖数组的双份镜像」：装配件直接 `const ctx: Ctx = host` 赋值，漏字段才能变成编译错误。来源是 `VocabHost` 漏 `activeKey` 导致「点开过的词永远蓝着」——同一形态在本项目已第三次出现 | AI |
+| v1.13 | 2026-12-12 | 新增 3.5「身份只能来自库里的一条记录」：cookie/请求参数只能当归因，不得进鉴权条件；复习册归属改 `user_id` | AI |
+| v1.12 | 2026-12-12 | 补 2.1「查词走 Token 不走裸字符串」；第 2 条补「不得再写第四遍 normalizeKey」的历史（L1 曾手写同一条正则） | AI |
+| v1.11 | 2026-12-12 | 新增「单词查词与复习册」四条约定：① 可点词的句子只有 `ClickableText` 一个入口（12 个渲染点，三件套收在一处）；② `normalizeKey` 必须与 ECDICT `sw` 及 `import_vocab.py` 的 `norm()` 三处同构，否则「库里有的词点开说没收录」；③ 以 ref 为存储的 Hook 返回对象必须带 `version` 版本信号（`useWordLookup` 缺它导致词卡永远转圈）；④ 消费 `translation` 一律走 `splitSenses`（ECDICT 义项分隔符「真实换行 + 字面量反斜杠 n」两种并存） | AI |
 | v1.10 | 2026-12-12 | 「依赖方向与消息级能力」新增第 8 条机械规则：语义组件不得发请求、不得持有播放实现（`src/components/**` 禁 `fetch(` / `new Audio(` / `playAudioUrl`）。`boundary-check.sh` 扫描根同步由 `components/chat` 扩到 `components`——只扫子目录时新目录天然免检，规则看着在、实际只覆盖一处 | AI |
 | v1.9 | 2026-12-12 | 「依赖方向与消息级能力」节末补「写回守卫三件套」：`cache` / `inflight` / `epoch` 各管一段，说明 `Set<id>` 记作废为何会在「撤销后重新加载」时复活旧请求；挂 `P-21` 与 `ARCH-035` | AI |
 | v1.8 | 2026-12-12 | 「依赖方向与消息级能力」补齐本轮架构优化收敛后的四条机械规则：页面不得自持消息数组真源（`useState<UiMessage` / `setMessages(`）、页面不得直接渲染气泡（走 `MessageList`）、消息面板挂载唯一（只 `MessagePanels.tsx`）、组件不得自带第二份缓存（`new Map<` / `useRef<Map<`）；四条已进 `boundary-check.sh`，清单对应 `ARCH-028..034`。理由：机制抽到 L1/L3 之后，「页面又接一份」不报错、无类型差异，只有 grep 能拦 | AI |

@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import { ActiveChatViewProps } from './types'
 import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
+import { ClickableText } from '@/components/vocab/ClickableText'
 import { toUiMessages, type UiMessage } from '@/lib/chat/types'
 import { buildTurnIndex } from '@/lib/chat/undo-turn'
 import { selectReplaySource } from '@/lib/chat/useMessageReplay'
@@ -32,6 +33,8 @@ import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
  */
 export default function ActiveChatView({
   messages,
+  sceneId,
+  sceneName,
   currentRound,
   maxRounds,
   isRecording,
@@ -275,6 +278,12 @@ export default function ActiveChatView({
         playingId={playingMessageId}
         loadingId={loadingMessageId}
         onReplay={handleReplay}
+        // 定稿消息可点词；正在上屏的那条不切词（理由同 AIDialogueStage）
+        renderText={(message) =>
+          message.id === streamingId && isGeneratingResponse
+            ? null
+            : (text) => <ClickableText text={text} sceneName={sceneName} sceneId={sceneId} />
+        }
         interimTranscript={interimTranscript}
         interimConfirmedChars={interimConfirmedChars}
         isCapturing={isRecording || Boolean(isRecognizing)}

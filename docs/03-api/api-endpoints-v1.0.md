@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.11
+> 版本: v2.15
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -31,6 +31,7 @@
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
 - [子场景API](#子场景api)
+- [单词API](#单词api)
 - [错误码](#错误码)
 
 ---
@@ -53,6 +54,7 @@
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
 | 子场景 | `/api/sub-scenes` | 子场景详情、练习题、AI对话、对话后处理 |
+| 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（身份来自 httpOnly cookie `deviceId`） |
 
 ---
 
@@ -1259,6 +1261,240 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+## 单词API
+
+> 一期范围：句子点词查词 + 用户复习册。词条主库是 ECDICT 导入的 `vocabulary` 表（8201 条，按 `sw` 归一化），查不到时走 AI 现场释义并回写。
+> **身份**：所有 `/api/vocab/*` 的归属由服务端从 `users` 表取**当前用户**（`is_default = true` 那条），不接受任何客户端传入的用户标识。一期没有登录入口，所以恒定是 `local-default`；二期接入登录后只改 `getCurrentUser()`，路由与仓储一行不动。
+>
+> **为什么不用 cookie 里的 deviceId 当身份**：httpOnly 只挡页面脚本读取、挡不住设备所有者自己设置同名 cookie，也没有任何一条记录证明那个 id 存在过。读写权限一律只看 `user_id`；`device_id` 降级为「首次收藏发生在哪台设备」的归因字段，可空、不参与鉴权。
+>
+> **可观察结果**：换设备、清 cookie、伪造另一个 `deviceId` 都读到同一份复习册（实测伪造 `deviceId=1111…` 仍返回全部 4 个词）。
+
+### GET /api/vocab/lookup
+
+批量查词。一句话 12–18 词，一次预取整句——逐个查会产生十几条往返，点第一个词时后面的还没到，界面表现为「有的词能点、有的点了转圈」。
+
+#### 查询参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| words | string | 是 | 逗号分隔的归一化键（`sw`：去非字母数字后转小写）。每项须匹配 `^[a-z0-9]{1,40}$`，非法项直接丢弃；最多取前 40 项，超出截断 |
+
+#### 响应示例
+
+```json
+{
+  "data": {
+    "reservation": {
+      "id": "reservation",
+      "word": "reservation",
+      "type": "word",
+      "phonetic": ".rezә'veiʃәn",
+      "phoneticUs": null,
+      "translation": "n. 保留, 预定, 保留品, 保留地\n[经] 预定, 预约, 权益保留",
+      "definition": "n. a district that is reserved for particular purpose",
+      "examples": [],
+      "frequency": 0,
+      "bnc": 4139,
+      "tags": ["ielts", "cet6"],
+      "isIelts": true,
+      "collins": 2,
+      "oxford": false,
+      "exchange": "s:reservations",
+      "source": "ecdict"
+    },
+    "smudgeproof": null
+  }
+}
+```
+
+#### 语义约定
+
+- **不存在的词显式给 `null`**，不是省略该键：调用方据此区分「查过但没有」（负缓存）与「还没查」（`undefined`），这两种状态在词卡上是两个完全不同的界面（「没有释义 + AI 释义按钮」vs「转圈」）。
+- `translation` 的义项分隔符可能是真实换行，也可能是**字面量反斜杠 n**（ECDICT 的 CSV 导入转义未还原，库里两种并存），消费方必须同时处理，见 `src/lib/vocab/senses.ts`。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_WORDS` | `words` 缺失或全部非法 |
+| 500 | `LOOKUP_FAILED` | 数据库查询失败 |
+
+---
+
+### POST /api/vocab/explain
+
+词库未收录时的 AI 现场释义（降级路径）。先查库复用（别的设备可能刚触发过同一个词），命中即返回 `source: 'ecdict'`。
+
+#### 请求体
+
+```json
+{ "word": "smudge-proof", "context": "I need a smudge-proof mascara." }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| word | string | 是 | 原词（大小写/连字符不限，服务端自行归一） |
+| context | string | 否 | 它出现的句子，截 300 字符。给句子是为了让释义贴合此处用法，而不是只给词典义 |
+
+#### 响应示例
+
+```json
+{
+  "data": {
+    "id": "smudgeproof",
+    "word": "smudge-proof",
+    "type": "word",
+    "phonetic": "smʌdʒ pruːf",
+    "translation": "adj. 防晕染的, 不易蹭花的",
+    "definition": "not easily smeared or blurred",
+    "examples": [{ "en": "This mascara is smudge-proof.", "zh": "这款睫毛膏防晕染。", "from": "ai" }],
+    "frequency": 0, "bnc": 0, "tags": [], "isIelts": false,
+    "collins": null, "oxford": false, "exchange": null,
+    "source": "ai"
+  }
+}
+```
+
+#### 契约要点
+
+- **回写必须在响应返回前 `await` 完成**：响应一发出，路由函数即被冻结，之后发起的异步回写会静默丢失——看起来「写了」，下次再查还是没有。回写失败只记日志，不影响本次响应（用户已经拿到释义，写库只是让下次更快）。
+- 限流 **20 次/分钟/设备**，超限 `429 RATE_LIMITED`。计数表是模块级 Map，容量上限 5000 条（超出先清过期的、再按插入序丢最早的）。
+- **限流键是 `user_id`**，不是设备。曾经的失效形态值得记住：当键取 `deviceId` 且无 cookie 时每次生成新 id，`count` 恒为 1，任何不保存 cookie 的调用方都能无限调用——`Set-Cookie` 漏签一个出口就足以让限流彻底失效。绑定到用户后这条路径不存在。
+- 多实例部署时每个实例各算各的，需要换共享存储——这条限制是已知失效条件，不是实现缺陷。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_BODY` | 请求体不是 JSON |
+| 400 | `INVALID_WORDS` | `word` 为空或归一后为空 |
+| 429 | `RATE_LIMITED` | 单设备超频 |
+| 502 | `EXPLAIN_FAILED` | 模型输出无法解析，或既无释义也无英文解释 |
+| 500 | `EXPLAIN_FAILED` | 模型调用异常 |
+
+---
+
+### GET /api/vocab/book
+
+复习册列表 + 统计。
+
+#### 查询参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| filter | string | 否 | `all`（默认） / `ielts`。`recent`（最近 7 天）**只在客户端**由 `filterBookItems` 完成——服务端再实现一份就是第二个真源，同一筛选在两个入口会给出不同结果；服务端收到 `recent` 按 `all` 处理 |
+| q | string | 否 | 关键词，同时匹配词形与中文释义 |
+| sceneId | string | 否 | 只取来自该场景的词 |
+| limit | number | 否 | 默认 30 |
+| offset | number | 否 | 默认 0 |
+
+#### 响应示例
+
+```json
+{
+  "data": [
+    {
+      "sw": "reservation",
+      "word": "reservation",
+      "phonetic": ".rezә'veiʃәn",
+      "translation": "n. 保留, 预定, 保留品, 保留地",
+      "isIelts": true,
+      "sceneName": "餐厅预订",
+      "sentence": "I made a reservation for two.",
+      "createdAt": "2026-12-12T07:21:33.000Z"
+    }
+  ],
+  "stats": { "total": 2, "dueToday": 0, "mastered": 0, "scenes": 1 }
+}
+```
+
+- `createdAt` 是 ISO 8601 字符串（服务端把 `timestamptz` 转成 ISO；直接 `String(Date)` 会得到本地时区串，前端 `Date.parse` 之后会错位）。
+- `stats.scenes` 是「有来源场景的词涉及几个场景」，不是全部场景数。
+- `stats.dueToday` / `stats.mastered` 一期**恒为 0**（SRS 未启用调度），接口保留这两个字段是为了二次开发不动契约，但**前端不渲染**它们：没有值的指标不该在界面上占位置（见 docs/05 §45）。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 500 | `BOOK_FAILED` | 查询失败 |
+
+---
+
+### POST /api/vocab/book
+
+加入复习册。**幂等**：已在册返回 200 而不是报错——用户连点两次是常态，把「已经在了」当失败会让他以为没点上。
+
+#### 请求体
+
+```json
+{ "sw": "reservation", "sceneId": "daily_001", "sentence": "I made a reservation for two." }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| sw | string | 是 | 归一化键，服务端会再归一一次 |
+| sceneId | string | 否 | 来源场景，复习册按场景筛选用 |
+| sentence | string | 否 | 收藏时的原句，截 500 字符 |
+
+#### 响应示例
+
+```json
+{ "data": { "sw": "reservation", "created": true } }
+```
+
+新建回 **201**，已在册回 **200**（`created: false`）。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_BODY` | 请求体不是 JSON |
+| 400 | `INVALID_WORDS` | `sw` 为空 |
+| 400 | `UNKNOWN_WORD` | `sw` 不在 `vocabulary` 表中（先查词再加，不建孤儿收藏） |
+| 500 | `BOOK_FAILED` | 写入失败 |
+
+---
+
+### GET /api/vocab/book/keys
+
+复习册里全部词的归一化键。
+
+#### 响应示例
+
+```json
+{ "data": ["is", "reservation", "swim"] }
+```
+
+**为什么单独开一个接口而不是复用列表接口**：句子下划线需要「所有已收藏的词」，而列表接口是分页的，拿第一页当全集会让第 101 个之后收藏的词在句子里没有下划线——用户点了收藏、下划线却没出现，会以为没存上。这里只返回键、不带 JOIN，一条几十字节。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 500 | `BOOK_KEYS_FAILED` | 查询失败 |
+
+---
+
+### DELETE /api/vocab/book/[sw]
+
+移出复习册。
+
+#### 路径参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| sw | string | 是 | 归一化键 |
+
+#### 响应
+
+- **204**：删除成功，无响应体
+- **404 `NOT_IN_BOOK`**：不在册——调用方据此区分「删掉了」与「本来就没有」
+- **400 `INVALID_WORDS`**：`sw` 为空
+- **500 `BOOK_FAILED`**：删除失败
+
+---
+
 ## 错误码
 
 ### HTTP状态码
@@ -1266,8 +1502,12 @@ interface GuidedRoleplayEvaluateRequest {
 | 状态码 | 说明 | 场景 |
 |--------|------|------|
 | 200 | 成功 | 请求处理成功 |
+| 201 | 已创建 | 加入复习册首次成功 |
+| 204 | 无内容 | 移出复习册成功 |
 | 400 | 参数错误 | 缺少必要参数或参数格式错误 |
-| 404 | 资源不存在 | 请求的场景/短语/测试不存在 |
+| 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
+| 429 | 请求过频 | AI 释义单设备超 20 次/分钟 |
+| 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
 
 ### 错误响应格式
@@ -1302,6 +1542,10 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.15 | 2026-12-12 | 复习册 `stats` 口径补充：`dueToday` / `mastered` 一期恒为 0（SRS 未启用），字段保留但前端不渲染（HC-005 定稿） | AI |
+| v2.14 | 2026-12-12 | 身份口径变更：单词API 归属改为 `users` 表的当前用户（`is_default = true`），不再用 cookie `deviceId` 当身份；`device_id` 降为来源归因、不参与鉴权。`explain` 限流键同步改为 `user_id`，并记录「键取设备时无 cookie 即绕过」的失效形态。补「换设备/清 cookie/伪造 deviceId 都读到同一份复习册」的可观察结论 | AI |
+| v2.13 | 2026-12-12 | 单词API 契约校正（评审 M-5/B-4/B-5/D-6）：① `filter=recent` 明确为**仅客户端**筛选，服务端收到按 `all` 处理；② 身份段落改写能力边界——httpOnly 挡读取不挡设置，保证是「不可猜」而非「不可伪造」，补 `Secure` 与 UUID 形状校验；③ 限流补「所有出口必须签 `Set-Cookie`」的因果（否则无 cookie 客户端每次都是新设备，限流恒不触发）与计数表 5000 上限；④ `explain` 示例的 `type` 由 `phrase` 改 `word`（该词无空格，实现按 `includes(' ')` 判定） | AI |
+| v2.12 | 2026-12-12 | 新增单词API：`GET /api/vocab/lookup`（批量查词，40 词上限、不存在显式给 null 以支持负缓存）、`POST /api/vocab/explain`（AI 现场释义 + 回写，20 次/分钟/设备，回写必须在响应前 await）、`GET/POST /api/vocab/book`（列表+统计 / 幂等收藏 201-200）、`GET /api/vocab/book/keys`（全量收藏键，供句子下划线，避免分页取第一页当全集）、`DELETE /api/vocab/book/[sw]`（204/404）。明确身份口径：设备 ID 只从 httpOnly cookie `deviceId` 读，不接受 body/query；补 201/204/429/502 状态码与 `INVALID_WORDS` / `LOOKUP_FAILED` / `EXPLAIN_FAILED` / `RATE_LIMITED` / `UNKNOWN_WORD` / `NOT_IN_BOOK` / `BOOK_FAILED` / `BOOK_KEYS_FAILED` 错误码 | AI |
 | v2.11 | 2026-12-12 | `POST /api/reply-intent` 双语化：① 响应新增 `aiTranslation`（被分析原句的中文意思，缺失不算失败、截 300 字符）；② `angles[].examples[]` 由 `string[]` 改为 `{ text, translation }[]`（译文与英文同源产出，不事后调 `/api/translate`，截 120 字符），同时保留对纯字符串旧形状的兼容归一；③ 明确 `sourceText` 由客户端 store 从请求体 `aiText` 回填、与 `aiTranslation` 配对，避免原句与译文错配；④ `maxTokens` 900 → 1400（双语后实测 600–900 token，900 会在中段截断成「最后一组缺 examples」而不是报错） | AI |
 | v2.10 | 2026-12-12 | `POST /api/reply-intent` 契约细化：① 补服务端长度兜底（`MAX_HISTORY = 20` 条、`MAX_CONTENT = 2000` 字符，保留首条 + 末尾 19 条），并说明它是防打爆上下文、不是第二个截断策略；② 响应示例补 `angles[].title` / `angles[].hint`——由服务端解析层按 key 用 `ANGLE_LABEL` 回填，面板只读数据、不再现查表（消除 title/hint 双真源）；③ 三个错误响应补机器可读 `code`（`EMPTY_AI_TEXT` / `UNPARSABLE_MODEL_OUTPUT` / `INTERNAL_ERROR`）；④ 补 `summary.tag` 40 字符、`summary.line` 200 字符上限与异常日志留痕要求 | AI |
 | v2.9 | 2026-12-11 | 新增 `POST /api/reply-intent`：分析 AI 回复的提问意图并给多角度回复建议（`summary.tag/line` + `angles[].key/examples`，四个固定角度键由客户端回填中文标题）。明确三条契约：① 历史窗口由客户端 L0 截好后送来、服务端不重截；② 响应不带 id，消息 id 由客户端回填；③ summary 为空或有效角度不足 2 个一律 502，不得 200 空壳 | AI |

@@ -130,17 +130,25 @@ export default function LearnPage({ params }: { params: { sceneId: string; subSc
               <AnimatePresence mode="wait">
                 {currentStage === 1 ? (
                   <motion.div key="stage-1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }}>
-                    <LearningStage subSceneId={subSceneId} qaPairs={data.qaPairs} failedQaIds={failedQaIds} onProceed={handleNextStage} />
+                    <LearningStage
+                      subSceneId={subSceneId}
+                      qaPairs={data.qaPairs}
+                      failedQaIds={failedQaIds}
+                      onProceed={handleNextStage}
+                      sceneName={data.subScene.name}
+                      sceneId={data.subScene.sceneId}
+                    />
                   </motion.div>
                 ) : currentStage === 2 ? (
                   <motion.div key="stage-2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }} className="flex-1 flex flex-col">
-                    <PracticeStage subSceneId={subSceneId} onProceed={handleNextStage} />
+                    <PracticeStage subSceneId={subSceneId} onProceed={handleNextStage} sceneName={data.subScene.name} sceneId={data.subScene.sceneId} />
                   </motion.div>
                 ) : currentStage === 3 ? (
                   <motion.div key="stage-3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <AIDialogueStage
                       subSceneId={subSceneId}
                       sceneName={data.subScene.name}
+                      sceneId={data.subScene.sceneId}
                       qaPairs={data.qaPairs}
                       onProceed={(outcome, history, analyses, goal) => {
                         setLearningOutcome(outcome)
