@@ -15,7 +15,8 @@
  *   9 Esc 关闭并还原 body 滚动锁 / 10 多轮后请求体只带目标之前的历史、每条回复各一个入口 /
  *   11 先点 A（慢）再点 B（快）：A 晚到不顶掉 B / 12 剪贴板写入被拒时不亮「已复制」 /
  *   13 手风琴：同时只展开一个角度，默认展开第一个 / 14 下拉拖拽过阈值即关闭、不过阈值回弹 /
- *   15 朗读按钮真的发起一次 TTS 合成 / 16 快速发送必须二次确认，确认后进入对话并关面板。
+ *   15 朗读按钮真的发起一次 TTS 合成 / 16 快速发送必须二次确认，确认后进入对话并关面板 /
+ *   17 抽屉真的从边缘滑入滑出（挂载瞬间在屏幕外、关闭先播退场再卸载）。
  *
  * 两处明确的覆盖边界（写在这里，避免被误读成漏测）：
  *   · fail-closed（forget 后晚到响应不写回）在浏览器层证不了——撤销后原 id 连按钮
@@ -667,6 +668,11 @@ test.describe('AI 回复意图分析（💡）', () => {
     await expect(sheet).toBeVisible({ timeout: 8000 })
 
     // 只画一根拖拽条、拉下去却什么都不发生，比不画更糟——这条用例钉的是「真的能拉」。
+    //
+    // 取坐标前必须等入场动画结束：抽屉从 translateY(100%) 滑上来，
+    // 动画期间 toBeVisible 仍然为真（元素有尺寸、不透明，只是在视口外），
+    // 此时取到的 boundingBox 是屏幕下方那个位置，鼠标按下根本落不到拖拽区上。
+    await expect(page.locator('[data-phase]')).toHaveAttribute('data-phase', 'open')
     const drag = page.getByTestId('reply-intent-drag')
     const box = (await drag.boundingBox())!
     const startX = box.x + box.width / 2
@@ -681,12 +687,96 @@ test.describe('AI 回复意图分析（💡）', () => {
     await expect(sheet).toBeVisible()
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden')
 
+    // 回弹是动画，不是瞬间归位：必须等它settle再取坐标。
+    // 否则按下点会落在「抽屉已经让开的那 20px」上——那是遮罩，
+    // 于是这次按压根本进不到拖拽区，表现为「拖了没反应」（第一版就是这样红的）。
+    const dialog = page.locator('[data-phase]')
+    await expect
+      .poll(() => dialog.evaluate((el) => getComputedStyle(el).transform))
+      .toMatch(/matrix\(1, 0, 0, 1, 0, 0\)|none/)
+    const settled = (await drag.boundingBox())!
+
     // 过阈值（120px）松手即关闭。
-    await page.mouse.move(startX, startY)
+    await page.mouse.move(settled.x + settled.width / 2, settled.y + settled.height / 2)
     await page.mouse.down()
-    await page.mouse.move(startX, startY + 120, { steps: 10 })
+    await page.mouse.move(settled.x + settled.width / 2, settled.y + settled.height / 2 + 120, { steps: 10 })
     await page.mouse.up()
     await expect(sheet).toHaveCount(0)
+  })
+
+  test('[17] 抽屉是真的从边缘滑入滑出，不是直接浮现', async ({ page }) => {
+    // 「假抽屉」的判据不是「有没有那根拖拽条」，而是**挂载瞬间在不在最终位置**。
+    // 直接出现在最终位置 = 一张贴图；从屏幕外滑上来才是抽屉。
+    await mockLearnPage(page)
+    await page.route('**/api/reply-intent', intentHandler())
+    await enterAiDialogue(page)
+    await sendText(page, 'I would like a coffee please')
+    await expect(page.getByText('Sure! Would you like that hot or iced?')).toBeVisible({ timeout: 10000 })
+
+    const sheet = page.getByTestId('reply-intent-sheet')
+    const dialog = page.locator('[data-phase]')
+
+    // 相位序列用 MutationObserver 记，不靠「点完立刻读一次」。
+    // 入场只有 260ms，读一次是抢帧：慢一点读到 open 就误判「没有 enter」，
+    // 快一点又可能读到挂载前的空集合。观测记录的是**发生过什么**，与轮询时机无关。
+    await page.evaluate(() => {
+      const w = window as unknown as { __phaseLog: string[] }
+      w.__phaseLog = []
+      const push = (v: string | null) => {
+        if (v && w.__phaseLog[w.__phaseLog.length - 1] !== v) w.__phaseLog.push(v)
+      }
+      new MutationObserver((records) => {
+        for (const r of records) {
+          // 属性变更：enter → open → exit。
+          if (r.type === 'attributes') push((r.target as HTMLElement).getAttribute('data-phase'))
+          // 挂载：元素带着 data-phase="enter" 一起插进 DOM，这**不是**属性变更，
+          // 只挂 attributes 的话初始相位永远记不到，日志第一条就成了 open。
+          if (r.type === 'childList') {
+            for (const n of Array.from(r.addedNodes)) {
+              if (!(n instanceof HTMLElement)) continue
+              push(n.getAttribute('data-phase'))
+              for (const c of Array.from(n.querySelectorAll('[data-phase]'))) {
+                push(c.getAttribute('data-phase'))
+              }
+            }
+          }
+        }
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-phase'],
+      })
+    })
+
+    await intentTriggerOfLast(page).click()
+    await expect(sheet).toBeVisible({ timeout: 8000 })
+    await expect(dialog).toHaveAttribute('data-phase', 'open', { timeout: 2000 })
+
+    // 入场：挂载时是 enter（在屏幕外），随后才 open（就位）。缺 enter 就是「贴图直接出现」。
+    const phaseLog = await page.evaluate(
+      () => (window as unknown as { __phaseLog: string[] }).__phaseLog,
+    )
+    expect(phaseLog[0]).toBe('enter')
+    expect(phaseLog).toContain('open')
+    expect(phaseLog.indexOf('enter')).toBeLessThan(phaseLog.indexOf('open'))
+    // 入场必须真的位移过：transition 上写着 transform + 非零时长（否则 enter/open 只是改属性不产生动画）。
+    const transition = await dialog.evaluate((el) => getComputedStyle(el).transition)
+    expect(transition).toContain('transform')
+    expect(transition).not.toContain('0s')
+    // 就位后位移归零（拖拽会把 dragY 叠上去，所以这里读的是基线）。
+    await expect
+      .poll(() => dialog.evaluate((el) => getComputedStyle(el).transform))
+      .toMatch(/matrix\(1, 0, 0, 1, 0, 0\)|none/)
+
+    // 退场：点关闭后先播动画（仍挂载、phase=exit），播完才卸载。
+    await page.getByTestId('reply-intent-close').click()
+    await expect(dialog).toHaveAttribute('data-phase', 'exit')
+    await expect(sheet).toHaveCount(0, { timeout: 3000 })
+    const exitLog = await page.evaluate(
+      () => (window as unknown as { __phaseLog: string[] }).__phaseLog,
+    )
+    expect(exitLog[exitLog.length - 1]).toBe('exit')
   })
 
   test('[15] 朗读按钮：点击真的发起一次 TTS 合成', async ({ page }) => {

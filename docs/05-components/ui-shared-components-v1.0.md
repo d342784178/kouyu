@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.39
+> 版本: v1.40
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1615,6 +1615,10 @@ export default function ReplyIntentSheet(props: ReplyIntentSheetProps): JSX.Elem
 
 **双语是同一块可点区域（v1.34）**：例句的英文与中文同在一个 `reply-intent-chip` 按钮里，英文 `text-sm`、中文 `text-xs` 灰字在下。做成两个可点区域会让「点哪里是复制」含糊，而复制永远只复制英文（`onCopy(slotKey, text)`）——译文是解释，不是要发出去的内容；快速发送同理只发 `pendingSend.text`，把中文发进去会被当成学习者发言再翻一次。
 
+**入场与退场是物理阶段，不是挂载/卸载（v1.40）**：旧版点开即出现在最终位置、点关即消失——那不是抽屉，是一张贴图。抽屉的语义全在「从边缘滑进来、再滑回去」，所以组件持 `phase: 'enter' | 'open' | 'exit'` 三态：初始 `enter`（`translateY(100%)`，整体在视口外）→ 双 `requestAnimationFrame` 后 `open`（`translateY(0)`，`ENTER_MS = 260`）→ 关闭时先 `exit`（滑回 `translateY(100%)`，`EXIT_MS = 200`）再真正卸载。三条不变量：① 入场必须等**两帧**再切 `open`——单帧时浏览器常把初始样式与终态合并成一次样式计算，过渡被跳过，表现为「动画写了却不出现」；② 位移用**百分比**不用像素——抽屉高度随内容变（手风琴展开几个角度都不一样），写死像素要么滑不到底露白边、要么滑过头；③ 入场比退场慢（260 vs 200）——打开要看清内容，关闭只想它快点让开。
+**`requestClose` 是唯一关闭入口（v1.40）**：遮罩、X、`Esc`、拖拽过阈值、发送后收起，五条路径全部走它，不允许任何一条直接调 `onClose`。理由是这个函数现在是「退场动画 + 卸载」两件事的唯一编排点：绕过它就等于出现一条无动画的旁路，而这类旁路不会报错、只会让某些关闭方式突然变回「突然消失」（用户第一次就是这么发现的）。`closingRef` 防重入（动画期间再点遮罩不该排队两次卸载）；`prefers-reduced-motion: reduce` 时延迟设 0 但**仍走同一条路径**，不是另开一条「立即卸载」分支；退场定时器必须在卸载时 `clearTimeout`，否则会对已卸载组件 `setState`。
+**`data-phase` 是回归判据（v1.40）**：抽屉 div 上挂 `data-phase={phase}`。动画期间 `toBeVisible()` 为真但元素还在视口外——E2E 若不等 `open` 就 `boundingBox()`，取到的坐标按不到（按在遮罩上），表现为「拖了没反应」或「点不到」。同理回弹也是动画，第二次拖拽前必须 poll `transform` 回到 `matrix(1, 0, 0, 1, 0, 0)` 再重取坐标，否则按下点落在「已让开的那 20px」上。
+
 **L2 硬边界**：只渲染 props，不发请求、不持加载态、不碰播放与滚动机制。三值状态（`requesting / ready / failed`）与请求全部由页面持有；组件拿到的永远是**已就绪的结论**——`null` 时页面根本不渲染它，所以组件里没有 `loading` 分支，也不需要「空结论」占位。
 
 **四件事必须保持**
@@ -1635,7 +1639,7 @@ export default function ReplyIntentSheet(props: ReplyIntentSheetProps): JSX.Elem
 
 **面板只读数据，不查表（v1.32 修）**：`parseReplyIntent` 已经把 `title` / `hint` 写进 `angles[]`，面板渲染时直接读 `angle.title` / `angle.hint`，**不要**再写 `const meta = ANGLE_LABEL[angle.key]`。后者会让同一份文案有两个真源：改 `ANGLE_LABEL` 时数据里是新的、面板显示旧的（或反过来），而且面板一旦查表就绕过了「未知 key 在解析时丢弃」这条闸门。组件里不应 import `ANGLE_LABEL`。
 
-**测试选择器**：`reply-intent-sheet / reply-intent-close / reply-intent-source / reply-intent-source-zh / reply-intent-summary / reply-intent-angle / reply-intent-angle-toggle / reply-intent-chip / reply-intent-example-zh / reply-intent-drag / reply-intent-speak / reply-intent-send / reply-intent-send-dialog / reply-intent-send-cancel / reply-intent-send-confirm`。`reply-intent-angle`、`reply-intent-angle-toggle`、`reply-intent-chip`、`reply-intent-speak`、`reply-intent-send` 在页面上都是**复数**，断言要 `count()` 或 `nth()`，直接 `getByTestId(...).click()` 必然 strict mode violation。折叠态 chip 不在 DOM 里：要数「每组至少一句」必须逐组点 `reply-intent-angle-toggle` 展开。
+**测试选择器**：`reply-intent-sheet / reply-intent-close / reply-intent-source / reply-intent-source-zh / reply-intent-summary / reply-intent-angle / reply-intent-angle-toggle / reply-intent-chip / reply-intent-example-zh / reply-intent-drag / reply-intent-speak / reply-intent-send / reply-intent-send-dialog / reply-intent-send-cancel / reply-intent-send-confirm`，以及抽屉本体上的属性选择器 `[data-phase]`（值 `enter / open / exit`，用于断言「真的滑了」）。`reply-intent-angle`、`reply-intent-angle-toggle`、`reply-intent-chip`、`reply-intent-speak`、`reply-intent-send` 在页面上都是**复数**，断言要 `count()` 或 `nth()`，直接 `getByTestId(...).click()` 必然 strict mode violation。折叠态 chip 不在 DOM 里：要数「每组至少一句」必须逐组点 `reply-intent-angle-toggle` 展开。
 
 **E2E 的 intent mock 必须照服务端出参，不是模型出参（v1.33 修）**：`/api/reply-intent` 返回的 `angles[]` 已经被 `parseReplyIntent` 回填了 `title` / `hint`（`src/lib/chat/reply-intent.ts:184-185`），而模型原始出参 `RawReplyIntent` 只有 `key` / `examples`。mock 若照模型出参写，面板的角度标题行会渲染成**只有箭头的一行空白**——但 `aria-expanded` 断言对这种缺陷完全免疫，测试照样绿。所以 mock 要带 `title` / `hint`，并至少一处断言标题文案（`toContainText('直接回答')`）。这条同样是「数据里是 A、界面上是 B」的一个具体面。
 
@@ -2018,7 +2022,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | `ConversationStage` | L3 | `src/components/chat/stage/ConversationStage.tsx` | 两个页面的整屏骨架 | `headerSlot/inputSlot/overlaySlot`；主体必须 `flex-1 min-h-0`。`goalSlot` 已于 v1.9 删除（目标清单改为 portal 进页头，见 `CoverageMenu`） |
 | `MessageAction` | L2 | `src/components/chat/MessageAction.tsx`（`message/MessageAction.tsx` 只做 re-export） | 各页裸 `motion.button`（`ChatBubble` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除） | 三态（loading/disabled/active）互不替代；`ariaLabel` 必填；名字只有 `MessageAction` 一个 |
 | `AiMessage` | L2 | `src/components/chat/message/AiMessage.tsx` | 两页各自的 AI 分支（翻译 + 重听 + 译文展开 + 气泡 tone） | 空占位在 `isStreaming` 时不渲染；tone 必须透传；重听门槛是「说过话」不是「有音频」 |
-| `ReplyIntentSheet` | L2 | `src/components/chat/ReplyIntentSheet.tsx` | 两页各自手写的「意图分析」弹层（若写过） | 只渲染已就绪结论、无 loading 分支；portal + `z-[100]`；四通道关闭（含下拉拖拽）；角度手风琴同时只展开一个；朗读/发送只回调上抛，本层不持播放实现；`reply-intent-angle` / `reply-intent-chip` 是复数 |
+| `ReplyIntentSheet` | L2 | `src/components/chat/ReplyIntentSheet.tsx` | 两页各自手写的「意图分析」弹层（若写过） | 只渲染已就绪结论、无 loading 分支；portal + `z-[100]`；四通道关闭（含下拉拖拽）；角度手风琴同时只展开一个；朗读/发送只回调上抛，本层不持播放实现；`reply-intent-angle` / `reply-intent-chip` 是复数；入场/退场是 `phase` 三态的物理动画，`requestClose` 是唯一关闭入口 |
 | `reply-intent` / `useReplyIntent` | L0/L1 | `src/lib/chat/reply-intent.ts` + `useReplyIntent.ts` | 页面里自写的「这条能不能分析 / 分析过没有 / 撤销后要不要清」 | 幂等判断只有 `decideReplyIntent` 一处；失败不写缓存；作废按**请求代号 epoch**（不是 `Set<id>`），`forget` 后晚到响应 fail-closed 不写回，且 `forget` 必须一并摘掉在途条目 |
 | `UserMessage` | L2 | `src/components/chat/message/UserMessage.tsx` | 两页各自的「分析中三点 + 分析按钮 + 播放我的录音」 | 四态 `idle/requesting/ready/failed`；`failed` 必须是带文字的可重试按钮，不能只是一个 `!` |
 | `UiMessage` / `TurnResult` | L0 | `src/lib/chat/types.ts` | 三种消息模型各自映射 | 只在这里做字段映射；不 import `src/app/**` |
@@ -2094,6 +2098,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.40 | 2026-12-12 | §33 抽屉动画（合并 v3 线未提交 WIP）：① 面板不再是「挂载即在终位、卸载即消失」，改为 `phase: enter / open / exit` 三态（`translateY(100%)` → `0` → `translateY(100%)` 再卸载，`ENTER_MS = 260` / `EXIT_MS = 200`）；② 入场必须双 `requestAnimationFrame` 后切 `open`；③ 位移用百分比；④ `requestClose` 收敛为唯一关闭入口，`closingRef` 防重入、reduced-motion 走同一路径、卸载清定时器；⑤ 抽屉挂 `data-phase` 作为回归判据 | AI |
 | v1.39 | 2026-12-12 | 合并 v3 线的意图面板升级（拖拽关闭 / 角度手风琴 / 朗读与快速发送 / 双语化；该线原记为 v1.33–v1.34）与架构优化 P4–P5（会话内核泛型化、`MessageList`、`MessagePanels`、替代表达 L1、插件契约）：① 面板挂载统一到 `MessagePanels`，朗读/发送改由 `intentVoice` / `intentSend` 透传；② `message-resource` 的 `map` 增加请求体参数，意图 `sourceText` 仍从请求体回填；③ 两条并行线重复使用过 v1.33/v1.34，历史条目保留原文，合并事实以本行为准 | AI |
 | v1.34 | 2026-12-12 | `33 双语化：① 面板顶部新增**原句卡**（`sourceText` + `aiTranslation`，`reply-intent-source` / `reply-intent-source-zh`），摘要讲潜台词之前先给事实；② 每句建议由纯字符串改为 `{ text, translation }`（`ReplyExample`），中文在英文下方同一块可复制区域内（`reply-intent-example-zh`），复制与快速发送仍只取英文；③ 确认层补中文，用户确认的是「说这句」而不是「发这串字母」；④ 明确译文必须与英文同源产出、不得事后调 `/api/translate`；⑤ `sourceText` 由 store 从请求体回填、与 `aiTranslation` 配对，防止原句与译文错配 | AI |
 | v1.33 | 2026-12-12 | `33 `ReplyIntentSheet` 三处交互升级：① 顶部拖拽条从纯视觉提示变成真关闭通道（`touch-action: none` + `setPointerCapture` + 位移/速度双阈值 88px / 0.6 px·ms⁻¹，不过阈值回弹）；② 四个角度改手风琴（`openKey` 单值 state，默认展开第一个，点自己收起，`hint` 留在标题行，折叠态不在 DOM 里）；③ 每句建议新增朗读（`onSpeak` / `onStopSpeak` / `speakingKey` / `loadingKey`，toggle 语义）与快速发送（`onSend` + `sendBlockedReason`，二次确认 portal `zIndex: 110`，Esc 先退确认层）。签名与取代表同步；E2E 增 [13]–[16]（手风琴、拖拽双阈值、朗读真的发起合成、发送必须确认） | AI |

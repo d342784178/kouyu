@@ -17,7 +17,7 @@
  * 同一 portal 样式：遮罩点击、右上角 X、Esc、下拉拖拽。
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Loader2, Send, Volume2, X } from 'lucide-react'
 import type { ReplyAngle, ReplyExample, ReplyIntent } from '@/lib/chat/reply-intent'
@@ -36,6 +36,15 @@ const DRAG_CLOSE_DISTANCE = 88
  * 却因为没滑够 88px 弹回去。位移与速度取其一即可关闭。
  */
 const DRAG_CLOSE_VELOCITY = 0.6
+
+/**
+ * 入场 / 退场时长（ms）。
+ *
+ * 入场比退场长：打开时用户要看清「这是什么」，关掉时只想它快点让开。
+ * 两者都远短于 400ms——再长就会在连续操作里被感知成卡顿。
+ */
+const ENTER_MS = 260
+const EXIT_MS = 200
 
 export interface ReplyIntentSheetProps {
   /** 已就绪的分析结论。页面只在它非 null 时渲染本组件。 */
@@ -235,6 +244,15 @@ export default function ReplyIntentSheet({
    */
   const [openKey, setOpenKey] = useState<string | null>(() => intent.angles[0]?.key ?? null)
 
+  /**
+   * 抽屉的物理阶段：入场中 / 停稳 / 退场中。
+   *
+   * 没有这一层时，组件是「挂载即出现在最终位置、卸载即消失」——那不是抽屉，
+   * 是一张贴图。抽屉的全部语义在于「它从边缘滑进来、又滑回去」，
+   * 所以关闭必须先播完退场动画再真正卸载（`onClose` 推迟到动画结束）。
+   */
+  const [phase, setPhase] = useState<'enter' | 'open' | 'exit'>('enter')
+
   /** 待确认发送的那一句。非 null 即确认层打开。 */
   const [pendingSend, setPendingSend] = useState<ReplyExample | null>(null)
   /** Esc 要先关确认层、再关面板：读的是最新值，所以走 ref。 */
@@ -248,6 +266,58 @@ export default function ReplyIntentSheet({
   // 命中两个监听器」的温床。
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+
+  /**
+   * 关闭的唯一入口：先播退场，再通知页面卸载。
+   *
+   * 四条关闭通道（遮罩 / X / Esc / 拖拽）与「发送后收起」都必须走这里——
+   * 任何一处直接调 `onClose` 都会让那一条路径变成瞬移消失，
+   * 而其余三条是滑出的，用户会以为程序在两种行为之间抖。
+   */
+  const closingRef = useRef(false)
+  const exitTimerRef = useRef<number | null>(null)
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    setPhase('exit')
+    // 系统开了「减少动态效果」时不播动画，但仍要走同一条路径（延迟 0），
+    // 否则这里会变成第二个「直接卸载」的旁路。
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    exitTimerRef.current = window.setTimeout(() => onCloseRef.current(), reduced ? 0 : EXIT_MS)
+  }, [])
+  const requestCloseRef = useRef(requestClose)
+  requestCloseRef.current = requestClose
+
+  // 入场：挂载时在屏幕外，下一帧再切到 open 让过渡真的跑起来。
+  // 必须**双帧**：单帧时浏览器常把「初始样式」和「改成终态」合并成一次样式计算，
+  // 过渡直接被跳过——这是「动画写了却不出现」最常见的原因。
+  useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    if (reduced) {
+      setPhase('open')
+      return
+    }
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setPhase('open'))
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
+  }, [])
+
+  // 退场定时器必须在卸载时清掉：不清会在组件已经卸载后再调一次 onClose，
+  // 而 onClose 通常是页面里的 setState（对已卸载组件 setState 的告警就是这么来的）。
+  useEffect(
+    () => () => {
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current)
+    },
+    [],
+  )
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -257,7 +327,7 @@ export default function ReplyIntentSheet({
         setPendingSend(null)
         return
       }
-      onCloseRef.current()
+      requestCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -334,7 +404,9 @@ export default function ReplyIntentSheet({
     const dy = Math.max(0, e.clientY - start.y)
     const velocity = dy / Math.max(1, Date.now() - start.at)
     if (dy >= DRAG_CLOSE_DISTANCE || velocity >= DRAG_CLOSE_VELOCITY) {
-      onClose()
+      // 走同一条关闭路径：从「已经拖下去的位置」继续滑出屏幕，
+      // 而不是先弹回 0 再滑走（那会看到一帧回弹，手感很假）。
+      requestClose()
       return
     }
     setDragY(0)
@@ -349,20 +421,38 @@ export default function ReplyIntentSheet({
     if (!text || !onSend) return
     onSend(text)
     // 发送后收起面板：接下来要看的是「AI 怎么回」，面板这时只会挡住对话。
-    onClose()
+    requestClose()
   }
+
+  /**
+   * 抽屉位移：入场/退场在屏幕外（100%），停稳后跟手拖拽。
+   *
+   * 用百分比而不是像素：抽屉高度随内容变（85vh 上限内），
+   * 写死像素会在内容少时露出底部一条白边，内容多时又滑不到底。
+   */
+  const drawerOffset =
+    phase === 'open' ? `translateY(${dragY}px)` : 'translateY(100%)'
+  // 拖拽时不要过渡（要跟手）；入场/退场要过渡（要滑）；回弹也要过渡。
+  const drawerTransition = dragging
+    ? 'none'
+    : `transform ${phase === 'exit' ? EXIT_MS : ENTER_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`
+  const backdropOpacity =
+    phase === 'open' ? (dragY ? Math.max(0.15, 1 - dragY / 320) : 1) : 0
 
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-end justify-center"
-      onClick={onClose}
+      onClick={requestClose}
       data-testid="reply-intent-sheet"
     >
-      {/* 遮罩：与 UndoLastTurnControl 同款 bg-black/40；下拉时随之变淡，给出「正在关掉」的反馈。 */}
+      {/* 遮罩：与 UndoLastTurnControl 同款 bg-black/40；入场淡入、退场淡出、下拉时随位移变淡。 */}
       <div
         className="absolute inset-0 bg-black/40"
         aria-hidden
-        style={{ opacity: dragY ? Math.max(0.15, 1 - dragY / 320) : 1 }}
+        style={{
+          opacity: backdropOpacity,
+          transition: `opacity ${phase === 'exit' ? EXIT_MS : ENTER_MS}ms ease-out`,
+        }}
       />
       <div
         role="dialog"
@@ -370,10 +460,10 @@ export default function ReplyIntentSheet({
         aria-label="回复意图分析"
         className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          transform: dragY ? `translateY(${dragY}px)` : undefined,
-          transition: dragging ? 'none' : 'transform 180ms ease-out',
-        }}
+        style={{ transform: drawerOffset, transition: drawerTransition }}
+        // 阶段对外可见：E2E 要能断言「它是滑进来的、也是滑走的」，
+        // 而不是只能靠截图肉眼判断。这也是把「假抽屉」变成可回归判据的唯一办法。
+        data-phase={phase}
       >
         {/* 拖拽区：视觉条 + 标题行。触摸区比那根 4px 的条大得多，才够得着。 */}
         <div
@@ -397,7 +487,7 @@ export default function ReplyIntentSheet({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="关闭分析面板"
               className="rounded-full p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
               data-testid="reply-intent-close"
