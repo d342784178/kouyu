@@ -67,7 +67,7 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
   <h1>TalkMe 竞品对比与语习集 V3 优化报告</h1>
   <div class="meta">
     <span>基线：v3 分支 · 2fe0ae4</span>
-    <span>对比源：TalkMe 实机 10 屏 / 语习集 V3 实机 8 屏</span>
+    <span>对比源：TalkMe 实机 15 屏 / 语习集 V3 实机 8 屏</span>
     <span>生成：2026-12-12</span>
   </div>
   <p class="lead">结论先行：V3 改造后，旧版判断「TalkMe 强单句、语习集强整段」已不成立。我方在信息架构层级与单句分析深度上已追平甚至超过 TalkMe；真正的产品差距转移到外壳——复习沉淀闭环、首页数据真实化与设置页缺失。</p>
@@ -100,7 +100,7 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
 </section>
 
 <section>
-  <h2>二、截图对比：五个关键决策点<span class="en">Side-by-side</span></h2>
+  <h2>二、截图对比：六个关键决策点<span class="en">Side-by-side</span></h2>
   <p class="sec-sub">左为 TalkMe，右为语习集 V3；点击任意图片放大查看细节（← / → 切换，Esc 关闭）。</p>
 
   <div class="blk-title">1. 首屏：先行动，还是先看报表</div>
@@ -167,6 +167,43 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
     </div>
   </div>
   <div class="verdict"><b>判断：</b>我方有练习题、对话后处理、复习册入口，但两个问题：① 首页「去复习」仍跳 <code>/phrase-library</code>，而底部复习册是 <code>/vocab-book</code>，入口不一致；② 对话纠错结果（错句 / 生词）未沉淀成全局复习项——这是 V3 之后最大的缺口。</div>
+
+  <div class="blk-title">6. 课前练习：知识输入 vs 技能检测</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 课前准备（三步任务 + 学习清单）</div>
+      <img class="shot" src="assets/talkme/prep-overview.jpg" data-src="assets/talkme/prep-overview.jpg" data-cap="TalkMe 场景页底部弹层：课前准备——词汇练习（已完成✓）/发音训练/对话练习，右上「学习清单」入口">
+      <div class="pn">场景页底部弹层「课前准备——正式对话之前我们可以先热身哦」，词汇练习 / 发音训练 / 对话练习三个可选任务 + 学习清单入口。</div>
+    </div>
+    <div class="panel ours"><div class="ph">语习集 V3 · 子场景练习题</div>
+      <img class="shot" src="assets/ours-v3/practice.png" data-src="assets/ours-v3/practice.png" data-cap="语习集 V3 练习题：题目 1/6，选择题，17% 进度">
+      <div class="pn">STAGES 第 2 阶段，每题一屏 + 顶部进度条；选择题 / 选词填空 / 语音问答三种题型，答题后即时解析，完成后进入 AI 对话。</div>
+    </div>
+  </div>
+  <div class="verdict"><b>判断：</b>TalkMe 课前准备是「知识输入型」——先给词汇 / 知识点大纲 / 常用例句 / 对话示例，并分「基础 / 进阶」难度预设，让用户先认识语言材料再开口；我方练习题是「技能检测型」——直接考选择题 / 填空 / 语音作答，没有前置输入清单，也没有难度分级。我方强在题型更丰富（语音问答 + <code>/api/sub-scenes/evaluate-speaking</code> 评测）、有进度与答案解析、并与 STAGES 1→2→3→4 串成完整链路；弱在缺「课前预习材料」这一层。建议在第 2 阶段前插入轻量「课前预习」页（知识点 / 常用句 / 对话示例 + 基础/进阶切换），把「输入 → 检测 → 对话」闭环补齐，与 P0「课前准备分级」对应。</div>
+
+  <div class="blk-title" style="margin-top:22px">课前练习 · 细节拆解</div>
+  <div class="cmp">
+    <div class="panel talkme"><div class="ph">TalkMe · 预习材料（4 屏）</div>
+      <div class="gallery" style="grid-template-columns:repeat(2,1fr);padding:10px;gap:8px;margin:0">
+        <figure><img class="shot" src="assets/talkme/prep-menu.jpg" data-src="assets/talkme/prep-menu.jpg" data-cap="TalkMe 学习清单：知识点大纲 / 常用例句 / 对话示例"><figcaption>学习清单三个入口</figcaption></figure>
+        <figure><img class="shot" src="assets/talkme/prep-basic-advanced.jpg" data-src="assets/talkme/prep-basic-advanced.jpg" data-cap="TalkMe 课前准备：基础 / 进阶 tab 切换，例句带翻译、书签、朗读"><figcaption>基础 / 进阶例句</figcaption></figure>
+        <figure><img class="shot" src="assets/talkme/knowledge-outline.jpg" data-src="assets/talkme/knowledge-outline.jpg" data-cap="TalkMe 知识点大纲：短语搭配（Can I get / Extra hot / To go…）与常用句型结构"><figcaption>知识点大纲</figcaption></figure>
+        <figure><img class="shot" src="assets/talkme/dialogue-example.jpg" data-src="assets/talkme/dialogue-example.jpg" data-cap="TalkMe 对话示例：课前准备里的完整示范对话"><figcaption>对话示例</figcaption></figure>
+      </div>
+      <div class="pn">把要用的短语和句型预习一遍再进对话，且有基础 / 进阶两档。</div>
+    </div>
+    <div class="panel ours"><div class="ph">语习集 V3 · 三种题型（源码实读）</div>
+      <table style="margin:10px">
+        <thead><tr><th>题型</th><th>交互</th><th>源码</th></tr></thead>
+        <tbody>
+          <tr><td><b>选择题</b></td><td>选正确的提问 / 回应方式，答后显对错 + 答案解析</td><td><code>PracticeStage.tsx</code> L75–189</td></tr>
+          <tr><td><b>选词填空</b></td><td>选出正确词项，忽略大小写与首尾空格比对</td><td>L195–397</td></tr>
+          <tr><td><b>语音问答</b></td><td>Web Speech API 识别后走 <code>/api/sub-scenes/evaluate-speaking</code> 评测</td><td>L413–550</td></tr>
+        </tbody>
+      </table>
+      <div class="pn">实测截图为选择题（题目 1/6）；语音问答是 TalkMe 课前准备里没有的强项。</div>
+    </div>
+  </div>
 </section>
 
 <section>
@@ -209,7 +246,7 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
     <tbody>
       <tr><td><span class="pri p0">P0</span></td><td><b>复习沉淀闭环</b></td><td>对话纠错结果（错句 / 生词）未落库形成全局复习项；首页「去复习」跳 <code>/phrase-library</code>，底部复习册是 <code>/vocab-book</code>，两个入口不一致。最大缺口。</td><td>把单句分析里的错句 / 生词写入复习册；统一首页与底部导航的复习入口。</td></tr>
       <tr><td><span class="pri p0">P0</span></td><td><b>首页数据真实化</b></td><td><code>src/app/page.tsx</code> L37–42 写死 <code>mockUserProgress</code>（12 / 20、25 分钟、7 天、8 个待复习、156 总数），L89 直接作为 progress 使用。</td><td>接真实学习记录 API，未登录时给空态而非假数字。</td></tr>
-      <tr><td><span class="pri p0">P0</span></td><td><b>课前准备分级</b></td><td>场景大纲一次铺 5 个子场景，缺 TalkMe「基础 / 进阶」难度预设。</td><td>给子场景加难度标签，默认先出基础子集。</td></tr>
+      <tr><td><span class="pri p0">P0</span></td><td><b>课前准备分级与输入层</b></td><td>场景大纲一次铺 5 个子场景，练习题直接考选择 / 填空 / 语音作答，缺 TalkMe「基础 / 进阶」难度预设，也缺「知识点大纲 / 常用例句 / 对话示例」这类前置输入材料。</td><td>在 STAGES 第 2 阶段前加轻量课前预习页（知识点 / 常用句 / 对话示例 + 基础/进阶切换），并给子场景加难度标签，默认先出基础子集。</td></tr>
     </tbody>
   </table>
 
@@ -247,16 +284,17 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
       <tr><td>首页假数据</td><td><code>src/app/page.tsx</code> L37–42 / L89 / L280 / L285</td><td><code>mockUserProgress</code>；「去复习」→ <code>/phrase-library</code>。</td></tr>
       <tr><td>底部复习册入口</td><td><code>src/components/BottomNav.tsx</code> L89–112</td><td>四项：首页 / 场景学习 / <code>/vocab-book</code> 复习册 / 我的。</td></tr>
       <tr><td>L4 对话编排</td><td><code>AIDialogueStage.tsx</code> L38–52</td><td>useTurnAnalysis + <code>/api/utterance-analysis</code>，CoverageState 账本，undo-turn，通过率统计。</td></tr>
+      <tr><td>子场景练习三题型</td><td><code>PracticeStage.tsx</code> L75–189 / L195–397 / L413–550</td><td>ChoiceQuestion 选择题、FillBlankQuestion 选词填空、SpeakingQuestion 语音问答（Web Speech API + <code>/api/sub-scenes/evaluate-speaking</code>）；每题一屏 + 进度条 + 答案解析。</td></tr>
       <tr><td>无设置页</td><td>全量页面路由 + grep</td><td>页面路由无 <code>/settings</code>；grep「/settings|设置页|个人设置」命中 0。</td></tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>七、截图库<span class="en">Screenshot library · 18 shots</span></h2>
+  <h2>七、截图库<span class="en">Screenshot library · 23 shots</span></h2>
   <p class="sec-sub">点击任意缩略图放大；← / → 切换，Esc 关闭。</p>
 
-  <div class="gtitle">TalkMe 实机（10 张）</div>
+  <div class="gtitle">TalkMe 实机（15 张）</div>
   <div class="gallery">
     <figure><img class="shot" src="assets/talkme/home-plan.jpg" data-src="assets/talkme/home-plan.jpg" data-cap="TalkMe · 首页计划"><figcaption>首页 · Welcome back / 开始课程</figcaption></figure>
     <figure><img class="shot" src="assets/talkme/course-library.jpg" data-src="assets/talkme/course-library.jpg" data-cap="TalkMe · 课程库"><figcaption>课程库</figcaption></figure>
@@ -268,6 +306,11 @@ code{background:#eef0f6;color:#4338ca;padding:1px 6px;border-radius:5px;font-siz
     <figure><img class="shot" src="assets/talkme/grammar-tab.jpg" data-src="assets/talkme/grammar-tab.jpg" data-cap="TalkMe · 语法 tab"><figcaption>单句分析 · 语法 tab</figcaption></figure>
     <figure><img class="shot" src="assets/talkme/pronunciation-tab.jpg" data-src="assets/talkme/pronunciation-tab.jpg" data-cap="TalkMe · 发音 tab"><figcaption>单句分析 · 发音 tab</figcaption></figure>
     <figure><img class="shot" src="assets/talkme/review-tabs.jpg" data-src="assets/talkme/review-tabs.jpg" data-cap="TalkMe · 复习四栏"><figcaption>复习页 · 四栏</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/prep-overview.jpg" data-src="assets/talkme/prep-overview.jpg" data-cap="TalkMe · 课前准备弹层"><figcaption>课前准备 · 三步任务</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/prep-menu.jpg" data-src="assets/talkme/prep-menu.jpg" data-cap="TalkMe · 学习清单"><figcaption>学习清单 · 三个入口</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/prep-basic-advanced.jpg" data-src="assets/talkme/prep-basic-advanced.jpg" data-cap="TalkMe · 基础/进阶例句"><figcaption>课前准备 · 基础/进阶</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/knowledge-outline.jpg" data-src="assets/talkme/knowledge-outline.jpg" data-cap="TalkMe · 知识点大纲"><figcaption>知识点大纲 · 短语/句型</figcaption></figure>
+    <figure><img class="shot" src="assets/talkme/dialogue-example.jpg" data-src="assets/talkme/dialogue-example.jpg" data-cap="TalkMe · 对话示例"><figcaption>对话示例 · 示范对话</figcaption></figure>
   </div>
 
   <div class="gtitle">语习集 V3 实机（8 张）</div>

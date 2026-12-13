@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.10  
+> 版本: v3.11  
 > 最后更新: 2026-12-12  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -353,8 +353,12 @@ prepare/
 │   │   ├── import-sub-scenes.ts        # 导入子场景
 │   │   ├── import-practice-questions.js # 导入练习题（pnpm import:practice）
 │   │   ├── regenerate-all-v9.ts        # 全量重生成（v9 数据口径）
+│   │   ├── generate-practice-questions.js # 生成练习题（2026-12-12 恢复）
 │   │   ├── generate_qa_audio.py        # 生成问答音频
-│   │   └── upload_audio_to_cos.py      # 上传音频到腾讯云 COS
+│   │   ├── upload_audio_to_cos.py      # 上传音频到腾讯云 COS
+│   │   ├── generate-sub-scenes.js      # 历史归档（v9 之前的子场景生成）
+│   │   ├── generate_scenes_110.js      # 历史归档（110 场景生成）
+│   │   └── scene-manager.ts            # 历史归档（reset/verify 等子命令）
 │   └── README.md
 │
 ├── qa_audio/                     # 问答音频流水线
@@ -415,6 +419,8 @@ psql "$DATABASE_URL" -f prepare/phrases/data/phrases_100_quality.sql
 | `import-practice-questions.js` | 导入 `practice-questions/*.json`；支持 `--subScene` / `--type` / `--dialogueMode` / `--force` | 练习题更新后 |
 | `export-database.ts` | 从数据库反向导出场景数据（备份） | 线上数据回写 JSON |
 | `regenerate-all-v9.ts` | 按 v9 口径全量重生成 | 数据模型升级 |
+| `generate-practice-questions.js` | 按子场景问答对生成练习题 JSON（2026-12-12 从 `723a1dd^` 恢复） | 练习题需要重新生成时 |
+| `generate-sub-scenes.js` / `generate_scenes_110.js` / `scene-manager.ts` | 历史脚本，仅归档留痕，**不作为真源运行** | 追溯旧数据口径 |
 | `generate_qa_audio.py` | 使用 edge-tts 生成问答音频 | 音频缺失时补齐 |
 | `upload_audio_to_cos.py` | 上传音频到腾讯云 COS 并回写 URL | 音频生成后 |
 
@@ -481,6 +487,7 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.11 | 2026-12-12 | `prepare/scene/scripts/` 恢复被 `723a1dd` 删除的练习题生成脚本 `generate-practice-questions.js`（导入脚本的上游链路重新闭合）；`generate-sub-scenes.js` / `generate_scenes_110.js` / `scene-manager.ts` 按删除前版本归档恢复并在文件头标注「历史脚本，勿作为真源」，v3.7 中「删除已不存在的脚本」的表述随之修正为「归档」| AI |
 | v3.10 | 2026-12-12 | 新增 `lib/vocab/server/identity.ts`（当前用户解析）；`device.ts` 职责收窄为「来源设备归因」，不再承担鉴权 | AI |
 | v3.9 | 2026-12-12 | 补 `lib/vocab/view.ts`（回退链解析）与 `lib/vocab/add-outcome.ts`（收藏失败码判定）；两者都是评审整改抽出的 L0 纯函数 | AI |
 | v3.8 | 2026-12-12 | 补入单词功能：API 路由 `api/vocab/**`（lookup / explain / book / book/keys / book/[sw]）、页面路由 `/vocab-book`、`components/vocab/**`（ClickableText / ClickableSentence / WordSheet / WordCard / vocab-context）、`app/_shared/vocab/VocabHost`（词卡唯一挂载点）、`hooks/`（useWordLookup / useVocabBook / useVocabHost / useUndoNotice）、`lib/vocab/**`（tokenize / types / speech / senses / book-filter / book-guard / server/{device,repo}）；`prepare/vocab/` 补导入脚本 | AI |

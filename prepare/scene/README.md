@@ -15,10 +15,14 @@ prepare/scene/
 │       └── {sub_scene_id}_{type}.json
 ├── scripts/
 │   ├── regenerate-all-v9.ts         # 生成子场景和问答对数据
+│   ├── generate-practice-questions.js # 生成练习题数据（2026-12-12 恢复）
 │   ├── generate_qa_audio.py         # 生成问答对音频
 │   ├── upload_audio_to_cos.py       # 上传音频到腾讯云COS
 │   ├── import-sub-scenes.ts         # 导入子场景到数据库
 │   ├── import-practice-questions.js # 导入练习题到数据库
+│   ├── generate-sub-scenes.js       # 历史归档：v9 之前的子场景生成（勿作为真源）
+│   ├── generate_scenes_110.js       # 历史归档：110 场景生成（勿作为真源）
+│   ├── scene-manager.ts             # 历史归档：reset/update-audio/verify 等子命令（勿作为真源）
 │   └── export-database.ts           # 从数据库导出数据到本地
 └── README.md
 ```
@@ -50,6 +54,34 @@ npx tsx prepare/scene/scripts/regenerate-all-v9.ts --force
 ```
 
 **输出**: `data/sub-scenes/{scene_id}.json`
+
+#### generate-practice-questions.js
+
+按子场景的问答对生成练习题（choice / fill_blank / speaking），输出到
+`data/practice-questions/{sub_scene_id}_{type}.json`，再由 `import-practice-questions.js` 入库。
+
+> 该脚本在 2026-03-16 的 `723a1dd` 提交中被删除，导致导入脚本上游断链；2026-12-12 按删除前版本原样恢复。
+> 恢复时未改动逻辑，因此脚本保留了三处已知局限（题目与问答对按 `index % len` 顺序对齐而非语义选取、
+> 填空题为「选词填空」、口语题参考答案字段与前端读取口径不一致），这些属于待改造项，不是恢复引入的。
+
+**使用方法**:
+```bash
+# 生成全部子场景全部题型
+node prepare/scene/scripts/generate-practice-questions.js
+
+# 只生成指定子场景的指定题型
+node prepare/scene/scripts/generate-practice-questions.js --subScene daily_001_sub_1 --type choice
+
+# 只生成 user_asks 模式的题目
+node prepare/scene/scripts/generate-practice-questions.js --dialogueMode user_asks
+
+# 只打印不写文件
+node prepare/scene/scripts/generate-practice-questions.js --dry-run
+```
+
+**依赖**: `.env.local` 中的 `NVIDIA_API_KEY`（模型 `qwen/qwen3-next-80b-a3b-instruct`）
+
+**输出**: `data/practice-questions/{sub_scene_id}_{type}.json`
 
 ---
 

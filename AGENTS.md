@@ -24,7 +24,10 @@ docs/
 ├── README.md                                   # 文档中心导航（索引，含全部文档清单与维护约定）
 ├── 00-core/                                    # 项目是什么、怎么跑起来
 │   ├── core-project-overview-v1.0.md            # 项目背景、核心功能、技术架构图、AI 对话流程
-│   └── core-quickstart-v1.0.md                  # 环境要求、安装、环境变量、常见问题
+│   ├── core-quickstart-v1.0.md                  # 环境要求、安装、环境变量、常见问题
+│   ├── prod-subscene-learning-v1.0.md           # 子场景学习过程产品方案（原理与依据，教师/学习者双视角）
+│   ├── prod-subscene-learning-onepage-v1.0.md   # 子场景学习一页看懂（产品形态，配 11 屏原型）
+│   └── prod-subscene-learning-final-v1.0.md     # 子场景学习通用流程最终方案（v3.0：五步 × 四道关卡、判定模型、账与验证）
 ├── 01-architecture/                            # 系统怎么搭的
 │   ├── arch-tech-stack-v1.0.md                  # 技术栈、依赖版本、选型理由
 │   ├── arch-project-structure-v1.0.md           # 目录结构、文件组织、关键文件索引
