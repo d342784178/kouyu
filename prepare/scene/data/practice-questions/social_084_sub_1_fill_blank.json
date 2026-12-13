@@ -2,8 +2,7 @@
   "subSceneId": "social_084_sub_1",
   "subSceneName": "周末聚会邀请",
   "questionType": "fill_blank",
-  "generatedAt": "2026-03-03T14:26:54.489Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.802Z",
   "questions": [
     {
       "id": "social_084_sub_1_fill_blank_1",
@@ -11,11 +10,8 @@
       "type": "fill_blank",
       "order": 1,
       "content": {
+        "hint": "用‘感谢+拒绝+改期’结构，拒绝时用中性表达避免生硬",
         "type": "fill_blank",
-        "situation": "朋友邀请你周末一起吃饭，你想表达感谢并婉拒，同时提出下次再约",
-        "speakerText": "We're having a little get-together this Saturday—would you like to join?",
-        "speakerTextCn": "我们周六有个小聚会，你想来吗？",
-        "responseTemplate": "Thanks for inviting me! I ___ this weekend, but let's plan something next time?",
         "blanks": [
           {
             "index": 0,
@@ -28,62 +24,38 @@
             ]
           }
         ],
-        "hint": "用‘感谢+拒绝+改期’结构，拒绝时用中性表达避免生硬",
-        "knowledgePoint": "礼貌拒绝的三明治结构"
+        "situation": "朋友邀请你周末一起吃饭，你想表达感谢并婉拒，同时提出下次再约",
+        "speakerText": "We're having a little get-together this Saturday—would you like to join?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "我们周六有个小聚会，你想来吗？",
+        "knowledgePoint": "礼貌拒绝的三明治结构",
+        "responseTemplate": "Thanks for inviting me! I ___ this weekend, but let's plan something next time?"
       }
     },
     {
-      "id": "social_084_sub_1_fill_blank_2",
+      "id": "social_084_sub_1_pq_4",
       "subSceneId": "social_084_sub_1",
       "type": "fill_blank",
-      "order": 2,
+      "order": 4,
       "content": {
+        "hint": "在婉拒周末邀请时，常用‘next weekend’提议改期，表达诚意",
+        "qaId": "social_084_sub_1_qa_1",
         "type": "fill_blank",
-        "situation": "朋友说你最近总不出门，想邀请你周末聚会，你想表达理解并说明自己需要休息",
-        "speakerText": "You've been MIA lately—come out with us this weekend, it'll be great!",
-        "speakerTextCn": "你最近都不见人影了，这周末和我们出来吧，肯定很棒！",
-        "responseTemplate": "I know I've been quiet lately—I'm just ___ this weekend, but I really appreciate you thinking of me.",
         "blanks": [
           {
             "index": 0,
-            "answer": "recharging at home",
+            "answer": "next weekend",
             "options": [
-              "recharging at home",
-              "not in the mood",
-              "too tired to go out",
-              "avoiding people"
+              "next weekend",
+              "next year",
+              "next month",
+              "next Tuesday"
             ]
           }
         ],
-        "hint": "用积极表达替代负面词汇，传达休息需求而非排斥社交",
-        "knowledgePoint": "情感共鸣式回应技巧"
-      }
-    },
-    {
-      "id": "social_084_sub_1_fill_blank_3",
-      "subSceneId": "social_084_sub_1",
-      "type": "fill_blank",
-      "order": 3,
-      "content": {
-        "type": "fill_blank",
-        "situation": "朋友热情邀请你周末聚餐，你希望表达遗憾但不想让对方失望",
-        "speakerText": "It won't be the same without you—please say yes!",
-        "speakerTextCn": "没有你就不完整了，求你答应吧！",
-        "responseTemplate": "I really wish I could—this weekend is ___ for me, but I'm already looking forward to next time!",
-        "blanks": [
-          {
-            "index": 0,
-            "answer": "just not possible",
-            "options": [
-              "just not possible",
-              "too busy",
-              "not fun",
-              "not my thing"
-            ]
-          }
-        ],
-        "hint": "强调‘不是不想’而是‘条件不允许’，并立即转向积极期待",
-        "knowledgePoint": "减轻拒绝感的正向收尾技巧"
+        "template": "Thanks so much for inviting me! I already have plans that day, but let's catch up ______?",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "固定表达：提议改期的常用时间短语"
       }
     }
   ]

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { callLLMForScene, Message } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 
 /**
  * 填空题（Pattern Drill）语义评测 API
@@ -59,7 +59,7 @@ User's filled sentence: ${filledSentence}
 User's answers: ${answersArray.join(', ')}`
 
     // 构建消息列表
-    const messages: Message[] = [
+    const messages: LLMMessage[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: evaluationContent }
     ]

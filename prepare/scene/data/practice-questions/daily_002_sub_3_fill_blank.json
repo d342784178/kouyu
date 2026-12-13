@@ -2,8 +2,7 @@
   "subSceneId": "daily_002_sub_3",
   "subSceneName": "询问促销活动",
   "questionType": "fill_blank",
-  "generatedAt": "2026-03-03T14:23:02.680Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.137Z",
   "questions": [
     {
       "id": "daily_002_sub_3_fill_blank_1",
@@ -11,11 +10,8 @@
       "type": "fill_blank",
       "order": 1,
       "content": {
+        "hint": "表达促销活动常用 'buy one get one free' 或 '20% off' 等结构",
         "type": "fill_blank",
-        "situation": "顾客在超市想确认某款洗发水是否有优惠活动",
-        "speakerText": "Is there any promotion on this shampoo?",
-        "speakerTextCn": "这款洗发水有促销活动吗？",
-        "responseTemplate": "Yes, we're offering ___ right now.",
         "blanks": [
           {
             "index": 0,
@@ -28,62 +24,41 @@
             ]
           }
         ],
-        "hint": "表达促销活动常用 'buy one get one free' 或 '20% off' 等结构",
-        "knowledgePoint": "促销活动表达"
+        "situation": "顾客在超市想确认某款洗发水是否有优惠活动",
+        "speakerText": "Is there any promotion on this shampoo?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "这款洗发水有促销活动吗？",
+        "knowledgePoint": "促销活动表达",
+        "responseTemplate": "Yes, we're offering ___ right now."
       }
     },
     {
-      "id": "daily_002_sub_3_fill_blank_2",
+      "id": "daily_002_sub_3_qa_1_fill_blank_1",
       "subSceneId": "daily_002_sub_3",
       "type": "fill_blank",
-      "order": 2,
+      "order": 1,
       "content": {
+        "hint": "询问商品是否有促销时，常用 'Is there a special deal on...?' 结构",
+        "qaId": "daily_002_sub_3_qa_1",
         "type": "fill_blank",
-        "situation": "顾客在便利店询问饮料是否附赠礼品",
-        "speakerText": "Do you give any free gifts with this drink?",
-        "speakerTextCn": "买这款饮料会送赠品吗？",
-        "responseTemplate": "Yes, you get ___ when you buy two.",
         "blanks": [
           {
             "index": 0,
-            "answer": "a free cup",
+            "answer": "a special deal",
             "options": [
-              "a free cup",
+              "a special deal",
               "a discount card",
-              "a receipt",
-              "a customer survey"
+              "a free sample",
+              "a price tag"
             ]
           }
         ],
-        "hint": "询问赠品时常用 'get a free [item]' 结构",
-        "knowledgePoint": "赠品表达"
-      }
-    },
-    {
-      "id": "daily_002_sub_3_fill_blank_3",
-      "subSceneId": "daily_002_sub_3",
-      "type": "fill_blank",
-      "order": 3,
-      "content": {
-        "type": "fill_blank",
-        "situation": "顾客想确认是否能用会员积分兑换折扣",
-        "speakerText": "Can I use my loyalty points for a discount on this item?",
-        "speakerTextCn": "我可以用会员积分换这个商品的折扣吗？",
-        "responseTemplate": "Yes, you can apply ___ at checkout.",
-        "blanks": [
-          {
-            "index": 0,
-            "answer": "your points",
-            "options": [
-              "your points",
-              "your receipt",
-              "your coupon",
-              "your name"
-            ]
-          }
-        ],
-        "hint": "使用积分兑换折扣时，核心表达是 'apply your points'",
-        "knowledgePoint": "会员积分使用表达"
+        "speakerText": "",
+        "dialogueMode": "user_asks",
+        "scenarioHint": "顾客在超市想了解某件商品是否有折扣或优惠活动",
+        "speakerTextCn": "",
+        "knowledgePoint": "询问促销活动的标准句型",
+        "responseTemplate": "Is there ___ on this item?"
       }
     }
   ]

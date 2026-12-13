@@ -1,861 +1,871 @@
 'use client'
 
+import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { motion } from 'framer-motion'
+import CoverageMenu from './CoverageMenu'
+import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
+import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
+import { buildRubric, DEFAULT_MAX_TURNS } from '@/lib/scene-learning/dialogue'
+import { goalDialogueTransport, type GoalDialogueDone } from '@/lib/chat/transports'
+import { useChatStreamTurn } from '@/lib/chat/useChatStreamTurn'
+import { hasUsableAnalysis, useTurnAnalysis, withAssistantText } from '@/lib/chat/useTurnAnalysis'
+import { useMessageReplay } from '@/lib/chat/useMessageReplay'
+import { useMessageActions } from '@/lib/chat/useMessageActions'
+import { createMessageSessionStore } from '@/lib/chat/message-session'
+import { useCoverageLedger } from '@/lib/chat/useCoverageLedger'
+import { useUndoLastTurn } from '@/lib/chat/useUndoLastTurn'
+import { useUndoToast } from '@/lib/chat/useUndoToast'
+import {
+  buildTurnIndex,
+  findTurnAt,
+  resolveUndoAvailability,
+  splitAtTurn,
+  swapMessagesWithRollback,
+  type InputPrefill,
+  type TurnRunOutcome,
+  type UndoSnapshot,
+} from '@/lib/chat/undo-turn'
+import type { CoverageMark } from '@/lib/chat/coverage-ledger'
+import UndoLastTurnControl from '@/components/chat/UndoLastTurnControl'
+import MessagePanels from '@/app/_shared/chat/MessagePanels'
+import { newMessageId } from '@/lib/chat/message'
+import type { TurnResult, UiMessage } from '@/lib/chat/types'
+import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
+import { ClickableText } from '@/components/vocab/ClickableText'
+import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
+import type { QAPair, UtteranceAnalysis } from '@/types'
+
 /**
- * AIDialogueStage - 第三阶段：AI模拟对话
+ * AI 对话阶段（L4 编排 + L3 装配）。
  *
- * 功能：
- * - 气泡对话样式（AI左侧，用户右侧）
- * - 底部固定麦克风按钮（按住说话，松开发送）
- * - 5秒超时提示逻辑
- * - QA_Pair 回应状态记录（fluent/prompted/failed）
- * - Fluency_Score 计算和展示
- * - Speech SDK 失败时降级为文字输入框
+ * 第一性原理：这一屏真正独有的只有三件事——功能点覆盖怎么记、轮次上限怎么收、
+ * 完成报告怎么出。其余全是两条对话链路共用的机制，不应该在本文件里再实现一遍：
+ *   · 读流 / 打字机 / 分段朗读 → useChatStreamTurn + goalDialogueTransport（协议差异只存在于适配器）
+ *   · 滚动到底 → ChatSurface 内部的 useAutoScroll（滚动宿主只有消息区知道）
+ *   · 单句分析 → useTurnAnalysis + /api/utterance-analysis（与自主练习同一份判定）
+ *   · 重听 → useMessageReplay；翻译 / 💡 / 分析 / 录音播放 → useMessageActions（L0 store 承担时序）
+ *   · 气泡与布局 → AiMessage / UserMessage / ChatSurface / InputDock / ConversationStage
+ *
+ * 这一版把「消息」收敛成 UiMessage 单一真源：改造前既有一份 useState 消息数组、
+ * 又有一份 conversationHistoryRef 手工同步，两条流一旦有一条漏写，
+ * 历史就与屏幕不一致——表现是模型像没听见上一句。
  */
-
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { calculateFluencyScore } from '@/lib/scene-learning/scoring'
-import type { QAPair, QAResponse } from '@/types'
-import type { QAPairResult, QAPairResultStatus } from '@/lib/scene-learning/scoring'
-
-// ============================================================
-// 类型定义
-// ============================================================
 
 interface AIDialogueStageProps {
   subSceneId: string
-  /** 从父组件传入，避免重复请求 */
+  sceneName: string
+  /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
+  sceneId?: string
   qaPairs: QAPair[]
-  /** 进入下一阶段的回调，携带流畅度得分、未通过 id 列表、对话历史 */
-  onProceed: (
-    fluencyScore: number,
-    failedQaIds: string[],
-    dialogueHistory: { qaId: string; userText: string; passed: boolean }[]
-  ) => void
+  onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
 }
 
-/** 对话气泡消息 */
-interface ChatMessage {
-  id: string
-  role: 'ai' | 'user'
-  text: string
-  /** 是否为超时提示语 */
-  isHint?: boolean
-}
+/** 流失败时 AI 这一方的兜底台词：宁可承认没听清，也不假装听懂了继续推进。 */
+const FALLBACK_LINE = 'Sorry, could you say that again?'
 
-/** 当前录音/识别状态 */
-type RecordingState = 'idle' | 'recording' | 'recognizing' | 'error'
 
-/** 回答不匹配时的确认弹窗数据 */
-interface RetryPrompt {
-  /** AI 提示文案 */
-  hint: string
-  /** 判断理由 */
-  reason?: string
-  /** 需要撤销的用户消息 id */
-  userMsgId: string
-}
-
-// ============================================================
-// 工具函数
-// ============================================================
-
-/** 生成唯一消息 id */
-function genId() {
-  return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
-}
-
-/** 检查 Web Speech API 是否可用 */
-function isSpeechRecognitionAvailable(): boolean {
-  if (typeof window === 'undefined') return false
-  return !!(
-    (window as unknown as Record<string, unknown>).SpeechRecognition ||
-    (window as unknown as Record<string, unknown>).webkitSpeechRecognition
-  )
-}
-
-// ============================================================
-// 子组件：AI 输入中指示器
-// ============================================================
-
-function TypingIndicator() {
+/** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
+function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, undoTargetTurn, onUndo }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void; undoAvailability?: import('@/lib/chat/undo-turn').UndoAvailability; /** 摘要卡上只能撤最后一轮：这里没有「点哪条气泡」的信号。 */ undoTargetTurn?: number; onUndo?: (targetTurn?: number) => void }) {
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex items-start gap-3"
-    >
-      {/* AI 头像 */}
-      <div className="w-9 h-9 rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] flex items-center justify-center shrink-0 text-white text-xs font-bold shadow-sm">
-        AI
-      </div>
-      {/* 输入中气泡 */}
-      <div className="max-w-[75%]">
-        <div className="text-[10px] text-gray-500 mb-1.5">AI 助手</div>
-        <div className="bg-[#EEF2FF] rounded-2xl rounded-tl-none px-4 py-3 shadow-md border border-gray-100">
-          <div className="flex items-center space-x-2">
-            <div className="animate-bounce">
-              <div className="w-1.5 h-1.5 bg-[#4F7CF0] rounded-full"></div>
-            </div>
-            <div className="animate-bounce" style={{ animationDelay: '0.1s' }}>
-              <div className="w-1.5 h-1.5 bg-[#4F7CF0] rounded-full"></div>
-            </div>
-            <div className="animate-bounce" style={{ animationDelay: '0.2s' }}>
-              <div className="w-1.5 h-1.5 bg-[#4F7CF0] rounded-full"></div>
-            </div>
-            <span className="text-xs text-[#4F7CF0] ml-1">AI 正在输入...</span>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  )
-}
-
-// ============================================================
-// 子组件：单条气泡消息
-// ============================================================
-
-interface MessageBubbleProps {
-  message: ChatMessage
-}
-
-function MessageBubble({ message }: MessageBubbleProps) {
-  const isAI = message.role === 'ai'
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className={`flex items-start gap-3 ${isAI ? '' : 'flex-row-reverse'}`}
-    >
-      {/* 头像 */}
-      {isAI ? (
-        <div className="w-9 h-9 rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] flex items-center justify-center shrink-0 text-white text-xs font-bold shadow-sm">
-          AI
-        </div>
-      ) : (
-        <div className="w-9 h-9 rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] flex items-center justify-center shrink-0 text-white text-xs font-bold shadow-sm">
-          我
-        </div>
-      )}
-
-      {/* 气泡容器 */}
-      <div className="max-w-[75%]">
-        {/* 角色标签 */}
-        <div className={`text-[10px] mb-1.5 ${isAI ? 'text-gray-500' : 'text-right text-gray-500'}`}>
-          {isAI ? 'AI 助手' : '我'}
-        </div>
-        
-        {/* 气泡 */}
-        <div
-          className={`px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md ${
-            isAI
-              ? message.isHint
-                ? 'bg-[#FFF8EE] border border-[#F59E0B]/20 text-[#92400E] rounded-tl-none'
-                : 'bg-white border border-gray-100 text-[#1F2937] rounded-tl-none'
-              : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-tr-none'
-          }`}
-        >
-          {message.isHint && (
-            <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>
-          )}
-          <div className="leading-relaxed">{message.text}</div>
-        </div>
-      </div>
-    </motion.div>
-  )
-}
-
-// ============================================================
-// 子组件：录音波形动画
-// ============================================================
-
-function WaveformAnimation() {
-  return (
-    <div className="flex items-center gap-0.5 h-5">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <motion.div
-          key={i}
-          className="w-1 rounded-full bg-white"
-          animate={{ height: ['4px', '16px', '4px'] }}
-          transition={{
-            duration: 0.6,
-            repeat: Infinity,
-            delay: i * 0.1,
-            ease: 'easeInOut',
-          }}
-        />
-      ))}
-    </div>
-  )
-}
-
-// ============================================================
-// 子组件：对话完成卡片（Fluency_Score 展示）
-// ============================================================
-
-interface DialogueSummaryProps {
-  fluencyScore: number
-  results: QAPairResult[]
-  qaPairs: QAPair[]
-  onProceed: () => void
-}
-
-function DialogueSummary({ fluencyScore, results, qaPairs, onProceed }: DialogueSummaryProps) {
-  /** 状态对应的中文标签和颜色 */
-  const statusConfig: Record<QAPairResultStatus, { label: string; color: string }> = {
-    fluent: { label: '流畅通过', color: 'text-green-600 bg-green-50' },
-    prompted: { label: '提示后通过', color: 'text-amber-600 bg-amber-50' },
-    failed: { label: '未通过', color: 'text-red-500 bg-red-50' },
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="mx-4 my-4 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden"
-    >
-      {/* 得分头部 */}
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-4 my-4 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
       <div className="bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] px-5 py-5 text-center">
-        <p className="text-white/80 text-sm mb-1">对话完成！流畅度得分</p>
-        <div className="text-5xl font-bold text-white mb-1">{fluencyScore}</div>
+        <p className="text-white/85 text-sm mb-1">对话完成！本次表现分</p>
+        <div className="text-5xl font-bold text-white mb-1">{summaryText.performanceScore}</div>
         <p className="text-white/70 text-xs">/ 100</p>
       </div>
-
-      {/* 各 QA_Pair 状态列表 */}
-      <div className="px-4 py-3 space-y-2">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">各环节表现</p>
-        {results.map((result) => {
-          const qa = qaPairs.find((q) => q.id === result.qaId)
-          const cfg = statusConfig[result.status]
-          return (
-            <div key={result.qaId} className="flex items-center justify-between gap-2">
-              <p className="text-sm text-gray-700 flex-1 truncate">
-                {qa?.speakerText ?? result.qaId}
-              </p>
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${cfg.color}`}>
-                {cfg.label}
-              </span>
-            </div>
-          )
-        })}
-        {results.length === 0 && (
-          <p className="text-sm text-gray-400 text-center py-2">无需说话的环节</p>
-        )}
+      <div className="px-4 py-4 space-y-2">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-gray-600">🎯 一次通过率</span>
+          <span className="font-semibold text-green-600">{summaryText.onePassRate}%</span>
+        </div>
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-gray-600">💡 提示后通过</span>
+          <span className="font-semibold text-amber-600">{summaryText.promptedRate}%</span>
+        </div>
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-gray-600">🔁 未通过</span>
+          <span className="font-semibold text-red-500">{summaryText.failedRate}%</span>
+        </div>
+        <p className="text-[11px] text-gray-400 text-center pt-1">{coverage}</p>
+        <p className="text-[10px] text-gray-400 text-center">发音质量在「单句分析」里逐句查看</p>
       </div>
-
-      {/* 操作按钮 */}
       <div className="px-4 pb-4">
-        <button
-          type="button"
-          onClick={onProceed}
-          className="w-full py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors"
-        >
+        <button type="button" onClick={onProceed} className="w-full py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors">
           查看详细反馈
         </button>
+        {onUndo && undoAvailability && (
+          <div className="mt-3 flex justify-center">
+            <UndoLastTurnControl
+              availability={undoAvailability}
+              targetTurn={undoTargetTurn}
+              removingTurns={1}
+              onConfirm={onUndo}
+              variant="summary"
+            />
+          </div>
+        )}
       </div>
     </motion.div>
   )
 }
 
-// ============================================================
-// 主组件：AIDialogueStage
-// ============================================================
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed }: AIDialogueStageProps) {
+  const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
+  const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
+  /**
+   * 喂给意图分析的交际目标：用 rubric 里真实的学习者目标拼，而不是上面那句展示文案。
+   *
+   * sceneGoal 是页面标题语（「顺利完成「X」场景的交际任务」），不含任何具体目标信息；
+   * 把它当 dialogueGoal 传下去，prompt 里「建议要符合…交际目的」这一条就退化成空话。
+   * rubric[].goal 由 buildRubric 从 usageNote / 期望表达推出来（dialogue.ts:28-58），
+   * 才是「这一轮要办成什么事」。取不到就不传，让 prompt 的身份兜底生效。
+   */
+  const intentDialogueGoal = useMemo(() => {
+    const goals = Array.from(new Set(rubric.map((item) => item.goal).filter((g): g is string => !!g)))
+    return goals.length > 0 ? goals.slice(0, 3).join('；') : undefined
+  }, [rubric])
 
-export default function AIDialogueStage({
-  subSceneId,
-  qaPairs,
-  onProceed,
-}: AIDialogueStageProps) {
-  // ---- 对话消息列表 ----
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  // ---- AI 正在输入中 ----
-  const [isAITyping, setIsAITyping] = useState(false)
-  // ---- 当前 QA_Pair 索引（0-based） ----
-  const [currentQaIndex, setCurrentQaIndex] = useState(0)
-  // ---- 录音/识别状态 ----
-  const [recordingState, setRecordingState] = useState<RecordingState>('idle')
-  // ---- 是否降级为文字输入 ----
-  const [useFallbackInput, setUseFallbackInput] = useState(false)
-  // ---- 文字输入框内容 ----
-  const [textInput, setTextInput] = useState('')
-  // ---- 对话是否已完成 ----
-  const [isComplete, setIsComplete] = useState(false)
-  // ---- QA_Pair 回应结果列表 ----
-  const [qaResults, setQaResults] = useState<QAPairResult[]>([])
-  // ---- 每个 QA_Pair 对应的用户输入文本（用于 ReviewStage） ----
-  const userTextMapRef = useRef<Map<string, string>>(new Map())
-  // ---- 当前 QA_Pair 是否已收到提示（用于判断 prompted 状态） ----
-  const [currentQaHinted, setCurrentQaHinted] = useState(false)
-  // ---- Fluency_Score ----
-  const [fluencyScore, setFluencyScore] = useState(0)
-  // ---- 回答不匹配时的确认弹窗 ----
-  const [retryPrompt, setRetryPrompt] = useState<RetryPrompt | null>(null)
+  /**
+   * 消息唯一真源（L0 会话内核）。对话历史、渲染、分析、报告全部从它派生。
+   *
+   * 与自主练习共用同一套写入协议（appendUser/appendAssistant/patch/removeFromTurn），
+   * 但消息形状直接是 UiMessage——本页不再需要 content ↔ text 的转换，也不需要
+   * 自己维护 messagesRef：store 的读写都是同步的，读侧永远拿到最新快照。
+   */
+  const [session] = useState(() => createMessageSessionStore<UiMessage>())
+  const conversation = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const messages = conversation.messages
+  /**
+   * 覆盖账本是唯一真源：coverage/turnCount/isComplete 全部从记录重放，
+   * 页面不再保留 coverageRef / wasHintedRef / userTextByQaRef 四份缓存。
+   */
+  const ledger = useCoverageLedger()
+  const coverageDerived = ledger.derived
+  const coverage = coverageDerived
+  const isComplete = coverageDerived.isComplete
+  /**
+   * 协议轮次：只计 success 的账本记录数，发给服务端当 turnCount。
+   *
+   * **它不是界面坐标**。界面上的「第几轮」是「第几条 user 消息」（含失败/中止轮），
+   * 见下面的 userTurnCount。两者只在「一轮都没失败」时相等——混用会让撤销从
+   * 更早一轮开始删（失败轮把坐标顶偏），而确认层预览的却是最后一句。
+   */
+  const turnCount = coverageDerived.turnCount
+  /**
+   * 撤销成功 Toast：快照 + 5 秒寿命都收在 L1（useUndoToast）。
+   * 它身上挂着会发请求的动作，所以不能像普通提示那样常驻——见 PRD §6.4。
+   */
+  const undoToast = useUndoToast()
+  const [prefill, setPrefill] = useState<InputPrefill | undefined>()
+  const prefillTokenRef = useRef(0)
+  /**
+   * 当前输入形态：'voice' = 按住说话，'text' = 键盘输入。
+   *
+   * 真源在这一页（与练习页同一口径：页面持有 inputMode，AudioInputBar 上报切换），
+   * 因为撤销要不要回填原话取决于它——语音模式下把文本塞进一个没显示的输入框，
+   * 用户既看不见，下次开口也会被识别结果覆盖。
+   */
+  const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice')
+  const inputModeRef = useRef(inputMode)
+  inputModeRef.current = inputMode
+  /** 已点「查看详细反馈」：入口不再渲染，撤销必须拒绝。 */
+  const reportLockedRef = useRef(false)
+  const [isProcessing, setIsProcessing] = useState(false)
 
-  // ---- Refs ----
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const recognitionRef = useRef<SpeechRecognition | null>(null)
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const conversationHistoryRef = useRef<{ role: 'ai' | 'user'; text: string }[]>([])
-  const currentQaHintedRef = useRef(false)
-  const currentQaIndexRef = useRef(0)
-  const isProcessingRef = useRef(false) // 防止重复提交
+  /**
+   * 语音轮次机制收在 useVoiceTurn（与自主练习同一份实现）。
+   * 本页只声明差异：按消息 id 归档——识别回调先给音频、后给定稿文本，
+   * 音频先挂 pending，定稿时 bindPending 钉到新建的那条消息 id 上。
+   * 按文本归档会让同一句话重说两遍时两遍录音互相覆盖。
+   */
+  const {
+    voice,
+    isRecording,
+    isRecognizing,
+    interimTranscript,
+    interimConfirmedChars,
+    startRecording: startVoiceRecording,
+    stopRecording: stopVoiceRecording,
+    audioLevel,
+  } = useVoiceTurn({
+    lang: 'en-US',
+    captureKey: 'pending',
+    // 定稿文本交给同一个 handleUserSubmit（文字输入也走它），语义不外扩。
+    onTurn: (text) => { handleUserSubmitRef.current(text) },
+    onError: (error) => { console.log('[AIDialogueStage] 语音识别错误:', error) },
+    // 发音评估统一走 analyzeCompletedTurn 的 getPronunciation：话音落地后再算，
+    // 与识别共用一次采集，避免同一段音频被送两次。
+    enablePronunciationAssessment: false,
+  })
 
-  // ---- 同步 ref 与 state ----
-  useEffect(() => {
-    currentQaHintedRef.current = currentQaHinted
-  }, [currentQaHinted])
+  const isProcessingRef = useRef(false)
 
-  useEffect(() => {
-    currentQaIndexRef.current = currentQaIndex
-  }, [currentQaIndex])
+  /** 本轮流式现场：请求体与 done 解释器每轮才存在，Hook 侧只放稳定委托者。 */
+  const turnRef = useRef<ReturnType<typeof goalDialogueTransport> | null>(null)
+  const doneRef = useRef<GoalDialogueDone | null>(null)
+  /** 本轮正在上屏的 assistant 消息 id（打字机与分段音频都写它）。 */
+  const streamTargetRef = useRef<string | null>(null)
+  /** 朗读归属身份：流式朗读期间界面据此显示「这条在播」，与重听按钮共用同一个 id。 */
+  const narrationOwnerRef = useRef<string>('opening')
 
-  // ---- 自动滚动到底部 ----
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [])
+  // 能力层：自动朗读 + 发音评估 + 分段播放（与自主练习共用同一实现）
+  const { assess: _assess, speak, startStreaming, playSequence, stop: stopSpeech, playingId, loadingId } = useVoicePractice()
 
-  useEffect(() => {
-    scrollToBottom()
-  }, [messages, isAITyping, scrollToBottom])
+  // 卸载时停掉朗读队列；在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller）。
+  useEffect(() => () => { stopSpeech() }, [stopSpeech])
 
-  // ---- 添加消息到列表 ----
-  const addMessage = useCallback((role: 'ai' | 'user', text: string, isHint = false) => {
-    const msg: ChatMessage = { id: genId(), role, text, isHint }
-    setMessages((prev) => [...prev, msg])
-    conversationHistoryRef.current.push({ role, text })
-    return msg
-  }, [])
+  const patchMessage = useCallback((id: string, patch: Partial<UiMessage>) => {
+    session.patch(id, patch)
+  }, [session])
 
-  // ---- 清除超时计时器 ----
-  const clearTimeoutTimer = useCallback(() => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current)
-      timeoutRef.current = null
+  /** 发音评估的对齐目标：已覆盖功能点的参考表达；一个都没覆盖时用全部，避免无参考可比。 */
+  const collectTargets = useCallback((coveredIds: string[]): string[] => {
+    const targets: string[] = []
+    for (const item of rubric) {
+      if (coveredIds.includes(item.id)) targets.push(...item.referenceExpressions)
     }
-  }, [])
+    if (targets.length === 0) for (const item of rubric) targets.push(...item.referenceExpressions)
+    return targets.slice(0, 12)
+  }, [rubric])
 
-  // ---- 调用 AI 对话 API ----
-  const callAIDialogue = useCallback(
-    async (userMessage: string) => {
-      if (isProcessingRef.current) return
-      isProcessingRef.current = true
-      clearTimeoutTimer()
+  /**
+   * 单句分析：机制在 useTurnAnalysis，这里只提供三件本页才知道的事——
+   * 读哪份消息、结论写回哪里、以及这条发言的音频怎么取。
+   */
+  /**
+   * UiMessage → 分析视图的唯一映射。
+   *
+   * 不做两处：自动分析与点击分析读的必须是同一份字段口径，
+   * 否则「漏传 recordingUrl」这类缺陷只会在其中一条路径上出现。
+   */
+  const toAnalysisViews = useCallback((list: UiMessage[]) =>
+    list.map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+      pronunciationAssessment: m.pronunciationAssessment,
+      recordingUrl: m.recordingUrl,
+      utteranceAnalysis: m.utteranceAnalysis,
+    })), [])
 
-      try {
-        setIsAITyping(true)
-
-        const body = {
-          userMessage,
-          currentQaIndex: currentQaIndexRef.current,
-          conversationHistory: conversationHistoryRef.current,
-        }
-
-        const res = await fetch(`/api/sub-scenes/${subSceneId}/ai-dialogue`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        })
-
-        if (!res.ok) throw new Error('API 请求失败')
-
-        const data = await res.json()
-        const { pass, nextQaIndex, aiMessage, isComplete: done, hint, reason } = data
-
-        // 记录当前 QA_Pair 的回应状态（仅在通过时记录）
-        const currentQa = qaPairs[currentQaIndexRef.current]
-        if (pass && currentQa && currentQa.qaType === 'must_speak') {
-          const status: QAPairResultStatus = currentQaHintedRef.current ? 'prompted' : 'fluent'
-          userTextMapRef.current.set(currentQa.id, userMessage)
-          setQaResults((prev) => {
-            const exists = prev.find((r) => r.qaId === currentQa.id)
-            if (exists) return prev
-            return [...prev, { qaId: currentQa.id, status }]
-          })
-        }
-
-        // 通过后重置提示状态
-        if (pass) {
-          setCurrentQaHinted(false)
-          currentQaHintedRef.current = false
-        }
-
-        setIsAITyping(false)
-
-        // pass: false 时，弹出确认弹窗，等用户确认后撤销消息并重新输入
-        if (!pass) {
-          // 使用大模型返回的具体提示信息，或默认提示
-          const hintText = hint || '回答与场景不符，请重新尝试'
-          // 找到刚才加入的用户消息 id（消息列表最后一条）
-          setMessages((prev) => {
-            const lastUserMsg = [...prev].reverse().find((m) => m.role === 'user')
-            if (lastUserMsg) {
-              setRetryPrompt({ hint: hintText, reason, userMsgId: lastUserMsg.id })
-            }
-            return prev
-          })
-          return
-        }
-
-        if (done) {
-          setIsComplete(true)
-          setCurrentQaIndex(nextQaIndex)
-          currentQaIndexRef.current = nextQaIndex
-          return
-        }
-
-        // 推进到下一个 QA_Pair
-        setCurrentQaIndex(nextQaIndex)
-        currentQaIndexRef.current = nextQaIndex
-
-        // AI 发送下一条消息
-        if (aiMessage) {
-          addMessage('ai', aiMessage)
-        }
-      } catch {
-        setIsAITyping(false)
-        // API 失败时降级为文字输入
-        setUseFallbackInput(true)
-      } finally {
-        isProcessingRef.current = false
-      }
+  const turnAnalysis = useTurnAnalysis({
+    // 子场景链路没有角色字段，语境只有场景名；传 undefined 会让「更地道说法」
+    // 退回通用口语口径，语域建议随之失准（与弹层调用处同一口径）。
+    context: { sceneContext: sceneName },
+    getMessages: () => toAnalysisViews(session.snapshot().messages),
+    patchMessage,
+    getPronunciation: async (message) => {
+      // 取用即删由 useVoiceTurn 保证：同一句只评估一次，重听不会再发一次请求。
+      const result = await voice.assessOnce(message.id, {
+        transcript: message.text,
+        references: collectTargets([
+          ...ledger.reader.derived.once,
+          ...ledger.reader.derived.afterHint,
+        ]),
+      })
+      if (!result) return null
+      // 录音地址先落到消息上：文本分析失败时「听自己」也要能用。
+      patchMessage(message.id, { recordingUrl: result.recordingUrl })
+      return { pronunciation: result.pronunciation, recordingUrl: result.recordingUrl }
     },
-    [subSceneId, qaPairs, addMessage, clearTimeoutTimer]
-  )
+  })
 
-  // ---- 超时提示逻辑（5秒无输入，AI 发送提示语） ----
-  const startTimeoutTimer = useCallback(() => {
-    clearTimeoutTimer()
-    timeoutRef.current = setTimeout(async () => {
-      // 标记当前 QA_Pair 已收到提示
-      setCurrentQaHinted(true)
-      currentQaHintedRef.current = true
+  /**
+   * 一轮流式对话。
+   *
+   * 朗读流水线交给 Hook 创建，是为了真正接住分段音频：分段只在合成侧产生，
+   * 事后去收集会按合成完成顺序排列（并发 3），重听时语序就乱了。
+   */
+  const streamTurn = useChatStreamTurn<GoalDialogueDone>({
+    request: (signal) => {
+      const transport = turnRef.current
+      if (!transport) return Promise.reject(new Error('本轮请求已失效'))
+      return transport.request(signal)
+    },
+    createNarration: (onText, onSegments) =>
+      startStreaming(onText, { onSegments, owner: narrationOwnerRef.current }),
+    onText: (fullText) => {
+      const id = streamTargetRef.current
+      if (id) patchMessage(id, { text: fullText })
+    },
+    onSegments: (urls) => {
+      const id = streamTargetRef.current
+      if (id) patchMessage(id, { audioUrls: [...urls] })
+    },
+    parseDone: (data) => {
+      // 覆盖依据（newCoverage）不在 TurnResult 里：它是本页的业务判定输入，
+      // 由这里收住原始 done，再把协议字段交给适配器搬运。
+      doneRef.current = data
+      const transport = turnRef.current
+      if (!transport) throw new Error('本轮请求已失效')
+      return transport.parseDone(data)
+    },
+  })
 
-      // 通过 API 获取提示语（传入特殊标记）
-      try {
-        setIsAITyping(true)
-        const body = {
-          userMessage: '__timeout_hint__',
-          currentQaIndex: currentQaIndexRef.current,
-          conversationHistory: conversationHistoryRef.current,
+  const generating = isProcessing || streamTurn.isStreaming
+
+  /**
+   * 消息动作控制器：翻译 / 💡 意图 / 句子分析 / 听录音的界面态与竞态守卫统一在这里。
+   * 本页只声明差异：流式中的那条与开场白不给 💡；分析结论沿用 hasUsableAnalysis
+   * 口径（evaluated === false 的空壳必须显示"可重试"）。
+   */
+  const actions = useMessageActions({
+    messages,
+    intentContext: { sceneContext: sceneName },
+    intentGoal: intentDialogueGoal,
+    intentEnabled: (message) =>
+      !(streamTurn.isStreaming && message.id === streamTargetRef.current) &&
+      message.id !== openingIdRef.current,
+    onRequestAnalysis: (id) => turnAnalysis.analyze(id),
+    analysisUsable: hasUsableAnalysis,
+  })
+
+  /**
+   * 跑一轮：组装请求 → 插占位 → 流式上屏 → 记账。
+   *
+   * history 由调用方在「收录这条发言之前」取下：当前这句已经由 userMessage 单独传给服务端，
+   * 再放进历史等于把同一句话喂两遍。
+   */
+  /**
+   * 一轮结束后触发单句分析。成功与降级（流失败）两条路径共用。
+   *
+   * 难点不在「什么时候分析」，而在「分析失败之后怎么办」：
+   *   · analysis === null —— 请求/解析没拿到东西（网络、超时、异常），静默重试一次；
+   *   · evaluated === false —— 模型已经返回但没给出判定，同一提示词再问大概率
+   *     还是 false，只标记失败、把决定权交给用户（多问一次就是多付一次钱）。
+   * 两种都必须在界面上体现为「分析失败，重试」，否则气泡停在 '?'，
+   * 看起来像根本没自动分析。
+   *
+   * 降级轮也必须分析：用户这句话是否地道，与对方有没有接住无关；
+   * 而且 fallback 台词本身就是「对方没听懂」这个语用事实的证据。
+   *
+   * 快照仍显式带上这条 AI 回复的最终文本：会话内核虽然同步提交，但「分析看哪段
+   * aiResponse」是分析层的语义，不该依赖消息在何时被 patch 进去。显式覆盖后，
+   * 无论调用顺序怎么变，证据都是这一段最终台词。
+   *
+   * 自动重试全局只保留一个（单个 retryTimerRef）：后一条失败会取消前一条的
+   * 待执行重试。前一条仍显示「分析失败，重试」、可手动触发，所以不阻断。
+   */
+  const analyzeTurn = useCallback((messageId: string, outcome: TurnRunOutcome) => {
+    // assistant 文本按 outcome.assistantText 覆盖/追加，禁止回读消息数组猜——
+    // 分析证据必须就是这一轮的最终台词。
+    const snapshot = withAssistantText(
+      toAnalysisViews(session.snapshot().messages),
+      outcome.assistantMessageId,
+      outcome.assistantText,
+    )
+    void turnAnalysis
+      .analyzeWithRetry(messageId, { retries: 1, delayMs: 1000, messages: snapshot })
+      .then((analysis) => {
+        if (turnAnalysis.isDead(messageId)) return
+        if (hasUsableAnalysis(analysis)) {
+          actions.clearAnalysisFailure(messageId)
+          return
         }
-        const res = await fetch(`/api/sub-scenes/${subSceneId}/ai-dialogue`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        })
-        setIsAITyping(false)
+        if (!session.snapshot().messages.some((m) => m.id === messageId)) return
+        actions.markAnalysisFailed(messageId)
+      })
+      .catch((err) => {
+        console.error('[AIDialogueStage] 分析触发失败:', err)
+        if (turnAnalysis.isDead(messageId)) return
+        if (!session.snapshot().messages.some((m) => m.id === messageId)) return
+        actions.markAnalysisFailed(messageId)
+      })
+  }, [turnAnalysis, toAnalysisViews, actions.clearAnalysisFailure, actions.markAnalysisFailed])
 
-        if (res.ok) {
-          const data = await res.json()
-          if (data.aiMessage) {
-            addMessage('ai', data.aiMessage, true)
+  const runTurn = useCallback(async (
+    userMessage: UiMessage,
+    history: Array<{ role: 'assistant' | 'user'; text: string }>,
+  ): Promise<TurnRunOutcome> => {
+    // 同步读账本，不用渲染闭包里的旧派生值。
+    const before = ledger.reader.derived
+    turnRef.current = goalDialogueTransport({
+      subSceneId,
+      userMessage: userMessage.text,
+      history,
+      sceneGoal,
+      rubric,
+      coveredQaIds: Array.from(new Set([...before.once, ...before.afterHint])),
+      turnCount: before.turnCount,
+      maxTurns: DEFAULT_MAX_TURNS,
+    })
+    doneRef.current = null
+
+    const aiId = newMessageId()
+    narrationOwnerRef.current = aiId
+    streamTargetRef.current = aiId
+    // 打字机容器：先插一条空 AI 消息，delta 逐字填。空文本时 L2 不画气泡，
+    // 由消息区的打字指示表达「正在写」——两者同时出现就是屏幕上两个对话框。
+    session.appendAssistant({ id: aiId, text: '', streaming: true })
+
+    let result: TurnResult | null = null
+    try {
+      result = await streamTurn.run()
+    } catch (err) {
+      console.error('[AIDialogueStage] 本轮失败:', err)
+      // 修正这条占位，而不是再插一条：历史里留一条空 AI 台词会污染下一轮上下文。
+      patchMessage(aiId, { text: FALLBACK_LINE, tone: 'hint', streaming: false })
+      return {
+        status: 'failed',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        assistantText: FALLBACK_LINE,
+        coverageDraft: {
+          outcome: 'failed',
+          userMessageId: userMessage.id,
+          assistantMessageId: aiId,
+          wasHintedAfter: true,
+          failure: 'transport',
+        },
+      }
+    }
+    // 被中止（切页 / 新一轮抢占）：这一轮没有结论，不分析，但账本仍要记录。
+    if (!result) {
+      return {
+        status: 'aborted',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        assistantText: '',
+        coverageDraft: {
+          outcome: 'aborted',
+          userMessageId: userMessage.id,
+          assistantMessageId: aiId,
+          wasHintedAfter: before.wasHinted,
+          failure: 'aborted',
+        },
+      }
+    }
+
+    patchMessage(aiId, { text: result.text, streaming: false })
+
+    // 断言而不是直接读：同一个函数里上面刚把 current 赋成 null，TypeScript 会沿着赋值
+    // 把 current 收窄成 null。这里表达的是「流已经拿到 done，值由 parseDone 写入」。
+    const done = doneRef.current as GoalDialogueDone | null
+    // 覆盖清单以服务端核验过的为准：它已经逐字核对过证据，本地不再二次判定。
+    const coveredIds = done?.coveredQaIds ?? result.coverage ?? []
+    const newlyCovered = coveredIds.filter(
+      (id) => !before.once.has(id) && !before.afterHint.has(id),
+    )
+    const marks: Record<string, CoverageMark> = {}
+    const evidence: Record<string, { evidence: string; turn: number }> = {}
+    const userTextByQa: Record<string, string> = {}
+    for (const id of newlyCovered) {
+      marks[id] = before.wasHinted ? 'prompted' : 'fluent'
+      userTextByQa[id] = userMessage.text
+    }
+    for (const c of done?.newCoverage ?? []) {
+      evidence[c.qaId] = { evidence: c.evidence, turn: c.turn }
+    }
+
+    return {
+      status: 'ok',
+      userMessageId: userMessage.id,
+      assistantMessageId: aiId,
+      result,
+      assistantText: result.text,
+      coverageDraft: {
+        outcome: 'success',
+        userMessageId: userMessage.id,
+        assistantMessageId: aiId,
+        coveredQaIds: newlyCovered,
+        marks,
+        evidence,
+        userTextByQa,
+        completeAfter: result.complete,
+        // 这一轮有进展就清掉提示态，否则保留。
+        wasHintedAfter: !(newlyCovered.length > 0 || result.evaluation?.passed === true),
+      },
+    }
+  }, [subSceneId, sceneGoal, rubric, ledger, patchMessage, streamTurn])
+
+  const handleUserSubmit = useCallback(async (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed || isProcessingRef.current) return
+    if (isComplete) return
+
+    // 正常提交意味着「刚撤销的那条路」已结束：提示作废，免得它跨轮次还挂着。
+    undoToast.clear()
+    // 历史直接沿用消息自己的 role：界面只有一套角色词汇，
+    // 转成协议要的 'ai' 是适配器的职责（见 goalDialogueTransport）。
+    const history = session.snapshot().messages.map((m) => ({
+      role: m.role,
+      text: m.text,
+    }))
+    const userMessage: UiMessage = {
+      id: newMessageId(),
+      role: 'user',
+      text: trimmed,
+      timestamp: Date.now(),
+    }
+    // 音频归属：识别回调先给音频、后给定稿文本，这里把它钉到即将创建的消息 id 上。
+    // 没有采集到（文字输入）时 bindPending 直接返回 null，不影响对话。
+    voice.captured.bindPending(userMessage.id)
+    session.appendUser(userMessage)
+
+    // 同步单飞：双击第二次在 append 之前返回。
+    isProcessingRef.current = true
+    setIsProcessing(true)
+    try {
+      const outcome = await runTurn(userMessage, history)
+      if (outcome.coverageDraft) {
+        if (outcome.status === 'aborted') {
+          if (session.snapshot().messages.some((m) => m.id === userMessage.id)) {
+            ledger.commitTurn(outcome.coverageDraft)
           }
         } else {
-          // API 失败时使用默认提示语
-          addMessage('ai', 'Take your time, what would you say here?', true)
+          ledger.commitTurn(outcome.coverageDraft)
         }
-      } catch {
-        setIsAITyping(false)
-        addMessage('ai', 'Take your time, what would you say here?', true)
       }
-
-      // 提示后再次启动计时器
-      startTimeoutTimer()
-    }, 5000)
-  }, [subSceneId, addMessage, clearTimeoutTimer])
-
-  // ---- 处理用户提交（文字或语音识别结果） ----
-  const handleUserSubmit = useCallback(
-    (text: string) => {
-      const trimmed = text.trim()
-      if (!trimmed || isProcessingRef.current) return
-
-      clearTimeoutTimer()
-      addMessage('user', trimmed)
-      setTextInput('')
-      callAIDialogue(trimmed)
-    },
-    [addMessage, callAIDialogue, clearTimeoutTimer]
-  )
-
-  // ---- 初始化：AI 发送第一条消息 ----
-  useEffect(() => {
-    if (qaPairs.length === 0) return
-
-    const firstQa = qaPairs[0]
-    // 稍作延迟，让组件渲染完成后再显示消息
-    const timer = setTimeout(() => {
-      addMessage('ai', firstQa.speakerText)
-      // 不自动启动超时计时器，等用户开始录音后再启动
-      // startTimeoutTimer()
-    }, 500)
-
-    return () => {
-      clearTimeout(timer)
-      clearTimeoutTimer()
+      // 成功与失败都要分析：失败轮的兜底台词也要有单句反馈（M1）。
+      analyzeTurn(userMessage.id, outcome)
+    } catch (err) {
+      console.error('[AIDialogueStage] 提交失败:', err)
+    } finally {
+      isProcessingRef.current = false
+      setIsProcessing(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []) // 仅在挂载时执行一次
-
-  // ---- 对话完成时计算 Fluency_Score，并补记未通过的 QA_Pair ----
-  useEffect(() => {
-    if (!isComplete) return
-
-    // 补记没有通过记录的 must_speak QA_Pair 为 failed
-    const mustSpeakQas = qaPairs.filter((q) => q.qaType === 'must_speak')
-    setQaResults((prev) => {
-      const extra = mustSpeakQas
-        .filter((q) => !prev.find((r) => r.qaId === q.id))
-        .map((q) => ({ qaId: q.id, status: 'failed' as QAPairResultStatus }))
-      return extra.length > 0 ? [...prev, ...extra] : prev
-    })
-
-    const mustSpeakCount = mustSpeakQas.length
-    const score = calculateFluencyScore(qaResults, mustSpeakCount)
-    setFluencyScore(score)
-  }, [isComplete, qaResults, qaPairs])
-
-  // ---- 组件卸载时清理超时计时器 ----
-  useEffect(() => {
-    return () => {
-      clearTimeoutTimer()
-    }
-  }, [clearTimeoutTimer])
-
-  // ---- 语音识别相关 refs ----
-  const finalTranscriptRef = useRef('')
-  const interimTranscriptRef = useRef('')
-  const silenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  }, [analyzeTurn, isComplete, ledger, runTurn, undoToast])
+  /** 语音回调挂在 ref 上：hook 内部走 ref 调用，不必把 handler 放进依赖数组。 */
   const handleUserSubmitRef = useRef(handleUserSubmit)
   useEffect(() => { handleUserSubmitRef.current = handleUserSubmit }, [handleUserSubmit])
 
-  // ---- 初始化语音识别（一次性，参考 OpenTestDialog）----
-  useEffect(() => {
-    const SR = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition
-    if (!SR) {
-      setUseFallbackInput(true)
-      return
-    }
+  /**
+   * 每条用户轮次在数组中的序号（1 起）：撤销入口按轮次号定位，而不是按「是不是最后一条」。
+   * 用 useMemo 一次性算好，避免在 renderMessage 里为了一个下标反复扫数组。
+   */
+  const turnIndexOfUserMessage = useMemo(() => buildTurnIndex(messages), [messages])
+  /**
+   * 界面轮次坐标：用户一共开过几次口（含失败/中止轮）。
+   *
+   * 撤销入口的 targetTurn、确认层的 removingTurns、完成摘要卡的落点全部用它，
+   * 不能用 coverage.turnCount（那只数成功轮）。用错时最典型的症状是：
+   * 「第 2 轮失败、第 3 轮成功」→ 摘要卡的撤销会从第 1 轮开始删，两轮一起没。
+   */
+  const userTurnCount = turnIndexOfUserMessage.size
 
-    const rec = new SR() as SpeechRecognition
-    rec.lang = 'en-US'
-    rec.continuous = true
-    rec.interimResults = true
+  /**
+   * 账本与消息是否逐条对齐；不一致时 fail-closed。
+   *
+   * 用全量对齐（diagnoseCoverageLedger）而不是「只比最后一条」：支持任意轮次撤销后，
+   * 中间任何一轮都可能错位，只比末尾会让「中间少一条」看起来完全正常，然后点撤销静默无反应。
+   */
+  const ledgerInconsistent = useMemo(
+    () => ledger.alignmentError(messages.filter((m) => m.role === 'user')) !== null,
+    // 依赖 records 数组本身（只在 publish 时换引用）而不是 ledger 对象：
+    // useCoverageLedger 每次渲染都返回新字面量，依赖整个对象等于每帧重算一遍全量对齐。
+    [ledger.records, ledger.alignmentError, messages],
+  )
+  const undoStateRef = useRef({ undoing: false })
 
-    const clearSilence = () => {
-      if (silenceTimeoutRef.current) {
-        clearTimeout(silenceTimeoutRef.current)
-        silenceTimeoutRef.current = null
-      }
-    }
+  const buildUndoAvailability = (undoing: boolean) =>
+    resolveUndoAvailability({
+      loading: false,
+      hasUserTurn: messages.some((m) => m.role === 'user'),
+      generating,
+      recording: isRecording || isRecognizing,
+      callActive: false,
+      reportLocked: reportLockedRef.current,
+      undoing,
+      inconsistent: ledgerInconsistent,
+    })
 
-    const setSilenceTimeout = () => {
-      clearSilence()
-      silenceTimeoutRef.current = setTimeout(() => {
-        const transcript = (finalTranscriptRef.current || interimTranscriptRef.current).trim()
-        if (transcript) {
-          handleUserSubmitRef.current(transcript)
-        } else {
-          setRecordingState('idle')
-        }
-        try { rec.stop() } catch (_) {}
-      }, 800)
-    }
+  /**
+   * 撤销适配器：三阶段——prepare（只读校验）→ commit（先弹账本再删真源，
+   * 失败双向恢复）→ cleanup（每步独立容错）。prepare 不通过时零副作用。
+   */
+  const applyUndo = useCallback((target?: number): UndoSnapshot | null => {
+    const records = ledger.reader.records
+    // 缺省 = 撤销最后一轮；显式值 = 回到第 target 轮开始（target 及之后全部消失）。
+    const turnIndex = target ?? records.length
+    // 只有 splitAtTurn 一条路径：target 缺省时 turnIndex 就是末轮（records.length
+    // 与「第几条 user 消息」在这里同源，账本与消息逐条对齐由 alignmentError 兜底）。
+    // 留两条分支只会让「末轮」与「任意轮」两套语义慢慢分叉。
+    const split = splitAtTurn(session.snapshot().messages, turnIndex)
+    if (!split) return null
+    const targetRecord = records[turnIndex - 1]
+    if (!targetRecord || targetRecord.userMessageId !== split.turn.user.id) return null
 
-    rec.onresult = (event: SpeechRecognitionEvent) => {
-      let finalText = ''
-      let interimText = ''
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const t = event.results[i][0].transcript
-        if (event.results[i].isFinal) finalText += t
-        else interimText += t
-      }
-      if (finalText) finalTranscriptRef.current += finalText
-      if (interimText) interimTranscriptRef.current = interimText
-      // 每次有语音输入就重置 800ms 静音计时器
-      setSilenceTimeout()
-    }
+    const originalMessages = session.snapshot().messages
+    // 多轮截断一次性拿走所有记录：回滚只有「整体放回」这一种形态，
+    // 因为中间态（只恢复一部分）在任何调用方眼里都是「账本比消息多几条」。
+    const removedRecords = ledger.truncateTo(turnIndex)
+    if (!removedRecords || removedRecords.length === 0) return null
 
-    rec.onerror = (event: SpeechRecognitionErrorEvent) => {
-      clearSilence()
-      if (event.error === 'aborted') return
-      if (event.error === 'not-allowed' || event.error === 'audio-capture') {
-        setUseFallbackInput(true)
-        return
-      }
-      setRecordingState('idle')
-    }
+    // 消息回写与账本恢复必须同源：任一段抛错都要把账本放回去，否则屏幕是旧轮次、
+    // 账本是已删轮次，下一轮请求的覆盖证据就会比消息多几条（方案 13.2 C4）。
+    // 原子性本身在 L0（swapMessagesWithRollback），这里只提供写入口与两段日志。
+    const applied = swapMessagesWithRollback(
+      split.remaining,
+      originalMessages,
+      (next) => {
+        // 与账本同一次 commit：reset 内部一次 emit，界面不会看到「删了一半」的中间态。
+        session.reset({ messages: next as UiMessage[] })
+      },
+      () => ledger.restoreTruncated(removedRecords),
+      (stage, err) => {
+        console.error(
+          stage === 'apply'
+            ? '[AIDialogueStage] 撤销删除消息失败:'
+            : '[AIDialogueStage] 撤销回滚消息失败（已恢复账本）:',
+          err,
+        )
+      },
+    )
+    if (!applied) return null
 
-    rec.onend = () => {
-      clearSilence()
-      finalTranscriptRef.current = ''
-      interimTranscriptRef.current = ''
-      setRecordingState((prev) => (prev === 'recording' ? 'idle' : prev))
-    }
-
-    recognitionRef.current = rec
-
-    return () => {
-      clearSilence()
-      try { rec.abort() } catch (_) {}
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // ---- 开始录音（点击触发）----
-  const startRecording = useCallback(async () => {
-    if (isProcessingRef.current || isAITyping || !recognitionRef.current) return
-
+    const removedIds = split.removed.map((m) => m.id)
+    try { turnAnalysis.invalidate(removedIds) } catch (err) { console.warn('[undo] invalidate 失败:', err) }
+    try { actions.forget(removedIds) } catch (err) { console.warn('[undo] forget 失败:', err) }
+    try { stopSpeech() } catch (err) { console.warn('[undo] stopSpeech 失败:', err) }
     try {
-      // 重置转录内容
-      finalTranscriptRef.current = ''
-      interimTranscriptRef.current = ''
-      clearTimeoutTimer()
+      voice.captured.discardPending()
+      // 多轮撤销要逐轮丢：语音缓冲按 user 消息 id 归位，删几轮就清几个键。
+      for (const message of split.removed) {
+        if (message.role === 'user') voice.captured.discard(message.id)
+      }
+    } catch (err) { console.warn('[undo] discard 失败:', err) }
 
-      // 先请求麦克风权限
-      await navigator.mediaDevices.getUserMedia({ audio: true })
+    // 从这里开始真源已经改了（消息与账本都少一轮）。界面态清理即使抛错也不能
+    // 中断后续——一旦跳过 return，confirmUndo 会拿到 null 当作「没撤销」，
+    // 而实际已经删掉了一轮。所以整段包一层，失败只记日志。
+    try {
+      turnRef.current = null
+      doneRef.current = null
+      streamTargetRef.current = null
+      narrationOwnerRef.current = 'opening'
+      isProcessingRef.current = false
 
-      recognitionRef.current.start()
-      setRecordingState('recording')
-    } catch {
-      setUseFallbackInput(true)
-    }
-  }, [isAITyping, clearTimeoutTimer])
-
-  // ---- 停止录音（点击触发，手动停止）----
-  const stopRecording = useCallback(() => {
-    if (!recognitionRef.current) return
-
-    // 清除静音计时器
-    if (silenceTimeoutRef.current) {
-      clearTimeout(silenceTimeoutRef.current)
-      silenceTimeoutRef.current = null
+    } catch (err) {
+      console.warn('[undo] 清理界面态失败（真源已删除，快照照常返回）:', err)
     }
 
-    const transcript = (finalTranscriptRef.current || interimTranscriptRef.current).trim()
-    if (transcript) {
-      handleUserSubmitRef.current(transcript)
-    } else {
-      setRecordingState('idle')
+      const snapshot: UndoSnapshot = {
+      turnIndex,
+      removedTurnCount: split.removed.filter((m) => m.role === 'user').length,
     }
-    try { recognitionRef.current.stop() } catch (_) {}
-  }, [])
-
-  // ---- 文字输入框提交 ----
-  const handleTextSubmit = useCallback(() => {
-    handleUserSubmit(textInput)
-  }, [handleUserSubmit, textInput])
-
-  // ---- 用户确认"重新输入"：撤销用户消息并关闭弹窗 ----
-  const handleRetryConfirm = useCallback(() => {
-    if (!retryPrompt) return
-    const { userMsgId } = retryPrompt
-
-    // 从消息列表中移除该用户消息
-    setMessages((prev) => prev.filter((m) => m.id !== userMsgId))
-
-    // 同步撤销 conversationHistoryRef 中最后一条 user 记录
-    const history = conversationHistoryRef.current
-    const lastUserIdx = [...history].map((h, i) => ({ ...h, i })).reverse().find((h) => h.role === 'user')?.i
-    if (lastUserIdx !== undefined) {
-      conversationHistoryRef.current = history.filter((_, i) => i !== lastUserIdx)
+    // 只有键盘输入模式才回填原话。
+    //
+    // 理由：语音模式下输入框替身是「按住说话」按钮，把文本塞进一个此刻不显示的
+    // 输入框，用户看不到；等他一开口，识别结果又会把这段文本覆盖掉——回填不但没用，
+    // 还会在 hasDraft 上留下一个假的「有草稿」信号（确认层因此提示「会被替换」）。
+    // 要把那句话再说一遍，语音用户直接按住说即可。
+    if (inputModeRef.current === 'text') {
+      try {
+        const token = (prefillTokenRef.current += 1)
+        setPrefill({ token, text: split.turn.user.text, focus: false })
+      } catch (err) {
+        // 回填失败不影响撤销成立：用户仍可在输入框里手写，但不要谎报失败。
+        console.warn('[undo] 回填输入框失败:', err)
+      }
     }
+    undoToast.showUndo(snapshot)
+    return snapshot
+  }, [ledger, stopSpeech, actions.forget, turnAnalysis, undoToast, voice])
 
-    setRetryPrompt(null)
-  }, [retryPrompt])
+  const undo = useUndoLastTurn({
+    readAvailability: () => buildUndoAvailability(undoStateRef.current.undoing),
+    applyUndo,
+  })
+  undoStateRef.current.undoing = undo.undoing
 
-  // ---- 对话完成后的 onProceed 回调 ----
+  const handleUndoConfirm = useCallback((target?: number) => {
+    undo.confirmUndo(target)
+  }, [undo])
+
+  /** 开场白只发一次：用 ref 记录「已经发过」，而不是比对文本——重试/StrictMode 下文本比对会漏。 */
+  const openingSentRef = useRef(false)
+  /** 开场白消息 id：💡 入口按 id 排除它——开场白不是对用户上一句的回应。 */
+  const openingIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (rubric.length === 0) return
+    const first = rubric[0]
+    const timer = setTimeout(() => {
+      if (openingSentRef.current) return
+      openingSentRef.current = true
+      // user_responds：AI 先说 triggerText（aiPrompt），学生回应。
+      // user_asks：学生先开口，AI 只给一句引导学生开口的提示，绝不能替学生说出 triggerText。
+      const openingText = first.aiPrompt || ('轮到你先开口啦：' + (first.scenarioHint || first.goal))
+      const id = newMessageId()
+      // 记下开场白 id：renderMessage 据此不给 💡 入口。
+      openingIdRef.current = id
+      session.appendAssistant({
+        id,
+        text: openingText,
+        // 与改造前一致：没有 aiPrompt 的那句是「该你开口」的目标语，走 goal 语气。
+        tone: first.aiPrompt ? 'default' : 'goal',
+      })
+      narrationOwnerRef.current = id
+      // 开场白同样自动朗读；不写 audioUrls：重听走「文本现合成」分支即可，
+      // 没必要为一个临时地址再造一份真源。
+      void speak(openingText, id)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [rubric, speak])
+
+  /** 重听：播什么交给 useMessageReplay 判（分段优先、没有现成音频才现合成）。 */
+  const { replay } = useMessageReplay({ playSequence, speak })
+
+  const outcome: LearningOutcome = useMemo(() => {
+    const results: QAPairResult[] = rubric.map((item) => {
+      let status: QAPairResultStatus = 'failed'
+      if (coverage.once.has(item.id)) status = 'fluent'
+      else if (coverage.afterHint.has(item.id)) status = 'prompted'
+      return { qaId: item.id, status }
+    })
+    return { results, mustSpeakCount: rubric.length }
+  }, [rubric, coverage])
+
+  const summaryText = useMemo(() => {
+    const { results, mustSpeakCount } = outcome
+    if (mustSpeakCount === 0) return { performanceScore: 100, onePassRate: 100, promptedRate: 0, failedRate: 0 }
+    const pct = (n: number) => Math.min(100, Math.max(0, Math.round((n / mustSpeakCount) * 100)))
+    const fluent = results.filter((r) => r.status === 'fluent').length
+    const prompted = results.filter((r) => r.status === 'prompted').length
+    const failed = results.filter((r) => r.status === 'failed').length
+    const weighted = results.reduce((s, r) => s + (r.status === 'fluent' ? 1 : r.status === 'prompted' ? 0.6 : 0), 0)
+    return { performanceScore: pct(weighted), onePassRate: pct(fluent), promptedRate: pct(prompted), failedRate: pct(failed) }
+  }, [outcome])
+
   const handleProceed = useCallback(() => {
-    const failedQaIds = qaResults
-      .filter((r) => r.status === 'failed')
-      .map((r) => r.qaId)
-
-    // 构建对话历史（供 ReviewStage 使用）
-    const dialogueHistory = qaResults.map((r) => ({
+    // 报告一旦提交就锁定撤销：入口立即消失，二次校验也会拒绝。
+    reportLockedRef.current = true
+    const dialogueHistory = outcome.results.map((r) => ({
       qaId: r.qaId,
-      userText: userTextMapRef.current.get(r.qaId) ?? '',
+      userText: coverageDerived.userTextByQa[r.qaId] || '',
       passed: r.status !== 'failed',
     }))
+    // 报告只收「真实结论」：evaluated === false 的空壳只保留在消息上
+    // （发音与录音仍可用），不能混进分析与报告口径。
+    const analyses = session.snapshot().messages
+      .map((m) => m.utteranceAnalysis)
+      .filter(hasUsableAnalysis)
+    onProceed(outcome, dialogueHistory, analyses, sceneGoal)
+  }, [outcome, onProceed, sceneGoal])
 
-    onProceed(fluencyScore, failedQaIds, dialogueHistory)
-  }, [qaResults, fluencyScore, onProceed])
-
-  // ============================================================
-  // 渲染
-  // ============================================================
+  /** 展开中的弹层对象由控制器从消息/缓存派生：消息被撤销后自然为 null。 */
+  const { activeAnalysis, activeIntent } = actions
+  const coveredCount = coverage.once.size + coverage.afterHint.size
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }} className="bg-[#F9FAFB] relative">
-
-      {/* ---- 消息列表区域（可滚动，浅灰背景） ---- */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-        {messages.length === 0 ? (
-          <div className="flex items-center justify-center h-32 text-[#6B7280] text-sm">
-            等待对话开始...
-          </div>
-        ) : (
-          <>
-            {messages.map((msg) => (
-              <MessageBubble key={msg.id} message={msg} />
-            ))}
-            {isAITyping && <TypingIndicator />}
-            {isComplete && (
-              <DialogueSummary
-                fluencyScore={fluencyScore}
-                results={qaResults}
-                qaPairs={qaPairs}
-                onProceed={handleProceed}
-              />
-            )}
-            <div ref={messagesEndRef} />
-          </>
-        )}
-      </div>
-
-      {/* ---- 回答不匹配确认弹窗 ---- */}
-      <AnimatePresence>
-        {retryPrompt && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-20 flex items-end justify-center bg-black/40 pb-6 px-4"
-          >
-            <motion.div
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 40, opacity: 0 }}
-              transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-              className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden"
-            >
-              <div className="px-5 pt-5 pb-3 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center shrink-0 mt-0.5">
-                  <span className="text-lg">💬</span>
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[#1F2937] mb-1">回答与场景不符</p>
-                  {retryPrompt.reason && (
-                    <p className="text-sm text-amber-600 font-medium mb-1">{retryPrompt.reason}</p>
-                  )}
-                  <p className="text-sm text-[#6B7280] leading-relaxed">{retryPrompt.hint}</p>
-                </div>
-              </div>
-              <div className="h-px bg-gray-100 mx-5" />
-              <div className="px-5 py-4">
-                <button
-                  type="button"
-                  onClick={handleRetryConfirm}
-                  className="w-full h-11 rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white text-sm font-semibold shadow-md"
-                >
-                  好的，重新输入
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ---- 底部输入区域 ---- */}
-      {!isComplete && (
-        <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-4 pb-safe shadow-sm">
-
-          {/* 文字输入模式 */}
-          {useFallbackInput ? (
-            <div className="flex items-center gap-3">
-              <input
-                type="text"
-                value={textInput}
-                onChange={(e) => setTextInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    handleTextSubmit()
-                  }
-                }}
-                placeholder="请输入英文回复..."
-                disabled={isAITyping || isProcessingRef.current}
-                className="flex-1 h-12 px-5 rounded-full border border-gray-200 text-sm focus:outline-none focus:border-[#4F7CF0] focus:ring-2 focus:ring-[#4F7CF0]/20 disabled:opacity-50 bg-gray-50 shadow-sm"
-              />
-              <button
-                type="button"
-                onClick={handleTextSubmit}
-                disabled={!textInput.trim() || isAITyping}
-                className="h-12 w-12 rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white flex items-center justify-center shrink-0 disabled:opacity-40 shadow-md hover:shadow-lg transition-shadow"
-                aria-label="发送"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-              </button>
-              {isSpeechRecognitionAvailable() && (
-                <button
-                  type="button"
-                  onClick={() => setUseFallbackInput(false)}
-                  className="h-12 w-12 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors shadow-sm"
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                    <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
-                  </svg>
-                </button>
-              )}
-            </div>
-          ) : (
-            /* 语音模式：宽条形按钮（与 OpenDialogue 一致） */
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={recordingState === 'recording' ? stopRecording : startRecording}
-                disabled={isAITyping || isProcessingRef.current}
-                aria-label={recordingState === 'recording' ? '停止录音' : '开始录音'}
-                className={`flex-1 h-13 rounded-full font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-3 select-none ${
-                  recordingState === 'recording'
-                    ? 'bg-[#EF4444] text-white shadow-lg shadow-red-200 hover:shadow-xl'
-                    : isAITyping || isProcessingRef.current
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
-                    : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white hover:shadow-lg hover:shadow-blue-100'
-                }`}
-              >
-                {recordingState === 'recording' ? (
-                  <><WaveformAnimation /><span>停止录音</span></>
-                ) : isAITyping ? (
-                  <>
-                    <svg className="animate-spin" width="20" height="20" viewBox="0 0 24 24" fill="none">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    <span>AI 思考中...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                      <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
-                    </svg>
-                    <span>开始录音</span>
-                  </>
-                )}
-              </button>
-
-              {/* 切换文字输入 */}
-              <button
-                type="button"
-                onClick={() => setUseFallbackInput(true)}
-                disabled={isAITyping}
-                className="h-13 w-13 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors disabled:opacity-40 shadow-sm"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="4 7 4 4 20 4 20 7" /><line x1="9" y1="20" x2="15" y2="20" /><line x1="12" y1="4" x2="12" y2="20" />
-                </svg>
-              </button>
-            </div>
-          )}
+    <ConversationStage
+      className="flex-1 bg-[#F9FAFB] relative"
+      // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。
+      // 页头是四个阶段共用的框架，账本属于第三阶段——用 portal 让两边互不知情，
+      // 好过为了画一个触发器把业务状态提升到页面层。
+      inputSlot={!isComplete ? (
+        <InputDock
+          inputBarProps={{
+            isRecording,
+            isRecognizing,
+            onStartRecording: startVoiceRecording,
+            onStopRecording: stopVoiceRecording,
+            onSendText: handleUserSubmit,
+            isGeneratingResponse: generating,
+            audioLevel,
+            defaultMode: inputMode,
+            onModeChange: setInputMode,
+            prefill,
+          }}
+          // InputDock 自己已经画了顶部分隔线（border-t border-gray-100）。
+          // 这里再写一条 border-t border-gray-200 就会叠成两像素双边框，
+          // 视觉上像一条脏边——所以页面只负责底色。
+          className="bg-white"
+        />
+      ) : undefined}
+      overlaySlot={
+        <MessagePanels
+          analysis={actions.activeAnalysis}
+          intent={actions.activeIntent}
+          onCloseAnalysis={actions.closeAnalysis}
+          onCloseIntent={actions.closeIntent}
+          sceneGoal={sceneGoal}
+          analysisContext={{ sceneContext: sceneName }}
+          // 朗读走本页的 useVoicePractice（合成/互斥/播放都在 L1），
+          // 面板只上抛「读这一句」；发送复用 handleUserSubmit 的全部闸门。
+          intentVoice={{
+            onSpeak: (text, key) => void speak(text, key),
+            onStopSpeak: stopSpeech,
+            speakingKey: playingId,
+            loadingKey: loadingId,
+          }}
+          intentSend={{
+            onSend: (text) => void handleUserSubmit(text),
+            blockedReason: isComplete
+              ? '本段对话已结束'
+              : isProcessing
+                ? '正在生成回复，稍后再发'
+                : null,
+          }}
+        />
+      }
+    >
+      {undoToast.notice && (
+        <div
+          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-center text-xs text-white shadow-lg"
+          data-testid="undo-turn-toast"
+        >
+          {undoToast.notice}
         </div>
       )}
-    </div>
+      {/* 触发器与浮层都渲染到页头右栏的空位里，不在这里占位。 */}
+      <CoverageMenu
+        rubric={rubric}
+        coveredOnce={coverage.once}
+        coveredAfterHint={coverage.afterHint}
+        evidence={coverage.evidence}
+        slotId="sub-scene-header-slot"
+      />
+      <MessageList
+        className="px-4"
+        messages={messages}
+        actions={actions}
+        isStreaming={generating}
+        streaming={streamTurn.isStreaming}
+        streamingId={streamTargetRef.current}
+        playingId={playingId}
+        loadingId={loadingId}
+        onReplay={(target) => void replay(target)}
+        // 定稿消息可点词；正在上屏的那条不切词——正文每帧都在变，
+        // 切一次就是一次全句重算加一次整句预取，白白打满接口。
+        renderText={(message) =>
+          message.id === streamTargetRef.current && streamTurn.isStreaming
+            ? null
+            : (text) => <ClickableText text={text} sceneName={sceneName} sceneId={sceneId} />
+        }
+        interimTranscript={interimTranscript}
+        interimConfirmedChars={interimConfirmedChars}
+        isCapturing={isRecording || isRecognizing}
+        emptyHint="等待对话开始..."
+        footerSlot={isComplete ? (
+          <DialogueSummary
+            summaryText={summaryText}
+            coverage={'已覆盖 ' + coveredCount + ' / ' + rubric.length + ' 个功能点'}
+            onProceed={handleProceed}
+            undoAvailability={buildUndoAvailability(undo.undoing)}
+            // 摘要卡没有「点了哪条气泡」这个信号，只能撤最后一轮——落点必须是
+            // 界面轮次坐标 userTurnCount，不是成功轮数 turnCount。
+            undoTargetTurn={userTurnCount}
+            onUndo={handleUndoConfirm}
+          />
+        ) : undefined}
+        // 撤销挂在**每一条**用户气泡上：它和「分析这句话 / 播放我的录音」同类，
+        // 都进这条消息的动作行。点第 k 轮 = 回到第 k 轮重新说（第 k 轮及之后一起消失），
+        // 因为更晚的 AI 回复是在「第 k 轮已经发生」的前提下生成的，留下就是断链历史。
+        userActions={(message) => {
+          if (isComplete) return undefined
+          const turnIndex = turnIndexOfUserMessage.get(message.id)
+          if (!turnIndex) return undefined
+          return (
+            <UndoLastTurnControl
+              availability={buildUndoAvailability(undo.undoing)}
+              targetTurn={turnIndex}
+              removingTurns={userTurnCount - turnIndex + 1}
+              onConfirm={handleUndoConfirm}
+              variant="action"
+            />
+          )
+        }}
+      />
+    </ConversationStage>
   )
 }

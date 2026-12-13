@@ -12,18 +12,21 @@
 - **短语库**: 100+高频英语短语，覆盖日常高频场景，支持按场景筛选
 - **AI对话练习**: 与AI进行开放式对话练习，支持多轮对话和实时评测
 - **智能测试**: 支持选择题、填空题、问答题、开放式对话等多种题型
-- **发音训练**: 支持语音输入，AI自动评测发音质量
-- **音频播放**: 每个短语和对话都配有标准发音音频
+- **发音训练**: 支持语音输入，AI自动评测发音质量（音素级反馈、逐词教练）
+- **单句即时纠错**: 每轮对话即时分析语义/语法/地道度，给出更地道表达与底部抽屉反馈
+- **对话翻译**: AI 回复一键翻译成中文，对照学习
+- **音频播放**: 每个短语和对话都配有标准发音音频；全局音频互斥，老师/自己录音不串音
 
 ## 🛠️ 技术栈
 
-- **框架**: Next.js 15 (App Router)
+- **框架**: Next.js 14.2.15 (App Router)
 - **语言**: TypeScript
 - **样式**: Tailwind CSS + shadcn/ui
 - **动画**: Framer Motion
 - **数据库**: PostgreSQL (Neon) + Drizzle ORM
 - **存储**: 腾讯云 COS (音频文件)
-- **AI能力**: GLM-4-Flash (智谱AI)
+- **AI能力**: GLM-4-Flash (智谱AI) + NVIDIA 多场景模型（EOL 自动迁移）
+- **语音服务**: Azure Speech SDK（发音评估、TTS）
 - **部署**: Vercel
 
 ## 📁 项目结构
@@ -36,12 +39,16 @@ kouyu/
 │   │   │   ├── scenes/           # 场景相关API
 │   │   │   ├── phrases/          # 短语相关API
 │   │   │   ├── open-test/        # 开放式测试API
+│   │   │   ├── utterance-analysis/ # 单句分析API
+│   │   │   ├── translate/        # 翻译API
 │   │   │   └── fill-blank/       # 填空测试API
-│   │   ├── scene-list/           # 场景列表页
-│   │   ├── scene-detail/         # 场景详情页
-│   │   ├── scene-test/           # 场景测试页
+│   │   ├── _shared/              # 页面层共享装配（音频互斥 / 消息面板 / 开放测试视图）
+│   │   ├── scene/                # 场景：列表 / 详情 / 学习 / 练习 / 开放对话
 │   │   ├── phrase-library/       # 短语库页面
-│   │   └── phrase-detail/        # 短语详情页
+│   │   ├── phrase-detail/        # 短语详情页
+│   │   ├── profile/              # 个人中心
+│   │   ├── topic/                # 话题详情
+│   │   ├── test/  test-speech/   # 测试入口 / 语音自测
 │   ├── components/               # 公共组件
 │   ├── lib/                      # 工具库
 │   │   ├── db/                   # 数据库配置和schema
@@ -80,6 +87,13 @@ GLM_API_KEY=...
 
 # 腾讯云COS
 NEXT_PUBLIC_COS_BASE_URL=https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com
+
+# NVIDIA AI（可选，场景评测模型）
+NVIDIA_API_KEY=...
+
+# Azure 语音服务（发音评估 / TTS）
+AZURE_SPEECH_KEY=...
+AZURE_SPEECH_REGION=eastasia
 ```
 
 ### 3. 启动开发服务器
@@ -152,13 +166,16 @@ pnpm dev
 
 | 页面 | 路径 | 说明 |
 |-----|------|------|
-| 首页 | `/` | 学习进度、推荐场景、场景分类入口 |
-| 场景列表 | `/scene-list` | 浏览所有场景分类和场景 |
-| 场景详情 | `/scene-detail/[id]` | 场景对话学习、解析、高频单词 |
-| 场景测试 | `/scene-test/[id]` | 场景测试选择 |
-| 场景测试题 | `/scene-test/[id]/[testId]` | 具体测试题目 |
+| 首页 | `/` | 场景卡片列表 + 底部导航 |
+| 场景列表 | `/scene` | 浏览所有场景分类和场景 |
+| 场景详情 | `/scene/[sceneId]/overview` | 子场景卡片、学习入口 |
+| 学习流程 | `/scene/[sceneId]/learn/[subSceneId]` | 讲解 / 练习 / 复习三阶段 |
+| 开放对话 | `/scene/[sceneId]/practice/chat` | 开放式 AI 对话练习 |
+| 角色选择 | `/scene/[sceneId]/practice/role-selection` | 开放对话前的角色选择 |
 | 短语库 | `/phrase-library` | 浏览所有短语 |
-| 短语详情 | `/phrase-detail` | 查看短语详情 |
+| 短语详情 | `/phrase-detail` | 查看短语详情（id 走查询参数） |
+| 个人中心 | `/profile` | 学习数据与设置 |
+| 话题详情 | `/topic/[topicId]` | 话题下的表达与场景 |
 
 ## 🔊 音频URL格式
 
@@ -176,9 +193,9 @@ COS:/phrases/{phrase_id}.mp3
 
 ### 测试范围
 
-- **场景列表页**: 分类筛选、搜索、无限滚动、响应式布局
-- **场景详情页**: 对话学习、高频词汇、页面导航、数据缓存
-- **场景测试页**: 选择题、问答题、AI评测、测试流程
+- **场景列表 / 详情**: 分类筛选、搜索、无限滚动、子场景卡片、导航与缓存
+- **学习流程**: 讲解 / 练习 / 复习三阶段与语音能力
+- **开放对话**: 意图分析抽屉、撤销上一轮、UI 回归
 
 ### 运行测试
 
@@ -196,17 +213,17 @@ pnpm test:e2e:debug
 pnpm test:e2e:report
 
 # 运行特定测试文件
-npx playwright test tests/e2e/scene-list.spec.ts
-npx playwright test tests/e2e/scene-detail.spec.ts
-npx playwright test tests/e2e/scene-test.spec.ts
+npx playwright test tests/e2e/tests/scene-list.spec.ts
+npx playwright test tests/e2e/tests/scene-detail.spec.ts
+npx playwright test tests/e2e/tests/dialogue-reply-intent.spec.ts
 ```
 
 ### 测试配置
 
-- **测试目录**: `tests/e2e/`
-- **报告输出**: `tests/e2e/report/`
+- **测试目录**: `tests/e2e/`（spec 在 `tests/e2e/tests/`）
+- **报告输出**: `tests/e2e/report/`（运行产物不入库）
 - **浏览器**: Chromium, Mobile Chrome
-- **测试用例**: 66个（场景列表18个、场景详情22个、场景测试26个）
+- **测试用例**: 10 个 spec / 192 例，覆盖场景列表、详情、学习流程、开放测试、对话（意图分析 / 撤销上一轮 / UI 回归）、语音能力
 
 ### 测试文件结构
 
@@ -215,9 +232,11 @@ tests/e2e/
 ├── fixtures/
 │   └── test-data.ts          # 测试数据和选择器
 ├── tests/
-│   ├── scene-list.spec.ts    # 场景列表页测试
-│   ├── scene-detail.spec.ts  # 场景详情页测试
-│   └── scene-test.spec.ts    # 场景测试页测试
+│   ├── scene-list.spec.ts             # 场景列表页
+│   ├── scene-detail.spec.ts           # 场景详情页
+│   ├── dialogue-reply-intent.spec.ts  # 💡 意图分析抽屉
+│   ├── dialogue-undo-turn.spec.ts     # 撤销上一轮
+│   └── dialogue-ui-fixes.spec.ts      # 对话 UI 回归
 └── utils/
     └── test-helpers.ts       # 测试工具函数
 ```
@@ -227,22 +246,23 @@ tests/e2e/
 ### 数据管理命令
 
 ```bash
-# 场景数据管理
-npx ts-node prepare/scene/scripts/scene-manager.ts test         # 测试音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts update-audio # 更新JSON音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts reset        # 重置数据库
-npx ts-node prepare/scene/scripts/scene-manager.ts update-db    # 更新数据库音频URL
-npx ts-node prepare/scene/scripts/scene-manager.ts verify       # 验证更新结果
+# 导入子场景 / 练习题（等价于 pnpm import:practice）
+npx ts-node prepare/scene/scripts/import-sub-scenes.ts
+node prepare/scene/scripts/import-practice-questions.js --force
 
-# 短语数据管理
-npx ts-node prepare/phrases/scripts/reinit_database.ts
+# 从数据库反向导出（备份）
+npx ts-node prepare/scene/scripts/export-database.ts
+
+# 生成并上传问答音频
+python prepare/scene/scripts/generate_qa_audio.py
+python prepare/scene/scripts/upload_audio_to_cos.py
 ```
 
 ### 添加新场景
 
-1. 准备场景JSON数据
-2. 生成音频文件并上传到腾讯云COS
-3. 运行 `scene-manager.ts reset` 导入数据库
+1. 准备场景 JSON 数据（`prepare/scene/data/sub-scenes/`）
+2. 生成音频并上传到腾讯云 COS
+3. `import-sub-scenes.ts` + `import-practice-questions.js` 导入数据库
 
 ## 📦 部署
 

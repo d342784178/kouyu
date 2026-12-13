@@ -2,8 +2,7 @@
   "subSceneId": "daily_011_sub_3",
   "subSceneName": "确认支付方式",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:37:09.195Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.301Z",
   "questions": [
     {
       "id": "daily_011_sub_3_speaking_1",
@@ -11,9 +10,10 @@
       "type": "speaking",
       "order": 1,
       "content": {
-        "type": "speaking",
         "qaId": "daily_011_sub_3_qa_1",
+        "type": "speaking",
         "speakerText": "That’ll be $12.99. Credit or cash?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "12.99美元，刷卡还是现金？",
         "expectedAnswers": [
           "Card, please.",
@@ -33,9 +33,10 @@
       "type": "speaking",
       "order": 2,
       "content": {
-        "type": "speaking",
         "qaId": "daily_011_sub_3_qa_2",
+        "type": "speaking",
         "speakerText": "Do you take insurance?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "你们收保险吗？",
         "expectedAnswers": [
           "Yes, we accept most major plans. Just show your insurance card.",
@@ -46,28 +47,6 @@
           "意图达成度：清晰说明是否接受保险及操作方式",
           "语言准确性：使用了正确动词（accept/take）和专业表达（insurance card）",
           "表达自然度：语气礼貌、信息完整，符合服务行业沟通标准"
-        ]
-      }
-    },
-    {
-      "id": "daily_011_sub_3_speaking_3",
-      "subSceneId": "daily_011_sub_3",
-      "type": "speaking",
-      "order": 3,
-      "content": {
-        "type": "speaking",
-        "qaId": null,
-        "speakerText": "Your total is $67.50. How would you like to pay?",
-        "speakerTextCn": "总计67.50美元，您想怎么支付？",
-        "expectedAnswers": [
-          "I'll use my debit card.",
-          "Can I pay with Apple Pay?",
-          "Cash, and I'll give you $70 — keep the change."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：明确说明支付方式并可能包含附加信息（如零钱处理）",
-          "语言准确性：使用了恰当的支付术语（debit card, Apple Pay）",
-          "表达自然度：语调自然，符合日常结账对话节奏，包含礼貌表达"
         ]
       }
     }

@@ -2,8 +2,7 @@
   "subSceneId": "daily_008_sub_4",
   "subSceneName": "确认收件信息",
   "questionType": "fill_blank",
-  "generatedAt": "2026-03-03T14:23:19.567Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.221Z",
   "questions": [
     {
       "id": "daily_008_sub_4_fill_blank_1",
@@ -11,11 +10,8 @@
       "type": "fill_blank",
       "order": 1,
       "content": {
+        "hint": "用简短肯定回答确认选择，口语中常用Yep或Right开头",
         "type": "fill_blank",
-        "situation": "快递员在寄送前核对收件服务类型，你确认选择的是加急服务",
-        "speakerText": "So you're going with the express service, not standard shipping?",
-        "speakerTextCn": "所以你要选加急服务，而不是普通邮寄，对吧？",
-        "responseTemplate": "___",
         "blanks": [
           {
             "index": 0,
@@ -28,62 +24,38 @@
             ]
           }
         ],
-        "hint": "用简短肯定回答确认选择，口语中常用Yep或Right开头",
-        "knowledgePoint": "确认服务选择的口语表达"
+        "situation": "快递员在寄送前核对收件服务类型，你确认选择的是加急服务",
+        "speakerText": "So you're going with the express service, not standard shipping?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "所以你要选加急服务，而不是普通邮寄，对吧？",
+        "knowledgePoint": "确认服务选择的口语表达",
+        "responseTemplate": "___"
       }
     },
     {
-      "id": "daily_008_sub_4_fill_blank_2",
+      "id": "daily_008_sub_4_pq_4",
       "subSceneId": "daily_008_sub_4",
       "type": "fill_blank",
-      "order": 2,
+      "order": 4,
       "content": {
+        "hint": "表达‘想要做某事’的固定搭配",
+        "qaId": "daily_008_sub_4_qa_1",
         "type": "fill_blank",
-        "situation": "工作人员给你收据和追踪码，你打算立即通知收件人",
-        "speakerText": "Here’s your receipt and the tracking code.",
-        "speakerTextCn": "这是你的收据和追踪码。",
-        "responseTemplate": "Thanks! I’ll ___ to them right away.",
         "blanks": [
           {
             "index": 0,
-            "answer": "send the code",
+            "answer": "to",
             "options": [
-              "call the address",
-              "send the code",
-              "pay again",
-              "check the weight"
+              "to",
+              "for",
+              "with",
+              "at"
             ]
           }
         ],
-        "hint": "通知收件人时，最自然的动作是发送追踪码",
-        "knowledgePoint": "回应收据时搭配实际动作的表达"
-      }
-    },
-    {
-      "id": "daily_008_sub_4_fill_blank_3",
-      "subSceneId": "daily_008_sub_4",
-      "type": "fill_blank",
-      "order": 3,
-      "content": {
-        "type": "fill_blank",
-        "situation": "你已确认寄送方式，工作人员最后确认你是否还有其他需求",
-        "speakerText": "Anything else I can help you with today?",
-        "speakerTextCn": "今天还有其他需要帮忙的吗？",
-        "responseTemplate": "No, that’s all. ___!",
-        "blanks": [
-          {
-            "index": 0,
-            "answer": "Thanks so much",
-            "options": [
-              "I’ll come back",
-              "Thanks so much",
-              "Can you hurry?",
-              "I need more boxes"
-            ]
-          }
-        ],
-        "hint": "结束服务时，礼貌感谢是高频表达，避免添加新请求",
-        "knowledgePoint": "结束对话时的礼貌回应"
+        "template": "I'd like ___ express shipping to Tokyo.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "would like to do（预约/服务选择核心句型）"
       }
     }
   ]

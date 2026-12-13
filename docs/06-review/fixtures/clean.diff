@@ -1,0 +1,26 @@
+diff --git a/src/app/practice/chat/page.tsx b/src/app/practice/chat/page.tsx
+index 3333333..4444444 100644
+--- a/src/app/practice/chat/page.tsx
++++ b/src/app/practice/chat/page.tsx
+@@ -8,7 +8,11 @@ import ChatSurface from '@/components/chat/ChatSurface';
+ import AudioInputBar from '@/components/AudioInputBar';
+ import BackButton from '@/components/ui/BackButton';
++import { useSpeechPlayer } from '@/lib/speech-player';
++import { useTranslation } from '@/lib/useTranslation';
+ 
+ export default function Page() {
++  const player = useSpeechPlayer();
++  const { translate, translatingId } = useTranslation();
+   return (
+     <div className="flex h-full flex-col">
+       <BackButton onClick={onBack} />
+-      <ChatSurface messages={messages} onPlay={(m) => player.play(m.audioUrl)} />
++      <ChatSurface
++        messages={messages}
++        onPlay={(m) => player.play(m.audioUrl)}
++        onTranslate={(m) => translate(m.id)}
++        translatingId={translatingId}
++      />
+     </div>
+   );
+ }

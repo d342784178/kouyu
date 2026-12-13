@@ -1,4 +1,14 @@
 /**
+ * ⚠ 历史脚本（归档，勿作为真源运行）
+ *
+ * 场景数据管理脚本在提交 723a1dd「refactor(scene): 重构场景数据生成脚本并更新文档」中被删除。
+ * 此处按删除前版本（723a1dd^）原样恢复，仅保留可追溯性，不参与当前生成链路。
+ *
+ * 删除原因：reset / update-audio / update-db / verify / test 五个子命令的职责已拆分接管。
+ * 当前等价能力：export-database.ts + import-sub-scenes.ts + generate_qa_audio.py + upload_audio_to_cos.py
+ */
+
+/**
  * 场景数据管理脚本
  * 
  * 功能:

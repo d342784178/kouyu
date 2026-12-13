@@ -2,8 +2,7 @@
   "subSceneId": "social_088_sub_2",
   "subSceneName": "确认下次见面",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:46:23.326Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.862Z",
   "questions": [
     {
       "id": "social_088_sub_2_speaking_1",
@@ -11,9 +10,10 @@
       "type": "speaking",
       "order": 1,
       "content": {
-        "type": "speaking",
         "qaId": "social_088_sub_2_qa_1",
+        "type": "speaking",
         "speakerText": "We should do this again—how about next Friday?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "咱们再搞一次吧？下周五怎么样？",
         "expectedAnswers": [
           "Friday works! I’ll text you the details.",
@@ -34,9 +34,10 @@
       "type": "speaking",
       "order": 2,
       "content": {
-        "type": "speaking",
         "qaId": "social_088_sub_2_qa_2",
+        "type": "speaking",
         "speakerText": "I'm kinda busy next week—can we do next Saturday?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "我下周有点忙，下周六行吗？",
         "expectedAnswers": [
           "Saturday works for me too—let’s make it happen!",
@@ -48,29 +49,6 @@
           "语言准确性：使用恰当语气词（sure/hmm）和动词搭配",
           "表达自然度：符合口语节奏，有情感自然起伏",
           "关键词覆盖：包含时间调整（Saturday/Sunday）、确认动作（send/reminder/make it happen）"
-        ]
-      }
-    },
-    {
-      "id": "social_088_sub_2_speaking_3",
-      "subSceneId": "social_088_sub_2",
-      "type": "speaking",
-      "order": 3,
-      "content": {
-        "type": "speaking",
-        "qaId": null,
-        "speakerText": "It was great seeing you! When should we meet up again?",
-        "speakerTextCn": "很高兴见到你！我们什么时候再见面？",
-        "expectedAnswers": [
-          "How about next Thursday? I’ll text you to make sure.",
-          "Let’s do next weekend—I’ll reach out on Monday to confirm.",
-          "I’m free anytime next week—just let me know what works for you."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：主动提出或开放协商下次见面时间",
-          "语言准确性：使用正确时态、介词和动词搭配（text/reach out/let me know）",
-          "表达自然度：语气友好，符合社交场景的轻松氛围",
-          "关键词覆盖：包含时间提议、确认动作、开放协商表达"
         ]
       }
     }

@@ -2,8 +2,7 @@
   "subSceneId": "daily_003_sub_1",
   "subSceneName": "打招呼点单",
   "questionType": "fill_blank",
-  "generatedAt": "2026-03-03T14:23:03.355Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.143Z",
   "questions": [
     {
       "id": "daily_003_sub_1_fill_blank_1",
@@ -11,11 +10,8 @@
       "type": "fill_blank",
       "order": 1,
       "content": {
+        "hint": "表达礼貌的点单请求，常用 I'd like + 名词 + please",
         "type": "fill_blank",
-        "situation": "你在咖啡店排队轮到你时，店员微笑着打招呼并询问你的需求。",
-        "speakerText": "Hi! Welcome in. What would you like to order today?",
-        "speakerTextCn": "嗨！欢迎光临。今天想点些什么？",
-        "responseTemplate": "I'd like ___",
         "blanks": [
           {
             "index": 0,
@@ -28,62 +24,38 @@
             ]
           }
         ],
-        "hint": "表达礼貌的点单请求，常用 I'd like + 名词 + please",
-        "knowledgePoint": "礼貌点单表达"
+        "situation": "你在咖啡店排队轮到你时，店员微笑着打招呼并询问你的需求。",
+        "speakerText": "Hi! Welcome in. What would you like to order today?",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "嗨！欢迎光临。今天想点些什么？",
+        "knowledgePoint": "礼貌点单表达",
+        "responseTemplate": "I'd like ___"
       }
     },
     {
-      "id": "daily_003_sub_1_fill_blank_2",
+      "id": "daily_003_sub_1_pq_4",
       "subSceneId": "daily_003_sub_1",
       "type": "fill_blank",
-      "order": 2,
+      "order": 4,
       "content": {
+        "hint": "表达‘想要’点单时的标准句型",
+        "qaId": "daily_003_sub_1_qa_1",
         "type": "fill_blank",
-        "situation": "店员向你推荐新品，你听起来很感兴趣，决定尝试。",
-        "speakerText": "We just launched a matcha almond milk latte — it's been flying off the shelf!",
-        "speakerTextCn": "我们刚推出了抹茶杏仁奶拿铁，卖得特别快！",
-        "responseTemplate": "___ I'll give it a try.",
         "blanks": [
           {
             "index": 0,
-            "answer": "Sounds great!",
+            "answer": "to",
             "options": [
-              "Sounds great!",
-              "That's expensive!",
-              "I don't like matcha",
-              "Why is it so popular?"
+              "to",
+              "for",
+              "with",
+              "at"
             ]
           }
         ],
-        "hint": "表达对推荐的积极回应，常用 Sounds great!/Sounds good! 引出后续决定",
-        "knowledgePoint": "积极回应推荐"
-      }
-    },
-    {
-      "id": "daily_003_sub_1_fill_blank_3",
-      "subSceneId": "daily_003_sub_1",
-      "type": "fill_blank",
-      "order": 3,
-      "content": {
-        "type": "fill_blank",
-        "situation": "你不确定该选什么，店员主动询问是否需要建议。",
-        "speakerText": "If you're not sure, I can suggest something popular.",
-        "speakerTextCn": "如果你不确定，我可以推荐一款受欢迎的饮品。",
-        "responseTemplate": "___ What do you recommend?",
-        "blanks": [
-          {
-            "index": 0,
-            "answer": "That would be helpful,",
-            "options": [
-              "That would be helpful,",
-              "I don't need help,",
-              "No thanks, I know what I want,",
-              "Can you make it cheaper?"
-            ]
-          }
-        ],
-        "hint": "礼貌接受建议时，常用 That would be helpful, 引出询问推荐",
-        "knowledgePoint": "礼貌请求推荐"
+        "template": "I'd like ___ a latte, please.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "would like to do（预约场景核心句型）"
       }
     }
   ]

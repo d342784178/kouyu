@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v1.6
-> 最后更新: 2026-03-01
+> 版本: v2.15
+> 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -17,13 +17,21 @@
 
 - [接口概览](#接口概览)
 - [通用规范](#通用规范)
+- [主题API](#主题api)
 - [场景API](#场景api)
 - [短语API](#短语api)
 - [开放式测试API](#开放式测试api)
 - [音频API](#音频api)
+- [语音识别API](#语音识别api)
+- [发音评估API](#发音评估api)
+- [单句分析API](#单句分析api)
+- [地道表达API](#地道表达api)
+- [翻译API](#翻译api)
 - [跟读评测API](#跟读评测api)
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
+- [子场景API](#子场景api)
+- [单词API](#单词api)
 - [错误码](#错误码)
 
 ---
@@ -32,15 +40,21 @@
 
 | 模块 | 基础路径 | 说明 |
 |------|----------|------|
+| 主题 | `/api/topics` | 主题列表、主题详情（L2 主题层） |
 | 场景 | `/api/scenes` | 场景列表、详情、测试题 |
 | 短语 | `/api/phrases` | 短语列表、详情 |
-| 开放式测试 | `/api/open-test` | 对话初始化、交互、分析 |
+| 开放式测试 | `/api/open-test` | 对话初始化、流式对话（SSE）、分析、语音生成 |
 | 音频 | `/api/audio` | 音频代理、语音生成 |
-| 语音识别 | `/api/speech` | 语音识别、发音评估（Azure Speech SDK） |
+| 语音识别 | `/api/speech` | 流式识别（会话分片 / duplex 双形态）、整段识别、发音评估（Azure Speech SDK，含音素级反馈） |
+| 单句分析 | `/api/utterance-analysis` | 自由练习单句语义/表达纠错分析 |
+| 地道表达 | `/api/expression-alternatives` | 按需生成"学习更多地道表达"的替代表达 |
+| 回复意图 | `/api/reply-intent` | 分析 AI 回复的提问意图，给多角度回复建议 |
+| 翻译 | `/api/translate` | 英文对话气泡翻译成中文 |
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
 | 子场景 | `/api/sub-scenes` | 子场景详情、练习题、AI对话、对话后处理 |
+| 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（身份来自 httpOnly cookie `deviceId`） |
 
 ---
 
@@ -85,6 +99,79 @@ interface Pagination {
 
 ---
 
+## 主题API
+
+主题（topics）是信息架构的第二层：`分类 → 主题 → 场景`。主题页用下面的接口组织场景列表。
+
+### GET /api/topics
+
+获取主题列表，支持按分类筛选和分页。
+
+#### Query参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `category` | string | 否 | - | 按分类筛选，如 `日常`；传 `全部` 或不传则返回所有 |
+| `page` | number | 否 | 1 | 页码，从1开始 |
+| `pageSize` | number | 否 | 20 | 每页数量，最大100 |
+
+#### 响应示例
+
+```json
+{
+  "data": [
+    {
+      "id": "daily_topic_1",
+      "name": "餐厅用餐",
+      "category": "日常",
+      "level": "L2",
+      "coverImage": "https://.../cover.png",
+      "order": 1,
+      "sceneCount": 6
+    }
+  ],
+  "pagination": { "page": 1, "pageSize": 20, "totalCount": 12, "hasMore": false }
+}
+```
+
+### GET /api/topics/[id]
+
+获取主题详情，包含该主题下的场景列表（按 `order` 排序）。
+
+#### 路径参数
+
+| 参数 | 说明 |
+|------|------|
+| `id` | 主题ID |
+
+#### 响应示例
+
+```json
+{
+  "topic": { "id": "daily_topic_1", "name": "餐厅用餐", "category": "日常", "level": "L2", "description": "..." },
+  "breadcrumb": [{ "name": "日常" }, { "name": "餐厅用餐" }],
+  "scenes": [
+    {
+      "id": "daily_001",
+      "name": "餐厅点餐",
+      "description": "...",
+      "difficulty": "初级",
+      "order": 1,
+      "subSceneCount": 3
+    }
+  ],
+  "nextSceneId": "daily_001"
+}
+```
+
+#### 错误码
+
+| 状态码 | 说明 |
+|--------|------|
+| `404` | Topic not found（主题不存在） |
+| `500` | Internal server error |
+
+---
 ## 场景API
 
 ### GET /api/scenes
@@ -202,60 +289,6 @@ interface Pagination {
 
 ---
 
-### GET /api/scenes/[id]/tests
-
-获取场景的测试题目。
-
-#### 路径参数
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | string | 是 | 场景ID |
-
-#### 响应示例
-
-```json
-[
-  {
-    "id": "test_daily_001_01",
-    "sceneId": "daily_001",
-    "type": "choice",
-    "order": 1,
-    "content": {
-      "question": "What does 'make a reservation' mean?",
-      "options": ["预约", "点餐", "付款", "离开"],
-      "correctAnswer": 0
-    },
-    "createdAt": "2026-01-15T08:30:00Z",
-    "updatedAt": "2026-01-15T08:30:00Z"
-  },
-  {
-    "id": "test_daily_001_02",
-    "sceneId": "daily_001",
-    "type": "open_dialogue",
-    "order": 2,
-    "content": {
-      "topic": "在餐厅点餐",
-      "difficulty": "intermediate"
-    },
-    "createdAt": "2026-01-15T08:30:00Z",
-    "updatedAt": "2026-01-15T08:30:00Z"
-  }
-]
-```
-
-**测试类型说明:**
-
-| 类型 | 说明 |
-|------|------|
-| `choice` | 选择题 |
-| `qa` | 问答题 |
-| `open_dialogue` | 开放式对话测试 |
-| `fill_blank` | 填空题（Pattern Drill） |
-| `guided_roleplay` | 情景再现题 |
-| `vocab_activation` | 词汇激活题 |
-
----
 
 ## 短语API
 
@@ -399,6 +432,48 @@ interface ChatRequest {
 
 ---
 
+### POST /api/open-test/continue
+
+流式角色扮演对话（SSE）。LLM 逐 token 生成，服务端实时推送；按句切分、逐句 TTS 与按序播放由客户端流水线负责。
+
+#### 请求体
+
+```typescript
+interface ContinueRequest {
+  conversation: Array<{ role: 'user' | 'assistant'; content: string }>
+  difficultyLevel: string
+  scene?: string
+  aiRole?: string
+  userRole?: string
+  dialogueGoal?: string
+  round: number
+  maxRounds: number
+}
+```
+
+#### 响应（text/event-stream）
+
+```text
+event: delta
+data: Sure
+
+event: delta
+data: ! Would you like any drinks?
+
+event: done
+data: {"message":"Sure! Would you like any drinks?","isEnd":false,"isComplete":false,"round":3}
+```
+
+> `delta` 的 data 是原始文本（非 JSON 字符串）；`done`/`error` 的 data 是 JSON。每 15s 发送心跳注释行保持连接。
+
+| 事件 | data 格式 | 说明 |
+|------|-----------|------|
+| delta | 原始文本 | AI 回复文本增量，逐字上屏并喂给切句器 |
+| done | JSON | `{ message, isEnd, isComplete, round }`，round 为下一轮轮次 |
+| error | JSON | `{ message }`，生成失败时发送 |
+
+---
+
 ### POST /api/open-test/analyze
 
 分析测试题目，提取场景、角色和对话目标。
@@ -463,13 +538,39 @@ interface ConversationAnalysisRequest {
 
 ### GET /api/open-test/audio/[id]
 
-获取对话音频。
+下载对话音频（TTS 合成结果）。
 
 #### 路径参数
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | string | 是 | 音频ID |
+| id | string | 是 | 音频 ID，形态 `<时间戳>_<序号>`；不符合 `^[0-9]+_[0-9]+$` 直接 404（同时挡住路径穿越） |
+
+#### 成功响应头
+
+| 头 | 值 | 作用 |
+|----|----|------|
+| Content-Type | `audio/mpeg` | 浏览器可直接喂给 `<audio>` |
+| Accept-Ranges | `bytes` | 声明支持分段读取 |
+| Cache-Control | `private, max-age=86400, immutable` | 同一 URL 只传一次；ID 可枚举，故不进共享缓存 |
+| Content-Disposition | `inline; filename="speech_<id>.mp3"` | 直接播放，不按附件下载 |
+
+#### Range 语义
+
+- 单区间 `bytes=start-end` / `bytes=start-` / `bytes=-suffix` → **206**，带 `Content-Range` 与截断后的 `Content-Length`。
+- `end` 越界钳位到 `total-1`；`start >= total`、`bytes=-0` → **416**（`Content-Range: bytes */<total>`）。
+- 多段区间（含逗号）、语法非法、`start > end`、单位不是 `bytes` → **忽略 Range，按 200 全量返回**（RFC 9110 §14.2 要求不可解析的 Range 必须忽略）。
+
+解析逻辑在 `src/lib/audio-range.ts`（纯函数 `parseByteRange(header, total)`），与路由解耦以便穷举单测。
+
+#### 错误响应
+
+| 状态 | 场景 | 缓存头 |
+|------|------|--------|
+| 404 | ID 非法 / 文件不存在 | `no-store` |
+| 416 | 区间语法合法但不可满足 | `no-store` |
+
+> 音频文件落在实例本地 `tmpdir()`。多实例 / Serverless 部署下实例之间不共享文件，换实例会 404——那是持久化问题，不是本路由的缓存问题。
 
 ---
 
@@ -482,10 +583,12 @@ interface ConversationAnalysisRequest {
 ```typescript
 interface SpeechRequest {
   text: string
-  voice?: string        // 默认: "en-US-AriaNeural"
-  rate?: number         // 语速，默认: 1.2
+  voice?: string              // 默认: "en-US-AriaNeural"
+  difficultyLevel?: 'easy' | 'medium' | 'hard'  // 默认 'medium'；决定语速档位
 }
 ```
+
+> **`difficultyLevel` 的取值必须落在三档之内**。省略或空串按 `medium` 处理；给了三档以外的值（例如把界面上的 `beginner` 直接传进来）会返回 **400 `INVALID_DIFFICULTY`**，而不是静默回落到 `medium`——静默回落的代价是「难度选了没生效」这类问题永远没人发现。客户端侧用 `normalizeDifficultyLevel`（`src/lib/conversation/difficulty-classifier.ts`）先归一，不要用 `as` 强转：`as` 只骗编译器，运行时字符串不变。
 
 #### 响应示例
 
@@ -495,6 +598,15 @@ interface SpeechRequest {
   "duration": 3.5
 }
 ```
+
+#### 错误响应
+
+```json
+{ "error": "Text is required", "code": "EMPTY_TEXT" }                              // 400 - text 为空
+{ "error": "Invalid difficultyLevel: beginner", "code": "INVALID_DIFFICULTY" }     // 400 - 难度不在三档内
+```
+
+`code` 是给机器看的：客户端把失败原因记进朗读诊断账本（`tts-client` 的 `getSpeechFailure`），只有稳定标识才能检索——否则「非法难度导致的整段静音」会被记成一句不可检索的自然语言。
 
 ---
 
@@ -523,6 +635,215 @@ interface SpeechRequest {
   "cosBaseUrl": "https://your-bucket.cos.ap-beijing.myqcloud.com",
   "useProxy": true
 }
+```
+
+---
+
+## 单句分析API
+
+### POST /api/utterance-analysis
+
+自由 AI 练习中的单句即时分析：判断用户这一轮发言是否语义通过，并给出语法/地道度评价与更地道的表达建议。场景学习页的 AI 对话复用同一套分析规则。
+
+#### 请求体
+
+```typescript
+interface UtteranceAnalysisRequest {
+  userText: string                    // 用户本轮发言，必填
+  sceneContext?: string               // 场景上下文
+  aiMessage?: string                  // AI 上一轮发言
+  conversationHistory?: { role: string; content: string }[]  // 最近对话历史
+  pronunciation?: object              // 发音评估结果（可选，来自 /api/speech/pronunciation-assessment）
+  pronunciationBasis?: 'self' | 'target'  // 发音对齐基准
+  recordingUrl?: string               // 用户录音 URL
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "id": "utt_xxx",
+  "userText": "I want a taxi to the airport please.",
+  "semanticPass": true,
+  "expression": {
+    "correct": true,
+    "natural": false,
+    "issue": "I want 显得直接",
+    "betterExpression": "I'd like a taxi to the airport, please.",
+    "explanation": "I'd like 更礼貌地道",
+    "alternatives": []
+  }
+}
+```
+
+#### 错误响应
+
+```json
+{ "error": "userText is required" }   // 400 - 缺少 userText
+```
+
+> **关于 `expression.alternatives`**：本接口恒返回空数组。历史上这里曾要求模型同时生成"更地道的替代说法"，但那部分只在用户打开分析抽屉时才用得到，放在每轮必调的分析链路里既拖慢对话（多等 3-5 秒）又造成两份数据源打架。"学习更多地道表达"改由下面的 `/api/expression-alternatives` 按需生成，它是唯一的真源。
+
+---
+
+## 地道表达API
+
+### POST /api/expression-alternatives
+
+"学习更多地道表达"卡片的数据源。只在用户打开单句分析抽屉、且当前没有可用替代表达时按需调用一次。生成只依赖学生说了什么和交际目的，不依赖子场景 id，因此接口不挂在 `/api/sub-scenes` 下。
+
+#### 请求体
+
+```typescript
+interface ExpressionAlternativesRequest {
+  text: string    // 学生本轮发言，必填
+  goal?: string   // 交际目的 / 场景目标，来自场景描述
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "alternatives": [
+    { "expression": "Do you have any rooms available tonight?", "scenario": "刚到前台、还没确定有没有空房时" },
+    { "expression": "I was wondering if you have a room for tonight.", "scenario": "语气更委婉、想先探一下口风时" }
+  ]
+}
+```
+
+返回 2-3 条；若原句已经最自然，`alternatives` 为空数组。
+`scenario` 是给学生看的中文旁白：服务端会校验，模型若返回英文场景说明（如 `Formal hotel check-in`），该字段直接置空，避免界面中英混杂。
+
+#### 三态说明
+
+前端卡片必须区分三种结果，不能合并成一个 loading：
+
+| 状态 | 响应 | 界面 |
+|------|------|------|
+| 生成中 | 请求未返回 | "正在生成更地道的说法…" |
+| 生成失败 | 5xx（502 无法解析 / 500 服务异常） | "没能生成，网络或模型暂时没响应" + 重试按钮 |
+| 确实没有 | 200 + `alternatives: []` | "这句已经很自然了，没有更地道的替代说法" |
+
+#### 错误响应
+
+```json
+{ "error": "text is required" }                  // 400 - 缺少 text
+{ "error": "model returned unparsable content" }  // 502 - 模型返回无法解析
+{ "error": "Failed to generate alternatives" }    // 500 - 服务异常
+```
+
+---
+
+## 回复意图API
+
+### POST /api/reply-intent
+
+AI 回复气泡上「💡 分析」按钮的数据源。只在用户点开时按需调用一次，结果按消息 id 缓存在客户端。
+
+**分工不是按页面划的，是按问题划的**：`/api/utterance-analysis` 分析**学习者说的一句**（语用/语法/表达），本接口分析 **AI 说的一条**（他在等什么、我可以怎么接）。翻译回答"对方说了什么"，本接口回答"对方想要什么"。
+
+#### 请求体
+
+```typescript
+interface ReplyIntentRequest {
+  aiText: string                     // 被分析的 AI 回复全文，必填
+  history: { role: string; content: string }[]  // 该回复之前的历史（不含它自己）
+  sceneContext?: string              // 场景语境（场景名 / 场景描述）
+  userRole?: string                  // 学习者扮演的角色名
+  aiRole?: string                    // AI 扮演的角色名
+  dialogueGoal?: string              // 本轮交际目的
+  difficultyLevel?: string           // 难度等级
+}
+```
+
+**历史窗口由客户端截好后送来**（L0 `buildReplyIntentRequest` → `selectHistoryWindow`，两端保留：开场白交代身份、末尾交代聊到哪）。服务端**不再截一次**——两边各截一次会让模型看到的上下文与页面看到的悄悄不一致。
+
+服务端只做**长度兜底**，不做窗口语义：`MAX_HISTORY = 20` 条（超了保留首条 + 末尾 19 条，首条通常是开场白）、`MAX_CONTENT = 2000` 字符/条。这两条是防超长 prompt 打爆上下文，不是第二个截断策略——客户端的窗口决定"看到什么"，这里的上限只决定"最多能塞多少"。
+
+#### 响应示例
+
+```json
+{
+  "aiTranslation": "您要热的还是冰的？",
+  "summary": { "tag": "是非问句", "line": "他在等你确认温度。潜台词是「我马上就能做」。" },
+  "angles": [
+    {
+      "key": "direct", "title": "直接回答", "hint": "正面给出对方要的信息",
+      "examples": [{ "text": "Hot, please.", "translation": "热的，谢谢。" }]
+    },
+    {
+      "key": "confirm", "title": "确认澄清", "hint": "先复述确认再答",
+      "examples": [
+        { "text": "Sorry, hot or iced?", "translation": "抱歉，热的还是冰的？" },
+        { "text": "Do you mean for here?", "translation": "你是指在这儿喝吗？" }
+      ]
+    },
+    {
+      "key": "expand", "title": "补充展开", "hint": "在答案上多给一点",
+      "examples": [{ "text": "Hot, with oat milk if you have it.", "translation": "热的，有燕麦奶的话加燕麦奶。" }]
+    }
+  ]
+}
+```
+
+- `summary.tag`：意图类型标签（如「是非问句」「要信息」，服务端截到 40 字符）；`summary.line`：他在等什么 + 一句潜台词，中文（截到 200 字符）。长度上限在服务端解析层做，防止模型偶发长篇把面板撑开。
+- `aiTranslation`：被分析那句 AI 回复的中文意思（服务端截到 300 字符）。**缺失不算失败**（返回空串），与 `summary` 缺失不同——后者是核心结论没了。原句本身由客户端 store 从请求体回填为 `ReplyIntent.sourceText`，与 `aiTranslation` 配对使用：译文是对**这段文字**的翻译，两处各取一次就会出现「原句是 A、译文在说 B」。
+- `angles[].key` 只取四个固定值 `direct | confirm | expand | followup`，**模型只产 `examples`**。未知 key 在解析时丢弃。
+- `angles[].examples[]` 是 `{ text, translation }`：`text` 是可直接说出口的英文，`translation` 是这句的中文意思（服务端截到 120 字符）。译文与英文**同源产出**（同一次 LLM 调用），不事后调 `/api/translate`——这些英文是模型刚生成的，除了它自己没人知道想表达什么；事后翻译既多一次往返、又多一套缓存，还会在「策略意图」与「字面意思」之间错位。
+- `examples[]` 元素也接受**纯字符串**（旧形状）：解析时归一为 `{ text, translation: '' }`，句子仍可复制/朗读/发送，只是少一行中文。`translation` 为空串时面板不渲染那一行，不占位、不显示「（无）」。
+- `angles[].title` / `angles[].hint`：**响应里就带着**，由服务端解析层用 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）按 key 回填，不是客户端面板现查表。这样"模型产什么、界面显示什么"只有一份真源，面板拿到数据直接渲染。
+
+  回填发生在 **L0 `parseReplyIntent`**（`src/lib/chat/reply-intent.ts:184-185`）：服务端 route 与客户端解析走的是同一个函数，所以两侧规则天然一致、再跑一遍是幂等的。
+- 响应**不带 id 与原文**：消息 id 与 `sourceText` 都由客户端 store 回填（`RawReplyIntent → ReplyIntent`），`sourceText` 取自同一请求的 `aiText`。
+
+#### 闸门与错误响应
+
+解析后必须满足「summary 非空 + 至少 2 个有效角度」，否则一律 502——**绝不 200 空壳**：那会让面板显示"他什么都没等"，把失败伪装成结论。
+
+```json
+{ "error": "aiText is required", "code": "EMPTY_AI_TEXT" }              // 400 - 缺少 aiText
+{ "error": "model returned unparsable content", "code": "UNPARSABLE_MODEL_OUTPUT" } // 502 - 解析不出结构 / 角度不足 2 个
+{ "error": "internal error", "code": "INTERNAL_ERROR" }                 // 500 - 服务异常
+```
+
+`code` 是给调用方分支用的稳定标识（`error` 是给人看的话术，措辞会改、`code` 不会）。服务端异常路径统一走 `console.error('[POST /api/reply-intent] 分析失败:', error)` 留痕——静默 500 会让"模型超时"和"代码抛错"在日志里长得一样。
+
+#### 生成参数
+
+`callLLMForScene('dialogue-generation', messages, 0.4, 1400)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **1400**（GLM 非推理模型，全为 content 预算）。v2.11 起由 900 提到 1400：双语之后每句多一个中文 `translation`，实测 600–900 token，900 会在中段截断——表现是「最后一组缺 examples」而不是报错，很难看出是预算不够。
+
+---
+
+## 翻译API
+
+### POST /api/translate
+
+把 AI 对话气泡中的英文翻译成中文，供学习者对照理解。使用 question-evaluation 场景模型，提示词要求只返回中文译文。
+
+#### 请求体
+
+```typescript
+interface TranslateRequest {
+  text: string    // 待翻译英文，必填
+}
+```
+
+#### 响应示例
+
+```json
+{
+  "translation": "下午好，感谢您致电城市出租车服务中心。"
+}
+```
+
+#### 错误响应
+
+```json
+{ "error": "text is required" }        // 400 - 缺少 text
+{ "error": "翻译结果为空" }            // 502 - 模型返回空
+{ "error": "..." }                     // 500 - 翻译服务异常
 ```
 
 ---
@@ -590,6 +911,147 @@ interface SpeechRequest {
 
 ---
 
+## 语音识别API
+
+### 传输形态：为什么有两条路径
+
+浏览器只在 HTTP/2+ 上允许 `fetch` 发送 `ReadableStream` 请求体；本地 dev（HTTP/1.1）直接 `TypeError: Failed to fetch`，一个字节都到不了服务端。所以识别接口同时提供两条路径，服务端共用同一套 Azure 识别器：
+
+| 路径 | 触发条件 | 上行 | 下行 | 适用 |
+|------|----------|------|------|------|
+| duplex | `?stream=1` | 请求体即 PCM 流 | 同一响应 SSE | HTTP/2+（生产/CDN） |
+| session | `?action=start/chunk/end` + `GET ?action=events` | 多次短 POST 分片 | 独立 SSE GET | HTTP/1.1 也能真流式（本地 dev） |
+
+客户端（`src/lib/scene-learning/streaming-asr.ts`）默认使用 session 形态；`useSpeechRecognition` 在需要 PCM 或原生 API 不可用时切到它。
+
+---
+
+### 收尾策略：谁决定「这一轮说完了」
+
+**结论：Azure 的 `final` 只代表「一个分段结束」，不代表「用户这一轮说完」；一轮的收尾由采集端的人声/静音判定决定。**
+
+实测（同一条 8.1s 真语音，插入不同长度的句中停顿，比较是否在用户还没说完时就被定稿；满分 13 词）：
+
+| 策略 | 400ms 停顿 | 700ms 停顿 | 1000ms 停顿 | 文本完整度 | 定稿延迟 |
+|------|-----------|-----------|------------|-----------|---------|
+| Azure 分段 400ms + final 后 800ms | ❌ 提前 5.5s | ❌ 提前 5.9s | ❌ 提前 6.3s | 2/13 | — |
+| Azure 分段 800ms + final 后 800ms | ❌ 提前 4.8s | ❌ 提前 3.3s | ❌ 提前 5.4s | 2~8/13 | — |
+| Azure 分段 1200ms + final 后 800ms | ❌ 提前 2.1s | ❌ 提前 3.0s | ❌ 提前 3.1s | 8/13 | — |
+| Azure 分段 2000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 1.2s |
+| Azure 分段 3000ms + final 后 800ms | ✅ | ✅ | ✅ | 13/13 | 2.3s |
+| Azure 900ms 出字 + 静音 1600ms 收尾（旧） | ✅ | ✅ | ✅ | **13/13** | **1.0s** |
+| **Azure 900ms 出字 + 静音 1000ms / 句末标点 600ms（当前）** | ✅ | ✅ | ✅ | **13/13** | **0.6~1.0s** |
+
+参数与职责（当前采用，见 `src/hooks/useSpeechRecognition.ts`）：
+
+| 参数 | 当前值 | 职责 |
+|------|--------|------|
+| `asrEndpointMs` | 900 | 透传为 `segmentationMs`，只决定 Azure 多快给定分段 `final`（出字节奏） |
+| `silenceTimeout` | 1000 | 采集端判定麦克风静音后，等多久把这一轮交给业务层（无句末标点，可能只是换气） |
+| `sentenceSilenceTimeout` | 600 | 文本已以 `.!?。！？…` 收尾时的收尾窗口：标点就是"说完了"的信号 |
+| 主动停止宽限 | 250 | 用户点停止后不等服务端端点检测（实测约 1.4s），本地用已有 final+半句定稿 |
+
+为什么不能用 Azure 单独收尾：句中的自然停顿（0.4~0.7s）与「说完了」在 Azure 的端点检测里是同一个信号，阈值开到 1200ms 仍会在句中切段；要避免误切必须开到 2000ms 以上，代价是用户停下后要等 2s 才出 `final`、再 +800ms 才定稿。
+
+---
+
+### POST /api/speech/recognize?action=start
+
+创建一个识别会话，返回会话 id。会话把「一条长连接」拆成「一个会话 + 多次短 POST + 一条 SSE GET」。
+
+#### Query 参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `action` | string | 是 | - | 固定 `start` |
+| `lang` | string | 否 | `en-US` | 识别语言 |
+| `segmentationMs` | number | 否 | `800` | 断句静音阈值，服务端合法区间 100~5000；非法值回落默认 |
+| `rate` | number | 否 | `16000` | 采集实际采样率，合法区间 8000~48000；非法值回落默认 |
+
+#### 响应示例
+
+```json
+{ "id": "3f2a9c11-..." }
+```
+
+采样率必须由采集端上报真实值：`new AudioContext({ sampleRate: 16000 })` 只是请求，浏览器可以忽略（实测 48kHz）。按 16k 解释 48k 字节 = 时长变 1/3、音高变 3 倍，识别与发音评估结果都会错，而接口仍然 200。
+
+---
+
+### POST /api/speech/recognize?action=chunk&id={id}
+
+追加一段 PCM。`Content-Type: application/octet-stream`，请求体是裸 PCM 字节（Int16 小端单声道）。
+
+| 参数 | 位置 | 说明 |
+|------|------|------|
+| `id` | query | `start` 返回的会话 id |
+
+```json
+{ "ok": true, "bytes": 32768 }
+```
+
+错误：`404 { "error": "会话不存在或已过期" }`。会话空闲 30s（`SESSION_IDLE_TTL_MS`）由 sweeper 回收，每 10s 扫描一次；客户端收到 404 应视为整轮失败并停止继续上传，否则会雪崩式重试。
+
+---
+
+### POST /api/speech/recognize?action=end&id={id}
+
+封口：关闭 pushStream，触发服务端收尾（`final` + `done` 仍会通过 SSE 回来）。
+
+```json
+{ "ok": true }
+```
+
+会话已被回收时返回 `{ "ok": true, "note": "会话已回收" }`（幂等，不报错）。收尾等待时长取决于本轮是否已出 `final`：已出则立即收尾，否则等 `segmentationMs + 400ms` 让 Azure 完成端点检测。
+
+---
+
+### GET /api/speech/recognize?action=events&id={id}
+
+订阅会话事件（SSE）。必须先订阅再推音频，否则前几帧会丢。
+
+| 事件 | data | 说明 |
+|------|------|------|
+| `started` | 无 | 识别器已启动 |
+| `interim` | `{ transcript }` | 中间结果，仅用于实时字幕，**不能进正文** |
+| `final` | `{ transcript }` | 一句已定稿 |
+| `error` | `{ error }` | 识别失败，事件流随之关闭 |
+| `done` | 无 | 本轮结束，事件流随之关闭 |
+
+`done` / `error` 是终态，必须关流：不关的话客户端 `reader.read()` 永久挂起，每录一次泄漏一条连接（HTTP/1.1 同域上限 6 条，第 7 次全站卡住）。
+
+---
+
+### POST /api/speech/recognize（整段识别，兼容原有调用）
+
+一次性上传整段 PCM，`recognizeOnceAsync` 返回最终文本。发音评估的降级路径会用它。
+
+#### 请求体
+
+`Content-Type: multipart/form-data`
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `audio` | File (Blob) | 是 | 裸 PCM（Int16 小端单声道），上限 10MB |
+| `sampleRate` | string | 否 | 采集实际采样率，默认 `16000` |
+| `lang` | string | 否 | 识别语言，优先于 query 的 `lang` |
+
+#### 响应示例
+
+```json
+{ "success": true, "transcript": "Good morning." }
+```
+
+| 情况 | 响应 |
+|------|------|
+| 识别成功 | `200 { success: true, transcript }` |
+| 未识别到语音 | `200 { success: false, transcript: "", error: "未识别到语音" }` |
+| SDK 识别失败 | `422 { success: false, transcript: "", error }` |
+| 缺少音频 / 超过 10MB | `400` |
+| 密钥未配置 / 服务异常 | `500` |
+
+---
+
 ## 发音评估API
 
 ### POST /api/speech/pronunciation-assessment
@@ -617,10 +1079,10 @@ interface SpeechRequest {
   "pronunciationScore": 84,
   "recognizedText": "Welcome to our restaurant",
   "wordFeedback": [
-    { "word": "Welcome", "accuracyScore": 90, "errorType": "None" },
-    { "word": "to", "accuracyScore": 95, "errorType": "None" },
-    { "word": "our", "accuracyScore": 45, "errorType": "Mispronunciation" },
-    { "word": "restaurant", "accuracyScore": 88, "errorType": "None" }
+    { "word": "Welcome", "accuracyScore": 90, "errorType": "None", "offset": 0, "duration": 520, "phonemes": [{ "phoneme": "w", "accuracyScore": 92, "duration": 80 }] },
+    { "word": "to", "accuracyScore": 95, "errorType": "None", "offset": 520, "duration": 180, "phonemes": [] },
+    { "word": "our", "accuracyScore": 45, "errorType": "Mispronunciation", "offset": 700, "duration": 300, "phonemes": [] },
+    { "word": "restaurant", "accuracyScore": 88, "errorType": "None", "offset": 1000, "duration": 700, "phonemes": [] }
   ]
 }
 ```
@@ -639,6 +1101,9 @@ interface SpeechRequest {
 | wordFeedback[].word | string | 单词文本 |
 | wordFeedback[].accuracyScore | number | 该词得分（0-100） |
 | wordFeedback[].errorType | string | 错误类型：`None` | `Omission` | `Insertion` | `Mispronunciation` |
+| wordFeedback[].offset | number | 词在音频中的起始位置（毫秒，Azure 100ns tick ÷ 10000） |
+| wordFeedback[].duration | number | 词的时长（毫秒） |
+| wordFeedback[].phonemes | array | 音素级反馈列表（IPA 音素 + 准确度 + 时长），用于教练卡 |
 
 #### 错误响应
 
@@ -796,6 +1261,240 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+## 单词API
+
+> 一期范围：句子点词查词 + 用户复习册。词条主库是 ECDICT 导入的 `vocabulary` 表（8201 条，按 `sw` 归一化），查不到时走 AI 现场释义并回写。
+> **身份**：所有 `/api/vocab/*` 的归属由服务端从 `users` 表取**当前用户**（`is_default = true` 那条），不接受任何客户端传入的用户标识。一期没有登录入口，所以恒定是 `local-default`；二期接入登录后只改 `getCurrentUser()`，路由与仓储一行不动。
+>
+> **为什么不用 cookie 里的 deviceId 当身份**：httpOnly 只挡页面脚本读取、挡不住设备所有者自己设置同名 cookie，也没有任何一条记录证明那个 id 存在过。读写权限一律只看 `user_id`；`device_id` 降级为「首次收藏发生在哪台设备」的归因字段，可空、不参与鉴权。
+>
+> **可观察结果**：换设备、清 cookie、伪造另一个 `deviceId` 都读到同一份复习册（实测伪造 `deviceId=1111…` 仍返回全部 4 个词）。
+
+### GET /api/vocab/lookup
+
+批量查词。一句话 12–18 词，一次预取整句——逐个查会产生十几条往返，点第一个词时后面的还没到，界面表现为「有的词能点、有的点了转圈」。
+
+#### 查询参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| words | string | 是 | 逗号分隔的归一化键（`sw`：去非字母数字后转小写）。每项须匹配 `^[a-z0-9]{1,40}$`，非法项直接丢弃；最多取前 40 项，超出截断 |
+
+#### 响应示例
+
+```json
+{
+  "data": {
+    "reservation": {
+      "id": "reservation",
+      "word": "reservation",
+      "type": "word",
+      "phonetic": ".rezә'veiʃәn",
+      "phoneticUs": null,
+      "translation": "n. 保留, 预定, 保留品, 保留地\n[经] 预定, 预约, 权益保留",
+      "definition": "n. a district that is reserved for particular purpose",
+      "examples": [],
+      "frequency": 0,
+      "bnc": 4139,
+      "tags": ["ielts", "cet6"],
+      "isIelts": true,
+      "collins": 2,
+      "oxford": false,
+      "exchange": "s:reservations",
+      "source": "ecdict"
+    },
+    "smudgeproof": null
+  }
+}
+```
+
+#### 语义约定
+
+- **不存在的词显式给 `null`**，不是省略该键：调用方据此区分「查过但没有」（负缓存）与「还没查」（`undefined`），这两种状态在词卡上是两个完全不同的界面（「没有释义 + AI 释义按钮」vs「转圈」）。
+- `translation` 的义项分隔符可能是真实换行，也可能是**字面量反斜杠 n**（ECDICT 的 CSV 导入转义未还原，库里两种并存），消费方必须同时处理，见 `src/lib/vocab/senses.ts`。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_WORDS` | `words` 缺失或全部非法 |
+| 500 | `LOOKUP_FAILED` | 数据库查询失败 |
+
+---
+
+### POST /api/vocab/explain
+
+词库未收录时的 AI 现场释义（降级路径）。先查库复用（别的设备可能刚触发过同一个词），命中即返回 `source: 'ecdict'`。
+
+#### 请求体
+
+```json
+{ "word": "smudge-proof", "context": "I need a smudge-proof mascara." }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| word | string | 是 | 原词（大小写/连字符不限，服务端自行归一） |
+| context | string | 否 | 它出现的句子，截 300 字符。给句子是为了让释义贴合此处用法，而不是只给词典义 |
+
+#### 响应示例
+
+```json
+{
+  "data": {
+    "id": "smudgeproof",
+    "word": "smudge-proof",
+    "type": "word",
+    "phonetic": "smʌdʒ pruːf",
+    "translation": "adj. 防晕染的, 不易蹭花的",
+    "definition": "not easily smeared or blurred",
+    "examples": [{ "en": "This mascara is smudge-proof.", "zh": "这款睫毛膏防晕染。", "from": "ai" }],
+    "frequency": 0, "bnc": 0, "tags": [], "isIelts": false,
+    "collins": null, "oxford": false, "exchange": null,
+    "source": "ai"
+  }
+}
+```
+
+#### 契约要点
+
+- **回写必须在响应返回前 `await` 完成**：响应一发出，路由函数即被冻结，之后发起的异步回写会静默丢失——看起来「写了」，下次再查还是没有。回写失败只记日志，不影响本次响应（用户已经拿到释义，写库只是让下次更快）。
+- 限流 **20 次/分钟/设备**，超限 `429 RATE_LIMITED`。计数表是模块级 Map，容量上限 5000 条（超出先清过期的、再按插入序丢最早的）。
+- **限流键是 `user_id`**，不是设备。曾经的失效形态值得记住：当键取 `deviceId` 且无 cookie 时每次生成新 id，`count` 恒为 1，任何不保存 cookie 的调用方都能无限调用——`Set-Cookie` 漏签一个出口就足以让限流彻底失效。绑定到用户后这条路径不存在。
+- 多实例部署时每个实例各算各的，需要换共享存储——这条限制是已知失效条件，不是实现缺陷。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_BODY` | 请求体不是 JSON |
+| 400 | `INVALID_WORDS` | `word` 为空或归一后为空 |
+| 429 | `RATE_LIMITED` | 单设备超频 |
+| 502 | `EXPLAIN_FAILED` | 模型输出无法解析，或既无释义也无英文解释 |
+| 500 | `EXPLAIN_FAILED` | 模型调用异常 |
+
+---
+
+### GET /api/vocab/book
+
+复习册列表 + 统计。
+
+#### 查询参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| filter | string | 否 | `all`（默认） / `ielts`。`recent`（最近 7 天）**只在客户端**由 `filterBookItems` 完成——服务端再实现一份就是第二个真源，同一筛选在两个入口会给出不同结果；服务端收到 `recent` 按 `all` 处理 |
+| q | string | 否 | 关键词，同时匹配词形与中文释义 |
+| sceneId | string | 否 | 只取来自该场景的词 |
+| limit | number | 否 | 默认 30 |
+| offset | number | 否 | 默认 0 |
+
+#### 响应示例
+
+```json
+{
+  "data": [
+    {
+      "sw": "reservation",
+      "word": "reservation",
+      "phonetic": ".rezә'veiʃәn",
+      "translation": "n. 保留, 预定, 保留品, 保留地",
+      "isIelts": true,
+      "sceneName": "餐厅预订",
+      "sentence": "I made a reservation for two.",
+      "createdAt": "2026-12-12T07:21:33.000Z"
+    }
+  ],
+  "stats": { "total": 2, "dueToday": 0, "mastered": 0, "scenes": 1 }
+}
+```
+
+- `createdAt` 是 ISO 8601 字符串（服务端把 `timestamptz` 转成 ISO；直接 `String(Date)` 会得到本地时区串，前端 `Date.parse` 之后会错位）。
+- `stats.scenes` 是「有来源场景的词涉及几个场景」，不是全部场景数。
+- `stats.dueToday` / `stats.mastered` 一期**恒为 0**（SRS 未启用调度），接口保留这两个字段是为了二次开发不动契约，但**前端不渲染**它们：没有值的指标不该在界面上占位置（见 docs/05 §45）。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 500 | `BOOK_FAILED` | 查询失败 |
+
+---
+
+### POST /api/vocab/book
+
+加入复习册。**幂等**：已在册返回 200 而不是报错——用户连点两次是常态，把「已经在了」当失败会让他以为没点上。
+
+#### 请求体
+
+```json
+{ "sw": "reservation", "sceneId": "daily_001", "sentence": "I made a reservation for two." }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| sw | string | 是 | 归一化键，服务端会再归一一次 |
+| sceneId | string | 否 | 来源场景，复习册按场景筛选用 |
+| sentence | string | 否 | 收藏时的原句，截 500 字符 |
+
+#### 响应示例
+
+```json
+{ "data": { "sw": "reservation", "created": true } }
+```
+
+新建回 **201**，已在册回 **200**（`created: false`）。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 400 | `INVALID_BODY` | 请求体不是 JSON |
+| 400 | `INVALID_WORDS` | `sw` 为空 |
+| 400 | `UNKNOWN_WORD` | `sw` 不在 `vocabulary` 表中（先查词再加，不建孤儿收藏） |
+| 500 | `BOOK_FAILED` | 写入失败 |
+
+---
+
+### GET /api/vocab/book/keys
+
+复习册里全部词的归一化键。
+
+#### 响应示例
+
+```json
+{ "data": ["is", "reservation", "swim"] }
+```
+
+**为什么单独开一个接口而不是复用列表接口**：句子下划线需要「所有已收藏的词」，而列表接口是分页的，拿第一页当全集会让第 101 个之后收藏的词在句子里没有下划线——用户点了收藏、下划线却没出现，会以为没存上。这里只返回键、不带 JOIN，一条几十字节。
+
+#### 错误响应
+
+| 状态码 | code | 场景 |
+|--------|------|------|
+| 500 | `BOOK_KEYS_FAILED` | 查询失败 |
+
+---
+
+### DELETE /api/vocab/book/[sw]
+
+移出复习册。
+
+#### 路径参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| sw | string | 是 | 归一化键 |
+
+#### 响应
+
+- **204**：删除成功，无响应体
+- **404 `NOT_IN_BOOK`**：不在册——调用方据此区分「删掉了」与「本来就没有」
+- **400 `INVALID_WORDS`**：`sw` 为空
+- **500 `BOOK_FAILED`**：删除失败
+
+---
+
 ## 错误码
 
 ### HTTP状态码
@@ -803,8 +1502,12 @@ interface GuidedRoleplayEvaluateRequest {
 | 状态码 | 说明 | 场景 |
 |--------|------|------|
 | 200 | 成功 | 请求处理成功 |
+| 201 | 已创建 | 加入复习册首次成功 |
+| 204 | 无内容 | 移出复习册成功 |
 | 400 | 参数错误 | 缺少必要参数或参数格式错误 |
-| 404 | 资源不存在 | 请求的场景/短语/测试不存在 |
+| 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
+| 429 | 请求过频 | AI 释义单设备超 20 次/分钟 |
+| 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
 
 ### 错误响应格式
@@ -839,6 +1542,25 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.15 | 2026-12-12 | 复习册 `stats` 口径补充：`dueToday` / `mastered` 一期恒为 0（SRS 未启用），字段保留但前端不渲染（HC-005 定稿） | AI |
+| v2.14 | 2026-12-12 | 身份口径变更：单词API 归属改为 `users` 表的当前用户（`is_default = true`），不再用 cookie `deviceId` 当身份；`device_id` 降为来源归因、不参与鉴权。`explain` 限流键同步改为 `user_id`，并记录「键取设备时无 cookie 即绕过」的失效形态。补「换设备/清 cookie/伪造 deviceId 都读到同一份复习册」的可观察结论 | AI |
+| v2.13 | 2026-12-12 | 单词API 契约校正（评审 M-5/B-4/B-5/D-6）：① `filter=recent` 明确为**仅客户端**筛选，服务端收到按 `all` 处理；② 身份段落改写能力边界——httpOnly 挡读取不挡设置，保证是「不可猜」而非「不可伪造」，补 `Secure` 与 UUID 形状校验；③ 限流补「所有出口必须签 `Set-Cookie`」的因果（否则无 cookie 客户端每次都是新设备，限流恒不触发）与计数表 5000 上限；④ `explain` 示例的 `type` 由 `phrase` 改 `word`（该词无空格，实现按 `includes(' ')` 判定） | AI |
+| v2.12 | 2026-12-12 | 新增单词API：`GET /api/vocab/lookup`（批量查词，40 词上限、不存在显式给 null 以支持负缓存）、`POST /api/vocab/explain`（AI 现场释义 + 回写，20 次/分钟/设备，回写必须在响应前 await）、`GET/POST /api/vocab/book`（列表+统计 / 幂等收藏 201-200）、`GET /api/vocab/book/keys`（全量收藏键，供句子下划线，避免分页取第一页当全集）、`DELETE /api/vocab/book/[sw]`（204/404）。明确身份口径：设备 ID 只从 httpOnly cookie `deviceId` 读，不接受 body/query；补 201/204/429/502 状态码与 `INVALID_WORDS` / `LOOKUP_FAILED` / `EXPLAIN_FAILED` / `RATE_LIMITED` / `UNKNOWN_WORD` / `NOT_IN_BOOK` / `BOOK_FAILED` / `BOOK_KEYS_FAILED` 错误码 | AI |
+| v2.11 | 2026-12-12 | `POST /api/reply-intent` 双语化：① 响应新增 `aiTranslation`（被分析原句的中文意思，缺失不算失败、截 300 字符）；② `angles[].examples[]` 由 `string[]` 改为 `{ text, translation }[]`（译文与英文同源产出，不事后调 `/api/translate`，截 120 字符），同时保留对纯字符串旧形状的兼容归一；③ 明确 `sourceText` 由客户端 store 从请求体 `aiText` 回填、与 `aiTranslation` 配对，避免原句与译文错配；④ `maxTokens` 900 → 1400（双语后实测 600–900 token，900 会在中段截断成「最后一组缺 examples」而不是报错） | AI |
+| v2.10 | 2026-12-12 | `POST /api/reply-intent` 契约细化：① 补服务端长度兜底（`MAX_HISTORY = 20` 条、`MAX_CONTENT = 2000` 字符，保留首条 + 末尾 19 条），并说明它是防打爆上下文、不是第二个截断策略；② 响应示例补 `angles[].title` / `angles[].hint`——由服务端解析层按 key 用 `ANGLE_LABEL` 回填，面板只读数据、不再现查表（消除 title/hint 双真源）；③ 三个错误响应补机器可读 `code`（`EMPTY_AI_TEXT` / `UNPARSABLE_MODEL_OUTPUT` / `INTERNAL_ERROR`）；④ 补 `summary.tag` 40 字符、`summary.line` 200 字符上限与异常日志留痕要求 | AI |
+| v2.9 | 2026-12-11 | 新增 `POST /api/reply-intent`：分析 AI 回复的提问意图并给多角度回复建议（`summary.tag/line` + `angles[].key/examples`，四个固定角度键由客户端回填中文标题）。明确三条契约：① 历史窗口由客户端 L0 截好后送来、服务端不重截；② 响应不带 id，消息 id 由客户端回填；③ summary 为空或有效角度不足 2 个一律 502，不得 200 空壳 | AI |
+| v2.8 | 2026-12-11 | 记「撤销上一轮并重新生成」的协议结论：**纯客户端能力，不新增任何接口**；`open-test/continue` 与 `sub-scenes/.../ai-dialogue` 的请求/响应字段、错误码一律不变，撤销后重发只是用新的消息 id 与撤销后的历史重新组一次同样的请求（`round`/`turnCount` 由剩余轮次重算）。客户端失败语义同样不变：`regenerate` 不发错误气泡，仅回填原话 | AI |
+| v2.7 | 2026-12-11 | 收尾延迟下调：`silenceTimeout` 1600→1000，新增 `sentenceSilenceTimeout` 600（句末标点即视为说完），主动停止改为 250ms 宽限后本地定稿；实测停止→出消息 1421ms→330ms | AI |
+| v2.6 | 2026-12-11 | `open-test/audio/[id]` 补 Range 语义（单区间 206 / 不可满足 416 / 语法非法与多段忽略回 200）、`Accept-Ranges`、`Cache-Control: private, max-age=86400, immutable`、`Content-Disposition: inline`、id 白名单 `^[0-9]+_[0-9]+$`；解析收敛到 `src/lib/audio-range.ts`（`parseByteRange`），404/416 一律 `no-store`；注明本地 `tmpdir()` 在多实例部署下的 404 边界 | AI |
+| v2.5 | 2026-12-09 | `open-test/speech` 补 `difficultyLevel` 参数（三档、默认 medium）、`INVALID_DIFFICULTY` / `EMPTY_TEXT` 错误码与「不得用 `as` 强转绕归一」的说明；`ai-dialogue` 的 `conversationHistory` 明确线上协议用 `role: 'ai'`、界面用 `'assistant'`，转换只在 `goalDialogueTransport` | AI |
+| v2.4 | 2026-12-09 | 新增「收尾策略」章：Azure 分段只负责出字，一轮收尾改由采集端静音判定（900ms + 1600ms），附 A/B 实测数据 | AI |
+| v2.3 | 2026-12-08 | 新增语音识别API：`speech/recognize` 的 `action=start/chunk/end` 会话式分片上传与 `action=events` SSE 事件流、`stream=1` duplex 形态；补充采样率必须由采集端上报的原因、会话 30s 空闲回收与 done/error 必须关流 | AI |
+| v2.2 | 2026-12-07 | `open-test/continue` 与 `sub-scenes/.../ai-dialogue` 改为 SSE 流式响应，新增 delta/done/error 事件契约说明；更新 ai-dialogue 目标驱动请求/响应结构 | AI |
+| v2.1 | 2026-12-07 | 删除 /api/scenes/[id]/tests 接口（scene_tests 表已移除），接口清单同步更新 | AI |
+| v2.0 | 2026-12-07 | 新增主题API：GET /api/topics 与 GET /api/topics/[id] | AI |
+| v1.9 | 2026-12-07 | 新增 /api/expression-alternatives（含失败/空结果三态）；/api/utterance-analysis 不再生成 alternatives，恒返回空数组 | AI |
+| v1.8 | 2026-12-06 | 新增单句分析(/api/utterance-analysis)与翻译(/api/translate)接口；发音评估补充音素级反馈；ai-dialogue 补充单句分析输出 | AI |
+| v1.7 | 2026-03-08 | 更新 QA_Pair 字段名：speakerText→triggerText, responses→followUps, qaType→learnRequirement；新增 dialogueMode, triggerSpeakerRole, scenarioHintCn 字段 | AI |
 | v1.6 | 2026-03-01 | 新增 /api/guided-roleplay/evaluate 接口；修正 /api/shadowing/evaluate 请求格式（PCM 原始数据）；补充场景测试新题型说明；更新接口概览表 | AI |
 | v1.5 | 2026-07-11 | 更新 /api/scenes/[id]/sub-scenes 响应格式，新增 scene 字段（含 name/description/category/difficulty），场景不存在时返回 404 | AI |
 | v1.4 | 2026-07-10 | 新增子场景API文档（/api/scenes/[id]/sub-scenes、/api/sub-scenes/[subSceneId] 及其子路由） | AI |
@@ -908,12 +1630,15 @@ interface GuidedRoleplayEvaluateRequest {
     {
       "id": "qa_001",
       "subSceneId": "sub_001",
-      "speakerText": "How many bags are you checking?",
-      "speakerTextCn": "您要托运几件行李？",
-      "responses": [
+      "dialogueMode": "user_responds",
+      "triggerText": "How many bags are you checking?",
+      "triggerTextCn": "您要托运几件行李？",
+      "triggerSpeakerRole": "staff",
+      "scenarioHintCn": "在机场办理登机手续时",
+      "followUps": [
         { "text": "Just one.", "text_cn": "只有一件。", "audio_url": "COS:/..." }
       ],
-      "qaType": "must_speak",
+      "learnRequirement": "speak_followup",
       "order": 1
     }
   ],
@@ -964,8 +1689,9 @@ interface GuidedRoleplayEvaluateRequest {
     {
       "type": "speaking",
       "qaId": "qa_003",
-      "speakerText": "Do you have any fragile items?",
-      "speakerTextCn": "您有易碎物品吗？"
+      "dialogueMode": "user_responds",
+      "triggerText": "Do you have any fragile items?",
+      "triggerTextCn": "您有易碎物品吗？"
     }
   ]
 }
@@ -975,7 +1701,9 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### POST /api/sub-scenes/[subSceneId]/ai-dialogue
 
-调用 GLM-4-Flash 判断用户回应是否语义匹配当前 QA_Pair，并推进对话。
+目标驱动多回合对话（SSE 流式）。判定与生成并行：一次性判定覆盖点与「本轮是否达成交际目的」，AI 台词逐 token 流式推送；客户端把文本增量同时喂给打字机与按句 TTS 流水线。
+
+> **本接口不点评语法与措辞。** `evaluation` 只承载 `pass` / `reason`；语言形式（语法、用词、更地道说法）由 `POST /api/utterance-analysis` 单独产出。一条发言被两处各判一次，界面就会出现两套互相矛盾的结论，而且两处提示词迟早漂移。
 
 #### 路径参数
 
@@ -987,46 +1715,58 @@ interface GuidedRoleplayEvaluateRequest {
 
 ```json
 {
-  "userMessage": "Just one bag.",
-  "currentQaIndex": 0,
+  "userMessage": "I have a reservation under Smith.",
   "conversationHistory": [
-    { "role": "ai", "text": "How many bags are you checking?" },
-    { "role": "user", "text": "Just one bag." }
-  ]
+    { "role": "ai", "text": "Can I confirm your reservation?" },
+    { "role": "user", "text": "I have a reservation under Smith." }
+  ],
+  "sceneGoal": "向前台确认预订信息",
+  "rubric": [],
+  "coveredQaIds": [],
+  "turnCount": 0,
+  "maxTurns": 6
 }
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| userMessage | string | 是 | 用户本轮输入文字 |
-| currentQaIndex | number | 是 | 当前 QA_Pair 索引（0-based） |
-| conversationHistory | array | 是 | 本轮对话历史 |
+| userMessage | string | 是 | 学习者本轮输入文字 |
+| conversationHistory | array | 是 | 本轮对话历史，`{ role: 'ai' | 'user', text }`。**线上协议用 `'ai'`**，服务端按 `role === 'ai'` 判断谁说的一句；界面与 store 用 `'assistant'`，两者的转换只发生在 `goalDialogueTransport`（`src/lib/chat/transports.ts:148`） |
+| sceneGoal | string | 是 | 场景总目标（中文） |
+| rubric | array | 是 | 评分量规（需覆盖的功能点） |
+| coveredQaIds | string[] | 是 | 已覆盖的功能点 id |
+| turnCount | number | 是 | 当前轮次（从 0 开始） |
+| maxTurns | number | 是 | 最大轮次；服务端钳到上限，不接受客户端自行放宽 |
 
-#### 响应示例
+#### 响应（text/event-stream）
 
-```json
-{
-  "pass": true,
-  "nextQaIndex": 1,
-  "aiMessage": "Are they over 23kg?",
-  "isComplete": false
-}
+```text
+event: delta
+data: Can
+
+event: delta
+data:  I confirm your reservation under Smith?
+
+event: done
+data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"reservation under Smith","turn":1}],"nextFocus":{"id":"qa_3","hint":"我三点到，航班准时。"},"aiMessage":"Can I confirm your reservation under Smith?","isComplete":false,"evaluation":{...}}
 ```
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| pass | boolean | 用户回应是否通过语义匹配 |
-| nextQaIndex | number | 下一个待处理的 QA_Pair 索引 |
-| aiMessage | string? | 下一条 speaker_text 或完成提示 |
-| isComplete | boolean | 是否所有 QA_Pair 已完成 |
+> `delta` 的 data 是原始文本；`done` 的 data 是 JSON。覆盖判定只采信证据能在学习者原话中逐字找到的项；`isComplete = 目标达成 || 轮次用尽`，由服务端判定，不接受 LLM 自报。
+>
+> `evaluation` 的结构见「统一评估结果」一节：本接口只会填出 `passed` / `feedback` 中的「是否达成目的」部分，`detail.grammarCorrect` / `natural` 与 `feedback.betterExpression` 恒为空——它们属于单句分析。
+
+| 事件 | data 格式 | 说明 |
+|------|-----------|------|
+| delta | 原始文本 | AI 下一句台词增量 |
+| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus?, aiMessage, isComplete, evaluation }` |
+| error | JSON | `{ message }` |
 
 #### 错误码
 
 | 状态码 | 说明 |
 |--------|------|
-| 400 | currentQaIndex 超出范围 |
+| 400/500 | 请求参数错误 / 服务器内部错误（返回 JSON） |
 | 404 | 子场景不存在或无 QA_Pairs |
-| 500 | 服务器内部错误 |
 
 ---
 

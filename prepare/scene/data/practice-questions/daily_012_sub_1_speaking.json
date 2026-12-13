@@ -2,8 +2,7 @@
   "subSceneId": "daily_012_sub_1",
   "subSceneName": "初次问候",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:37:07.410Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.340Z",
   "questions": [
     {
       "id": "daily_012_sub_1_speaking_1",
@@ -11,9 +10,10 @@
       "type": "speaking",
       "order": 1,
       "content": {
-        "type": "speaking",
         "qaId": "daily_012_sub_1_qa_1",
+        "type": "speaking",
         "speakerText": "Hey there! Welcome to FitLife Gym. How can I help you today?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "嗨！欢迎来到FitLife健身房，今天有什么可以帮你的？",
         "expectedAnswers": [
           "Hi! I'm new and want to see membership options.",
@@ -34,9 +34,10 @@
       "type": "speaking",
       "order": 2,
       "content": {
-        "type": "speaking",
         "qaId": "daily_012_sub_1_qa_2",
+        "type": "speaking",
         "speakerText": "Awesome! We’ve got plans for everyone — from casual users to serious lifters. What’s your goal?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "太好了！我们有适合各种人的计划，你的目标是什么？",
         "expectedAnswers": [
           "I just want to get fit and feel better.",
@@ -48,29 +49,6 @@
           "语言准确性：使用正确动词和表达，如 'lose weight', 'build strength'",
           "表达自然度：语调自然，符合日常对话节奏",
           "关键词覆盖：使用了get fit / lose weight / build strength / stay active 等核心目标词"
-        ]
-      }
-    },
-    {
-      "id": "daily_012_sub_1_speaking_3",
-      "subSceneId": "daily_012_sub_1",
-      "type": "speaking",
-      "order": 3,
-      "content": {
-        "type": "speaking",
-        "qaId": null,
-        "speakerText": "Welcome to FitLife! What brought you here today?",
-        "speakerTextCn": "欢迎来到FitLife！今天是什么原因让你来的？",
-        "expectedAnswers": [
-          "I want to start exercising and get in shape.",
-          "I’m looking for a gym to help me stay healthy.",
-          "I heard this place is great, so I came to check it out."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：是否合理回应了‘为什么来’的问题",
-          "语言准确性：语法结构完整，动词使用恰当",
-          "表达自然度：使用了口语化表达如 'check it out', 'get in shape'",
-          "关键词覆盖：使用了exercise / get in shape / stay healthy / check out 等场景关键词"
         ]
       }
     }

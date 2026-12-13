@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/Loading'
+import { ClickableText } from '@/components/vocab/ClickableText'
 
 // 定义短语类型
 interface Phrase {
@@ -296,7 +297,12 @@ export default function PhraseLibraryClient() {
                     className="flex-1"
                   >
                     <div className="flex items-center mb-1">
-                      <h3 className="text-base font-semibold text-text-primary">{phrase.english}</h3>
+                      <h3 className="text-base font-semibold text-text-primary">
+                        {/* 整张卡片是 <a>：词按钮嵌在链接里会抢走导航（点了词不跳详情），
+                            而 <button> 套在 <a> 内本身也是非法嵌套。列表只做跳转，
+                            点词留给详情页——那里没有外层链接。 */}
+                        <ClickableText text={phrase.english} disabled />
+                      </h3>
                       {phrase.mastered ? (
                         <i className="fas fa-check-circle text-success text-sm ml-2"></i>
                       ) : (

@@ -2,8 +2,7 @@
   "subSceneId": "daily_005_sub_3",
   "subSceneName": "回答病史",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:35:01.132Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.166Z",
   "questions": [
     {
       "id": "daily_005_sub_3_speaking_1",
@@ -11,9 +10,10 @@
       "type": "speaking",
       "order": 1,
       "content": {
-        "type": "speaking",
         "qaId": "daily_005_sub_3_qa_1",
+        "type": "speaking",
         "speakerText": "Do you smoke or drink much?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "你抽烟或喝酒多吗？",
         "expectedAnswers": [
           "I don't smoke. I have a glass of wine on weekends.",
@@ -34,9 +34,10 @@
       "type": "speaking",
       "order": 2,
       "content": {
-        "type": "speaking",
         "qaId": "daily_005_sub_3_qa_2",
+        "type": "speaking",
         "speakerText": "Any allergies or chronic conditions?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "有过敏或慢性病吗？",
         "expectedAnswers": [
           "I'm allergic to peanuts. No chronic conditions.",
@@ -48,29 +49,6 @@
           "语言准确性：使用了正确术语如 'allergic to', 'chronic conditions', 'well-managed'",
           "表达自然度：使用了口语化结构如 'that's it' 或 'I get rashes from'，不生硬",
           "关键词覆盖：包含 'allergic', 'penicillin', 'asthma', 'chronic' 等核心医疗词汇"
-        ]
-      }
-    },
-    {
-      "id": "daily_005_sub_3_speaking_3",
-      "subSceneId": "daily_005_sub_3",
-      "type": "speaking",
-      "order": 3,
-      "content": {
-        "type": "speaking",
-        "qaId": null,
-        "speakerText": "How about your diet and exercise habits?",
-        "speakerTextCn": "你的饮食和运动习惯怎么样？",
-        "expectedAnswers": [
-          "I try to eat vegetables every day and walk 30 minutes after dinner.",
-          "I don't exercise much, but I'm trying to start. I eat too much junk food, honestly.",
-          "I go to the gym three times a week and avoid sugary drinks."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：完整回应饮食和运动两个方面",
-          "语言准确性：使用了正确动词搭配如 'eat vegetables', 'go to the gym', 'avoid sugary drinks'",
-          "表达自然度：使用了口语表达如 'I'm trying to', 'honestly', 'not much'，符合真实对话风格",
-          "关键词覆盖：包含 'diet', 'exercise', 'vegetables', 'gym', 'junk food', 'sugary drinks' 等健康关键词"
         ]
       }
     }

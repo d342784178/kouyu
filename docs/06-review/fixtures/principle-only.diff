@@ -1,0 +1,29 @@
+diff --git a/src/lib/voice/duration.ts b/src/lib/voice/duration.ts
+--- a/src/lib/voice/duration.ts
++++ b/src/lib/voice/duration.ts
+@@ -1,3 +1,9 @@
++export const MAX_RECORD_SECONDS = 60
++
++export const MAX_VOICE_SECONDS = 60
++
+ export function clampDuration(ms: number) {
+   return Math.min(ms, 60_000)
+ }
+diff --git a/src/components/chat/MessageMeta.tsx b/src/components/chat/MessageMeta.tsx
+--- a/src/components/chat/MessageMeta.tsx
++++ b/src/components/chat/MessageMeta.tsx
+@@ -10,6 +10,14 @@ export function MessageMeta({ role, mode }: Props) {
+   if (role === 'user') {
+     return <span className="text-xs">你</span>
+   }
++  if (mode === 'practice') {
++    return <span className="text-xs">练习</span>
++  }
++  if (mode === 'review') {
++    return <span className="text-xs">复盘</span>
++  }
++  if (mode === 'exam') {
++    return <span className="text-xs">考试</span>
++  }
+   return <span className="text-xs">AI</span>
+ }

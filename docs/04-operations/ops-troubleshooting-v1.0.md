@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.0
-> 最后更新: 2026-02-24
+> 版本: v1.3
+> 最后更新: 2026-12-10
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -21,6 +21,7 @@
 - [API服务问题](#api服务问题)
 - [AI服务问题](#ai服务问题)
 - [音频问题](#音频问题)
+- [音频与交互问题（本轮重构新增）](#音频与交互问题本轮重构新增)
 - [部署问题](#部署问题)
 - [性能问题](#性能问题)
 
@@ -353,6 +354,157 @@ try {
 
 ---
 
+## 音频与交互问题（本轮重构新增）
+
+### Q18: 整段朗读没有声音，但接口看着「正常」
+
+**问题描述:**
+点击播放/重听毫无反应，控制台只有一串 400，或干脆什么都没有；`/api/open-test/speech` 在网络面板里全是红。
+
+**根本原因:**
+客户端的 `difficultyLevel` 是**非法值**（最常见：界面用 beginner，服务端只认 easy/medium/hard）。服务端返回 400 `INVALID_DIFFICULTY`，客户端 `catch` 把失败吞成 `null`，于是「合成失败」与「这段本来就没音频」在调用方看起来一模一样。
+
+**排查:**
+
+1. 网络面板看 `/api/open-test/speech` 的**响应体**，不要只看状态码：`{ "code": "INVALID_DIFFICULTY" }` 就是它。
+2. 读朗读诊断账本：`tts-client` 的 `getSpeechFailure()` 会记下稳定 `code`——这正是 `code` 字段存在的理由，自然语言的错误信息检索不到。
+
+**修复:**
+
+```typescript
+import { normalizeDifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+const difficultyLevel = normalizeDifficultyLevel(rawFromUi)  // 不要写成 as DifficultyLevel
+```
+
+`as` 只骗编译器，运行时字符串分毫未变——这正是这个缺陷能穿过 `tsc` 的原因。
+
+---
+
+### Q19: 两段声音叠在一起，点「听自己」时老师还在念
+
+**问题描述:**
+老师慢读没结束就点用户录音的「听自己」，两层声音同时响，且没有任何按钮能停下。
+
+**根本原因:**
+页面直接 `new Audio()` 播放，绕过了 `speech-player` 的实例仲裁与 `GlobalAudioController` 的互斥。**同一时刻只应有一个输出源**，这条约束不能靠自觉。
+
+**修复:**
+页面侧禁止 `new Audio`（`pnpm check:boundary` 会 FAIL），统一走 `playAudioUrl(url, { key, owner, onStateChange })`。注意 `key` 是「播放实例身份」，`owner` 是「界面归属身份」——重听同一段时必须每次换 `key`（否则第二次点击被当成暂停），而 `owner` 保持不变（否则高亮会丢）。
+
+---
+
+### Q20: 「完成学习」跳到 404
+
+**问题描述:**
+复盘页点完成，落到 `/scene/{id}`，页面不存在。
+
+**根本原因:**
+路由是凭印象拼的。真实存在的只有 `/scene/[sceneId]/overview` 与 `/scene/[sceneId]/practice/*`，`/scene/{id}` 没有任何 `page.tsx`。
+
+**修复:**
+跳到 `/scene/{id}/overview`。判断依据是 `src/app/**/page.tsx` 的实际存在，不是「看起来应该有」。
+
+---
+
+### Q21: 底部按钮点不动 / 被导航栏遮住
+
+**问题描述:**
+复盘页底部的固定操作条与自主练习页的底部按钮，视觉上在、点击无反应；iPhone（有 Home Indicator）上更明显。
+
+**根本原因:**
+底部带高度有**两个真源**：`main` 的 `pb` 只让了 5rem，而固定元素让的是 5rem + `env(safe-area-inset-bottom)`。差值恰好等于安全区高度，在有刘海的机型上就是「按钮被导航压住」。
+
+**修复:**
+只用一个 token（`src/styles/globals.css`）：
+
+```css
+--bottom-nav-h: 5rem;
+--bottom-nav-safe: env(safe-area-inset-bottom, 0px);
+--bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
+```
+
+`main` 用 `pb-[var(--bottom-reserve)]`；固定元素用 `.bottom-above-nav { bottom: var(--bottom-reserve); }`。**不要再单独写 `env(safe-area-inset-bottom)`**——同一概念两个值就会再次漂移。
+
+> 排查口诀：元素「看得见但点不到」时，先用 `document.elementsFromPoint(x, y)` 看命中的最上层是谁。如果命中的是 NAV，就不是 z-index 问题，而是**布局留白不足**——加 `z-index` 只会让它盖住导航，问题更糟。
+
+---
+
+### Q22: 窄屏下输入区的圆形按钮变成椭圆 / 语音按钮被挤成一条
+
+**问题描述:**
+自主练习页在真机（320–390px 宽）上，键盘切换、发送、麦克风三个 48px 圆钮明显变扁；语音态下「开始录音」按钮几乎占满整行、键盘按钮被压到屏幕边缘。
+
+**根本原因:**
+输入框同时写了 `flex-1` 与固定 `w-64`（底宽 256px），而三个圆钮**没有 `shrink-0`**。flex 容器宽度不够时浏览器默认压缩所有可压缩项——输入框有 `flex-1` 会伸，按钮没写 `shrink-0` 就会被压缩。圆角是 `rounded-full` + 固定 `w-12 h-12`，宽度被压到 40px 而高度仍是 48px，于是圆变成椭圆。语音态的主按钮同样是把宽度写进 padding（`px-24`：左右各 96px），窄屏直接溢出。
+
+**修复:**
+弹性布局要表达的是「谁能伸、谁不能缩」，而不是「谁多宽」：
+
+```html
+<!-- 输入框：可伸、可缩到 0，不声明底宽 -->
+<input class="flex-1 min-w-0 h-12 px-5 rounded-full" />
+<!-- 圆形按钮：尺寸是契约，绝不参与压缩 -->
+<button class="shrink-0 h-12 w-12 rounded-full" />
+<!-- 语音主按钮：用 flex-1 + max-w 表达"尽量宽但有上限" -->
+<button class="h-12 min-w-0 flex-1 max-w-[260px] px-6 rounded-full" />
+```
+
+> 排查口诀：圆钮变椭圆几乎总是 `shrink` 问题，不是 `rounded-full` 写错了。桌面全屏看不出这类问题——它只在容器宽度接近内容宽度时出现，所以验收必须把视口拉到 375px 宽。
+
+---
+
+### Q23: AI 回复气泡没有翻译 / 没有重听按钮
+
+**问题描述:**
+AI 对话页里，学习者自己的发言有「分析」按钮，AI 的回复气泡下方却什么都没有；同一套组件在自主练习页是正常的。
+
+**根本原因（两个，必须分开看）:**
+
+1. **构建版本落后**：`onReplay` / `onTranslate` 的接线是在 `50285f6`（分层重构）里才加进 `AIDialogueStage` 的，再之前的版本确实一个动作都没有。看到「界面上没有按钮」时先确认浏览器跑的是不是最新构建，而不是直接改组件。
+2. **入口条件被误读**：`AiMessage` 只在**拿到回调**时渲染按钮（`onReplay && hasText` / `onTranslate`）。页面漏传回调不会报错，只是安静地不画按钮——这正是「可用性缺陷伪装成设计选择」的典型形态。
+
+**排查顺序:**
+
+```bash
+# 1) 组件层是否真的会画（不依赖页面、不依赖浏览器）
+node temp/verify-refactor.mjs   # 断言 AI 气泡同时有「播放 AI 语音」与「翻译成中文」
+# 2) 页面是否传了回调
+grep -n "onReplay\|onTranslate" "src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx"
+```
+
+两处都成立却仍然看不到按钮，才去看是不是被流式占位吞掉了：页面先插一条空 AI 消息当打字机容器，空 `text` 时 `AiMessage` 返回 `null`（否则屏幕上会同时出现气泡与「正在输入」两个框）。等第一个 delta 到达、`text` 非空，动作条就会一起出现——这属于正常的首字延迟，不是按钮缺失。
+
+---
+
+### Q24: AI 对话页找不到「本次目标」了（或者它跑到了别处）
+
+**问题描述:**
+改造后「本次目标」不再是消息区上方的一张卡片，收起态只显示一个「🎯 0 / 3」的圆形触发器，位置在页头右栏（与「场景 1 / 5」同一行）。按旧习惯在消息区上方找，会以为功能被删了。
+
+**这是设计变更，不是缺陷。** 根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度，把消息区挤成一条缝——而页头右栏那一大片本来是空白。
+
+**排查顺序:**
+
+```bash
+# 1) 触发器是否真的被 portal 进页头插槽（不依赖肉眼）
+grep -n "sub-scene-header-slot" "src/app/scene/[sceneId]/learn/[subSceneId]/page.tsx"
+grep -n "slotId=" "src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx"
+
+# 2) 浏览器里确认 DOM 归属
+#    在控制台执行：
+#    document.getElementById('sub-scene-header-slot')
+#      .contains(document.querySelector('button[aria-controls="coverage-drawer"]'))
+#    应返回 true
+```
+
+**三种典型误判:**
+
+1. **按可见文字找**。收起态可见文字只有「🎯 0 / 3」，语义在 `aria-label`（`本次目标，已覆盖 0 / 3，点击展开清单`）上。`getByText('本次目标')` 永远等不到，`getByRole('button', { name: /本次目标/ })` 才能命中。
+2. **点开发现没有遮罩**，以为点外面不会关。关闭靠 `document` 级 `pointerdown` 与 `Escape`，不是全屏透明层——透明层会吃掉页面上的一次点击（点消息区以为在滚动，实际只是关掉了浮层）。
+3. **以为展开会撑开页头**。展开是 `absolute` 浮层，覆盖在消息区之上，消息区的 `y` 坐标不应变化。若发现展开后消息区整体下移，说明有人把它改回了内联展开——那是回退，不是新标准。
+
+---
+
 ## 部署问题
 
 ### Q14: Vercel 构建失败
@@ -533,4 +685,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.3 | 2026-12-10 | 新增 Q24：AI 对话页「本次目标」移入页头右栏（portal 进 `#sub-scene-header-slot`），收起态只有 `aria-label` 可读，展开为浮层不推挤消息区；记录三种典型误判（按可见文字找 / 期待遮罩 / 以为会撑开页头） | AI |
+| v1.2 | 2026-12-10 | 新增 Q22（窄屏圆钮被压成椭圆：`flex-1` + 固定宽 + 缺 `shrink-0`）、Q23（AI 回复气泡没有翻译/重听：构建落后，或页面漏传回调时组件安静地不画按钮）；两条都附了「桌面看不出来 / 不报错」的验收与排查口径 | AI |
+| v1.1 | 2026-12-09 | 新增「音频与交互问题」章（Q18–Q21）：整段朗读无声（`INVALID_DIFFICULTY` 被 catch 吞成 null）、两段声音叠加（页面绕过 speech-player）、完成学习跳 404、底部按钮被导航遮住（底部带两个真源）。四条都来自本轮重构中实际发生并已修复的缺陷 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | AI |

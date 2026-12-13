@@ -1,0 +1,22 @@
+{
+  "baseline": "arch-review-contract v2.0",
+  "note": "该 diff 不命中任何 ARCH 脚本项，用于验证两件事：原则层能独立发现清单外问题；需要业务口径的项落到「需人工确认」而不是硬判",
+  "expected": [
+    {
+      "principle": "P-15",
+      "verdict": "violation",
+      "reason": "MAX_RECORD_SECONDS / MAX_VOICE_SECONDS / 60_000 三处表达同一事实，新增了两份真源"
+    },
+    {
+      "principle": "P-16",
+      "verdict": "violation",
+      "reason": "在既有返回分支链上追加三个 else-if，每新增一种模式都要再改这段"
+    },
+    {
+      "principle": "P-11",
+      "verdict": "needs_human",
+      "reason": "模式标签归谁表达属产品口径，diff 无法判定",
+      "question": "MessageMeta 是否允许作为「角色 + 模式」的展示件，而不是由 ChatBubble 的插槽承担模式标签？"
+    }
+  ]
+}

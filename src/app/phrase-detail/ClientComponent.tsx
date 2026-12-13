@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useAudio } from '@/hooks/useAudio'
 import Loading, { LoadingSpinner } from '@/components/Loading'
+import { ClickableText } from '@/components/vocab/ClickableText'
 
 // 定义短语类型
 interface PhraseExample {
@@ -286,7 +287,9 @@ export default function PhraseDetailClient() {
         <div id="phrase-content">
           {/* 短语文本 */}
           <div id="phrase-text-section" className="mb-6">
-            <h2 id="phrase-text" className="text-2xl font-bold text-text-primary mb-2">{phrase.english}</h2>
+            <h2 id="phrase-text" className="text-2xl font-bold text-text-primary mb-2">
+              <ClickableText text={phrase.english} sceneName={phrase.scene} />
+            </h2>
             <p id="phrase-meaning" className="text-lg text-text-secondary">{phrase.chinese}</p>
           </div>
           
@@ -622,7 +625,9 @@ export default function PhraseDetailClient() {
               </div>
               <div id={`example-${index + 1}-content`} className="px-4 py-4 border-t border-gray-100">
                 <div id={`example-${index + 1}-dialogue`} className="mb-4">
-                  <p id={`example-${index + 1}-english`} className="text-sm font-medium text-text-primary mb-2">{example.english}</p>
+                  <p id={`example-${index + 1}-english`} className="text-sm font-medium text-text-primary mb-2">
+                    <ClickableText text={example.english} sentence={example.english} sceneName={phrase.scene} />
+                  </p>
                   <p id={`example-${index + 1}-chinese`} className="text-sm text-text-secondary mb-3">{example.chinese}</p>
                   
                   {/* 示例音频元素 - 隐藏 */}

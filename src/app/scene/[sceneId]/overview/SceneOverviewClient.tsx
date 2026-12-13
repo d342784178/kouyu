@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
+import Breadcrumb from '@/components/Breadcrumb'
+import BackButton from '@/components/ui/BackButton'
 
 // ============================================================
 // 类型定义
@@ -24,6 +26,8 @@ export interface SceneInfo {
   description: string
   category: string
   difficulty: string
+  topicId: string | null
+  topicName: string | null
 }
 
 /** 页面数据结构 */
@@ -40,24 +44,6 @@ export interface SceneOverviewData {
 function formatDuration(minutes: number | null): string {
   if (!minutes) return '约 5 分钟'
   return `约 ${minutes} 分钟`
-}
-
-// ============================================================
-// 子组件：返回按钮
-// ============================================================
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="返回"
-      className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm border border-gray-100 text-gray-600 hover:bg-gray-50 transition-colors"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m15 18-6-6 6-6" />
-      </svg>
-    </button>
-  )
 }
 
 // ============================================================
@@ -213,17 +199,25 @@ export default function SceneOverviewClient({
   }
 
   const handleBack = () => {
-    router.push('/scene')
+    if (scene.topicId) router.push('/topic/' + encodeURIComponent(scene.topicId))
+    else router.push('/scene')
   }
 
   return (
-    <div className="h-[calc(100vh-150px)] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-8">
+    <div className="h-full bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-8">
       <div className="max-w-[430px] mx-auto px-4 pt-6">
 
-        <div className="flex items-center mb-6">
+        <div className="flex items-center mb-3">
           <BackButton onClick={handleBack} />
-          <h2 className="ml-3 text-base font-medium text-gray-600">场景大纲</h2>
+          <div className="ml-3 min-w-0">
+            <Breadcrumb items={[
+              { label: scene.category },
+              ...(scene.topicName ? [{ label: scene.topicName, onClick: handleBack }] : []),
+              { label: scene.name },
+            ]} />
+          </div>
         </div>
+        <h2 className="text-base font-medium text-gray-600 mb-6">场景大纲</h2>
 
         <SceneHeader scene={scene} subSceneCount={subScenes.length} />
 

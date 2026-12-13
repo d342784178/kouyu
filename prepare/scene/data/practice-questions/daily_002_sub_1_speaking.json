@@ -1,65 +1,19 @@
 {
   "subSceneId": "daily_002_sub_1",
-  "subSceneName": "寻找商品",
+  "subSceneName": "找商品位置",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:38:51.020Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.131Z",
   "questions": [
-    {
-      "id": "daily_002_sub_1_speaking_1",
-      "subSceneId": "daily_002_sub_1",
-      "type": "speaking",
-      "order": 1,
-      "content": {
-        "type": "speaking",
-        "qaId": "daily_002_sub_1_qa_1",
-        "speakerText": "Excuse me, where can I find the dairy section?",
-        "speakerTextCn": "不好意思，请问乳制品区在哪里？",
-        "expectedAnswers": [
-          "It's down the aisle to the left, next to the eggs.",
-          "Just go straight and turn left after the produce section.",
-          "You'll find it near the cheese and butter, in section B."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：准确指明乳制品区位置",
-          "语言准确性：使用正确介词（next to, down the aisle）和方位词",
-          "表达自然度：符合超市服务场景口语习惯，无生硬翻译痕迹",
-          "关键词覆盖：包含 dairy, aisle, next to, section 等核心词汇"
-        ]
-      }
-    },
-    {
-      "id": "daily_002_sub_1_speaking_2",
-      "subSceneId": "daily_002_sub_1",
-      "type": "speaking",
-      "order": 2,
-      "content": {
-        "type": "speaking",
-        "qaId": "daily_002_sub_1_qa_2",
-        "speakerText": "Do you have almond milk in the refrigerated section?",
-        "speakerTextCn": "冷藏区有杏仁奶吗？",
-        "expectedAnswers": [
-          "Yes, it's on the bottom shelf next to the soy milk.",
-          "Sorry, we're currently out of stock, but we'll restock tomorrow.",
-          "Try aisle 5—the organic section has several brands."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：明确回答是否有货，或提供替代方案",
-          "语言准确性：使用正确短语（on the shelf, out of stock, try the...）",
-          "表达自然度：语气礼貌，符合服务场景，避免机械回应",
-          "关键词覆盖：包含 almond milk, refrigerated, shelf, aisle, out of stock"
-        ]
-      }
-    },
     {
       "id": "daily_002_sub_1_speaking_3",
       "subSceneId": "daily_002_sub_1",
       "type": "speaking",
       "order": 3,
       "content": {
-        "type": "speaking",
         "qaId": null,
+        "type": "speaking",
         "speakerText": "Can you help me find the breakfast cereal?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "你能帮我找一下早餐谷物吗？",
         "expectedAnswers": [
           "Sure! It's in aisle 3, right next to the crackers and snacks.",

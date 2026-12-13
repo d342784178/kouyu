@@ -2,8 +2,7 @@
   "subSceneId": "daily_006_sub_1",
   "subSceneName": "问候与需求",
   "questionType": "fill_blank",
-  "generatedAt": "2026-03-03T14:23:10.816Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.173Z",
   "questions": [
     {
       "id": "daily_006_sub_1_fill_blank_1",
@@ -11,11 +10,8 @@
       "type": "fill_blank",
       "order": 1,
       "content": {
+        "hint": "使用 'I'd like to' 表达礼貌的请求，后面接动词原形",
         "type": "fill_blank",
-        "situation": "客户走进银行，主动向柜员打招呼并说明办理业务的意图",
-        "speakerText": "Good morning! I'd like to ________.",
-        "speakerTextCn": "早上好！我想________。",
-        "responseTemplate": "Good morning! I'd like to ________.",
         "blanks": [
           {
             "index": 0,
@@ -28,62 +24,38 @@
             ]
           }
         ],
-        "hint": "使用 'I'd like to' 表达礼貌的请求，后面接动词原形",
-        "knowledgePoint": "礼貌表达需求的句型结构"
+        "situation": "客户走进银行，主动向柜员打招呼并说明办理业务的意图",
+        "speakerText": "Good morning! I'd like to ________.",
+        "dialogueMode": "user_responds",
+        "speakerTextCn": "早上好！我想________。",
+        "knowledgePoint": "礼貌表达需求的句型结构",
+        "responseTemplate": "Good morning! I'd like to ________."
       }
     },
     {
-      "id": "daily_006_sub_1_fill_blank_2",
+      "id": "daily_006_sub_1_pq_4",
       "subSceneId": "daily_006_sub_1",
       "type": "fill_blank",
-      "order": 2,
+      "order": 4,
       "content": {
+        "hint": "表达礼貌请求时的固定搭配",
+        "qaId": "daily_006_sub_1_qa_1",
         "type": "fill_blank",
-        "situation": "柜员询问客户是否携带必要文件，客户确认并准备出示",
-        "speakerText": "I've got my ID and ________ right here.",
-        "speakerTextCn": "我的身份证和________就在这儿。",
-        "responseTemplate": "I've got my ID and ________ right here.",
         "blanks": [
           {
             "index": 0,
-            "answer": "proof of address",
+            "answer": "to",
             "options": [
-              "proof of address",
-              "my address",
-              "the document",
-              "a paper"
+              "to",
+              "for",
+              "with",
+              "at"
             ]
           }
         ],
-        "hint": "用 'I've got' 表示随身携带，需搭配标准术语表达住址证明",
-        "knowledgePoint": "即时出示文件的常用表达"
-      }
-    },
-    {
-      "id": "daily_006_sub_1_fill_blank_3",
-      "subSceneId": "daily_006_sub_1",
-      "type": "fill_blank",
-      "order": 3,
-      "content": {
-        "type": "fill_blank",
-        "situation": "客户想咨询理财服务，礼貌地提出初步需求",
-        "speakerText": "Hi, could you help me? I'm looking to ________.",
-        "speakerTextCn": "您好，能帮帮我吗？我打算________。",
-        "responseTemplate": "Hi, could you help me? I'm looking to ________.",
-        "blanks": [
-          {
-            "index": 0,
-            "answer": "learn about investment options",
-            "options": [
-              "learn about investment options",
-              "know investment options",
-              "want to know investments",
-              "find investments"
-            ]
-          }
-        ],
-        "hint": "表达‘打算做某事’时，使用 'I'm looking to' + 动词原形更自然",
-        "knowledgePoint": "表达未来意图的地道说法"
+        "template": "I'd like ___ open a new savings account.",
+        "dialogueMode": "user_responds",
+        "knowledgePoint": "would like to do（预约场景核心句型）"
       }
     }
   ]

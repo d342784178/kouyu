@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { neon } from '@neondatabase/serverless'
-import { callLLMForScene, Message } from '@/lib/llm'
+import { callLLMForScene, LLMMessage } from '@/lib/llm'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -160,7 +160,7 @@ async function generatePracticeContent(scene: SceneInfo): Promise<PracticeConten
 
 请生成这个场景的对话练习配置。`
 
-  const messages: Message[] = [
+  const messages: LLMMessage[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ]

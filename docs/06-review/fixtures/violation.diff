@@ -1,0 +1,78 @@
+diff --git a/src/app/practice/chat/page.tsx b/src/app/practice/chat/page.tsx
+index 1111111..2222222 100644
+--- a/src/app/practice/chat/page.tsx
++++ b/src/app/practice/chat/page.tsx
+@@ -10,6 +10,24 @@ import { useState, useRef } from 'react';
+ import ChatSurface from '@/components/chat/ChatSurface';
+ 
++function BackButton({ onClick }: { onClick: () => void }) {
++  return <button onClick={onClick}>返回</button>;
++}
++
+ export default function Page() {
+   const [playing, setPlaying] = useState(false);
++  const endRef = useRef<HTMLDivElement>(null);
++
++  const play = async (url: string) => {
++    const audio = new Audio(url);
++    await audio.play();
++    setPlaying(true);
++  };
++
++  const jump = () => {
++    endRef.current?.scrollIntoView({ behavior: 'smooth' });
++  };
++
++  const translate = async (text: string) => {
++    await fetch('/api/translate', { method: 'POST', body: text });
++  };
++
+   return (
+-    <ChatSurface messages={messages} />
++    <ChatSurface
++      messages={messages}
++      showTypingIndicator={true}
++      onPlay={play}
++    />
+   );
+ }
+diff --git a/src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx b/src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx
+--- a/src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx
++++ b/src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx
+@@ -120,4 +120,10 @@ export default function AIDialogueStage() {
+-  const messages = session.snapshot().messages
++  const [messages, setMessages] = useState<UiMessage[]>([])
++  const appendLocal = (m: UiMessage) => setMessages((prev) => [...prev, m])
++  return <MessageList messages={messages} />
+diff --git a/src/app/scene/[sceneId]/learn/[subSceneId]/components/DialogueBody.tsx b/src/app/scene/[sceneId]/learn/[subSceneId]/components/DialogueBody.tsx
+--- a/src/app/scene/[sceneId]/learn/[subSceneId]/components/DialogueBody.tsx
++++ b/src/app/scene/[sceneId]/learn/[subSceneId]/components/DialogueBody.tsx
+@@ -3,6 +3,9 @@
++import AiMessage from '@/components/chat/AiMessage'
++import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
++
+ export default function DialogueBody({ messages }: Props) {
+-  return <MessageList messages={messages} />
++  return <>{messages.map((m) => <AiMessage key={m.id} message={m} />)}</>
+diff --git a/src/components/chat/MessageMeta.tsx b/src/components/chat/MessageMeta.tsx
+--- a/src/components/chat/MessageMeta.tsx
++++ b/src/components/chat/MessageMeta.tsx
+@@ -2,3 +2,6 @@
++const metaCache = new Map<string, string>()
++
+ export function MessageMeta({ role }: Props) {
+diff --git a/src/components/vocab/WordCard.tsx b/src/components/vocab/WordCard.tsx
+--- a/src/components/vocab/WordCard.tsx
++++ b/src/components/vocab/WordCard.tsx
+@@ -0,0 +1,12 @@
++export function WordCard({ word }: { word: string }) {
++  const detail = async () => {
++    const r = await fetch('/api/vocab/lookup?words=' + word)
++    return r.json()
++  }
++  const play = () => {
++    const audio = new Audio('/audio/' + word + '.mp3')
++    audio.play()
++  }
++  return <div onClick={play}>{word}</div>
++}

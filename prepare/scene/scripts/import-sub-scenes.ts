@@ -1,12 +1,12 @@
 /**
  * 子场景数据导入脚本（并发批量版本）
- * 将 prepare/new_scene/data/sub-scenes/ 目录下的 JSON 文件批量 upsert 到数据库
+ * 将 prepare/scene/data/sub-scenes/ 目录下的 JSON 文件批量 upsert 到数据库
  *
  * 用法：
- *   npx ts-node prepare/new_scene/scripts/import-sub-scenes.ts [--scene <scene_id>] [--dry-run] [--concurrency <n>]
+ *   npx ts-node prepare/scene/scripts/import-sub-scenes.ts [--scene <scene_id>] [--dry-run] [--concurrency <n>]
  *
  * 选项：
- *   --scene <id>       只导入指定场景的数据
+ *   --scene <id>       只导入指定场景数据
  *   --dry-run          只打印将要执行的操作，不实际写入数据库
  *   --concurrency <n>  并发数，默认 10
  */
@@ -41,12 +41,16 @@ function createDb() {
 interface QAPairData {
   id: string
   subSceneId: string
-  speakerText: string
-  speakerTextCn: string
-  responses: unknown[]
+  dialogueMode: string
+  triggerText: string
+  triggerTextCn: string
+  triggerSpeakerRole: string
+  scenarioHint: string | null
+  scenarioHintCn: string | null
+  followUps: unknown[]
   usageNote: string | null
   audioUrl: string | null
-  qaType: string
+  learnRequirement: string
   order: number
 }
 
@@ -101,12 +105,16 @@ async function importSceneFileBatch(
         qaPairValues.push({
           id: qa.id,
           subSceneId: qa.subSceneId,
-          speakerText: qa.speakerText,
-          speakerTextCn: qa.speakerTextCn,
-          responses: qa.responses,
+          dialogueMode: qa.dialogueMode,
+          triggerText: qa.triggerText,
+          triggerTextCn: qa.triggerTextCn,
+          triggerSpeakerRole: qa.triggerSpeakerRole,
+          scenarioHint: qa.scenarioHint,
+          scenarioHintCn: qa.scenarioHintCn,
+          followUps: qa.followUps,
           usageNote: qa.usageNote,
           audioUrl: qa.audioUrl,
-          qaType: qa.qaType,
+          learnRequirement: qa.learnRequirement,
           order: qa.order,
           updatedAt: now,
         })
@@ -144,12 +152,16 @@ async function importSceneFileBatch(
             .onConflictDoUpdate({
               target: schema.qaPairs.id,
               set: {
-                speakerText: val.speakerText,
-                speakerTextCn: val.speakerTextCn,
-                responses: val.responses,
+                dialogueMode: val.dialogueMode,
+                triggerText: val.triggerText,
+                triggerTextCn: val.triggerTextCn,
+                triggerSpeakerRole: val.triggerSpeakerRole,
+                scenarioHint: val.scenarioHint,
+                scenarioHintCn: val.scenarioHintCn,
+                followUps: val.followUps,
                 usageNote: val.usageNote,
                 audioUrl: val.audioUrl,
-                qaType: val.qaType,
+                learnRequirement: val.learnRequirement,
                 order: val.order,
                 updatedAt: val.updatedAt,
               },

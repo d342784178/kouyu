@@ -17,7 +17,16 @@
 
 // ==================== 类型定义 ====================
 
-export interface Message {
+/**
+ * LLM 协议消息（OpenAI 兼容的 chat message）。
+ *
+ * 为什么叫 LLMMessage 而不是 Message：它与界面消息（UiMessage）不是一回事——
+ * 这里多一个 system 角色，content 是「发给模型的上下文」，不是「要渲染的一句话」。
+ * 同名会让两套东西在 grep 与类型补全里混成一体，于是有人把界面消息直接塞进
+ * messages 数组（少 system、字段名也不同），错误要等运行时才暴露。
+ * 名字里带 LLM 就是画边界：看到它就知道这不是界面消息。
+ */
+export interface LLMMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
 }
@@ -153,8 +162,16 @@ export function getProviderConfig(
  * @param model 模型名称 (可选，覆盖默认模型)
  * @returns 模型响应
  */
+/**
+ * 非流式 LLM 调用的硬超时。
+ *
+ * 上游悬挂时 fetch 默认可以等几分钟；这里必须在 60s 内抛错，
+ * 让调用方（如对话分析路由）走已有兜底，而不是把请求挂死。
+ */
+const LLM_TIMEOUT_MS = 60_000
+
 export async function callLLM(
-  messages: Message[],
+  messages: LLMMessage[],
   temperature: number = 0.7,
   maxTokens: number = 1000,
   provider?: LLMProvider,
@@ -189,6 +206,11 @@ export async function callLLM(
     console.log('[LLM] 请求 URL:', apiUrl)
     console.log('[LLM] 请求消息:', messages)
 
+    const timeoutSignal =
+      typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(LLM_TIMEOUT_MS)
+        : undefined
+
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: {
@@ -196,6 +218,7 @@ export async function callLLM(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
+      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
     })
 
     if (!response.ok) {
@@ -206,8 +229,14 @@ export async function callLLM(
 
     const data = await response.json()
     const content = data.choices?.[0]?.message?.content || ''
+    const finishReason = data.choices?.[0]?.finish_reason
 
-    console.log('[LLM] 响应内容:', content)
+    // 空内容必须显式暴露：推理模型吃满 max_tokens 时 content 为空，静默返回会让上游误判
+    if (!content.trim()) {
+      console.warn('[LLM] 响应内容为空, finish_reason=' + finishReason + ', usage=' + JSON.stringify(data.usage))
+    }
+
+    console.log('[LLM] 响应内容:', content, '| finish_reason:', finishReason)
     console.log('[LLM] 调用耗时:', Date.now() - startTime, 'ms')
     console.log('[LLM] Token 使用:', data.usage)
 
@@ -249,12 +278,17 @@ export async function callLLM(
  * @param model 模型名称 (可选)
  */
 export async function callLLMStream(
-  messages: Message[],
+  messages: LLMMessage[],
   onChunk: (chunk: string) => void,
   temperature: number = 0.7,
   maxTokens: number = 1000,
   provider?: LLMProvider,
-  model?: string
+  model?: string,
+  /**
+   * 调用方取消信号。客户端断开（SSE cancel / request.signal）时必须传导到这里，
+   * 由 fetch 断开上游连接，避免已经没人要的生成继续计费。
+   */
+  signal?: AbortSignal
 ): Promise<void> {
   console.log('[LLM Stream] 开始流式调用:', new Date().toISOString())
 
@@ -290,6 +324,7 @@ export async function callLLMStream(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
+      signal,
     })
 
     if (!response.ok) {
@@ -303,30 +338,37 @@ export async function callLLMStream(
     }
 
     const decoder = new TextDecoder()
+    const cancelReader = () => { void reader.cancel().catch(() => {}) }
+    signal?.addEventListener('abort', cancelReader, { once: true })
 
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
+    try {
+      while (true) {
+        if (signal?.aborted) break
+        const { done, value } = await reader.read()
+        if (done) break
 
-      const chunk = decoder.decode(value)
-      const lines = chunk.split('\n')
+        const chunk = decoder.decode(value)
+        const lines = chunk.split('\n')
 
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6)
-          if (data === '[DONE]') continue
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6)
+            if (data === '[DONE]') continue
 
-          try {
-            const parsed = JSON.parse(data)
-            const content = parsed.choices?.[0]?.delta?.content || ''
-            if (content) {
-              onChunk(content)
+            try {
+              const parsed = JSON.parse(data)
+              const content = parsed.choices?.[0]?.delta?.content || ''
+              if (content) {
+                onChunk(content)
+              }
+            } catch (e) {
+              // 忽略解析错误
             }
-          } catch (e) {
-            // 忽略解析错误
           }
         }
       }
+    } finally {
+      signal?.removeEventListener('abort', cancelReader)
     }
 
     console.log('[LLM Stream] 流式调用完成')
@@ -354,6 +396,24 @@ export type SceneType =
   | 'general'                // 通用
 
 /**
+ * NVIDIA NIM 废弃模型 → 当前可用模型迁移表。
+ * 废弃模型会返回 410 Gone，导致整条链路 500。命中即自动切换。
+ */
+const NVIDIA_EOL_MODEL_FALLBACK: Record<string, string> = {
+  'qwen/qwen3-next-80b-a3b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-8b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-70b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.3-70b-instruct': 'z-ai/glm-5.3-flash',
+  'meta/llama-3.1-405b-instruct': 'z-ai/glm-5.3-flash',
+}
+
+/** 解析 NVIDIA 模型：配置命中废弃名单时自动迁移，否则原样返回（保留自定义覆盖能力） */
+function resolveNvidiaModel(configured: string | undefined, fallback: string): string {
+  const candidate = configured || fallback
+  return NVIDIA_EOL_MODEL_FALLBACK[candidate] ?? candidate
+}
+
+/**
  * 获取场景对应的模型配置
  * @param sceneType 场景类型
  * @returns 模型配置
@@ -363,19 +423,24 @@ export function getModelForScene(sceneType: SceneType): {
   model: string
   quality: ModelQuality
 } {
-  // 从环境变量读取配置
-  // 测评类任务使用 qwen3-next-80b-a3b-instruct
-  const nvidiaEvaluationModel = process.env.NVIDIA_MODEL_EVALUATION || 'qwen/qwen3-next-80b-a3b-instruct'
-  // 对话生成任务使用 llama-3.1-8b-instruct
-  const nvidiaDialogueModel = process.env.NVIDIA_MODEL_DIALOGUE || 'meta/llama-3.1-8b-instruct'
+  // NVIDIA NIM 会定期让模型 EOL（HTTP 410 Gone）。硬编码具体模型名是单点故障：
+  // 配置命中废弃名单时自动迁移到当前可用的等价模型，新增废弃模型只需在此补一行。
+  const nvidiaEvaluationModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_EVALUATION, 'z-ai/glm-5.3-flash')
+  const nvidiaDialogueModel = resolveNvidiaModel(process.env.NVIDIA_MODEL_DIALOGUE, 'z-ai/glm-5.3-flash')
+
+  // 第一性原理：交互式评估/对话的预算是"内容 token"，而 NVIDIA 池内可用模型已全部是推理模型
+  // （reasoning_tokens 会占满 max_tokens，content 返回空）。空内容会让下游把"没评估"当成
+  // "评估为差"，直接产生假反馈。评估与对话改用 GLM 直连的非推理模型：延迟 3-5s，输出全是内容。
+  const glmEvaluationModel = process.env.GLM_MODEL_EVALUATION || 'glm-4-flash'
+  const glmDialogueModel = process.env.GLM_MODEL_DIALOGUE || glmEvaluationModel
 
   switch (sceneType) {
-    // 问答题评测 - 使用测评模型
+    // 问答题评测 - 使用 GLM 非推理模型（NVIDIA 池已无可用非推理模型）
     case 'question-evaluation':
       return {
-        provider: 'nvidia',
-        model: nvidiaEvaluationModel,
-        quality: 'quality',
+        provider: 'glm',
+        model: glmEvaluationModel,
+        quality: 'fast',
       }
 
     // 开放式测试 - 使用测评模型
@@ -394,11 +459,11 @@ export function getModelForScene(sceneType: SceneType): {
         quality: 'quality',
       }
 
-    // 对话生成 - 使用对话生成模型
+    // 对话生成 - 同样使用 GLM 非推理模型，保证低延迟与完整内容
     case 'dialogue-generation':
       return {
-        provider: 'nvidia',
-        model: nvidiaDialogueModel,
+        provider: 'glm',
+        model: glmDialogueModel,
         quality: 'fast',
       }
 
@@ -423,7 +488,7 @@ export function getModelForScene(sceneType: SceneType): {
  */
 export async function callLLMForScene(
   sceneType: SceneType,
-  messages: Message[],
+  messages: LLMMessage[],
   temperature: number = 0.7,
   maxTokens: number = 1000
 ): Promise<LLMResponse> {
@@ -439,16 +504,17 @@ export async function callLLMForScene(
  */
 export async function callLLMStreamForScene(
   sceneType: SceneType,
-  messages: Message[],
+  messages: LLMMessage[],
   onChunk: (chunk: string) => void,
   temperature: number = 0.7,
-  maxTokens: number = 1000
+  maxTokens: number = 1000,
+  signal?: AbortSignal
 ): Promise<void> {
   const config = getModelForScene(sceneType)
 
   console.log(`[LLM Stream] 场景: ${sceneType}, 使用模型: ${config.model} (${config.quality})`)
 
-  return callLLMStream(messages, onChunk, temperature, maxTokens, config.provider, config.model)
+  return callLLMStream(messages, onChunk, temperature, maxTokens, config.provider, config.model, signal)
 }
 
 // ==================== 便捷函数 ====================
@@ -460,55 +526,55 @@ export const llm = {
   /**
    * 使用 OpenAI
    */
-  openai: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  openai: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'openai', model),
 
   /**
    * 使用 Claude
    */
-  claude: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  claude: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'anthropic', model),
 
   /**
    * 使用 Gemini
    */
-  gemini: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  gemini: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'google', model),
 
   /**
    * 使用 Groq (高速推理)
    */
-  groq: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  groq: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'groq', model),
 
   /**
    * 使用 DeepSeek
    */
-  deepseek: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  deepseek: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'deepseek', model),
 
   /**
    * 使用 GLM
    */
-  glm: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  glm: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'glm', model),
 
   /**
    * 使用 NVIDIA
    */
-  nvidia: (messages: Message[], temperature?: number, maxTokens?: number, model?: string) =>
+  nvidia: (messages: LLMMessage[], temperature?: number, maxTokens?: number, model?: string) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', model),
 
   /**
    * 使用高质量模型 (70B)
    */
-  quality: (messages: Message[], temperature?: number, maxTokens?: number) =>
+  quality: (messages: LLMMessage[], temperature?: number, maxTokens?: number) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', process.env.NVIDIA_MODEL_QUALITY || 'meta/llama-3.1-70b-instruct'),
 
   /**
    * 使用快速模型 (8B)
    */
-  fast: (messages: Message[], temperature?: number, maxTokens?: number) =>
+  fast: (messages: LLMMessage[], temperature?: number, maxTokens?: number) =>
     callLLM(messages, temperature, maxTokens, 'nvidia', process.env.NVIDIA_MODEL_FAST || 'meta/llama-3.1-8b-instruct'),
 }
 

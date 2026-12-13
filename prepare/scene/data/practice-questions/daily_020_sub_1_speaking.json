@@ -2,8 +2,7 @@
   "subSceneId": "daily_020_sub_1",
   "subSceneName": "进店问候",
   "questionType": "speaking",
-  "generatedAt": "2026-03-02T14:40:06.639Z",
-  "model": "qwen/qwen3-next-80b-a3b-instruct",
+  "exportedAt": "2026-03-14T13:52:43.506Z",
   "questions": [
     {
       "id": "daily_020_sub_1_speaking_1",
@@ -11,9 +10,10 @@
       "type": "speaking",
       "order": 1,
       "content": {
-        "type": "speaking",
         "qaId": "daily_020_sub_1_qa_1",
+        "type": "speaking",
         "speakerText": "Hi there! How can I help you today?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "您好！今天有什么可以帮您的？",
         "expectedAnswers": [
           "I need new glasses.",
@@ -33,9 +33,10 @@
       "type": "speaking",
       "order": 2,
       "content": {
-        "type": "speaking",
         "qaId": "daily_020_sub_1_qa_2",
+        "type": "speaking",
         "speakerText": "Got it! Do you have your current prescription with you?",
+        "dialogueMode": "user_responds",
         "speakerTextCn": "好的！您带了旧验光单吗？",
         "expectedAnswers": [
           "Yeah, right here.",
@@ -46,28 +47,6 @@
           "意图达成度：是否清晰说明是否携带验光单，并合理回应是否需要预约",
           "语言准确性：使用恰当的代词和时态（如I've got it / I don't have it）",
           "表达自然度：使用口语缩略形式（Yeah, I've got it）或自然过渡（but can you...）"
-        ]
-      }
-    },
-    {
-      "id": "daily_020_sub_1_speaking_3",
-      "subSceneId": "daily_020_sub_1",
-      "type": "speaking",
-      "order": 3,
-      "content": {
-        "type": "speaking",
-        "qaId": null,
-        "speakerText": "Welcome to VisionCare! What brings you in today?",
-        "speakerTextCn": "欢迎光临VisionCare！今天有什么可以帮您？",
-        "expectedAnswers": [
-          "I need new glasses — my old ones are broken.",
-          "I'd like to get my eyes checked and maybe try on some new frames.",
-          "I'm here for a renewal. My prescription expired last week."
-        ],
-        "evaluationCriteria": [
-          "意图达成度：是否明确说明目的（配镜、验光、续单）",
-          "语言准确性：使用正确时态（expired, need, would like）和搭配（get checked, try on frames）",
-          "表达自然度：使用场景高频词汇（prescription, frames, renewal）和口语化结构"
         ]
       }
     }
