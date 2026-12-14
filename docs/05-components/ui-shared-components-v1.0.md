@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.56
+> 版本: v1.58
 > 最后更新: 2026-12-14
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1110,6 +1110,8 @@ export function useConversationStore(store: ConversationStore): {
 
 **职责**：全局唯一的音频播放**逻辑层**——两种来源（有地址的录音 / 待合成的文本）、全局互斥、加载与播放阶段、失败可见。页面只说「这段声音属于哪个来源」，不再持有播放状态机。
 
+**url 来源的音频分流（v1.58）**：`kind:'url'` 的音频交给 `getAudioUrl`（`lib/audioUrl.ts`）判定——**外部完整 http(s) URL（有道 CDN 等）浏览器直连，不包代理；只有自有相对路径（`COS:/…`）才经 `USE_PROXY_MODE` 走 `/api/audio/proxy`**。判定只在 `getAudioUrl` 一处，调用方（`useAudioPlayback` / `SpeakingPractice` / 学习页词汇按钮）一律传原始 URL，不各判各的。这也是「学习页词汇发音与词卡/复习册一致、都直连有道」的实现依据。
+
 ```ts
 export type AudioSource =
   | { kind: 'url'; url: string | null | undefined; loop?: boolean }
@@ -2142,11 +2144,12 @@ export interface WordLookup {
   version: number
 }
 
-// speech.ts
-export const ACCENT_VOICE: Record<'uk' | 'us', string>
-  = { uk: 'en-GB-SoniaNeural', us: 'en-US-AriaNeural' }
-export async function playWord(word: string, accent: 'uk' | 'us', owner?: string): Promise<boolean>
+// speech.ts（有道 URL 构建收口在 lib/audioUrl.ts）
+export type Accent = 'uk' | 'us'  // re-export from lib/audioUrl
+export function playWord(word: string, accent: Accent, owner?: string): boolean
 export async function playSentence(sentence: string, owner?: string): Promise<boolean>
+// lib/audioUrl.ts
+export function buildYoudaoAudioUrl(word: string, accent: Accent): string
 
 // senses.ts
 export function splitSenses(translation: string | null | undefined): string[]
@@ -2166,7 +2169,7 @@ export function resolveWordView(input: ResolveInput): WordCardView
 
 **`splitSenses` 存在的理由（一次真实的显示缺陷）**：ECDICT 的 `translation` 里义项分隔符**有两种并存**——真实换行，与**字面量反斜杠 + n**（CSV 导入时转义未还原）。库里两种都有，不处理就会在词卡上显示成一整行带反斜杠的乱码。实现必须先 `replace(/\\r\\n|\\n/g, '\n')` 再按 `\n` 切。凡是消费 `translation` 的地方都走它，不要各自 `split('\n')`。
 
-**`ACCENT_VOICE` 为什么是两个 voice 而不是一个 accent 字段**：`SpeechProfile` 只有 `voice` / `difficultyLevel`，没有 `accent`。英美要真的不同声，只能落成两个 voice id；写个 `accent` 参数再映射，映射表就成了第二个真源。
+**`buildYoudaoAudioUrl` 为什么收口在 `lib/audioUrl.ts`**：有道发音链接（英式 type=1 / 美式 type=2）只在一处拼，词卡与复习册都 import 它，不让「口音→type」与词编码逻辑散落。实测 type=0 与 type=2 是同一段美音（md5 一致）；有道只认词/词组，整句带标点返回 500，所以例句 `playSentence` 仍走服务器 TTS。`playWord` 直连播放、无 TTS 兜底——有道失败时按 error 态重试，不偷偷换声源。
 
 **`filterBookItems` / `createGenerationGuard` 是纯函数**：筛选（`all / ielts / recent`、关键词同时匹配词形与释义）与「晚到响应不覆盖新状态」的代数守卫都不需要 React，放 L0 才能在 node 单测里钉住（`tests/unit/vocab/book-filter.test.ts` 9 条、`book-guard.test.ts` 5 条）。
 
@@ -2553,6 +2556,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.58 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮因此直连有道，与词卡/复习册链路一致 | AI |
+| v1.57 | 2026-12-14 | 词卡/复习册单词发音改走有道词典 CDN 现成音频：新增 L0 `buildYoudaoAudioUrl` 并收口在 `lib/audioUrl.ts`，`playWord` 改为直连播放（无 TTS 兜底）；有道只认词/词组，例句 `playSentence` 保留服务器 TTS | AI |
 | v1.56 | 2026-12-14 | §20.6 答题三视图改为 **A 单卡流**：整题一张白卡 + 1px 分隔线分段（听力播放条行式化 / 选项行式带单选圈 / 判定长在卡内 / 产出六段同构 / 提示入口前移 / 语音输入行式 / 操作栏 `mt-auto` 贴底） |
 | v1.55 | 2026-12-14 | §20.6 追加「答题三视图的视觉规格」（听力选项三态圆标 / 反馈卡改白底描边 / 操作栏按钮同高同圆角 / 空槽改虚线「待填」/ 提示改左竖线批注 / 题头分段进度 / 播放占位改大播放键），并记两条附带约束：错误态按题内联、空输入禁用由 `disabled` 与样式同源表达。来源：练习页三视图重设计实测 | AI |
 | v1.54 | 2026-12-14 | §20.6 追加「四屏统一视觉语言」表（卡片圆角 / 小标签灰阶 / 主次动作横向 / 结论字号 / 任务页平底色）与「吸底栏与滚动容器的两条硬约束」：底栏必须与滚动容器底边齐平（容器不得带 `pb-*`，否则 `bottom:0` 停在 padding 上沿露缝——`LearningStage` 曾用 `pb-32`+`h-16` 叠出近 200px 空白）、栏前必须有 spacer（sticky 可见区止于自身顶边，否则最后一行说明被压在栏下半截）。来源：四屏重设计实测 | AI |

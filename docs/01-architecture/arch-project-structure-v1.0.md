@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.14  
+> 版本: v3.16  
 > 最后更新: 2026-12-14  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -211,7 +211,7 @@ kouyu/
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 | vocab/tokenize.ts | 分词器（L0）：单遍状态机切 word/contraction/hyphenated/number/punctuation/space；`normalizeKey` 与 ECDICT `sw` 同构 | `vocab/tokenize.ts` |
 | vocab/types.ts | 词条与查词契约（`WordEntry` / `WordLookup` / `VocabBookItem`） | `vocab/types.ts` |
-| vocab/speech.ts | 单词/例句发音：`ACCENT_VOICE`（uk/us 两个 voice）+ `playWord` / `playSentence`（均带 `onDone`），只调 speech-player。**owner 必须按要播的那一条区分**——固定 owner 会让第二个词被当成「同一条 toggle 暂停」直接返回 false | `vocab/speech.ts` |
+| vocab/speech.ts | 单词发音走有道 CDN：`playWord`（直连播放、无 TTS 兜底，带 `onDone`），例句 `playSentence` 仍走服务器 TTS；有道 URL 由 `lib/audioUrl.ts` 的 `buildYoudaoAudioUrl` 收口。**owner 必须按要播的那一条区分**——固定 owner 会让第二个词被当成「同一条 toggle 暂停」直接返回 false | `vocab/speech.ts` |
 | vocab/senses.ts | 义项拆分（ECDICT 分隔符「真实换行 + 字面量反斜杠 n」两种并存） | `vocab/senses.ts` |
 | vocab/book-filter.ts | 复习册筛选纯函数（all/ielts/recent + 关键词） | `vocab/book-filter.ts` |
 | vocab/view.ts | 词卡视图解析：回退链（命中 > 在途 > 失败 > 全空） | `vocab/view.ts` |
@@ -492,6 +492,9 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.16 | 2026-12-14 | `lib/audioUrl.ts` 的 `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮改走直连，与词卡/复习册一致 | AI |
+| v3.15 | 2026-12-14 | 单词发音改走有道词典 CDN：`lib/audioUrl.ts` 新增 `buildYoudaoAudioUrl`（拼链接逻辑收口），`vocab/speech.ts` 的 `playWord` 直连播放、删除 TTS 与兜底，例句 `playSentence` 保留 TTS | AI |
+| v3.14 | 2026-12-14 | 词表音频字段调查：确认 `vocabulary` 表与 ECDICT 源数据 `audio` 列均无音频（官方标注「待添加」），音频从未进过词表，不是导入遗漏（补记遗漏的版本行） | AI |
 | v3.13 | 2026-12-14 | 音频层重构：删除 `useAudio` / `useSceneAudio` / `useVocabSpeech`，新增 `useAudioPlayback`（两种来源 + 全局互斥 + 阶段）；L2 新增 `components/ui/AudioButton`；页面不再渲染 `<audio>` 或持有 `audioRef` | AI |
 | v3.12 | 2026-12-14 | 新增 `hooks/useSceneAudio.ts`（录音 404 时的 TTS 兜底层，`PracticeStage` / `LearningStage` 已接入）；`useAudio` 一行补「`audioRef` 必须挂到真实 `<audio>`」的约束 | AI |
 | v3.11 | 2026-12-12 | `prepare/scene/scripts/` 恢复被 `723a1dd` 删除的练习题生成脚本 `generate-practice-questions.js`（导入脚本的上游链路重新闭合）；`generate-sub-scenes.js` / `generate_scenes_110.js` / `scene-manager.ts` 按删除前版本归档恢复并在文件头标注「历史脚本，勿作为真源」，v3.7 中「删除已不存在的脚本」的表述随之修正为「归档」| AI |

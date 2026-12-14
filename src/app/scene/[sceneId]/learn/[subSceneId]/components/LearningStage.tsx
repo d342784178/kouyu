@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AudioButton } from '@/components/ui/AudioButton'
 import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
+import { buildYoudaoAudioUrl } from '@/lib/audioUrl'
 import SpeakingPracticeEmpty from './SpeakingPracticeEmpty'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import type { QAPair, FollowUp } from '@/types'
@@ -184,8 +185,8 @@ function LanguageResourceSection({
                 <AudioButton
                   size="sm"
                   label={'朗读单词 ' + v.word}
-                  state={audio.stateOf(null, v.word)}
-                  onClick={() => audio.onToggle(null, v.word)}
+                  state={audio.stateOf(buildYoudaoAudioUrl(v.word, 'us'), v.word)}
+                  onClick={() => audio.onToggle(buildYoudaoAudioUrl(v.word, 'us'), v.word)}
                 />
                 <ClickableText text={v.word} sceneName={sceneName} sceneId={sceneId} className="text-base font-medium text-[#3563E9]" />
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-50 text-gray-500 shrink-0">
