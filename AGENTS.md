@@ -1,7 +1,7 @@
 # 语习集 · AI 助手工作指南（根目录）
 
 > 本文件与 `docs/` 同级，是进入本仓库的第一入口。**动手改代码之前先读它**。
-> 深度规范在 `.trae/rules/project_rules.md`（项目约束、文档索引、维护流程），本文件只讲
+> 文档索引在 [`docs/README.md`](docs/README.md) 的「文档清单」（项目约束、维护流程也在那里），本文件只讲
 > 「文档在哪、什么时候必须读、改完必须做什么」。
 
 ---
@@ -25,9 +25,7 @@ docs/
 ├── 00-core/                                    # 项目是什么、怎么跑起来
 │   ├── core-project-overview-v1.0.md            # 项目背景、核心功能、技术架构图、AI 对话流程
 │   ├── core-quickstart-v1.0.md                  # 环境要求、安装、环境变量、常见问题
-│   ├── prod-subscene-learning-v1.0.md           # 子场景学习过程产品方案（原理与依据，教师/学习者双视角）
-│   ├── prod-subscene-learning-onepage-v1.0.md   # 子场景学习一页看懂（产品形态，配 11 屏原型）
-│   └── prod-subscene-learning-final-v1.0.md     # 子场景学习通用流程最终方案（v3.0：五步 × 四道关卡、判定模型、账与验证）
+│   └── prod-scene-content-model-v5.0.md         # 场景内容模型与练习体系（数据表 + 题型 + 判定归属，当前方案真源）
 ├── 01-architecture/                            # 系统怎么搭的
 │   ├── arch-tech-stack-v1.0.md                  # 技术栈、依赖版本、选型理由
 │   ├── arch-project-structure-v1.0.md           # 目录结构、文件组织、关键文件索引
@@ -82,7 +80,7 @@ docs/
 | 目录/文件增删或职责变化 | `01-architecture/arch-project-structure-v1.0.md` |
 | 共享件的签名、不变量、接入状态 | `05-components/ui-shared-components-v1.0.md`（含「已接入 / 已落地待接入 / 待落地」三档状态与变更日志） |
 | 编码约定、新增禁令 | `02-development/dev-coding-standards-v1.0.md` |
-| **新增/重命名/删除文档** | `docs/README.md` 的「文档清单」+ `.trae/rules/project_rules.md` 第 2.1 节（两处都要，结构测试会校验三者一致） |
+| **新增/重命名/删除文档** | `docs/README.md` 的「文档清单」（唯一索引源，结构测试校验它与实际文件一致） |
 
 更新时保持文档既有格式：头部四行元信息（版本 / 最后更新 / 优先级 / 阅读时间）、
 文末「变更日志」追加一行。版本号小版本 +1。

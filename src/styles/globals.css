@@ -74,6 +74,26 @@ body {
   bottom: var(--bottom-reserve);
 }
 
+/*
+ * 播放中动画：三根柱子错相起伏。
+ *
+ * 只用 transform，不触发布局；减少动效偏好下退化为静态高低差，
+ * 仍然能看出「这里在出声」，只是不再晃。
+ */
+@keyframes audio-eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.audio-eq-bar {
+  transform-origin: center;
+  animation: audio-eq 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-eq-bar { animation: none; }
+}
+
 /* 卡片样式 - 匹配原型图 */
 .rounded-card {
   border-radius: 1rem;

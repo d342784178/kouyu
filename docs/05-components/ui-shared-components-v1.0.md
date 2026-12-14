@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.47
-> 最后更新: 2026-12-12
+> 版本: v1.56
+> 最后更新: 2026-12-14
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1106,6 +1106,170 @@ export function useConversationStore(store: ConversationStore): {
 
 ---
 
+### 20. `src/hooks/useAudioPlayback.ts`（L1，v1.51 重写）
+
+**职责**：全局唯一的音频播放**逻辑层**——两种来源（有地址的录音 / 待合成的文本）、全局互斥、加载与播放阶段、失败可见。页面只说「这段声音属于哪个来源」，不再持有播放状态机。
+
+```ts
+export type AudioSource =
+  | { kind: 'url'; url: string | null | undefined; loop?: boolean }
+  | { kind: 'tts'; text: string; profile?: SpeechProfile }
+
+export type AudioButtonState = 'idle' | 'loading' | 'playing' | 'error'
+
+export interface AudioPlayback {
+  stateOf: (source: AudioSource) => AudioButtonState
+  toggle: (source: AudioSource) => void          // 同源再点 = 停；点别的源 = 顶掉当前
+  stop: () => void
+  setLoop: (loop: boolean) => void               // 「循环播放」开关
+  error: string | null                           // 可重试的失败提示，开播后自动清除
+  activeElement: HTMLAudioElement | null         // 需要进度条时用
+}
+
+export function audioSourceKey(source: AudioSource): string | null
+export function sceneAudioSource(audioUrl: string | null | undefined, text: string): AudioSource
+export function useAudioProgress(): { currentTime: number; duration: number; progress: number }
+```
+
+**为什么必须是一层而不是每页一份**（三条都是本轮修掉的真实缺陷）：
+
+1. **互斥只能落在单例上**。浏览器同时只该有一段声音。组件各自存 `playingUrl` 只能保证自己内部互斥，跨组件/跨页面必然叠音——练习页与学习页此前各写一套，词汇朗读又是第三套。
+2. **状态不是二值的**。合成首包实测 1.3–7.7s，只告诉界面「谁在播」，加载期间只能二选一：假装在播（用户以为坏了）或假装没点（用户重复点）。阶段必须由播放层发布（`loading` → `playing` 由 `playing` 事件驱动）。
+3. **兜底不是播放层的事**。旧 `useSceneAudio` 在录音 404 时自动切 TTS，把「录音坏了」伪装成「有声音」。现在**有录音就只播录音**，失败就显示错误态并可重试；要不要合成文本由调用方用 `sceneAudioSource` 决定（无 `audioUrl` 才合成）。
+
+**不变量**（每条都对应一次实测故障）：
+
+- **身份键包含全部影响声音的输入**：`audioSourceKey` = `'url:' + url` 或 `'tts:' + voice + 难度 + 文本`。少一项，切音色/难度后按钮高亮就落到错误的那一条上。
+- **阶段由 `playing` 事件发布，不用 `loadedmetadata`**：前者代表「真的出声了」，后者只代表「元数据到了」。
+- **停止必须走 `stopSpeech()`**，不要自己 `pause()`：`speech-player` 的模块级 `activeAudio/activeKey` 不清，下一次 toggle 会判成「还在播」。
+- **迟到的合成结果必须被代数号拦住**：每次 toggle/stop 自增 `genRef`；`await ensureSpeechUrl()` 回来后代数号不等就丢弃——否则点了 B 却念 A。
+- **别人开播时本地 pending 让位**：订阅到快照的 key 与本地 pending 不同，立即作废 pending（同上，防「回马枪」）。
+- **非本人结算不得清别人的高亮**：`playAudioUrl` 的 `settle` 只在 `activeAudio === audio` 时才发 `onStateChange(null)`。
+- **`onDone` 与 `onError` 分开**：前者推进队列，后者驱动「错误态 + 重试」；混成一个回调，失败会被当下一次正常结束。
+- **单测守卫**：`MockAudio` 没有 `addEventListener`，新增监听必须判 `typeof audio.addEventListener === 'function'`。
+
+**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（对方说 / 播放回应 / 词汇与句型朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
+
+**反例**
+- 不要在页面里 `if (!audioUrl) return null` 把按钮藏掉：数据坏掉时用户连重试的机会都没有。
+- 不要在页面里再存一份 `playingUrl` / `isAudioLoading`：那是第二份真源，跨组件互斥立刻失效。
+- 不要把 `playAudioUrl` 返回的 `false` 当成「失败」——它表示「本次没有开始播放」（被 toggle 停掉），失败另行通过 `onError` 上报。
+
+---
+
+### 20.5 `src/components/ui/AudioButton.tsx`（L2，v1.51 新增）
+
+**职责**：音频按钮的**唯一 UI 形态**。只接收 `state` 与 `onClick`，不持有任何播放实现，也不知道 TTS 与录音的区别。
+
+```tsx
+export interface AudioButtonProps {
+  state: 'idle' | 'loading' | 'playing' | 'error'
+  onClick: () => void
+  label: string                     // 无障碍标签（纯图标时唯一说明）
+  size?: 'sm' | 'md' | 'lg'         // 28 / 36 / 64 px
+  variant?: 'icon' | 'chip'         // 圆钮 / 带文字的胶囊
+  children?: ReactNode              // chip 的文字
+  className?: string
+  disabled?: boolean
+}
+```
+
+**四态都要画出来**，这是它与旧按钮的根本差别：`idle` 播放三角、`loading` 转圈、`playing` 三根柱子起伏（`.audio-eq-bar`，纯 CSS、`prefers-reduced-motion` 下静态）、`error` 红底可重试。只用「播放/暂停」两态时，用户无法区分「在响」与「点了没反应」。
+
+**接入方式**（页面侧只需要两行）：
+
+```tsx
+<AudioButton
+  state={audio.stateOf(audioUrl, text)}
+  onClick={() => audio.onToggle(audioUrl, text)}
+/>
+```
+
+**反例**
+- 不要再写页面内的 `AudioButton` / `SpeakButton`：两份实现必然在「加载态」「失败态」上分叉（本轮删掉三份）。
+- 音频错误**按题内联**：错误文案挂在触发它的那张卡片下方（`PartnerLine` 底部），不要渲染成页面级横幅。页面级 `playback.error` 会让上一题的失败在后续每一题首屏重现，学习者会误以为当前音频也坏了。错误态按钮的 `aria-label` 改为「重试播放这段音频」，而不是「播放音频」。
+
+### 20.6 练习页（PracticeStage）的装配规范
+
+练习页是 `useAudioPlayback` + `AudioButton` + `practice-guidance` 三个件的装配范例，**只抄接线，不抄机制**：
+
+```tsx
+// 播放：页面只回答「这段音频属于哪个来源」
+const playback = useAudioPlayback()
+const audio = useMemo<AudioControls>(() => ({
+  stateOf: (audioUrl, text) => playback.stateOf(sceneAudioSource(audioUrl, text)),
+  onToggle: (audioUrl, text) => playback.toggle(sceneAudioSource(audioUrl, text)),
+}), [playback])
+```
+
+四条不变量（每条都对应一次真实的学习中断）：
+
+1. **反馈后不锁死输入**：失败保留原话，主按钮变「提交修改」（`attemptNo+1`），「先跳过，进入下一题」降为文字链接。清空原话再让学习者说一遍，等于惩罚愿意改的人。
+2. **切题回顶、反馈滚入**：练习阶段只有一个滚动容器（`page.tsx` 给 `min-h-0`，容器带 `data-practice-scroll`）；`handleDone` 里 `scrollRef.current?.scrollTo({top:0})`，出反馈时由 `revealInScroller` 对容器做 `scrollTo`。页面不得直接调用元素的自动滚动 API。
+3. **操作栏 sticky 吸底**：`sticky bottom-0` 包住「跳过 / 提交 / 下一题」，双列 `justify-between`。按钮被底部导航遮住时，学习者会以为页面卡死。
+4. **文案分层**：槽位名经 `slotLabel` 转中文、判定理由经 `humanizeJudgeText` 去内部词、候选词经 `legalCandidates` 过滤。`slotTruth` / `requiredSlots` / `missingSlots` 这些标识符**永不出现在 UI 上**。
+
+`practice-guidance`（L0，`src/lib/scene-learning/practice-guidance.ts`）是这些文案的唯一真源：
+
+```ts
+slotLabel('seat_type')            // '座位偏好'
+legalCandidates('number', ['two','four','three'], { number: 'two' })  // ['two']
+roleFacts(['name'], { name: 'Smith' })   // [{ slot:'name', label:'预订姓名', value:'Smith' }]
+humanizeJudgeText('与 slotTruth 中的信息一致')  // '与场景信息一致'
+```
+
+反例（本轮修掉的）：页面各处自己写 `missingSlots.join('、')`，于是「没说到：seat_type」直接出现在学习者眼前；候选词原样渲染，选出 `booth` / `four` 后被判错——那是 App 自己给的词。
+- 不要把 `isPlaying`/`isLoading` 两个布尔传进来：它们可以同时为真，也可以都不为真，无法表达四态。
+#### 结果页（完成态）的装配
+
+`PracticeStage` 的 `finished` 分支是三题型的**结果视图**，不是第四个渲染器：它只读 `score`、`answers`、`results`，不发请求、不碰播放层。三条约束：
+
+1. **两个出口并排，不叠放**：左「补练这 N 题」`basis-2/5`、右「开始 AI 对话」`flex-1`，同一条 `flex` 行。次要动作用白底描边，主要动作填色；未达门槛时主要动作 `disabled` 置灰但**保留原位**（见 `00-core` 7.2.1）。
+2. **底栏在滚动容器之外**：`data-practice-scroll` 的兄弟节点，`flex-none`；放进滚动容器里，题多的时候按钮会被内容和底部导航挤走——这正是上一轮「答完题按钮被遮住」的根因之一。
+3. **文案分工**：通过率与门槛刻度由 `derivePracticeScore` 给；槽位名走 `slotLabel`；每题的「可以这样说」由 `questionAnswerHint` 返回 `{ label, value }`**结构化对象**，标签文案不在页面里拼字符串。
+
+反例（本轮改掉）：把 `正确目的：xxx` 整串拼在 helper 里返回，界面只能原样塞进 `<p>`，于是同一句话既是标签又是内容，换版式就得回来改 helper。
+
+#### 四屏统一视觉语言（角色选择 / 对话练习 / 逐句跟读 / 复盘）
+
+四屏与结果页共用一套「先给结论、再给动作」的语言。新增练习类页面时照这套写，不要各调各的：
+
+| 元素 | 规格 | 为什么 |
+|---|---|---|
+| 卡片 | `rounded-[20px]` 白底 + 极浅投影 | 与结果页同一张卡；圆角不一致会被读成两种组件 |
+| 小标签 | `text-[11px]` `#9AA1AF` | 标签是注解不是内容，比正文低一档即可，不要再上蓝色 |
+| 主次动作 | 横向一行：次要 `basis-2/5` 白底描边、主要 `flex-1` `#4F7CF0` 填色，同 `h-12 rounded-[15px]` | 上下叠放时主按钮离拇指更远，且多占一行高度 |
+| 结论字号 | 分数 `text-[50px]` / 标题 `text-[19px]` `#16233A` | 一屏内先读到数字与判断，再读解释 |
+| 底色 | 页面 `#F2F4F8`，分隔条 `#E4E9F2` | 与 `#FAFBFC` 渐变区分：练习页是「任务页」，用平底色 |
+
+**吸底栏与滚动容器的两条硬约束**：
+
+1. 底栏 `sticky bottom-0` 必须与滚动容器**底边齐平**：容器不能带 `pb-*`，否则 `bottom:0` 停在 padding 上沿，栏底与容器底之间会露出一条缝（`LearningStage` 本轮就是 `pb-32` + `h-16` spacer 叠出了近 200px 空白，看起来像内容没加载完）。让位只靠栏前那段 `aria-hidden` 的 spacer（高度 ≈ 栏高）。
+2. 底栏前必须有 spacer：sticky 元素的可见区止于它自己的顶边，没有 spacer 时最后一行说明（`usageNote`）永远被压在栏下半截。
+
+#### 答题三视图的视觉规格（听力 / 产出 / 已答反馈）——**A 单卡流**
+
+「不好看」的根因通常不是配色，而是**信息密度与视觉层级错配**：一屏由四五张一样白、一样圆、一样投影的卡堆成（情境卡、对方说卡、句型卡、提示条、输入卡），视觉权重没有分层 → 眼睛落下去找不到「现在该做什么」。改版只重排内容、不换风格：**一道题 = 一张白卡，卡内用 1px 分隔线（`#F0F2F7`）分段**，分层靠分隔线 + 字号梯度。
+
+| 位置 | 规格 | 反例（本轮改掉） |
+|---|---|---|
+| 卡片 | 整题一张 `rounded-[20px]` 白卡 + 轻投影；卡内段落用 `border-t border-[#F0F2F7]` 分隔 | 每题 4–5 张同权重白卡，读者找不到主次 |
+| 题型行 | 卡内顶部：左 `#{TYPE_LABEL}` 小胶囊（`bg-[#EEF3FF] text-[#4F7CF0]`），右「可以重听」/ 提示次数 | 题号与题型只在顶部进度条里，卡内看不出这是什么题 |
+| 听力播放 | 卡内 `mt-3` 的 `rounded-[14px] border-[#E9EFFB] bg-[#F7F9FE]` 行式播放条（`size="md"` 圆钮 + 两行说明） | 居中大播放键独占一张卡，占掉半屏 |
+| 原文揭示 | 作答后 / 录音 error 时：`对方说 —— 播放(chip)` 标题行 + `text-[17px]` 正文 + 中文 | 原文默认可见 → 听力退化成阅读 |
+| 选项 | 行式（不是四个圆角块）：行首序号圆标 A/B/C/D + 行尾单选圈；三态——答对 ✓ 绿 `#2E9E6B`、选错 ✗ 红 `#D0685F`、其余 `opacity-50` | 四个同权重白条，答完看不出哪条正确 |
+| 判定反馈 | 长在**同一张卡里**：`mt-3 border-t border-[#F0F2F7] pt-3` + 圆标 + 「听对了 / 这次没听对」/「信息传达到位 / 还差一点」 | 反馈另开一张卡，读者要找「结论说的是哪道题」 |
+| 产出卡序 | 题型行 → 情境（+ 你要说清 chips）→ 对方说 → 照着句型（虚线「待填」+ 候选 chip）→ 提示批注 → 你的回答 → 判定 | 五块并列，输入框被挤到第二屏 |
+| 句型支架 | 「用这句话填进回答框」仅在 `slotsReady` 时出现（不再常驻一个灰死的禁用条） | 常驻禁用按钮，像功能坏了 |
+| 提示 | 入口在题型行右侧（`提示 0/2 · 要一点提示`）；内容用左竖线批注（`border-l-2` + 浅底） | 另起一段「还不确定怎么说？」+ 重复的提示入口 |
+| 语音输入 | `rounded-[16px] border-[#E9EFFB] bg-[#F7F9FE]` 行式：`h-12 w-12` 圆钮 + 一行说明 | 居中大按钮独占一张卡 |
+| 操作栏 | `sticky bottom-0 mt-auto`；两栏同高 `h-11` `rounded-[15px]`，次要 `basis-2/5` 白底描边、主要 `flex-1` 填色 | `rounded-full` 不等高；`mt-auto` 缺位时栏浮在半空 |
+| 题头进度 | 「**1** / 4 题 · 听力理解」+ 分段小条（`h-[3px]`，已过 `#4F7CF0`、未过 `#E4E9F2`） | 单条 progress 看不出还剩几题 |
+
+三条附带约束：错误态文案**按题内联**（跨题残留的全局错误会挂到下一题上）；空输入禁用必须由 `disabled` 与样式同源表达，不能只把按钮置灰却仍可点；内容不足一屏时操作栏靠 `mt-auto` 贴底（`sticky bottom-0` 单独用只会在内容后面停住），此时不需要栏前 spacer（内容超高时滚动区仍有尾部空白由容器底部 padding 之外的 spacer 负责，见上两条）。
+
+---
+
 ## L0 纯能力层（scene-learning）
 
 ### 21. `src/lib/scene-learning/speech-player.ts`
@@ -1124,13 +1288,31 @@ export interface PlayAudioOptions {
   /** 界面归属身份：这条音频属于哪条消息 / 哪个条目。 */
   owner?: string
   rate?: number
+  loop?: boolean
   onStateChange?: (playingOwner: string | null) => void
   onDone?: () => void
+  /** 加载/解码/格式不支持/被拦截；与 onDone 分开，失败态要可重试。 */
+  onError?: (reason: 'unsupported' | 'network' | 'blocked' | 'unknown') => void
 }
 
 export function playAudioUrl(url: string, options?: PlayAudioOptions): boolean
 export function resetSpeechPlayerForTest(): void
+
+/** 播放阶段快照：全局唯一，useAudioPlayback 用 useSyncExternalStore 订阅。 */
+export type AudioPhase = 'loading' | 'playing'
+export interface PlaybackSnapshot {
+  key: string
+  owner: string
+  phase: AudioPhase
+  /** 真正承载播放的元素，进度类 UI 直接挂监听。 */
+  element: HTMLAudioElement
+}
+export function subscribePlayback(listener: () => void): () => void
+export function getPlaybackSnapshot(): PlaybackSnapshot | null
+export function setPlaybackLoop(loop: boolean): void
 ```
+
+**阶段发布**：`playAudioUrl` 一开始就发布 `phase: 'loading'`，收到元素的 `playing` 事件后改发 `'playing'`，结束/失败发布 `null`。加载态与播放态是两种界面事实，不能合并（否则数秒的合成等待期无法向用户交代）。`stopCurrentAudio()` 必须同时发布 `null`，否则停止后快照会停留在 `playing`。
 
 **owner 与 key 的身份区别**
 
@@ -2353,7 +2535,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 - [ ] 只有图标的按钮都传了 `ariaLabel`。
 - [ ] 新组件没有把 L4 的业务策略变成 props 布尔开关。
 - [ ] 依赖方向：共享件没有 import `@/app/**`，chat 内核没有 import `@/components/**`（`boundary-check.sh` 会 FAIL）。
-- [ ] 如果引入了本文档没有的新共享件，同步更新本文件与 `.trae/rules/project_rules.md` 第 2.1 节。
+- [ ] 如果引入了本文档没有的新共享件，同步更新本文件；新增文档时把它登记进 `docs/README.md` 的「文档清单」（唯一索引源）。
 
 ---
 
@@ -2371,6 +2553,15 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.56 | 2026-12-14 | §20.6 答题三视图改为 **A 单卡流**：整题一张白卡 + 1px 分隔线分段（听力播放条行式化 / 选项行式带单选圈 / 判定长在卡内 / 产出六段同构 / 提示入口前移 / 语音输入行式 / 操作栏 `mt-auto` 贴底） |
+| v1.55 | 2026-12-14 | §20.6 追加「答题三视图的视觉规格」（听力选项三态圆标 / 反馈卡改白底描边 / 操作栏按钮同高同圆角 / 空槽改虚线「待填」/ 提示改左竖线批注 / 题头分段进度 / 播放占位改大播放键），并记两条附带约束：错误态按题内联、空输入禁用由 `disabled` 与样式同源表达。来源：练习页三视图重设计实测 | AI |
+| v1.54 | 2026-12-14 | §20.6 追加「四屏统一视觉语言」表（卡片圆角 / 小标签灰阶 / 主次动作横向 / 结论字号 / 任务页平底色）与「吸底栏与滚动容器的两条硬约束」：底栏必须与滚动容器底边齐平（容器不得带 `pb-*`，否则 `bottom:0` 停在 padding 上沿露缝——`LearningStage` 曾用 `pb-32`+`h-16` 叠出近 200px 空白）、栏前必须有 spacer（sticky 可见区止于自身顶边，否则最后一行说明被压在栏下半截）。来源：四屏重设计实测 | AI |
+| v1.53 | 2026-12-14 | §20.6 增「结果页（完成态）的装配」三条约束：两个出口横向并排（补练约 40%、开始对话撑满，未达门槛置灰不隐藏）、底栏置于滚动容器之外、每题的「可以这样说」由 `questionAnswerHint` 返回 `{ label, value }` 结构化对象而非拼好的字符串 | AI |
+| v1.52 | 2026-12-14 | 新增 §20.6 练习页装配规范：`useAudioPlayback` + `AudioButton` + L0 `practice-guidance`（`slotLabel`/`legalCandidates`/`roleFacts`/`humanizeJudgeText`）四条不变量（反馈后可改再提交、切题回顶+反馈滚入、操作栏 sticky 吸底、文案分层不泄漏内部字段）；§20.5 补「音频错误按题内联、错误态 aria-label 改重试播放」。来源：练习页两份评审（通用 UI + 英语讲师）整改 | AI |
+| v1.51 | 2026-12-14 | 音频层收口为「逻辑层 + UI 层」两层，删除三份页面实现：新增 L1 `useAudioPlayback`（两种来源 `url`/`tts`、全局互斥、`loading`/`playing` 阶段、失败可重试、`useAudioProgress`）与 L2 `AudioButton`（四态 + CSS 均衡器动画）；L0 `speech-player` 发布播放快照（`subscribePlayback`/`getPlaybackSnapshot`/`setPlaybackLoop`）并新增 `onError`/`loop`；**删除 URL→TTS 兜底**——有录音只播录音，没有才合成；删除 `useAudio`/`useSceneAudio`/`useVocabSpeech`，四个页面（练习/学习/详情/测试）不再渲染 `<audio>` 或持有 `audioRef` | AI |
+| v1.50 | 2026-12-14 | 新增 L1 `useSceneAudio`（§20.5）：录音 404 时用服务器 TTS 兜底，调用点不再判 URL 是否可用。记六条不变量（身份键不许变 / source 必须是 state / 复位需 activeOnceRef / 兜底 effect 带 source 守卫 / 停走 hook 的 stop 否则 speakingRef 不清导致「停了再点没反应」/ `<audio>` 必须真实挂载），并给 `useVocabSpeech` 补 `stop()`。接入 `PracticeStage` 听力题与 `LearningStage` 跟读屏 | AI |
+| v1.49 | 2026-12-14 | 词表发音改走服务器 TTS：删除 `useSpeechSynthesis`（浏览器 `speechSynthesis`，音色随用户系统变），新增 L1 `useVocabSpeech`（`playWord`/`playSentence` + 按文本区分 owner + 代数号守卫 + 卸载 `stopSpeech`）。实测：点 party 高亮 350ms 后点 waiting，前一段 `paused=true`、后一段在播，高亮只剩 waiting | AI |
+| v1.48 | 2026-12-14 | 新增 L1 `useSpeechSynthesis`（词表/句型即时朗读；支持检测、单段互斥、卸载 cancel）；学习页拆成「词汇/句型」与「逐句跟读（每组一屏）」两屏，词汇与句型可点读 | AI |
 | v1.47 | 2026-12-12 | 修 `VocabHost` 的 context 依赖数组漏 `activeKey` 导致「点开过的词永远蓝着、关词卡也擦不掉」（YG 从截图报出）：改为 `const ctx: VocabContextValue = host` 直接赋值，删掉手写的字段清单与依赖数组——手写镜像与真源之间没有一致性保证，漏项不会报错。同类形态已第三次出现，规矩写进 docs/02 §3.6 | AI |
 | v1.46 | 2026-12-12 | 按 HC-005 定稿把统计卡的「今日待复习 / 已掌握」从「显示 `—`」改为**不渲染**：没有值的指标不该占位置，占位符仍需解释等于把「功能未启用」的成本转给用户（`0` 则直接是错误信息）。`VocabBookStats` 保留两个字段，SRS 落地时只改渲染处 | AI |
 | v1.45 | 2026-12-12 | 补整句预取（HC-003）：`VocabContextValue` 新增 `prefetch(text, tokens)`（context 项数 9→12 的计数此前本就不齐，现改为实际 12 项）；触发时机是**本句第一次点词**而非挂载，`prefetchedRef` 按句文本去重、整句全失败才放开守卫；`useVocabHost` 用 `lookupRef` 保持 `prefetch` 引用终身不变，避免缓存版本 +1 时全站每个 `ClickableText` 跟着重渲染。实测：点 `trip` 发出 `lookup?words=when,will,you,come,back,from,your,trip`（整句一次），同句改点 `your` 零请求，换句点 `Come` 单独预取 `anytime,youre,are,always,welcome` | AI |

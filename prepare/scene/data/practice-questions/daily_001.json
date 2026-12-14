@@ -1,0 +1,926 @@
+{
+  "sceneId": "daily_001",
+  "sceneName": "餐厅点餐",
+  "generatedAt": "2026-12-13T11:27:58.986Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "subScenes": [
+    {
+      "subSceneId": "daily_001_sub_1",
+      "questions": [
+        {
+          "id": "daily_001_sub_1_LISTENING_1",
+          "subSceneId": "daily_001_sub_1",
+          "type": "LISTENING",
+          "qaId": "daily_001_sub_1_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_1.mp3",
+            "speakerText": "Welcome! Do you have a reservation?",
+            "speakerTextCn": "欢迎！您有预订吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问是否有预订",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问用餐人数",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问座位偏好",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问是否需要菜单",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "服务员说 \"Welcome! Do you have a reservation?\"，意图是确认顾客是否已预订。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_001_sub_1_qa_1",
+            "level": "basic",
+            "speakerText": "Welcome! Do you have a reservation?",
+            "speakerTextCn": "欢迎！您有预订吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_001_sub_1",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_1_qa_2",
+          "order": 2,
+          "level": "natural",
+          "content": {
+            "situation": "服务员询问你想要靠窗还是室内座位。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_2.mp3",
+            "speakerText": "Would you prefer a table by the window or inside?",
+            "speakerTextCn": "您更喜欢靠窗的座位还是里面的位置？",
+            "scaffold": {
+              "template": "I’d like a {seat_type}, please.",
+              "slots": [
+                {
+                  "name": "seat_type",
+                  "candidates": [
+                    "window seat",
+                    "booth",
+                    "table inside"
+                  ]
+                }
+              ]
+            },
+            "hint": "请用自然语气表达你想要靠窗的座位。",
+            "intent": "表达座位偏好",
+            "requiredSlots": [
+              "seat_type"
+            ],
+            "slotTruth": {
+              "seat_type": "window seat"
+            },
+            "acceptedResponses": [
+              "I’d like a window seat, please.",
+              "I'd like a window seat, please.",
+              "I would like a window seat, please."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_1_qa_2",
+            "level": "natural",
+            "speakerText": "Would you prefer a table by the window or inside?",
+            "speakerTextCn": "您更喜欢靠窗的座位还是里面的位置？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_1_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_001_sub_1",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_1_qa_3",
+          "order": 3,
+          "level": "polite",
+          "content": {
+            "situation": "服务员询问你们一行几位。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_3.mp3",
+            "speakerText": "How many people are in your party?",
+            "speakerTextCn": "请问你们一共有几位？",
+            "scaffold": {
+              "template": "We have {number} in our party.",
+              "slots": [
+                {
+                  "name": "number",
+                  "candidates": [
+                    "two",
+                    "four",
+                    "three"
+                  ]
+                }
+              ]
+            },
+            "hint": "请礼貌地说明你们有几位。",
+            "intent": "告知用餐人数",
+            "requiredSlots": [
+              "number"
+            ],
+            "slotTruth": {
+              "number": "two"
+            },
+            "acceptedResponses": [
+              "We have two in our party.",
+              "We have two in our party.",
+              "We've got two in our party."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_1_qa_3",
+            "level": "polite",
+            "speakerText": "How many people are in your party?",
+            "speakerTextCn": "请问你们一共有几位？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_3.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_1_FREE_OUTPUT_1",
+          "subSceneId": "daily_001_sub_1",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_001_sub_1_qa_1",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "你刚走进餐厅，服务员迎上来问候并询问是否有预订。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_1.mp3",
+            "speakerText": "Welcome! Do you have a reservation?",
+            "speakerTextCn": "欢迎！您有预订吗？",
+            "intent": "回答是否有预订并提供预订姓名",
+            "requiredSlots": [
+              "name"
+            ],
+            "slotTruth": {
+              "name": "Smith"
+            },
+            "acceptedResponses": [
+              "Yes, under Smith.",
+              "Yes, I have a reservation under Smith.",
+              "Yes, the reservation is under Smith."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_001_sub_1_qa_1",
+            "level": "natural",
+            "speakerText": "Welcome! Do you have a reservation?",
+            "speakerTextCn": "欢迎！您有预订吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_1_qa_1.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_2",
+      "questions": [
+        {
+          "id": "daily_001_sub_2_LISTENING_1",
+          "subSceneId": "daily_001_sub_2",
+          "type": "LISTENING",
+          "qaId": "daily_001_sub_2_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_1.mp3",
+            "speakerText": "What do you recommend?",
+            "speakerTextCn": "你们有什么推荐的吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问推荐菜品",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问菜品价格",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问营业时间",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "要求结账",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "对方说 \"What do you recommend?\"，意图是请服务员推荐菜品。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_001_sub_2_qa_1",
+            "level": "basic",
+            "speakerText": "What do you recommend?",
+            "speakerTextCn": "你们有什么推荐的吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_2_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_001_sub_2",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_2_qa_1",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "顾客问你今天有什么招牌菜。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_1.mp3",
+            "speakerText": "What do you recommend?",
+            "speakerTextCn": "你们有什么推荐的吗？",
+            "scaffold": {
+              "template": "Our signature dish is the {dish} — very popular with guests.",
+              "slots": [
+                {
+                  "name": "dish",
+                  "candidates": [
+                    "grilled salmon with lemon herb sauce",
+                    "pan-seared scallops",
+                    "roasted chicken"
+                  ]
+                }
+              ]
+            },
+            "hint": "用“Our signature dish is the …”推荐招牌菜。",
+            "intent": "推荐招牌菜",
+            "requiredSlots": [
+              "dish"
+            ],
+            "slotTruth": {
+              "dish": "grilled salmon with lemon herb sauce"
+            },
+            "acceptedResponses": [
+              "Our signature dish is the grilled salmon with lemon herb sauce — very popular with guests.",
+              "Our signature dish is the grilled salmon with lemon herb sauce, very popular with guests."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_2_qa_1",
+            "level": "basic",
+            "speakerText": "What do you recommend?",
+            "speakerTextCn": "你们有什么推荐的吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_2_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_001_sub_2",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_2_qa_2",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "顾客说不确定点什么，请你给建议。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_2.mp3",
+            "speakerText": "I’m not sure what to order — any suggestions?",
+            "speakerTextCn": "我不确定点什么，有什么建议吗？",
+            "scaffold": {
+              "template": "Based on what you’ve had before, I’d recommend the {dish} — it’s creamy and comforting.",
+              "slots": [
+                {
+                  "name": "dish",
+                  "candidates": [
+                    "mushroom risotto",
+                    "chicken alfredo",
+                    "vegetable lasagna"
+                  ]
+                }
+              ]
+            },
+            "hint": "根据顾客口味推荐一道菜。",
+            "intent": "根据口味推荐",
+            "requiredSlots": [
+              "dish"
+            ],
+            "slotTruth": {
+              "dish": "mushroom risotto"
+            },
+            "acceptedResponses": [
+              "Based on what you’ve had before, I’d recommend the mushroom risotto — it’s creamy and comforting.",
+              "Based on what you’ve had before, I’d recommend the mushroom risotto, it’s creamy and comforting."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_2_qa_2",
+            "level": "natural",
+            "speakerText": "I’m not sure what to order — any suggestions?",
+            "speakerTextCn": "我不确定点什么，有什么建议吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_2_FREE_OUTPUT_1",
+          "subSceneId": "daily_001_sub_2",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_001_sub_2_qa_3",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "顾客询问餐厅最受欢迎的菜品。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_3.mp3",
+            "speakerText": "What’s popular here?",
+            "speakerTextCn": "这里什么菜最受欢迎？",
+            "intent": "介绍热门菜品",
+            "requiredSlots": [
+              "popularDish",
+              "reason"
+            ],
+            "slotTruth": {
+              "popularDish": "truffle pasta",
+              "reason": "ordered by over 70% of guests"
+            },
+            "acceptedResponses": [
+              "The truffle pasta is our bestseller — ordered by over 70% of guests.",
+              "Our most popular dish is the truffle pasta, which over 70% of guests order."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_001_sub_2_qa_3",
+            "level": "natural",
+            "speakerText": "What’s popular here?",
+            "speakerTextCn": "这里什么菜最受欢迎？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_2_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_3",
+      "questions": [
+        {
+          "id": "daily_001_sub_3_LISTENING_1",
+          "subSceneId": "daily_001_sub_3",
+          "type": "LISTENING",
+          "qaId": "daily_001_sub_3_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_1.mp3",
+            "speakerText": "Just to confirm, you'd like the grilled salmon with mashed potatoes and a side salad, right?",
+            "speakerTextCn": "我确认一下，您点的是烤三文鱼配土豆泥和一份沙拉，对吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "确认主菜是烤三文鱼、配菜是土豆泥和沙拉",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问是否需要饮料",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问上菜顺序",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问是否有食物过敏",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "服务员在复述顾客的主菜和配菜，目的是确认订单内容是否正确。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_001_sub_3_qa_1",
+            "level": "basic",
+            "speakerText": "Just to confirm, you'd like the grilled salmon with mashed potatoes and a side salad, right?",
+            "speakerTextCn": "我确认一下，您点的是烤三文鱼配土豆泥和一份沙拉，对吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_3_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_001_sub_3",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_3_qa_1",
+          "order": 2,
+          "level": "natural",
+          "content": {
+            "situation": "服务员复述你的主菜和配菜，你想把土豆泥换成米饭。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_1.mp3",
+            "speakerText": "Just to confirm, you'd like the grilled salmon with mashed potatoes and a side salad, right?",
+            "speakerTextCn": "我确认一下，您点的是烤三文鱼配土豆泥和一份沙拉，对吗？",
+            "scaffold": {
+              "template": "Actually, I'd like to swap the {side} for {newSide}, please.",
+              "slots": [
+                {
+                  "name": "side",
+                  "candidates": [
+                    "mashed potatoes",
+                    "rice",
+                    "fries"
+                  ]
+                },
+                {
+                  "name": "newSide",
+                  "candidates": [
+                    "rice",
+                    "mashed potatoes",
+                    "salad"
+                  ]
+                }
+              ]
+            },
+            "hint": "用 swap ... for ... 结构表达想把配菜换成米饭。",
+            "intent": "请求更换配菜",
+            "requiredSlots": [
+              "side",
+              "newSide"
+            ],
+            "slotTruth": {
+              "side": "mashed potatoes",
+              "newSide": "rice"
+            },
+            "acceptedResponses": [
+              "Actually, I'd like to swap the mashed potatoes for rice, please.",
+              "I'd like to change the mashed potatoes to rice, please."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_3_qa_1",
+            "level": "natural",
+            "speakerText": "Just to confirm, you'd like the grilled salmon with mashed potatoes and a side salad, right?",
+            "speakerTextCn": "我确认一下，您点的是烤三文鱼配土豆泥和一份沙拉，对吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_3_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_001_sub_3",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_3_qa_2",
+          "order": 3,
+          "level": "polite",
+          "content": {
+            "situation": "服务员确认饮料订单，你想把柠檬水换成冰茶。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_2.mp3",
+            "speakerText": "And for drinks, you ordered the lemonade and the sparkling water?",
+            "speakerTextCn": "饮料方面，您点的是柠檬水和气泡水，对吗？",
+            "scaffold": {
+              "template": "No, I changed my mind—I'll take the {newDrink} instead of the {oldDrink}.",
+              "slots": [
+                {
+                  "name": "newDrink",
+                  "candidates": [
+                    "iced tea",
+                    "lemonade",
+                    "water"
+                  ]
+                },
+                {
+                  "name": "oldDrink",
+                  "candidates": [
+                    "lemonade",
+                    "sparkling water",
+                    "iced tea"
+                  ]
+                }
+              ]
+            },
+            "hint": "用 instead of 表达替换饮料。",
+            "intent": "更改饮料选择",
+            "requiredSlots": [
+              "newDrink",
+              "oldDrink"
+            ],
+            "slotTruth": {
+              "newDrink": "iced tea",
+              "oldDrink": "lemonade"
+            },
+            "acceptedResponses": [
+              "No, I changed my mind—I'll take the iced tea instead of the lemonade.",
+              "I've changed my mind; I'll have iced tea instead of lemonade."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_3_qa_2",
+            "level": "polite",
+            "speakerText": "And for drinks, you ordered the lemonade and the sparkling water?",
+            "speakerTextCn": "饮料方面，您点的是柠檬水和气泡水，对吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_3_FREE_OUTPUT_1",
+          "subSceneId": "daily_001_sub_3",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_001_sub_3_qa_3",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "服务员询问是否先上前菜还是所有菜一起上。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_3.mp3",
+            "speakerText": "Is everything on your order supposed to be served together, or should we bring the appetizer first?",
+            "speakerTextCn": "您点的所有菜品是一起上，还是先上开胃菜？",
+            "intent": "告知服务员上菜顺序偏好",
+            "requiredSlots": [
+              "orderPreference"
+            ],
+            "slotTruth": {
+              "orderPreference": "appetizer first"
+            },
+            "acceptedResponses": [
+              "Please bring the appetizer first—we're waiting for our friend.",
+              "We'd like the appetizer first, then the main courses."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_001_sub_3_qa_3",
+            "level": "natural",
+            "speakerText": "Is everything on your order supposed to be served together, or should we bring the appetizer first?",
+            "speakerTextCn": "您点的所有菜品是一起上，还是先上开胃菜？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_3_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_4",
+      "questions": [
+        {
+          "id": "daily_001_sub_4_LISTENING_1",
+          "subSceneId": "daily_001_sub_4",
+          "type": "LISTENING",
+          "qaId": "daily_001_sub_4_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_1.mp3",
+            "speakerText": "Would you like to add anything else to your order?",
+            "speakerTextCn": "您需要再加点什么吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问是否想加单",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问是否满意餐点",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问是否需要结账",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问是否想更换主菜",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "服务员在问顾客是否想在订单里再加点东西。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_001_sub_4_qa_1",
+            "level": "basic",
+            "speakerText": "Would you like to add anything else to your order?",
+            "speakerTextCn": "您需要再加点什么吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_4_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_001_sub_4",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_4_qa_2",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "服务员询问是否想从前菜或饮品中再点些什么。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_2.mp3",
+            "speakerText": "Is there anything you'd like to order from our appetizers or drinks?",
+            "speakerTextCn": "您需要加点开胃菜或饮品吗？",
+            "scaffold": {
+              "template": "Yes, I'd like a {drink} to go with my meal.",
+              "slots": [
+                {
+                  "name": "drink",
+                  "candidates": [
+                    "glass of red wine",
+                    "bottle of beer",
+                    "cup of tea"
+                  ]
+                }
+              ]
+            },
+            "hint": "请用英语说你想要一杯红酒搭配正餐",
+            "intent": "请求添加饮品",
+            "requiredSlots": [
+              "drink"
+            ],
+            "slotTruth": {
+              "drink": "glass of red wine"
+            },
+            "acceptedResponses": [
+              "Yes, I'd like a glass of red wine to go with my meal.",
+              "I'd like a glass of red wine, please.",
+              "Yes, a glass of red wine to go with my meal."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_4_qa_2",
+            "level": "basic",
+            "speakerText": "Is there anything you'd like to order from our appetizers or drinks?",
+            "speakerTextCn": "您需要加点开胃菜或饮品吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_4_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_001_sub_4",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_4_qa_3",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "服务员表示可以再上一份面包或汤。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_3.mp3",
+            "speakerText": "We can bring you more bread or soup if you'd like.",
+            "speakerTextCn": "如果您需要，我们可以再给您一些面包或汤。",
+            "scaffold": {
+              "template": "Oh yes, the {item} was delicious—another {portion}, please!",
+              "slots": [
+                {
+                  "name": "item",
+                  "candidates": [
+                    "soup",
+                    "bread"
+                  ]
+                },
+                {
+                  "name": "portion",
+                  "candidates": [
+                    "bowl",
+                    "slice"
+                  ]
+                }
+              ]
+            },
+            "hint": "请用英语表示想再要一碗汤",
+            "intent": "请求再来一份汤",
+            "requiredSlots": [
+              "item",
+              "portion"
+            ],
+            "slotTruth": {
+              "item": "soup",
+              "portion": "bowl"
+            },
+            "acceptedResponses": [
+              "Oh yes, the soup was delicious—another bowl, please!",
+              "Yes, the soup was delicious, another bowl please.",
+              "I'd like another bowl of soup, it was delicious."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_4_qa_3",
+            "level": "natural",
+            "speakerText": "We can bring you more bread or soup if you'd like.",
+            "speakerTextCn": "如果您需要，我们可以再给您一些面包或汤。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_3.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_4_FREE_OUTPUT_1",
+          "subSceneId": "daily_001_sub_4",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_001_sub_4_qa_1",
+          "order": 4,
+          "level": "polite",
+          "content": {
+            "situation": "你刚点完主菜，服务员问你是否想加点别的。你想要一份巧克力蛋糕作为甜点。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_1.mp3",
+            "speakerText": "Would you like to add anything else to your order?",
+            "speakerTextCn": "您需要再加点什么吗？",
+            "intent": "请求添加甜点",
+            "requiredSlots": [
+              "dessert"
+            ],
+            "slotTruth": {
+              "dessert": "chocolate cake"
+            },
+            "acceptedResponses": [
+              "Yes, I'll have the chocolate cake for dessert, please.",
+              "I'd like the chocolate cake for dessert.",
+              "Can I get the chocolate cake for dessert?"
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_001_sub_4_qa_1",
+            "level": "polite",
+            "speakerText": "Would you like to add anything else to your order?",
+            "speakerTextCn": "您需要再加点什么吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_4_qa_1.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_5",
+      "questions": [
+        {
+          "id": "daily_001_sub_5_LISTENING_1",
+          "subSceneId": "daily_001_sub_5",
+          "type": "LISTENING",
+          "qaId": "daily_001_sub_5_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_1.mp3",
+            "speakerText": "How would you like to pay?",
+            "speakerTextCn": "您想怎么付款？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问付款方式",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问是否需要发票",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问是否还有其他点餐",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问是否需要打包",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "服务员问 \"How would you like to pay?\" 是在询问顾客想用什么方式付款。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_001_sub_5_qa_1",
+            "level": "basic",
+            "speakerText": "How would you like to pay?",
+            "speakerTextCn": "您想怎么付款？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_5_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_001_sub_5",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_5_qa_2",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "用餐结束，服务员问你是否需要发票。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_2.mp3",
+            "speakerText": "Would you like a receipt?",
+            "speakerTextCn": "需要发票吗？",
+            "scaffold": {
+              "template": "Yes, please. I need it for {reason}.",
+              "slots": [
+                {
+                  "name": "reason",
+                  "candidates": [
+                    "expense reimbursement",
+                    "tax purposes",
+                    "record keeping"
+                  ]
+                }
+              ]
+            },
+            "hint": "请说明你需要发票的原因。",
+            "intent": "表示需要发票并给出原因",
+            "requiredSlots": [
+              "reason"
+            ],
+            "slotTruth": {
+              "reason": "expense reimbursement"
+            },
+            "acceptedResponses": [
+              "Yes, please. I need it for expense reimbursement.",
+              "Yes, please. I need it for tax purposes."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_5_qa_2",
+            "level": "basic",
+            "speakerText": "Would you like a receipt?",
+            "speakerTextCn": "需要发票吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_5_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_001_sub_5",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_001_sub_5_qa_3",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "用餐结束，服务员确认是否还有其他需求。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_3.mp3",
+            "speakerText": "Is that all for you today?",
+            "speakerTextCn": "今天就这些了吗？",
+            "scaffold": {
+              "template": "Actually, can I get a {item} for this leftover? I'd like to take it home.",
+              "slots": [
+                {
+                  "name": "item",
+                  "candidates": [
+                    "to-go box",
+                    "takeout container",
+                    "doggy bag"
+                  ]
+                }
+              ]
+            },
+            "hint": "请说你想要什么打包容器。",
+            "intent": "请求打包剩余食物",
+            "requiredSlots": [
+              "item"
+            ],
+            "slotTruth": {
+              "item": "to-go box"
+            },
+            "acceptedResponses": [
+              "Actually, can I get a to-go box for this leftover? I'd like to take it home.",
+              "Actually, can I get a takeout container for this leftover? I'd like to take it home."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_001_sub_5_qa_3",
+            "level": "natural",
+            "speakerText": "Is that all for you today?",
+            "speakerTextCn": "今天就这些了吗？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_3.mp3"
+          }
+        },
+        {
+          "id": "daily_001_sub_5_FREE_OUTPUT_1",
+          "subSceneId": "daily_001_sub_5",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_001_sub_5_qa_1",
+          "order": 4,
+          "level": "polite",
+          "content": {
+            "situation": "用餐结束，服务员问你如何付款。",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_1.mp3",
+            "speakerText": "How would you like to pay?",
+            "speakerTextCn": "您想怎么付款？",
+            "intent": "表示想用信用卡付款，并询问是否接受现金",
+            "requiredSlots": [
+              "paymentMethod",
+              "cashQuery"
+            ],
+            "slotTruth": {
+              "paymentMethod": "credit card",
+              "cashQuery": "whether cash is accepted"
+            },
+            "acceptedResponses": [
+              "I'll pay by card, please. Do you accept cash?",
+              "I'd like to pay with my credit card. Can I also pay in cash if needed?"
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_001_sub_5_qa_1",
+            "level": "polite",
+            "speakerText": "How would you like to pay?",
+            "speakerTextCn": "您想怎么付款？",
+            "audioUrl": "COS:/qa/questions/daily_001_sub_5_qa_1.mp3"
+          }
+        }
+      ]
+    }
+  ]
+}

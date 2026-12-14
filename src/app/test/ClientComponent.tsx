@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { useAudio } from '@/hooks/useAudio'
+import { useAudioPlayback, useAudioProgress } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
 
 // 定义短语类型
@@ -69,8 +69,13 @@ export default function TestClientComponent() {
   // 选项选中状态
   const [selectedOption, setSelectedOption] = useState<string | null>(null)
   
-  // 使用自定义 Hook 管理音频播放
-  const { isPlaying, isLoading: isAudioLoading, play, pause, audioRef } = useAudio()
+  // 全局播放层：听力题只有一段录音，来源就是 phrase.audioUrl
+  const playback = useAudioPlayback()
+  const { progress } = useAudioProgress()
+  const audioSource = phrase?.audioUrl ? { kind: 'url' as const, url: phrase.audioUrl } : null
+  const audioState = audioSource ? playback.stateOf(audioSource) : 'idle'
+  const isPlaying = audioState === 'playing'
+  const isAudioLoading = audioState === 'loading'
   
   // 获取短语数据
   useEffect(() => {
@@ -440,27 +445,19 @@ export default function TestClientComponent() {
                 <div id="question-content">
                   <p id="question-text" className="text-base text-text-primary mb-6">请听下面的短语发音，选择正确的英文短语：</p>
                   
-                  {/* 隐藏的音频元素 */}
-                  <audio ref={audioRef} />
-                  
                   {/* 音频播放器 */}
                   <div id="audio-player" className="bg-gray-50 rounded-xl p-4 mb-6">
                     <button 
                       id="audio-play-btn" 
                       className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto transition-all ${isAudioLoading ? 'bg-gray-300' : 'bg-primary hover:bg-primary/90'}`}
-                      onClick={async () => {
-                        if (!phrase?.audioUrl) {
+                      onClick={() => {
+                        if (!audioSource) {
                           alert('当前短语暂无音频');
                           return;
                         }
-                        
-                        if (isPlaying) {
-                          pause()
-                        } else {
-                          await play(phrase.audioUrl)
-                        }
+                        playback.toggle(audioSource)
                       }}
-                      disabled={isAudioLoading}
+                      disabled={!audioSource}
                     >
                       {isAudioLoading ? (
                         <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />

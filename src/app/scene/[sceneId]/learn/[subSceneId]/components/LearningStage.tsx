@@ -1,6 +1,7 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useAudio } from '@/hooks/useAudio'
+import { AudioButton } from '@/components/ui/AudioButton'
+import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
 import SpeakingPracticeEmpty from './SpeakingPracticeEmpty'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import type { QAPair, FollowUp } from '@/types'
@@ -18,8 +19,8 @@ interface QAPairPracticeState {
 // 子组件：QA 类型标签
 // ============================================================
 
-function QATypeTag({ learnRequirement }: { learnRequirement: string }) {
-  if (learnRequirement === 'speak_trigger') {
+function QATypeTag({ dialogueMode }: { dialogueMode: string }) {
+  if (dialogueMode === 'user_asks') {
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 text-xs font-medium">
         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -31,7 +32,7 @@ function QATypeTag({ learnRequirement }: { learnRequirement: string }) {
       </span>
     )
   }
-  if (learnRequirement === 'speak_followup') {
+  if (dialogueMode === 'user_responds') {
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-xs font-medium">
         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -42,65 +43,23 @@ function QATypeTag({ learnRequirement }: { learnRequirement: string }) {
       </span>
     )
   }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
-      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-      </svg>
-      <span className="ml-1">听懂就好</span>
-    </span>
-  )
+  // 只剩两种对话模式，不再有"只听懂"的第三种：每一步都要求开口
+  return null
 }
 
 // ============================================================
 // 子组件：音频播放按钮
 // ============================================================
 
-interface AudioButtonProps {
-  audioUrl: string | null | undefined
-  label?: string
-  /** 当前是否正在播放此音频 */
-  isPlaying: boolean
-  isLoading: boolean
-  onToggle: () => void
-}
-
-function AudioButton({ audioUrl, label, isPlaying, isLoading, onToggle }: AudioButtonProps) {
-  if (!audioUrl) return null
-
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation()
-        onToggle()
-      }}
-      aria-label={label ?? '播放音频'}
-      className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-        isPlaying
-          ? 'bg-[#4F7CF0] text-white'
-          : 'bg-gray-100 text-gray-500 hover:bg-[#EEF2FF] hover:text-[#4F7CF0]'
-      }`}
-    >
-      {isLoading ? (
-        <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-        </svg>
-      ) : isPlaying ? (
-        // 暂停图标
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="6" y="4" width="4" height="16" rx="1" />
-          <rect x="14" y="4" width="4" height="16" rx="1" />
-        </svg>
-      ) : (
-        // 播放图标
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-          <polygon points="5 3 19 12 5 21 5 3" />
-        </svg>
-      )}
-    </button>
-  )
+/**
+ * 音频接口：与练习页同一种形状，页面只说「这段声音属于哪个来源」。
+ *
+ * 有录音就播录音，没有录音才合成文本；加载中/播放中/失败由播放层给出，
+ * 按钮只按状态画。页面不再持有 playingUrl、暂停逻辑或失败兜底。
+ */
+interface AudioControls {
+  stateOf: (audioUrl: string | null | undefined, text: string) => AudioButtonState
+  onToggle: (audioUrl: string | null | undefined, text: string) => void
 }
 
 // ============================================================
@@ -163,20 +122,130 @@ function Notification({ message, type, onClose }: NotificationProps) {
 }
 
 // ============================================================
+// 子组件：核心表达（词汇 + 三档句型）
+// ============================================================
+
+const LEVEL_LABEL: Record<string, string> = { basic: '基础', natural: '自然', polite: '得体' }
+
+/** 句型里的 {slot} 直接用候选值渲染：裸占位符对学习者不可读 */
+function renderPattern(
+  template: string,
+  slots: { name: string; candidates: string[] }[]
+): JSX.Element {
+  return (
+    <>
+      {template.split(/(\{\w+\})/).map((part, i) => {
+        const match = /^\{(\w+)\}$/.exec(part)
+        if (!match) return <span key={i}>{part}</span>
+        const example = slots.find((s) => s.name === match[1])?.candidates[0]
+        return example ? (
+          <span key={i} className="text-[#3563E9] underline decoration-dotted underline-offset-2">{example}</span>
+        ) : (
+          <span key={i} className="text-[#3563E9]">{part}</span>
+        )
+      })}
+    </>
+  )
+}
+
+
+
+function LanguageResourceSection({
+  vocabulary,
+  patterns,
+  sceneName,
+  sceneId,
+  audio,
+}: {
+  vocabulary: { word: string; meaning: string; level: string }[]
+  patterns: { template: string; slots: { name: string; candidates: string[] }[]; level: string }[]
+  sceneName?: string
+  sceneId?: string
+  audio: AudioControls
+}) {
+  if (!vocabulary.length && !patterns.length) {
+    return <p className="text-sm text-gray-500 text-center py-8">本环节暂无核心词汇，直接进入逐句跟读即可</p>
+  }
+
+  const patternToSpeech = (p: { template: string; slots: { name: string; candidates: string[] }[] }) =>
+    p.template.replace(/\{(\w+)\}/g, (_m, name: string) => p.slots.find((s) => s.name === name)?.candidates[0] ?? name)
+
+  return (
+    <div className="space-y-4">
+      {vocabulary.length > 0 && (
+        <section className="bg-white rounded-card border border-gray-100 p-4">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="text-sm font-semibold text-gray-900">本环节会用到的词</h2>
+            <span className="text-[11px] text-gray-400">点喇叭听发音</span>
+          </div>
+          <div className="space-y-2.5">
+            {vocabulary.map((v) => (
+              <div key={v.word} className="flex items-center gap-2">
+                <AudioButton
+                  size="sm"
+                  label={'朗读单词 ' + v.word}
+                  state={audio.stateOf(null, v.word)}
+                  onClick={() => audio.onToggle(null, v.word)}
+                />
+                <ClickableText text={v.word} sceneName={sceneName} sceneId={sceneId} className="text-base font-medium text-[#3563E9]" />
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-50 text-gray-500 shrink-0">
+                  {LEVEL_LABEL[v.level] ?? v.level}
+                </span>
+                <span className="text-xs text-gray-600 leading-relaxed ml-auto text-right">{v.meaning}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {patterns.length > 0 && (
+        <section className="bg-white rounded-card border border-gray-100 p-4">
+          <h2 className="text-sm font-semibold text-gray-900 mb-1">同一个意思，三种说法</h2>
+          <p className="text-xs text-gray-500 mb-3">基础：敢开口；自然：像本地人；得体：更礼貌。先用基础开口，再挑一档练</p>
+          <div className="space-y-3">
+            {patterns.map((p, i) => (
+              <div key={i} className="flex items-start gap-2">
+                <span className="shrink-0 mt-0.5 px-1.5 py-0.5 rounded bg-[#EEF2FF] text-[10px] text-[#3563E9]">
+                  {LEVEL_LABEL[p.level] ?? p.level}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-gray-800 leading-relaxed">{renderPattern(p.template, p.slots)}</p>
+                  {p.slots.length > 0 && (
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      可替换：{p.slots.map((s) => s.name + ' -> ' + s.candidates.slice(0, 3).join(' / ')).join('；')}
+                    </p>
+                  )}
+                </div>
+                <AudioButton
+                  size="sm"
+                  label={'朗读句型：' + patternToSpeech(p)}
+                  state={audio.stateOf(null, patternToSpeech(p))}
+                  onClick={() => audio.onToggle(null, patternToSpeech(p))}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
 // 子组件：单个 QA_Pair 卡片
 // ============================================================
 
 interface QAPairCardProps {
   qaPair: QAPair
+  /** 逐句页一次只展示一组，卡片始终展开；大纲式列表仍可折叠 */
+  alwaysExpanded?: boolean
   index: number
   subSceneId: string
   practiceState: QAPairPracticeState
   onToggleExpand: () => void
   onAnswerPracticeCompleted: (answerIndex: number) => void
   onTriggerPracticeCompleted?: () => void
-  playingUrl: string | null
-  isAudioLoading: boolean
-  onPlayAudio: (url: string) => void
+  audio: AudioControls
   /** 来源场景名，收藏单词时存下（词卡底部显示「来自本场景」） */
   sceneName?: string
   /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
@@ -185,27 +254,27 @@ interface QAPairCardProps {
 
 function QAPairCard({
   qaPair,
+  alwaysExpanded = false,
   index,
   subSceneId,
   practiceState,
   onToggleExpand,
   onAnswerPracticeCompleted,
   onTriggerPracticeCompleted,
-  playingUrl,
-  isAudioLoading,
-  onPlayAudio,
+  audio,
   sceneName,
   sceneId,
 }: QAPairCardProps) {
   const followUps = parseFollowUps(qaPair.followUps)
-  const { isExpanded, answerPracticeCompleted } = practiceState
+  const { answerPracticeCompleted } = practiceState
+  const isExpanded = alwaysExpanded || practiceState.isExpanded
   const dialogueMode = qaPair.dialogueMode
-  const learnRequirement = qaPair.learnRequirement
 
   const isUserResponds = dialogueMode === 'user_responds'
   const isUserAsks = dialogueMode === 'user_asks'
-  const needSpeakTrigger = learnRequirement === 'speak_trigger'
-  const needSpeakFollowup = learnRequirement === 'speak_followup'
+  // 练习入口由对话模式决定：用户要问 → 练提问；用户要答 → 练回应
+  const needSpeakTrigger = isUserAsks
+  const needSpeakFollowup = isUserResponds
 
   return (
     <motion.div
@@ -215,12 +284,12 @@ function QAPairCard({
       className="bg-white rounded-card shadow-card border border-gray-100"
     >
       <div
-        role="button"
-        tabIndex={0}
-        onClick={onToggleExpand}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onToggleExpand() }}
-        className="w-full text-left p-4 cursor-pointer"
-        aria-expanded={isExpanded}
+        role={alwaysExpanded ? undefined : 'button'}
+        tabIndex={alwaysExpanded ? undefined : 0}
+        onClick={alwaysExpanded ? undefined : onToggleExpand}
+        onKeyDown={alwaysExpanded ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') onToggleExpand() }}
+        className={'w-full text-left p-4 ' + (alwaysExpanded ? '' : 'cursor-pointer')}
+        aria-expanded={alwaysExpanded ? undefined : isExpanded}
       >
         <div className="flex items-start gap-3">
           <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 bg-gray-100 text-gray-500">
@@ -230,22 +299,20 @@ function QAPairCard({
           <div className="flex-1 min-w-0">
             {isUserResponds ? (
               <>
-                <p className="text-xs text-gray-400 mb-1">对方说：</p>
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-semibold text-gray-900 leading-snug">
+                {/* 对方台词是这一组的「题目」，所以给它最大的字号；其余都是它的注释。
+                    上一版把它和三个回应排成同一号字，读的人分不清哪句是要回答的话。 */}
+                <p className="mb-1 text-[11px] text-[#9AA1AF]">对方说</p>
+                <div className="mb-1 flex items-start justify-between gap-3">
+                  <p className="text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[#16233A]">
                     <ClickableText text={qaPair.triggerText} sentence={qaPair.triggerText} sceneName={sceneName} sceneId={sceneId} />
                   </p>
-                  {qaPair.audioUrl && (
-                    <AudioButton
-                      audioUrl={qaPair.audioUrl}
-                      label="播放对方说的话"
-                      isPlaying={playingUrl === qaPair.audioUrl}
-                      isLoading={isAudioLoading && playingUrl === qaPair.audioUrl}
-                      onToggle={() => onPlayAudio(qaPair.audioUrl!)}
-                    />
-                  )}
+                  <AudioButton
+                    label="播放对方说的话"
+                    state={audio.stateOf(qaPair.audioUrl, qaPair.triggerText)}
+                    onClick={() => audio.onToggle(qaPair.audioUrl, qaPair.triggerText)}
+                  />
                 </div>
-                <p className="text-xs text-gray-400 leading-snug mb-2">
+                <p className="mb-2 text-[12px] leading-snug text-[#9AA1AF]">
                   {qaPair.triggerTextCn}
                 </p>
               </>
@@ -258,25 +325,21 @@ function QAPairCard({
                   <p className="text-sm font-semibold text-gray-900 leading-snug">
                     <ClickableText text={qaPair.triggerText} sentence={qaPair.triggerText} sceneName={sceneName} sceneId={sceneId} />
                   </p>
-                  {qaPair.audioUrl && (
-                    <AudioButton
-                      audioUrl={qaPair.audioUrl}
-                      label="播放问句"
-                      isPlaying={playingUrl === qaPair.audioUrl}
-                      isLoading={isAudioLoading && playingUrl === qaPair.audioUrl}
-                      onToggle={() => onPlayAudio(qaPair.audioUrl!)}
-                    />
-                  )}
+                  <AudioButton
+                    label="播放问句"
+                    state={audio.stateOf(qaPair.audioUrl, qaPair.triggerText)}
+                    onClick={() => audio.onToggle(qaPair.audioUrl, qaPair.triggerText)}
+                  />
                 </div>
                 <p className="text-xs text-gray-400 leading-snug mb-2">
                   {qaPair.triggerTextCn}
                 </p>
               </>
             )}
-            <QATypeTag learnRequirement={qaPair.learnRequirement} />
+            <QATypeTag dialogueMode={dialogueMode} />
           </div>
 
-          <motion.div
+          {!alwaysExpanded && <motion.div
             animate={{ rotate: isExpanded ? 180 : 0 }}
             transition={{ duration: 0.2 }}
             className="shrink-0 mt-1"
@@ -284,7 +347,7 @@ function QAPairCard({
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="6 9 12 15 18 9" />
             </svg>
-          </motion.div>
+          </motion.div>}
         </div>
       </div>
 
@@ -300,26 +363,30 @@ function QAPairCard({
             <div className="border-t border-gray-100 pt-4">
               {isUserResponds ? (
                 <>
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3">你可以这样回应</h3>
-                  <div className="space-y-3">
+                  <h3 className="mb-3 text-[11px] text-[#9AA1AF]">你可以这样回，挑一句念出来</h3>
+                  <div className="space-y-2">
                     {followUps.map((followUp, i) => (
-                      <div key={i} className="bg-gray-50 rounded-lg p-3">
+                      <div
+                        key={i}
+                        // 第一条是「最该先练的那句」：给边框和浅底，但不给按钮——
+                        // 高亮表达的是推荐顺序，不是「必须选这个」。
+                        className={
+                          'rounded-[14px] p-3 ' +
+                          (i === 0 ? 'border-[1.5px] border-[#4F7CF0] bg-[#F7FAFF]' : 'border border-[#EFF2F8] bg-white')
+                        }
+                      >
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900">
+                            <p className="text-[14.5px] font-medium leading-snug text-[#1A2434]">
                               <ClickableText text={followUp.text} sentence={followUp.text} sceneName={sceneName} sceneId={sceneId} />
                             </p>
-                            <p className="text-xs text-gray-400 mt-0.5">{followUp.text_cn}</p>
+                            <p className="mt-0.5 text-[11.5px] text-[#9AA1AF]">{followUp.text_cn}</p>
                           </div>
-                          {followUp.audio_url && (
-                            <AudioButton
-                              audioUrl={followUp.audio_url}
-                              label={`播放回应 ${i + 1}`}
-                              isPlaying={playingUrl === followUp.audio_url}
-                              isLoading={isAudioLoading && playingUrl === followUp.audio_url}
-                              onToggle={() => followUp.audio_url && onPlayAudio(followUp.audio_url)}
-                            />
-                          )}
+                          <AudioButton
+                            label={`播放回应 ${i + 1}`}
+                            state={audio.stateOf(followUp.audio_url, followUp.text)}
+                            onClick={() => audio.onToggle(followUp.audio_url, followUp.text)}
+                          />
                         </div>
                         {needSpeakFollowup && (
                           <div className="mt-3">
@@ -349,15 +416,11 @@ function QAPairCard({
                         </p>
                         <p className="text-xs text-gray-400 mt-0.5">{qaPair.triggerTextCn}</p>
                       </div>
-                      {qaPair.audioUrl && (
-                        <AudioButton
-                          audioUrl={qaPair.audioUrl}
-                          label="播放问句"
-                          isPlaying={playingUrl === qaPair.audioUrl}
-                          isLoading={isAudioLoading && playingUrl === qaPair.audioUrl}
-                          onToggle={() => onPlayAudio(qaPair.audioUrl!)}
-                        />
-                      )}
+                      <AudioButton
+                        label="播放问句"
+                        state={audio.stateOf(qaPair.audioUrl, qaPair.triggerText)}
+                        onClick={() => audio.onToggle(qaPair.audioUrl, qaPair.triggerText)}
+                      />
                     </div>
                     {needSpeakTrigger && onTriggerPracticeCompleted && (
                       <div className="mt-3">
@@ -385,15 +448,11 @@ function QAPairCard({
                             </p>
                             <p className="text-xs text-gray-400 mt-0.5">{followUp.text_cn}</p>
                           </div>
-                          {followUp.audio_url && (
-                            <AudioButton
-                              audioUrl={followUp.audio_url}
-                              label={`播放回答 ${i + 1}`}
-                              isPlaying={playingUrl === followUp.audio_url}
-                              isLoading={isAudioLoading && playingUrl === followUp.audio_url}
-                              onToggle={() => followUp.audio_url && onPlayAudio(followUp.audio_url)}
-                            />
-                          )}
+                          <AudioButton
+                            label={`播放回答 ${i + 1}`}
+                            state={audio.stateOf(followUp.audio_url, followUp.text)}
+                            onClick={() => audio.onToggle(followUp.audio_url, followUp.text)}
+                          />
                         </div>
                       </div>
                     ))}
@@ -402,14 +461,11 @@ function QAPairCard({
               )}
 
               {qaPair.usageNote && (
-                <div className="mt-4 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100 flex items-start gap-2">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4F7CF0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                  <p className="text-xs text-blue-600 font-medium">{qaPair.usageNote}</p>
-                </div>
+                // 说明性文字降为灰底一行：它是注解，不是第二道题；
+                // 蓝底白字会与上面的推荐回应抢注意力。
+                <p className="mt-3 rounded-[10px] bg-[#F4F6FB] px-3 py-2 text-[11.5px] leading-relaxed text-[#7C8494]">
+                  {qaPair.usageNote}
+                </p>
               )}
             </div>
           </motion.div>
@@ -426,8 +482,14 @@ function QAPairCard({
 interface LearningStageProps {
   qaPairs: QAPair[]
   subSceneId: string
+  /** 本环节核心词汇（来自 sub_scenes.vocabulary） */
+  vocabulary?: { word: string; meaning: string; level: string }[]
+  /** 三档句型（来自 sub_scenes.patterns） */
+  patterns?: { template: string; slots: { name: string; candidates: string[] }[]; level: string }[]
   /** 定向重练的问答对 ID 列表（可选） */
   failedQaIds?: string[]
+  /** 本环节目标（学习者视角，page.tsx 已转换） */
+  goal?: string
   /** 进入下一阶段回调 */
   onProceed?: () => void
   /** 来源场景名，透传给问答卡（收藏单词时存下） */
@@ -444,7 +506,17 @@ function parseFollowUps(raw: unknown): FollowUp[] {
   return []
 }
 
-export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], onProceed, sceneName, sceneId }: LearningStageProps) {
+export default function LearningStage({
+  qaPairs,
+  subSceneId,
+  vocabulary = [],
+  patterns = [],
+  failedQaIds = [],
+  goal,
+  onProceed,
+  sceneName,
+  sceneId,
+}: LearningStageProps) {
   // 按 order 字段排序（如果没有 order 则按索引）
   const sortedPairs = [...qaPairs].sort((a, b) => (a.order || 0) - (b.order || 0))
 
@@ -462,17 +534,40 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
     return init
   })
 
-  // 音频播放（全局单例，同时只播放一个）
-  const { play, pause, isPlaying, isLoading, error: audioError, audioRef, clearError } = useAudio()
-  const [playingUrl, setPlayingUrl] = useState<string | null>(null)
-  const wasPlayingRef = useRef(false)
+  /**
+   * 音频：全局播放层。有录音播录音、没有录音合成文本，同时只响一个（跨页面成立）。
+   * 页面只提供「这段声音属于哪个来源」，播放状态机在 useAudioPlayback 里。
+   */
+  const playback = useAudioPlayback()
+
+  const audio: AudioControls = useMemo(
+    () => ({
+      stateOf: (audioUrl, text) => playback.stateOf(sceneAudioSource(audioUrl, text)),
+      onToggle: (audioUrl, text) => playback.toggle(sceneAudioSource(audioUrl, text)),
+    }),
+    [playback]
+  )
+
+  // 播放失败要让学习者看见（录音坏掉不再被静默当成「没声音」）。
+  useEffect(() => {
+    if (!playback.error) return
+    setNotification({ message: playback.error, type: 'error' })
+    const timer = setTimeout(() => setNotification(null), 3000)
+    return () => clearTimeout(timer)
+  }, [playback.error])
+  // 词汇页 / 逐句页：内容不铺在同一屏，跟读一次只出现一组问答
+  const [phase, setPhase] = useState<'words' | 'shadow'>('words')
+  const [qaIndex, setQaIndex] = useState(0)
   const [notification, setNotification] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null)
 
-  // 当 qaPairs 变化时（如定向重练切换），重置状态
+  // 当 qaPairs 变化时（如定向重练切换），重置状态。
+  // 必须声明依赖：没有依赖数组时这个 effect 每次渲染都跑，而它在条件分支里调 setState，
+  // 于是每敲一次字都要重新渲染一轮（输入框在别的屏时表现为整体卡顿）。
+  const pairIdsKey = sortedPairs.map((p) => p.id).join(',')
   const prevPairsRef = useRef(sortedPairs)
   useEffect(() => {
     const prevIds = prevPairsRef.current.map((p) => p.id).join(',')
-    const currIds = sortedPairs.map((p) => p.id).join(',')
+    const currIds = pairIdsKey
     if (prevIds !== currIds) {
       const init: Record<string, QAPairPracticeState> = {}
       for (const qa of sortedPairs) {
@@ -481,44 +576,7 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
       setPracticeStates(init)
       prevPairsRef.current = sortedPairs
     }
-  })
-
-  // 音频播放结束时清除 playingUrl（仅在从播放变为停止时）
-  useEffect(() => {
-    if (isPlaying) {
-      wasPlayingRef.current = true
-    } else if (wasPlayingRef.current && playingUrl) {
-      // 只有之前在播放，现在停止了，才清除
-      setPlayingUrl(null)
-      wasPlayingRef.current = false
-    }
-  }, [isPlaying, playingUrl])
-
-  // 处理音频错误，显示通知
-  useEffect(() => {
-    if (audioError) {
-      setNotification({ message: audioError, type: 'error' })
-      // 3秒后自动关闭
-      const timer = setTimeout(() => {
-        setNotification(null)
-        clearError()
-      }, 3000)
-      return () => clearTimeout(timer)
-    }
-  }, [audioError, clearError])
-
-  // ---- 展开/收起卡片（手风琴：展开一个时收起其他） ----
-  const handleToggleExpand = useCallback((qaId: string) => {
-    setPracticeStates((prev) => {
-      const isCurrentlyExpanded = prev[qaId]?.isExpanded
-      // 收起所有，再切换当前
-      const next: Record<string, QAPairPracticeState> = {}
-      for (const id of Object.keys(prev)) {
-        next[id] = { ...prev[id], isExpanded: id === qaId ? !isCurrentlyExpanded : false }
-      }
-      return next
-    })
-  }, [])
+  }, [pairIdsKey, sortedPairs])
 
   // ---- 答案开口练习完成 ----
   const handleAnswerPracticeCompleted = useCallback((qaId: string, answerIndex: number) => {
@@ -548,24 +606,6 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
     }))
   }, [])
 
-  // ---- 播放音频 ----
-  const handlePlayAudio = useCallback(
-    (url: string) => {
-      if (playingUrl === url && isPlaying) {
-        pause()
-        setPlayingUrl(null)
-      } else {
-        // 播放新音频前清除之前的错误
-        if (audioError) {
-          clearError()
-        }
-        play(url)
-        setPlayingUrl(url)
-      }
-    },
-    [playingUrl, isPlaying, play, pause, audioError, clearError]
-  )
-
   // ---- 空状态 ----
   if (filteredPairs.length === 0) {
     return (
@@ -575,8 +615,13 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
     )
   }
 
+  const currentPair = filteredPairs[Math.min(qaIndex, filteredPairs.length - 1)]
+  const isLastPair = qaIndex >= filteredPairs.length - 1
+
   return (
-    <div className="px-4 pt-4 pb-32">
+    // 底部不留 padding：吸底栏自己用 h-16 spacer 让位。容器一旦再带 pb-*，
+    // sticky 的 bottom:0 会停在这条 padding 上沿，栏底和滚动区底之间就空出一条缝。
+    <div className="px-4 pt-4 pb-0">
       {/* 定向重练提示 */}
       {failedQaIds.length > 0 && (
         <div className="mb-4 px-3 py-2 rounded-xl bg-orange-50 border border-orange-100 flex items-center gap-2">
@@ -590,50 +635,120 @@ export default function LearningStage({ qaPairs, subSceneId, failedQaIds = [], o
         </div>
       )}
 
-      {/* QA_Pair 卡片列表 */}
-      <div className="space-y-3">
-        {filteredPairs.map((qa, index) => (
-          <QAPairCard
-            key={qa.id}
-            qaPair={qa}
-            index={index}
-            subSceneId={subSceneId}
-            practiceState={practiceStates[qa.id] ?? { isExpanded: false, answerPracticeCompleted: {} }}
-            onToggleExpand={() => handleToggleExpand(qa.id)}
-            onAnswerPracticeCompleted={(answerIndex) => handleAnswerPracticeCompleted(qa.id, answerIndex)}
-            onTriggerPracticeCompleted={() => handleTriggerPracticeCompleted(qa.id)}
-            playingUrl={playingUrl}
-            isAudioLoading={isLoading}
-            onPlayAudio={handlePlayAudio}
-            sceneName={sceneName}
-            sceneId={sceneId}
-          />
-        ))}
-      </div>
-
-      {/* 进入练习按钮 */}
-      {onProceed && (
-        <div className="mt-8 flex justify-center mt-4">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onProceed();
-            }}
-            className="px-8 py-3 rounded-full bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors flex items-center gap-2 active:scale-95 active:shadow-sm"
+      <AnimatePresence mode="wait" initial={false}>
+        {phase === 'words' ? (
+          <motion.div
+            key="words"
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.2 }}
           >
-            <span>进入练习</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
-          </button>
-        </div>
-      )}
+            <div className="mb-4">
+              <p className="text-[11px] font-medium tracking-wider text-[#3563E9]">第 1 步 · 先学词汇和句型</p>
+              <h1 className="text-lg font-bold text-gray-900 mt-1">本环节要用的词和说法</h1>
+              {goal && <p className="text-sm text-gray-600 leading-relaxed mt-1.5">{goal}</p>}
+            </div>
 
-      {/* 隐藏的 audio 元素（useAudio hook 需要） */}
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <audio ref={audioRef} className="hidden" />
+            <LanguageResourceSection
+              vocabulary={vocabulary}
+              patterns={patterns}
+              sceneName={sceneName}
+              sceneId={sceneId}
+              audio={audio}
+            />
+
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={() => { setQaIndex(0); setPhase('shadow') }}
+                className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md flex items-center justify-center gap-2 active:scale-[0.98]"
+              >
+                看懂了吗？开始逐句跟读（{filteredPairs.length} 组）
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="shadow"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 12 }}
+            transition={{ duration: 0.2 }}
+          >
+            <div className="mb-2 flex items-end justify-between">
+              <div>
+                <p className="text-[11px] font-medium tracking-wider text-[#3563E9]">第 2 步 · 逐句跟读</p>
+                <p className="mt-0.5 text-[13px] font-semibold text-gray-900">
+                  第 {qaIndex + 1} / {filteredPairs.length} 组
+                </p>
+              </div>
+              <button type="button" onClick={() => setPhase('words')} className="pb-0.5 text-[12px] text-[#7C8494] underline underline-offset-2">
+                回看词汇
+              </button>
+            </div>
+            <div className="mb-3 flex gap-1" role="progressbar" aria-valuemin={1} aria-valuemax={filteredPairs.length} aria-valuenow={qaIndex + 1} aria-label="逐句跟读进度">
+              {filteredPairs.map((qa, i) => (
+                <span key={qa.id} className={'h-[3px] flex-1 rounded-full ' + (i <= qaIndex ? 'bg-[#4F7CF0]' : 'bg-[#E4E9F2]')} />
+              ))}
+            </div>
+
+            {currentPair && (
+              <QAPairCard
+                key={currentPair.id}
+                qaPair={currentPair}
+                index={qaIndex}
+                subSceneId={subSceneId}
+                alwaysExpanded
+                practiceState={practiceStates[currentPair.id] ?? { isExpanded: true, answerPracticeCompleted: {} }}
+                onToggleExpand={() => {}}
+                onAnswerPracticeCompleted={(answerIndex) => handleAnswerPracticeCompleted(currentPair.id, answerIndex)}
+                onTriggerPracticeCompleted={() => handleTriggerPracticeCompleted(currentPair.id)}
+                audio={audio}
+                sceneName={sceneName}
+                sceneId={sceneId}
+              />
+            )}
+
+            {/* 底栏与结果页同一套：次要动作白底描边、约 40% 宽，主要动作撑满剩余。
+                组间导航只有「退一组 / 进一组」两种意图，并排比上下叠放更省一次扫视。 */}
+            {/* 滚动区尾部必须留出吸底栏那么高的空白：sticky 元素的可见区止于它自己的顶边，
+                没有这段 spacer，最后一行说明（usageNote）永远被压在栏下半截。 */}
+            <div aria-hidden className="h-16" />
+            <div className="sticky bottom-0 -mx-4 mt-0 flex items-center gap-2.5 border-t border-gray-100 bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+              <button
+                type="button"
+                disabled={qaIndex === 0}
+                onClick={() => setQaIndex((i) => Math.max(0, i - 1))}
+                className="h-12 basis-2/5 rounded-[15px] border border-[#D5DDEB] bg-white text-[13.5px] font-semibold text-[#4A5568] disabled:opacity-40"
+              >
+                上一组
+              </button>
+              {isLastPair ? (
+                <button
+                  type="button"
+                  onClick={() => onProceed?.()}
+                  className="h-12 flex-1 rounded-[15px] bg-[#4F7CF0] text-[14.5px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,0.6)]"
+                >
+                  跟读完成，去练习
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setQaIndex((i) => Math.min(filteredPairs.length - 1, i + 1))}
+                  className="h-12 flex-1 rounded-[15px] bg-[#4F7CF0] text-[14.5px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,0.6)]"
+                >
+                  下一组
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 通知 */}
       <AnimatePresence>

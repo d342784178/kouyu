@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.15
-> 最后更新: 2026-12-12
+> 版本: v2.16
+> 最后更新: 2026-12-14
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -31,6 +31,7 @@
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
 - [子场景API](#子场景api)
+- [练习作答API](#练习作答api)
 - [单词API](#单词api)
 - [错误码](#错误码)
 
@@ -53,7 +54,8 @@
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
-| 子场景 | `/api/sub-scenes` | 子场景详情、练习题、AI对话、对话后处理 |
+| 子场景 | `/api/sub-scenes` | 子场景详情、练习题（读取）、AI对话、对话后处理 |
+| 练习作答 | `/api/practice`、`/api/sub-scenes/[subSceneId]/practice/attempts` | 作答判定（含跳过落库）、复盘作答明细 |
 | 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（身份来自 httpOnly cookie `deviceId`） |
 
 ---
@@ -1261,6 +1263,178 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+## 练习作答API
+
+练习阶段的两个端点：**判定**（写入）与**作答明细**（读取复盘）。
+
+> **每次作答（含跳过）都写入 `practice_attempts`。** 复盘按真实作答序列重建，不是只看最后一次结果——只存最后一次会把「试了三次才说对」抹成「一次就对」，也会让「这题没做完」凭空消失。这条口径对判定端点与明细端点是同一件事的两面：写入端每次必落一条，读取端按 `created_at` 升序返回全部。
+
+### POST /api/practice/attempt
+
+练习作答判定。**每次作答（含跳过）都会写入一条 `practice_attempts` 记录。**
+
+#### 请求体
+
+```json
+{
+  "questionId": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+  "rawAnswer": "Just one, and a window seat if possible.",
+  "hintLevel": 0,
+  "attemptNo": 1,
+  "skip": false
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `questionId` | string | 是 | 练习题 id（`practice_questions.id`） |
+| `rawAnswer` | string | 是（`skip=true` 时可省） | 学习者原始作答。**LISTENING 传选项 id（如 `opt_1`），不是选项文案** |
+| `hintLevel` | number | 否 | 提示级别，默认 0；服务端钳位到 `[0, 2]` |
+| `attemptNo` | number | 否 | 同一题第几次尝试，从 1 开始；缺省或非法时按 1 处理 |
+| `skip` | boolean | 否 | 主动跳过。为 `true` 时不判定，直接落一条 `verdict: 'skipped'` |
+
+#### 判定归属
+
+| 题型 | 判定方式 | `reasoning` |
+|------|----------|-------------|
+| `LISTENING` | 程序按 `intentOptions[].isCorrect` **硬判**，不调 LLM | 命中的解释文案（`content.explanation`） |
+| `CONTROLLED_OUTPUT` / `FREE_OUTPUT` | LLM judge（`src/lib/scene-learning/practice-judge.ts`），`temperature=0` | 模型给出的中文理由 |
+
+**不做字符串比对**：口语的多样性是表达的多样性，不是信息的多样性。「two / a couple of nights / 两晚」都算对；语法错误与用词不地道不影响槽位是否传达到。
+
+#### 响应示例（判定成功）
+
+```json
+{
+  "evaluated": true,
+  "verdict": "correct",
+  "completed": true,
+  "missingSlots": [],
+  "reasoning": "数量与座位偏好都说到了，信息完整。",
+  "correctOptionId": "opt_1"
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `evaluated` | boolean | **是否真的拿到了判定结论**。见下方「关键契约」 |
+| `verdict` | string | `correct` / `incorrect` / `skipped` |
+| `completed` | boolean | 任务是否完成（等价于 `verdict === 'correct'`） |
+| `missingSlots` | string[] | 开放题缺失的槽位名；LISTENING 恒为 `[]` |
+| `reasoning` | string | 判定理由（中文）；跳过时为 `""` |
+| `correctOptionId` | string | **仅 LISTENING 返回**：正确选项的 id，供前端标出正确答案 |
+
+#### 响应示例（跳过）
+
+```json
+{ "evaluated": true, "verdict": "skipped", "completed": false, "missingSlots": [], "reasoning": "" }
+```
+
+#### 关键契约：`evaluated: false` 不是判错
+
+```json
+{ "evaluated": false, "message": "这次没有拿到判定结果，请重试一次" }
+```
+
+- HTTP 状态码仍是 **200**，但 **`evaluated: false` 表示「没有判出来」**，不等于 `verdict: 'incorrect'`。
+- **此时不落库**：既没有 `practice_attempts` 记录，也不产生 `verdict`。
+- 调用方**不得**把它当成判错（不能扣分、不能计入失败次数、不能推进 `attemptNo`），正确做法是提示「请重试一次」并保持当前题目的作答态。
+- 为什么单列这一条：LLM 偶发返回不可解析的输出是真实存在的失败形态。把它折叠成 `incorrect`，会让学习者看到一句自己明明说对了却被判错的反馈——这正是判定系统最不该有的表现。
+
+#### 错误响应
+
+| 状态码 | 说明 | 场景 |
+|--------|------|------|
+| 400 | `{ error: '缺少 questionId 或 rawAnswer' }` | 缺 `questionId`，或既没有 `rawAnswer` 也没有 `skip` |
+| 404 | `{ error: '题目不存在' }` | `questionId` 查不到对应题目 |
+| 500 | `{ error: '判定服务暂时不可用' }` | 判定过程抛异常 |
+
+---
+
+### GET /api/sub-scenes/[subSceneId]/practice/attempts
+
+复盘页的「练习表现」数据源：本子场景的**每次作答**（带题型与顺序）+ 题量与通过情况。
+
+#### 路径参数
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| subSceneId | string | 子场景ID |
+
+#### 响应示例
+
+```json
+{
+  "total": 4,
+  "attempted": 3,
+  "passed": 2,
+  "onePassCount": 1,
+  "hintedCount": 1,
+  "attempts": [
+    {
+      "id": "3f2b1c8e-...",
+      "questionId": "daily_001_sub_1_LISTENING_1",
+      "rawAnswer": "opt_1",
+      "displayAnswer": "服务员想请你看菜单",
+      "verdict": "correct",
+      "hintLevel": 0,
+      "attemptNo": 1,
+      "reasoning": "你听出了对方这句话的目的。",
+      "createdAt": "2026-12-14T07:21:33.000Z",
+      "questionType": "LISTENING",
+      "questionOrder": 1,
+      "questionContent": { "...": "题目 content 原样返回" }
+    },
+    {
+      "id": "9a4e77d0-...",
+      "questionId": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+      "rawAnswer": "one",
+      "displayAnswer": "one",
+      "verdict": "incorrect",
+      "hintLevel": 1,
+      "attemptNo": 1,
+      "reasoning": "数量说到了，但没提座位偏好。",
+      "createdAt": "2026-12-14T07:22:10.000Z",
+      "questionType": "CONTROLLED_OUTPUT",
+      "questionOrder": 2,
+      "questionContent": { "...": "题目 content 原样返回" }
+    }
+  ]
+}
+```
+
+#### 顶层字段口径
+
+统计**按「题」而不是按「次」**——同一题重试多次不能把一次答对刷成多次：
+
+| 字段 | 口径 |
+|------|------|
+| `total` | 本子场景的题目总数（`practice_questions` where `sub_scene_id`） |
+| `attempted` | **有作答记录的不同题目数**（去重） |
+| `passed` | **通过的不同题目数**：该题只要有一次 `verdict = 'correct'` 即算通过 |
+| `onePassCount` | **一次答对**：该题按时间升序的第一次作答就 `correct` 且 `hintLevel = 0` |
+| `hintedCount` | **用过提示的不同题目数**：该题任意一次作答出现过 `hintLevel > 0` |
+
+#### attempts 每项字段
+
+| 字段 | 说明 |
+|------|------|
+| `id` / `questionId` / `rawAnswer` / `verdict` / `hintLevel` / `attemptNo` / `reasoning` / `createdAt` | `practice_attempts` 行原样 |
+| `questionType` | 题型：`LISTENING` / `CONTROLLED_OUTPUT` / `FREE_OUTPUT` |
+| `questionOrder` | 题目在该子场景内的顺序，复盘按它对齐题号 |
+| `questionContent` | 题目的 `content`（jsonb）原样返回，供前端渲染题干 |
+| `displayAnswer` | **降级后的可读作答**。LISTENING 落库的是选项 id（`opt_1`），这里用 `content.intentOptions` 把 id 还原成选项文案（`intentCn`）；找不到或非听力题时等于 `rawAnswer` |
+
+> 排序为 `created_at` 升序——复盘要按**真实作答序列**重建，不是只看最后一次。缓存头为 `no-store`。
+
+#### 错误响应
+
+| 状态码 | 说明 |
+|--------|------|
+| 500 | `{ error: 'Internal server error' }` |
+
+---
+
 ## 单词API
 
 > 一期范围：句子点词查词 + 用户复习册。词条主库是 ECDICT 导入的 `vocabulary` 表（8201 条，按 `sw` 归一化），查不到时走 AI 现场释义并回写。
@@ -1542,6 +1716,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.16 | 2026-12-14 | 补练习作答链路（评审 B-4）：① 新增 `POST /api/practice/attempt`——请求 `{questionId, rawAnswer, hintLevel?, attemptNo?, skip?}`，响应 `{evaluated, verdict, completed, missingSlots, reasoning, correctOptionId?}`；单列**关键契约**：`evaluated:false` 表示「没有判出来」，HTTP 仍为 200 且**不落库**，调用方不得当成判错；缺参数 400、题目不存在 404；② 新增 `GET /api/sub-scenes/[subSceneId]/practice/attempts`——`{total, attempted, passed, onePassCount, hintedCount, attempts[]}`，统计按「题」不按「次」，`displayAnswer` 把听力题的选项 id 还原成选项文案；③ `GET /api/sub-scenes/[subSceneId]/practice` 改为「读取库里的题目」，响应改三新题型（LISTENING / CONTROLLED_OUTPUT / FREE_OUTPUT）并删掉 `fill_blank`/`speaking` 旧形状；④ 子场景详情示例删 `learnRequirement`（字段已 DROP，判定口径改为 `dialogueMode`）；⑤ 补一句「每次作答（含跳过）都写入 `practice_attempts`，复盘按真实作答序列重建」 | AI |
 | v2.15 | 2026-12-12 | 复习册 `stats` 口径补充：`dueToday` / `mastered` 一期恒为 0（SRS 未启用），字段保留但前端不渲染（HC-005 定稿） | AI |
 | v2.14 | 2026-12-12 | 身份口径变更：单词API 归属改为 `users` 表的当前用户（`is_default = true`），不再用 cookie `deviceId` 当身份；`device_id` 降为来源归因、不参与鉴权。`explain` 限流键同步改为 `user_id`，并记录「键取设备时无 cookie 即绕过」的失效形态。补「换设备/清 cookie/伪造 deviceId 都读到同一份复习册」的可观察结论 | AI |
 | v2.13 | 2026-12-12 | 单词API 契约校正（评审 M-5/B-4/B-5/D-6）：① `filter=recent` 明确为**仅客户端**筛选，服务端收到按 `all` 处理；② 身份段落改写能力边界——httpOnly 挡读取不挡设置，保证是「不可猜」而非「不可伪造」，补 `Secure` 与 UUID 形状校验；③ 限流补「所有出口必须签 `Set-Cookie`」的因果（否则无 cookie 客户端每次都是新设备，限流恒不触发）与计数表 5000 上限；④ `explain` 示例的 `type` 由 `phrase` 改 `word`（该词无空格，实现按 `includes(' ')` 判定） | AI |
@@ -1638,7 +1813,6 @@ interface GuidedRoleplayEvaluateRequest {
       "followUps": [
         { "text": "Just one.", "text_cn": "只有一件。", "audio_url": "COS:/..." }
       ],
-      "learnRequirement": "speak_followup",
       "order": 1
     }
   ],
@@ -1658,7 +1832,9 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### GET /api/sub-scenes/[subSceneId]/practice
 
-动态生成子场景练习题（选择题 → 填空题 → 问答题）。
+读取子场景的练习题，**直接返回库里的题目**，不再运行时拼题。
+
+> **口径变化（V5）**：题目离线生成后存 `practice_questions`，本接口只做读取。V5 之前这里有一层「改名垫片」（把 `fill_blank` 的 `responseTemplate` 改成 `template`、`speakerText` 改成 `triggerText`），那是旧数据字段名不统一的历史产物，垫片已整段删除——新表的字段名就是最终名。
 
 #### 路径参数
 
@@ -1672,30 +1848,59 @@ interface GuidedRoleplayEvaluateRequest {
 {
   "questions": [
     {
-      "type": "choice",
-      "qaId": "qa_001",
-      "audioUrl": "COS:/...",
-      "options": [
-        { "id": "opt_1", "text": "Just one.", "isCorrect": true },
-        { "id": "opt_2", "text": "Window seat.", "isCorrect": false }
-      ]
+      "id": "daily_001_sub_1_LISTENING_1",
+      "subSceneId": "daily_001_sub_1",
+      "qaId": "daily_001_sub_1_qa_1",
+      "type": "LISTENING",
+      "order": 1,
+      "level": "basic",
+      "speakerText": "Would you like to see the menu?",
+      "speakerTextCn": "您想看菜单吗？",
+      "audioUrl": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
+      "intentOptions": [
+        { "id": "opt_1", "intentCn": "服务员想请你看菜单", "isCorrect": true },
+        { "id": "opt_2", "intentCn": "服务员在确认人数", "isCorrect": false }
+      ],
+      "explanation": "关键词是 menu，对方在给你提供菜单。"
     },
     {
-      "type": "fill_blank",
-      "qaId": "qa_002",
-      "template": "I'd like to ___ my bag.",
-      "blanks": [{ "index": 0, "answer": "check" }]
-    },
-    {
-      "type": "speaking",
-      "qaId": "qa_003",
-      "dialogueMode": "user_responds",
-      "triggerText": "Do you have any fragile items?",
-      "triggerTextCn": "您有易碎物品吗？"
+      "id": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+      "subSceneId": "daily_001_sub_1",
+      "qaId": "daily_001_sub_1_qa_2",
+      "type": "CONTROLLED_OUTPUT",
+      "order": 2,
+      "level": "natural",
+      "speakerText": "How many bags are you checking?",
+      "speakerTextCn": "您要托运几件行李？",
+      "situation": "在值机柜台，工作人员问你托运几件行李。",
+      "scaffold": {
+        "template": "Just {count}, and a {seat} if possible.",
+        "slots": [
+          { "name": "count", "candidates": ["one", "two"] },
+          { "name": "seat", "candidates": ["window seat", "aisle seat"] }
+        ]
+      },
+      "hint": "先说数量，再提座位偏好。",
+      "intent": "告知行李数量并提出座位偏好",
+      "requiredSlots": ["count"],
+      "slotTruth": { "count": "one", "seat": "window seat" },
+      "acceptedResponses": ["Just one, and a window seat if possible."]
     }
   ]
 }
 ```
+
+#### 字段契约
+
+- 每道题的 `content`（jsonb）被**展开到顶层**，再补上 `id` / `subSceneId` / `qaId` / `type` / `order` / `level` 六个列上的字段——所以响应里既能看到 `type`，也能直接看到 `intentOptions` / `scaffold` 等题型专属载荷。
+- 题型只有三值：`LISTENING` / `CONTROLLED_OUTPUT` / `FREE_OUTPUT`（库级 CHECK 约束）。载荷形状由 `type` 唯一决定，见 [数据库设计](../01-architecture/arch-database-schema-v1.0.md#practice_questions-表v5新增)。
+- 排序即 `order`，同一子场景内唯一。
+
+#### 错误码
+
+| 状态码 | 说明 |
+|--------|------|
+| 500 | 读取练习题失败（响应体为 `{ error, questions: [] }`，前端按空列表降级） |
 
 ---
 

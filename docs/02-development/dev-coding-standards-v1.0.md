@@ -1,6 +1,6 @@
 # 语习集 - 编码规范
 
-> 版本: v1.14
+> 版本: v1.15
 > 最后更新: 2026-12-12
 > 优先级: P1
 > 阅读时间: 16分钟
@@ -31,7 +31,7 @@
 | 类型 | 规范 | 示例 |
 |------|------|------|
 | React组件 | PascalCase | `SceneDetailClient.tsx` |
-| Hooks | camelCase + use | `useAudio.ts` |
+| Hooks | camelCase + use | `useAudioPlayback.ts` |
 | 工具函数 | camelCase | `buildAudioUrl.ts` |
 | 类型/接口 | PascalCase | `DialogueContent` |
 | 数据库字段 | snake_case | `created_at` |
@@ -514,6 +514,7 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.15 | 2026-12-14 | 音频层约定：播放实现只能有一份（L0 `speech-player`），播放状态机只能有一份（L1 `useAudioPlayback`），按钮只能有一个形态（L2 `AudioButton`）；页面不得持有 `audioRef`/`playingUrl`，也不得用两个布尔表达四态。示例文件名随 `useAudio` 删除改为 `useAudioPlayback.ts` | AI |
 | v1.14 | 2026-12-12 | 新增 §3.6「不要手写字段清单 + 依赖数组的双份镜像」：装配件直接 `const ctx: Ctx = host` 赋值，漏字段才能变成编译错误。来源是 `VocabHost` 漏 `activeKey` 导致「点开过的词永远蓝着」——同一形态在本项目已第三次出现 | AI |
 | v1.13 | 2026-12-12 | 新增 3.5「身份只能来自库里的一条记录」：cookie/请求参数只能当归因，不得进鉴权条件；复习册归属改 `user_id` | AI |
 | v1.12 | 2026-12-12 | 补 2.1「查词走 Token 不走裸字符串」；第 2 条补「不得再写第四遍 normalizeKey」的历史（L1 曾手写同一条正则） | AI |

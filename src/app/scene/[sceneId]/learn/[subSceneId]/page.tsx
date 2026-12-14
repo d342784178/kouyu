@@ -9,6 +9,7 @@ import AIDialogueStage from './components/AIDialogueStage'
 import ReviewStage from './components/ReviewStage'
 import type { SubSceneDetailResponse, UtteranceAnalysis } from '@/types'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
+import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 
 // ============================================================
 // 常量：四阶段配置
@@ -133,15 +134,18 @@ export default function LearnPage({ params }: { params: { sceneId: string; subSc
                     <LearningStage
                       subSceneId={subSceneId}
                       qaPairs={data.qaPairs}
+                      vocabulary={data.subScene.vocabulary ?? []}
+                      patterns={data.subScene.patterns ?? []}
                       failedQaIds={failedQaIds}
+                      goal={toSubSceneGoal(data.subScene.description)}
                       onProceed={handleNextStage}
                       sceneName={data.subScene.name}
                       sceneId={data.subScene.sceneId}
                     />
                   </motion.div>
                 ) : currentStage === 2 ? (
-                  <motion.div key="stage-2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }} className="flex-1 flex flex-col">
-                    <PracticeStage subSceneId={subSceneId} onProceed={handleNextStage} sceneName={data.subScene.name} sceneId={data.subScene.sceneId} />
+                  <motion.div key="stage-2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }} className="flex-1 flex flex-col min-h-0">
+                    <PracticeStage subSceneId={subSceneId} onProceed={handleNextStage} sceneName={data.subScene.name} sceneId={data.subScene.sceneId} vocabulary={data.subScene.vocabulary ?? []} />
                   </motion.div>
                 ) : currentStage === 3 ? (
                   <motion.div key="stage-3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>

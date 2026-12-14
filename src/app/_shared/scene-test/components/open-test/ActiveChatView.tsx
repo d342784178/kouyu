@@ -178,11 +178,50 @@ export default function ActiveChatView({
             </div>
           )}
 
+          {/* 「轮到你说了」按需出现：只在真该用户开口时（未到上限、没在生成、
+              没在录音）给一行提示。它替代的是过去散落各处的「该你了」文案，
+              所以这里必须是**唯一**一处——两处同时出现就成了两句话在催。
+              只写「该说什么类型的话」，不写场景目标：sceneGoal 是一整段场景描述，
+              贴在这里会让学习者以为要照着念完，反倒不敢开口。 */}
+          {!isRoundLimitReached && !isGeneratingResponse && !isRecording && (
+            <div className="px-4 pb-1.5">
+              <div className="rounded-xl border border-[#E2EBFF] bg-[#F3F7FF] px-3 py-2">
+                <p className="text-[10.5px] text-[#7C93C9]">轮到你说了</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[#2E4E8F]">
+                  用一句简单的话接住对方就行，说完会自动评估。
+                </p>
+              </div>
+            </div>
+          )}
+
           <InputDock
             leading={
-              <>
-                第 {currentRound} / {maxRounds} 轮
-              </>
+              /**
+               * 轮次用「点阵 + 数字」而不是「第 3 / 7 轮」一句话：
+               * 这一屏的核心焦虑是「还要说几句」，进度是一条能一眼扫完的长度，
+               * 而「3 / 7」要读、要在脑子里换成长度。数字仍然保留——
+               * 点阵给感觉，数字给准确值，两者不重复。
+               */
+              <span className="inline-flex items-center gap-2.5">
+                <span aria-hidden className="inline-flex items-center gap-1">
+                  {Array.from({ length: maxRounds }, (_, i) => (
+                    <span
+                      key={i}
+                      className={
+                        'h-1 w-4 rounded-full ' +
+                        (i + 1 < currentRound
+                          ? 'bg-[#4F7CF0]'
+                          : i + 1 === currentRound
+                            ? 'bg-[#4F7CF0] ring-2 ring-[#4F7CF0]/20'
+                            : 'bg-[#E4E9F2]')
+                      }
+                    />
+                  ))}
+                </span>
+                <span className="tabular-nums text-[11px] text-[#9AA1AF]">
+                  {currentRound} / {maxRounds}
+                </span>
+              </span>
             }
             voiceEntry={
               onStartVoiceCall && !isRoundLimitReached ? (

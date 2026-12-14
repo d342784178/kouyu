@@ -1,0 +1,436 @@
+{
+  "sceneId": "daily_001",
+  "sceneName": "餐厅点餐",
+  "generatedAt": "2026-12-13T11:32:17.891Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "subScenes": [
+    {
+      "subSceneId": "daily_001_sub_1",
+      "vocabulary": [
+        {
+          "word": "reservation",
+          "meaning": "预订（餐位）",
+          "level": "basic"
+        },
+        {
+          "word": "window",
+          "meaning": "靠窗位置",
+          "level": "natural"
+        },
+        {
+          "word": "booth",
+          "meaning": "卡座（半包围座位）",
+          "level": "polite"
+        },
+        {
+          "word": "party",
+          "meaning": "一行人、同行人数",
+          "level": "basic"
+        },
+        {
+          "word": "waiting",
+          "meaning": "正在等候（人）",
+          "level": "natural"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Yes, under {name}.",
+          "slots": [
+            {
+              "name": "name",
+              "candidates": [
+                "Smith",
+                "Jones",
+                "Lee"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "I have a reservation under {name}.",
+          "slots": [
+            {
+              "name": "name",
+              "candidates": [
+                "Smith",
+                "Jones",
+                "Lee"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Yes, we have a reservation under {name}, thank you.",
+          "slots": [
+            {
+              "name": "name",
+              "candidates": [
+                "Smith",
+                "Jones",
+                "Lee"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_2",
+      "vocabulary": [
+        {
+          "word": "recommend",
+          "meaning": "向顾客建议菜品",
+          "level": "basic"
+        },
+        {
+          "word": "signature dish",
+          "meaning": "招牌菜，餐厅最具代表性的菜品",
+          "level": "natural"
+        },
+        {
+          "word": "vegetarian option",
+          "meaning": "素食选择，适合不吃肉的顾客",
+          "level": "polite"
+        },
+        {
+          "word": "bestseller",
+          "meaning": "最畅销菜品，深受大多数顾客喜爱",
+          "level": "natural"
+        },
+        {
+          "word": "showstopper",
+          "meaning": "惊艳全场的菜品，适合特殊场合推荐",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Our {dish} is very popular.",
+          "slots": [
+            {
+              "name": "dish",
+              "candidates": [
+                "signature dish",
+                "grilled salmon",
+                "Caesar salad"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "If you like {preference}, I’d suggest {dish}.",
+          "slots": [
+            {
+              "name": "preference",
+              "candidates": [
+                "spicy food",
+                "vegetarian option",
+                "quick meals"
+              ]
+            },
+            {
+              "name": "dish",
+              "candidates": [
+                "Thai curry noodles",
+                "jackfruit tacos",
+                "pasta"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "May I recommend the {dish}? It’s our {highlight}.",
+          "slots": [
+            {
+              "name": "dish",
+              "candidates": [
+                "truffle pasta",
+                "seafood tower",
+                "shared platter"
+              ]
+            },
+            {
+              "name": "highlight",
+              "candidates": [
+                "bestseller",
+                "showstopper",
+                "popular choice"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_3",
+      "vocabulary": [
+        {
+          "word": "confirm",
+          "meaning": "服务员核对订单时用的“确认”",
+          "level": "basic"
+        },
+        {
+          "word": "grilled salmon",
+          "meaning": "菜单上的主菜“烤三文鱼”",
+          "level": "basic"
+        },
+        {
+          "word": "mashed potatoes",
+          "meaning": "配菜“土豆泥”",
+          "level": "basic"
+        },
+        {
+          "word": "swap",
+          "meaning": "顾客想把某道菜“换成”另一道",
+          "level": "natural"
+        },
+        {
+          "word": "appetizer",
+          "meaning": "餐前“开胃菜”，决定上菜顺序时会用到",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Yes, that's {confirmation}.",
+          "slots": [
+            {
+              "name": "confirmation",
+              "candidates": [
+                "correct",
+                "right"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "I'd like to {change} the {item} to {new_item}, please.",
+          "slots": [
+            {
+              "name": "change",
+              "candidates": [
+                "swap",
+                "change"
+              ]
+            },
+            {
+              "name": "item",
+              "candidates": [
+                "mashed potatoes",
+                "side salad"
+              ]
+            },
+            {
+              "name": "new_item",
+              "candidates": [
+                "rice",
+                "fries"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Could you please {action} the {course} {timing}?",
+          "slots": [
+            {
+              "name": "action",
+              "candidates": [
+                "bring",
+                "serve"
+              ]
+            },
+            {
+              "name": "course",
+              "candidates": [
+                "appetizer",
+                "main course"
+              ]
+            },
+            {
+              "name": "timing",
+              "candidates": [
+                "first",
+                "together",
+                "in 10 minutes"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_4",
+      "vocabulary": [
+        {
+          "word": "add",
+          "meaning": "在点餐后要求增加菜品或饮品",
+          "level": "basic"
+        },
+        {
+          "word": "dessert",
+          "meaning": "正餐后的甜点，如巧克力蛋糕",
+          "level": "natural"
+        },
+        {
+          "word": "appetizers",
+          "meaning": "餐前小吃或开胃菜",
+          "level": "natural"
+        },
+        {
+          "word": "bread",
+          "meaning": "服务员主动提供的免费面包",
+          "level": "basic"
+        },
+        {
+          "word": "check",
+          "meaning": "结账单，要求买单时用",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "I'd like to add {item}, please.",
+          "slots": [
+            {
+              "name": "item",
+              "candidates": [
+                "chocolate cake",
+                "another coffee",
+                "a glass of red wine"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "Can I get {item}?",
+          "slots": [
+            {
+              "name": "item",
+              "candidates": [
+                "more bread",
+                "another coffee",
+                "a glass of red wine"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Would it be possible to add {item} to my order?",
+          "slots": [
+            {
+              "name": "item",
+              "candidates": [
+                "dessert",
+                "appetizers",
+                "drinks"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_001_sub_5",
+      "vocabulary": [
+        {
+          "word": "pay by card",
+          "meaning": "用银行卡付款，餐厅结账时常用的支付方式",
+          "level": "basic"
+        },
+        {
+          "word": "split the bill",
+          "meaning": "分摊账单，几位食客各自支付自己的部分",
+          "level": "natural"
+        },
+        {
+          "word": "receipt",
+          "meaning": "收据或发票，用于报销或留存记录",
+          "level": "basic"
+        },
+        {
+          "word": "to-go box",
+          "meaning": "打包盒，把剩菜带走用的容器",
+          "level": "natural"
+        },
+        {
+          "word": "process the bill",
+          "meaning": "为您结账、完成付款流程的服务用语",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "I’ll {pay_method}, please.",
+          "slots": [
+            {
+              "name": "pay_method",
+              "candidates": [
+                "pay by card",
+                "pay with cash",
+                "use Apple Pay"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "Could you {verb} the bill {pay_method}?",
+          "slots": [
+            {
+              "name": "verb",
+              "candidates": [
+                "charge",
+                "settle",
+                "process"
+              ]
+            },
+            {
+              "name": "pay_method",
+              "candidates": [
+                "pay by card",
+                "pay with cash",
+                "use Apple Pay"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Would you mind {verb} the bill {pay_method}?",
+          "slots": [
+            {
+              "name": "verb",
+              "candidates": [
+                "charging",
+                "settling",
+                "processing"
+              ]
+            },
+            {
+              "name": "pay_method",
+              "candidates": [
+                "pay by card",
+                "pay with cash",
+                "use Apple Pay"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    }
+  ]
+}

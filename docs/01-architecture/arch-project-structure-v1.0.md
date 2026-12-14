@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.11  
-> 最后更新: 2026-12-12  
+> 版本: v3.14  
+> 最后更新: 2026-12-14  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -61,7 +61,7 @@ kouyu/
 ├── demands/                      # 需求与设计资料：需求/设计文档、原型工程、竞品分析报告
 ├── tests/                        # 测试文件（unit = vitest；e2e = Playwright，
 │                                 # 页面级 spec 在 tests/e2e/tests/，撤销链路见 dialogue-undo-turn.spec.ts）
-├── .trae/                        # Trae 配置
+├── docs/tests/                   # 文档质量测试（结构/索引/链接校验）
 └── package.json
 ```
 
@@ -149,7 +149,7 @@ kouyu/
 
 | Hook | 说明 | 文件 |
 |------|------|------|
-| useAudio | 音频播放管理 | `useAudio.ts` |
+| useAudioPlayback | 全局唯一音频播放逻辑层：两种来源（录音地址 / 文本合成）、跨组件互斥、`loading`/`playing` 阶段、失败可重试；配套 `useAudioProgress` 提供进度 | `useAudioPlayback.ts` |
 | useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM | `useSpeechRecognition.ts` |
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 | useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
@@ -158,6 +158,7 @@ kouyu/
 | useVocabBook | 复习册数据（keys 与 items 同一次 refresh、乐观增删 + 代数守卫 + 失败回滚） | `hooks/useVocabBook.ts` |
 | useVocabHost | 组合 useWordLookup + useVocabBook + 当前打开的词；VocabHost 的唯一数据源 | `hooks/useVocabHost.ts` |
 | useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
+| （已删除）useVocabSpeech | 发音并入 `useAudioPlayback` 的 `{ kind: 'tts' }` 来源；L0 仍为 `lib/vocab/speech.ts` | — |
 
 ### src/lib/ - 工具库
 
@@ -186,6 +187,9 @@ kouyu/
 | chat/reply-intent.ts | 意图分析 L0：`buildReplyIntentRequest`（target 非 assistant/空内容 → null，历史窗口在此截）+ `parseReplyIntent`（summary 空或角度 <2 → null，未知 key 丢弃）+ `ANGLE_LABEL` 四键中文标题 | `chat/reply-intent.ts` |
 | chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent`；v1.33 起 store 是 `message-resource` 的薄包装 | `chat/useReplyIntent.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
+| scene-learning/scene-progress.ts | 大纲页进度派生（环节状态、继续上次目标；读 practice_attempts 投影，不存完成标记） | `scene-learning/scene-progress.ts` |
+| scene-learning/demo-dialogue.ts | scene 级示范对话与环节目标（由 `qa_pairs` 派生的只读视图：顺序串联、视角转换、脚本不编台词） | `scene-learning/demo-dialogue.ts` |
+| scene-learning/word-hint.ts | 练习题 → 本节词表的回链（按词边界/短语包含匹配，见 `findVocabularyHints`）；不做词形还原 | `scene-learning/word-hint.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
 | scene-learning/outcome.ts | 学习结果模型（必说环节状态为原始事实，反馈与分数解耦） | `scene-learning/outcome.ts` |
@@ -207,7 +211,7 @@ kouyu/
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 | vocab/tokenize.ts | 分词器（L0）：单遍状态机切 word/contraction/hyphenated/number/punctuation/space；`normalizeKey` 与 ECDICT `sw` 同构 | `vocab/tokenize.ts` |
 | vocab/types.ts | 词条与查词契约（`WordEntry` / `WordLookup` / `VocabBookItem`） | `vocab/types.ts` |
-| vocab/speech.ts | 单词/例句发音：`ACCENT_VOICE`（uk/us 两个 voice）+ `playWord` / `playSentence`，只调 speech-player | `vocab/speech.ts` |
+| vocab/speech.ts | 单词/例句发音：`ACCENT_VOICE`（uk/us 两个 voice）+ `playWord` / `playSentence`（均带 `onDone`），只调 speech-player。**owner 必须按要播的那一条区分**——固定 owner 会让第二个词被当成「同一条 toggle 暂停」直接返回 false | `vocab/speech.ts` |
 | vocab/senses.ts | 义项拆分（ECDICT 分隔符「真实换行 + 字面量反斜杠 n」两种并存） | `vocab/senses.ts` |
 | vocab/book-filter.ts | 复习册筛选纯函数（all/ielts/recent + 关键词） | `vocab/book-filter.ts` |
 | vocab/view.ts | 词卡视图解析：回退链（命中 > 在途 > 失败 > 全空） | `vocab/view.ts` |
@@ -230,7 +234,7 @@ kouyu/
 
 ### 工具文件
 
-- **Hooks**: camelCase，以 `use` 开头，如 `useAudio.ts`
+- **Hooks**: camelCase，以 `use` 开头，如 `useAudioPlayback.ts`
 - **工具函数**: camelCase，如 `audioUrl.ts`
 - **类型定义**: camelCase，如 `types.ts`
 
@@ -309,7 +313,8 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 |------|------|
 | `src/lib/llm.ts` | GLM-4 API 调用封装 |
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
-| `src/hooks/useAudio.ts` | 音频播放 Hook |
+| `src/hooks/useAudioPlayback.ts` | 音频播放逻辑层（全局互斥 + 阶段 + 失败重试） |
+| `src/lib/scene-learning/practice-guidance.ts` | 练习题的学习者可读文案：槽位中文名 `slotLabel`、按真值过滤候选词 `legalCandidates`、角色卡 `roleFacts`、判定理由去内部词 `humanizeJudgeText` |
 | `src/lib/chat/undo-turn.ts` | 撤销 L0 纯函数（唯一切分原语 splitAtTurn + findTurnAt + buildTurnIndex + countUserTurns，末轮 = turnIndex 取满；预览、可撤销性、提交原子性 swapMessagesWithRollback、TurnRunOutcome） |
 | `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建，唯一截断原语 truncateCoverageTo） |
 | `src/lib/chat/useCoverageLedger.ts` | 覆盖账本的 React 接入口（同步 reader） |
@@ -487,6 +492,8 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.13 | 2026-12-14 | 音频层重构：删除 `useAudio` / `useSceneAudio` / `useVocabSpeech`，新增 `useAudioPlayback`（两种来源 + 全局互斥 + 阶段）；L2 新增 `components/ui/AudioButton`；页面不再渲染 `<audio>` 或持有 `audioRef` | AI |
+| v3.12 | 2026-12-14 | 新增 `hooks/useSceneAudio.ts`（录音 404 时的 TTS 兜底层，`PracticeStage` / `LearningStage` 已接入）；`useAudio` 一行补「`audioRef` 必须挂到真实 `<audio>`」的约束 | AI |
 | v3.11 | 2026-12-12 | `prepare/scene/scripts/` 恢复被 `723a1dd` 删除的练习题生成脚本 `generate-practice-questions.js`（导入脚本的上游链路重新闭合）；`generate-sub-scenes.js` / `generate_scenes_110.js` / `scene-manager.ts` 按删除前版本归档恢复并在文件头标注「历史脚本，勿作为真源」，v3.7 中「删除已不存在的脚本」的表述随之修正为「归档」| AI |
 | v3.10 | 2026-12-12 | 新增 `lib/vocab/server/identity.ts`（当前用户解析）；`device.ts` 职责收窄为「来源设备归因」，不再承担鉴权 | AI |
 | v3.9 | 2026-12-12 | 补 `lib/vocab/view.ts`（回退链解析）与 `lib/vocab/add-outcome.ts`（收藏失败码判定）；两者都是评审整改抽出的 L0 纯函数 | AI |

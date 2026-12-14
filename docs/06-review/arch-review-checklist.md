@@ -269,7 +269,7 @@
 
 ### ARCH-024 新增文档三处一致
 
-- 规则：新增/重命名/删除文档时，`docs/README.md` 文档清单、`.trae/rules/project_rules.md` 2.1 节、实际文件必须同时成立。
+- 规则：新增/重命名/删除文档时，`docs/README.md` 文档清单与实际文件必须同时成立（清单是唯一索引源）。
 - 判据：结构测试报「未索引」或「死链」→ 违反。
 - 校验：脚本 → TEST("node docs/tests/scripts/run-structure-tests.js")
 - 原则：P-15

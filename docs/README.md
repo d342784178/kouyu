@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v1.9
-> 最后更新: 2026-12-13
+> 版本: v2.17
+> 最后更新: 2026-12-14
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -9,7 +9,7 @@
 
 ## 文档简介
 
-面向开发者的项目文档导航。按角色或任务快速找到需要的文档；同时承担「文档索引」职责——本页列出的每一篇都必须真实存在，新增文档也必须同时出现在这里与 `.trae/rules/project_rules.md` 第 2.1 节。
+面向开发者的项目文档导航。按角色或任务快速找到需要的文档；同时承担「文档索引」职责——本页「文档清单」是唯一索引源：列出的每一篇都必须真实存在，新增文档也必须登记在这里（结构测试直接读本节校验，见 [测试说明](./tests/README.md)）。
 
 ---
 
@@ -42,13 +42,11 @@
 
 - [项目概述](./00-core/core-project-overview-v1.0.md) — 背景、目标、核心功能、技术架构与目标用户
 - [快速开始](./00-core/core-quickstart-v1.0.md) — 环境搭建、安装配置与本地验证
-- [子场景学习过程产品方案](./00-core/prod-subscene-learning-v1.0.md) — 从零设计的「一个子场景怎样被学会」：三层架构（内容/引擎/体验）、Objective 语料包四件套、掌握度三维模型、活动库与四步验收
-- [子场景学习 · 一页看懂](./00-core/prod-subscene-learning-onepage-v1.0.md) — 产品到底长什么样：界面不变量（只有三样东西）、6 分钟时间轴、目标贯穿对比、11 屏原型清单
-- [子场景学习通用流程 v3.0（最终方案）](./00-core/prod-subscene-learning-final-v1.0.md) — **最终方案**：5 步主干 × 4 道判定关卡、三元组判定模型（DNF + 四态 + 指代约束）、四类场景只改声明、3/10 分钟两档与砍序、重算的账、一周验证 5 条通过线
+- [场景内容模型与练习体系 V5](./00-core/prod-scene-content-model-v5.0.md) — **数据层设计**：修正 V4 与真实数据的层级错配（V4 subScene→真实 scene、communicationMoves→sub_scene）、能派生不存储原则、练习题重建为 LISTENING/CONTROLLED_OUTPUT/FREE_OUTPUT、语言资源主真源下沉 sub_scene、新增 practice_attempts、scene 级目标判定
 
 ### 架构（01-architecture）
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 8 张表结构与 ER 关系图（含 topics 主题层）、JSONB 字段格式、查询示例与索引设计
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 12 张表结构与 ER 关系图（含 topics 主题层、practice_questions / practice_attempts）、JSONB 字段格式、查询示例与索引设计
 - [项目结构](./01-architecture/arch-project-structure-v1.0.md) — 目录划分、命名规范、Server/Client 组件选择指南
 - [技术栈详解](./01-architecture/arch-tech-stack-v1.0.md) — 前后端技术、存储、AI 与语音服务及选型理由
 
@@ -86,7 +84,7 @@
 
 以下文档包含 Mermaid 图表，在支持 Mermaid 的阅读器（GitHub、Typora、VS Code 插件等）中可直接渲染：
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：8 表 ER 关系图、场景分类饼图
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：12 表 ER 关系图、场景分类饼图
 - [项目概述](./00-core/core-project-overview-v1.0.md)：技术架构图、AI 对话流程图
 - [部署流程](./04-operations/ops-deployment-v1.0.md)：部署架构分层图、部署流程图
 
@@ -97,7 +95,7 @@
 - 文档按 `00-core`、`01-architecture`、`02-development`、`03-api`、`04-operations`、`05-components`、`06-review`、`tests` 分目录维护。
 - `06-review/` 与其余目录定位不同：它是**给 AI 评审的判定基线**。原则问「什么算好架构」，清单问「旧坑回来没有」，两者必须成对维护——清单条目必须挂靠真实存在的 `P-xx`，由 `node scripts/contract-lint.mjs` 强制检查；补充说明性内容请写回对应主题文档，不要往契约里堆散文。
 - 文档头部保留版本、最后更新时间、优先级和阅读时间，便于判断时效。
-- 新增或重命名文档时，必须同时更新本页「文档清单」与 `.trae/rules/project_rules.md` 第 2.1 节（深度规范，见 [AGENTS.md](../AGENTS.md) 第一节）；结构测试会校验三者一致（索引里有、文件不存在 → 死链；文件存在、索引里没有 → 未索引）。
+- 新增或重命名文档时，只需更新本页「文档清单」——它是唯一索引源，结构测试（`TC-STRUCT-003/004`）直接读本节校验：索引里有、文件却不存在 → 死链；文件存在、清单里没有 → 未索引。
 - 每次内容更新请在文末「变更日志」表格中追加一行。
 - 图表统一使用 Mermaid 语法，避免 ASCII 图在不同阅读器中错位。
 - 更新文档后执行 `pnpm test:docs`（等价于 `node docs/tests/scripts/run-structure-tests.js`），通过率需 ≥ 95%。
@@ -109,6 +107,24 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.17 | 2026-12-14 | 练习答题三视图按用户选定的 **A 单卡流** 落地：整题一张白卡 + 1px 分隔线分段（听力播放条与选项行式化、判定长在卡内、产出六段同构、语音输入行式、操作栏 `mt-auto` 贴底）；未换设计风格，只重排内容层级。`05-components` §20.6 规格表同步更新（v1.56） |
+| v2.16 | 2026-12-14 | 练习答题三视图（听力 / 产出 / 已答反馈）按信息层级重设计：选项加序号三态圆标、反馈卡改白底描边、操作栏按钮同高同圆角、空槽由 `___` 改虚线「待填」、提示改左竖线批注、题头改分段进度、播放占位改居中大播放键；`05-components` §20.6 新增「答题三视图的视觉规格」表 | AI |
+| v2.15 | 2026-12-14 | 四个练习相关页面按 A 方向统一重设计并落地：角色选择（渐变场景卡 + 分段难度 + 底部单按钮）、对话练习（点阵轮次进度 + 「轮到你说了」提示卡）、逐句跟读（对方台词放大、首条回应主选高亮、底栏横向并排）、复盘（分数卡 + 逐题三态列表）；修复逐句跟读底部 `pb-32`+`spacer` 叠出近 200px 空白；`05-components` 新增「四屏统一视觉语言」与「吸底栏与滚动容器的两条硬约束」 | AI |
+| v2.14 | 2026-12-14 | 练习结果页按设计稿重做（A「成绩单」方向）：分数占最大字号 + 70% 刻度画在进度条上、未通过/通过分两组、未通过题展开「你的回答 / 可以这样说」、两个出口横向并排（未达门槛主按钮置灰不隐藏）、完成态收起页头与题号进度；`00-core` 新增 7.2.1 结果页五条设计与反例、`05-components` §20.6 补结果页装配三条约束 | AI |
+| v2.13 | 2026-12-14 | 练习页按两份评审（通用 UI + 英语讲师）整改并同步文档：新增 L0 `src/lib/scene-learning/practice-guidance.ts`（槽位中文名 / 按真值过滤候选词 / 角色卡 / 判定理由去内部词）；练习页改为角色卡前置、反馈保留原话可「提交修改」、听力首答后才显原文且可重听重选、操作栏吸底 + 切题回顶、完成页可行动反馈、无障碍补齐；`05-components` 新增 §20.6 装配规范、`00-core` V5.12 新增 7.2.2 题库通病防线（`validate-practice-questions.js` 增 5 条规则，只对 `prepare/` 数据生效，不改后端判定） | AI |
+| v2.12 | 2026-12-14 | 音频层重构并同步文档：删除 `useAudio` / `useSceneAudio` / `useVocabSpeech`，新增 L1 `useAudioPlayback`（url/tts 两种来源、全局互斥、loading/playing 阶段、失败可重试）与 L2 `AudioButton`（四态 + 播放动画）；**取消录音 404 自动 TTS 兜底**；`05-components` §20/§20.5 与 §21 契约、`01-architecture` hooks 表、`04-operations` Q25、`00-core` V5.11 同批更新 | AI |
+| v2.11 | 2026-12-14 | 音频兜底落地并补文档：新增 L1 `useSceneAudio`（录音 404 时用服务器 TTS 兜底，`PracticeStage` / `LearningStage` 已接入，记六条不变量）；`useVocabSpeech` 补 `stop()`；`04-operations` 新增 Q25（音频 404 与「按钮点了不灭」的两种根因）与 Q26（dev 的 `.next` 陈旧导致改了不生效、禁止双 dev） | AI |
+| v2.10 | 2026-12-14 | 文档同步到代码真实状态（评审 B-4）：①「数据库设计」简介与「图表说明」的表数 8 → **12**（`schema.ts` 实际 12 张 pgTable；旧计数既漏了 users / vocabulary / user_vocab，又算进了已 DROP 的 `sub_scene_practice_questions`）；② 简介补两张练习表（`practice_questions` / `practice_attempts`）；③ 同批同步：数据库设计 v2.4（删已删除表与两个已 DROP 列、补两节新表）、API 文档 v2.16（新增练习判定与作答明细两个端点）、场景内容模型 V5.10（`practice.ts` 引用改为现有实现、`useVocabSpeech`） | AI |
+| v2.9 | 2026-12-14 | 文档索引源收敛为唯一真源：`.trae/rules/project_rules.md` 已随 24c14ca 删除，结构测试 TC-STRUCT-003/004 与内容测试改读本页「文档清单」，提取逻辑同时支持编号表格与列表两种写法；`.trae` 的其余 8 处引用（AGENTS.md、README.md、project-structure、ui-shared、checklist）一并更正。结构测试通过率 90% → 100% | AI |
+| v2.8 | 2026-12-14 | 词表发音改走服务器 TTS（useVocabSpeech 取代 useSpeechSynthesis，与词卡同一声源）；确认 vocabulary 无 audioUrl 列、ECDICT 源 audio 列全空 | AI |
+| v2.7 | 2026-12-14 | 「场景内容模型与练习体系 V5」升至 V5.7：学习页拆成「词汇/句型」「逐句跟读（每组一屏）」两屏；练习题标注本节词汇；新增 useSpeechSynthesis 与 word-hint | AI |
+| v2.6 | 2026-12-14 | 「场景内容模型与练习体系 V5」升至 V5.6：大纲页示范对话内嵌进环节卡片（去掉重复区块），学习页核心表达默认展开并分「第 1 步 / 第 2 步」 | AI |
+| v2.5 | 2026-12-13 | 「场景内容模型与练习体系 V5」升至 V5.5：大纲页重排为「学习路线」（顶部进度 + 继续上次、卡片状态与代表台词、示范对话按环节切换/只看我的台词），进度派生抽为 scene-progress.ts 并补单测 | AI |
+| v2.4 | 2026-12-13 | 「场景内容模型与练习体系 V5」升至 V5.4：第 6 步 scene 级示范对话 / 大纲落地（`demo-dialogue.ts` 纯派生，无 `followUps` 不编台词，第三人称旁白转「你」视角），大纲页新增折叠区与环节目标文案 | AI |
+| v2.3 | 2026-12-13 | 「场景内容模型与练习体系 V5」升至 V5.3：新增第七章「前端改动」，列 F1–F8 八处影响面并附文件行号取证（PracticeStage 重写为三新题型 + 提示级别/重试计数 + 作答落库；LearningStage 改 `dialogueMode` 判定并加三档语言资源区；大纲页加进度与资源摘要；scene 级练习改派生数据源并复用 `useCoverageLedger`）| AI |
+| v2.2 | 2026-12-13 | 「场景内容模型与练习体系 V5」升至 V5.2：结构重写为单一线性叙事（结论 → 问题 → 目标模型 → 关键决策 → 变更清单 → scene 层补全 → 实施步骤 → 验收 → 不做的事），把散落的理由集中为 10 条「问题→选择→理由」决策，删除重复段落与 12 处交叉引用 | AI |
+| v2.1 | 2026-12-13 | 「场景内容模型与练习体系 V5」升至 V5.1：按「数据全部清空重建、不做字段与历史数据兼容」改写——练习题整表删除改建 `practice_questions`（`qaId` NOT NULL 外键 / `level` NOT NULL / `order` 唯一索引）+ `practice_attempts`；三题型定为 LISTENING / CONTROLLED_OUTPUT / FREE_OUTPUT 并给出内容契约；新增出题管线与 9 条自动校验规则；删除 `practice.ts` 运行时拼题、API 改名垫片、`learnRequirement`、`practice_content_cache` 与 636 个旧题目文件 | AI |
+| v2.0 | 2026-12-13 | 新增「场景内容模型与练习体系 V5」（`00-core/prod-scene-content-model-v5.0.md`）：修正 V4 与真实数据的层级错配（V4 `subScene`→真实 `scene`、`communicationMoves`→真实 `sub_scene`）、确立「能派生不存储」原则、练习题重建为 LISTENING/CONTROLLED_OUTPUT/FREE_OUTPUT 三类、语言资源主真源下沉 sub_scene、新增 `practice_attempts` 表、scene 级目标判定复用 `buildRubric` 改为 `buildSceneRubric` | AI |
 | v1.9 | 2026-12-13 | 新增「子场景学习通用流程 v3.0（最终方案）」（`00-core/prod-subscene-learning-final-v1.0.md`）：5 步主干 × 4 道判定关卡、三元组判定模型（DNF + 四态 + 指代约束）、四类场景只改声明、3/10 分钟两档与砍序、重算的账、一周验证 5 条通过线；配套原型 `demands/原型图/subscene-learning-v3.html`（一条流程跑四类真实场景）；AGENTS.md 目录树同步 | AI |
 | v1.8 | 2026-12-12 | 新增「子场景学习 · 一页看懂」（`00-core/prod-subscene-learning-onepage-v1.0.md`）与配套可交互原型 `demands/原型图/subscene-learning-v1.html`（11 屏，真实文案）；补充 PROD 类文档的「原理 / 形态」分工说明 | AI |
 | v1.7 | 2026-12-12 | 新增「子场景学习过程产品方案」（`00-core/prod-subscene-learning-v1.0.md`）：以专业教师/学习者双视角从零设计学习过程，含三层架构、Objective 定义与语料包四件套、掌握度与调度、活动库、与现方案九维差异、四步落地验收 | AI |

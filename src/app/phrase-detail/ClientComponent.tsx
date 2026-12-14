@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { useAudio } from '@/hooks/useAudio'
+import { useAudioPlayback, useAudioProgress, type AudioSource } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
 import { ClickableText } from '@/components/vocab/ClickableText'
 
@@ -57,21 +57,35 @@ export default function PhraseDetailClient() {
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null)
   const [isPlayingRecording, setIsPlayingRecording] = useState(false)
   
-  // 使用自定义 Hook 管理音频播放
-  const { 
-    isPlaying, 
-    isLoading: isAudioLoading, 
-    play, 
-    pause, 
-    audioRef,
-    progress,
-    currentTime,
-    duration,
-    playCount
-  } = useAudio()
-  
+  // 全局播放层 + 进度订阅（详情页需要进度条与「已听 N 次」）
+  const playback = useAudioPlayback()
+  const { progress, currentTime, duration } = useAudioProgress()
+  const [playCount, setPlayCount] = useState(0)
+
   // 循环播放状态
   const [isLooping, setIsLooping] = useState(false)
+
+  /**
+   * 详情页要播的那一段声音：英式/美式切换只是换了一个 URL，
+   * 对播放层来说就是「另一个来源」——切到美式再点，英式那段自然停下。
+   */
+  const phraseSource = useMemo<AudioSource | null>(() => {
+    const base = phrase?.audioUrl || ''
+    if (!base) return null
+    const path = pronunciationType === 'american' ? base.replace(/british|uk/i, 'american') : base
+    return { kind: 'url', url: path, loop: isLooping }
+  }, [phrase?.audioUrl, pronunciationType, isLooping])
+
+  const audioState = phraseSource ? playback.stateOf(phraseSource) : 'idle'
+  const isPlaying = audioState === 'playing'
+  const isAudioLoading = audioState === 'loading'
+
+  // 计数放在页面：播放层不知道「听了几次」这种业务含义。
+  const wasPlayingRef = useRef(false)
+  useEffect(() => {
+    if (isPlaying && !wasPlayingRef.current) setPlayCount((n) => n + 1)
+    wasPlayingRef.current = isPlaying
+  }, [isPlaying])
   
   // 示例音频引用
   const exampleAudioRefs = useRef<Record<number, HTMLAudioElement>>({})
@@ -315,9 +329,6 @@ export default function PhraseDetailClient() {
               </button>
             </div>
             
-            {/* 隐藏的音频元素 */}
-            <audio ref={audioRef} />
-            
             {/* 录音播放音频元素 */}
             <audio 
               ref={recordingAudioRef}
@@ -339,22 +350,14 @@ export default function PhraseDetailClient() {
                       className={`w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all ${
                         isAudioLoading ? 'bg-gray-400' : 'bg-primary hover:bg-primary/90'
                       } ${isPlaying ? 'scale-105' : 'scale-100'}`}
-                      onClick={async () => {
-                        let audioPath = phrase?.audioUrl || '';
-                        if (pronunciationType === 'american') {
-                          audioPath = audioPath ? audioPath.replace(/british|uk/i, 'american') : '';
-                        }
-                        if (!audioPath) {
+                      onClick={() => {
+                        if (!phraseSource) {
                           alert('当前短语暂无音频');
                           return;
                         }
-                        if (isPlaying) {
-                          pause()
-                        } else {
-                          await play(audioPath, isLooping)
-                        }
+                        playback.toggle(phraseSource)
                       }}
-                      disabled={isAudioLoading}
+                      disabled={!phraseSource}
                     >
                       {isAudioLoading ? (
                         <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
@@ -372,10 +375,10 @@ export default function PhraseDetailClient() {
                           : 'bg-white border-gray-200 text-gray-400 hover:border-gray-300'
                       }`}
                       onClick={() => {
-                        setIsLooping(!isLooping)
-                        if (audioRef.current) {
-                          audioRef.current.loop = !isLooping
-                        }
+                        setIsLooping((prev) => {
+                          playback.setLoop(!prev)
+                          return !prev
+                        })
                       }}
                       title={isLooping ? '关闭循环' : '循环播放'}
                     >
@@ -422,22 +425,14 @@ export default function PhraseDetailClient() {
                         className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all ${
                           isAudioLoading ? 'bg-gray-400' : 'bg-primary hover:bg-primary/90'
                         } ${isPlaying ? 'scale-110' : 'scale-100'}`}
-                        onClick={async () => {
-                          let audioPath = phrase?.audioUrl || '';
-                          if (pronunciationType === 'american') {
-                            audioPath = audioPath ? audioPath.replace(/british|uk/i, 'american') : '';
-                          }
-                          if (!audioPath) {
+                        onClick={() => {
+                          if (!phraseSource) {
                             alert('当前短语暂无音频');
                             return;
                           }
-                          if (isPlaying) {
-                            pause()
-                          } else {
-                            await play(audioPath, isLooping)
-                          }
+                          playback.toggle(phraseSource)
                         }}
-                        disabled={isAudioLoading}
+                        disabled={!phraseSource}
                       >
                         {isAudioLoading ? (
                           <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
@@ -452,10 +447,10 @@ export default function PhraseDetailClient() {
                           isLooping ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-100'
                         }`}
                         onClick={() => {
-                          setIsLooping(!isLooping)
-                          if (audioRef.current) {
-                            audioRef.current.loop = !isLooping
-                          }
+                          setIsLooping((prev) => {
+                            playback.setLoop(!prev)
+                            return !prev
+                          })
                         }}
                         title={isLooping ? '关闭循环' : '循环播放'}
                       >

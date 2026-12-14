@@ -63,7 +63,7 @@ kouyu/
 ├── demands/                      # 需求文档
 │   ├── v1/                       # v1版本
 │   └── v2/                       # v2版本（当前）
-└── .trae/                        # Trae配置
+└── docs/                         # 项目文档中心（索引见 docs/README.md）
 ```
 
 ## 🚀 快速开始
@@ -274,7 +274,7 @@ vercel --prod
 
 ## 📄 相关文档
 
-- [项目规则](/.trae/rules/project_rules.md) - 开发规范
+- [项目规则](/AGENTS.md) - 开发规范与文档索引
 - [需求文档](/demands/v2/需求文档.md) - 产品需求
 - [技术设计文档](/demands/v2/设计文档/技术设计文档.md) - 技术方案
 - [数据模型设计](/demands/v2/设计文档/英语口语场景数据模型设计.md) - 数据库设计

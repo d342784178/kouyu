@@ -161,22 +161,47 @@ function runStructureTest(testCase, targetFiles) {
   });
 }
 
-// 从 project_rules.md 中提取文档索引列表
+// 从「文档清单」一节提取文档索引列表。
+//
+// 索引的真源是 docs/README.md（文档中心的文档清单）。此前这里是读
+// .trae/rules/project_rules.md 的编号表格，那份文件已随 24c14ca 删除——
+// 索引源指向不存在的文件时，检查会静默退化成「源文件不存在」而不是
+// 「文档没被索引」，等于这条门禁整个失效。
+//
+// 两种写法都认：编号表格（| 序号 | `docs/...` | …）与列表（- [名](./path) — …）。
+// 只取「文档清单」到下一个二级标题之间的内容：README 的「图表说明」「维护约定」
+// 也会出现指向 docs/ 的链接，把它们算进索引会让「未索引」这条判断失去意义。
 function extractIndexedDocuments(content) {
   const indexedDocs = [];
-  // 匹配文档清单表格中的行
-  // 格式: | 序号 | `docs/...` | 内容简介 | 优先级 | 阅读时间 |
+
+  const sectionMatch = content.match(/##\s*文档清单([\s\S]*?)(?=\n##\s|$)/);
+  const section = sectionMatch ? sectionMatch[1] : content;
+
+  // 形式一：编号表格 | 序号 | `docs/...` | 简介 | P0 | 阅读时间 |
   const tableRowRegex = /\|\s*(\d+)\s*\|\s*`([^`]+)`\s*\|[^|]+\|\s*(P\d)\s*\|[^|]+\|/g;
-  
   let match;
-  while ((match = tableRowRegex.exec(content)) !== null) {
+  while ((match = tableRowRegex.exec(section)) !== null) {
     indexedDocs.push({
       id: parseInt(match[1], 10),
       path: match[2],
       priority: match[3]
     });
   }
-  
+
+  // 形式二：列表 - [名](./01-architecture/xxx.md) — 简介
+  const listRegex = /^\s*[-*]\s*\[[^\]]+\]\((?:<)?(\.{1,2}\/[^)\s>]+)(?:>)?\)/gm;
+  let listMatch;
+  while ((listMatch = listRegex.exec(section)) !== null) {
+    const raw = listMatch[1];
+    // 相对「文档清单」所在文件（docs/README.md）解析，再转成仓库相对路径
+    const fromDocs = path.resolve(docsDir, raw);
+    const rel = path.relative(process.cwd(), fromDocs).replace(/\\/g, '/');
+    // 只收 docs/ 下的 .md；README 里指向 ../AGENTS.md 这类仓库根文件不是文档索引
+    if (rel.startsWith('docs/') && rel.endsWith('.md')) {
+      indexedDocs.push({ id: indexedDocs.length + 1, path: rel, priority: 'P2' });
+    }
+  }
+
   return indexedDocs;
 }
 
@@ -191,11 +216,11 @@ function runIndexTest(testCase) {
   
   const sourceContent = fs.readFileSync(sourcePath, 'utf-8');
   
-  // 从 project_rules.md 中动态提取文档索引
+  // 从文档清单中动态提取文档索引
   const indexedDocuments = extractIndexedDocuments(sourceContent);
   
   if (indexedDocuments.length === 0) {
-    recordResult(testCase.id, '文档索引一致性', false, '未能从 project_rules.md 中提取到文档索引');
+    recordResult(testCase.id, '文档索引一致性', false, '未能从文档清单中提取到文档索引');
     return;
   }
   
@@ -203,7 +228,7 @@ function runIndexTest(testCase) {
   const errors = [];
   const warnings = [];
   
-  // 检查 project_rules.md 中列出的文档是否都存在
+  // 检查文档清单里列出的文档是否都存在
   indexedDocuments.forEach(doc => {
     const docPath = path.join(process.cwd(), doc.path);
     
@@ -213,8 +238,9 @@ function runIndexTest(testCase) {
     }
   });
   
-  // 检查扫描到的文档是否都在索引中
-  const indexedPaths = new Set(indexedDocuments.map(d => d.path));
+  // 检查扫描到的文档是否都在索引中。
+  // 索引源自身（docs/README.md）不列进它自己的清单，否则每加一条清单都要同步改一次自己。
+  const indexedPaths = new Set([...indexedDocuments.map(d => d.path), testCase.sourceFile]);
   const unindexedDocs = allDocFiles.filter(file => 
     file.startsWith('docs/') && !indexedPaths.has(file) && !file.includes('/tests/')
   );
@@ -226,11 +252,11 @@ function runIndexTest(testCase) {
     });
   }
   
-  // 检查是否有索引了但实际不存在的文档
-  const actualDocPaths = new Set(allDocFiles.filter(file => 
-    file.startsWith('docs/') && !file.includes('/tests/')
-  ));
-  const ghostDocs = indexedDocuments.filter(doc => !actualDocPaths.has(doc.path));
+  // 检查是否有索引了但实际不存在的文档。
+  // 这里按「文件是否存在」判，不用 html 扫描集：docs/tests/ 也是文档（测试说明），
+  // 它不会被 scanDocs 收进来（扫描排除了 tests 目录），拿扫描集当基准就会把
+  // 一条真实存在的文档报成「索引指向不存在的文档」。
+  const ghostDocs = indexedDocuments.filter(doc => !fs.existsSync(path.join(process.cwd(), doc.path)));
   
   if (ghostDocs.length > 0) {
     allPassed = false;
@@ -260,8 +286,8 @@ function runIndexTest(testCase) {
 function runLinksTest(testCase, targetFiles) {
   const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
   
-  // 包含 project_rules.md 和所有扫描到的文档
-  const allTargetFiles = [testCase.sourceFile || '.trae/rules/project_rules.md', ...targetFiles];
+  // 包含索引源文档和所有扫描到的文档
+  const allTargetFiles = [testCase.sourceFile || 'docs/README.md', ...targetFiles];
   
   allTargetFiles.forEach(filePath => {
     const fullPath = path.join(process.cwd(), filePath);

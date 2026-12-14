@@ -30,6 +30,52 @@ let activeKey: string | null = null
 let activeOwner: string | null = null
 
 /**
+ * 播放阶段。
+ *
+ * 第一性原理：「正在加载」与「正在出声」是两种不同的界面事实，合成或下载
+ * 都可能持续数秒（实测首包 1.3–7.7s）。只告诉界面「谁在播」，加载期间按钮
+ * 就只能两种状态二选一——要么假装在播（用户以为坏了），要么假装没点（用户会重复点）。
+ * 所以阶段必须由播放层发布，而不是各页面自己猜。
+ */
+export type AudioPhase = 'loading' | 'playing'
+
+/** 播放层对外的只读快照（useSyncExternalStore 用，引用稳定）。 */
+export interface PlaybackSnapshot {
+  /** 播放实例身份：同一 key 再次点击 = 停止。 */
+  key: string
+  /** 界面归属身份：一条消息可能由多段音频组成，整体共用一个 owner。 */
+  owner: string
+  phase: AudioPhase
+  /** 真正承载播放的元素；进度类 UI 直接挂在它身上，不必再走 store 重渲染。 */
+  element: HTMLAudioElement
+}
+
+let playbackSnapshot: PlaybackSnapshot | null = null
+const playbackListeners = new Set<() => void>()
+
+function publishPlayback(next: PlaybackSnapshot | null): void {
+  if (next === playbackSnapshot) return
+  playbackSnapshot = next
+  playbackListeners.forEach((listener) => listener())
+}
+
+/** 订阅播放层状态。全局唯一：任何页面开始播放，所有订阅者都会收到。 */
+export function subscribePlayback(listener: () => void): () => void {
+  playbackListeners.add(listener)
+  return () => { playbackListeners.delete(listener) }
+}
+
+/** 当前播放快照；没有任何音频在加载/播放时为 null。 */
+export function getPlaybackSnapshot(): PlaybackSnapshot | null {
+  return playbackSnapshot
+}
+
+/** 设置当前音频是否循环（页面的「循环播放」开关用）。 */
+export function setPlaybackLoop(loop: boolean): void {
+  if (activeAudio) activeAudio.loop = loop
+}
+
+/**
  * 缓存键 = 声音属性（音色+难度，决定音频内容）+ 文本。
  * 难度不进键的话，切难度会命中旧语速的音频。
  */
@@ -104,6 +150,7 @@ function stopCurrentAudio(): void {
   }
   activeKey = null
   activeOwner = null
+  publishPlayback(null)
 }
 
 /** 公开停止 API：停当前音频。多句队列的清空由 createNarration.abort 负责。 */
@@ -144,6 +191,15 @@ export interface PlayAudioOptions {
   onStateChange?: (playingOwner: string | null) => void
   /** 播放结束（含失败）回调，供播放队列推进下一句。 */
   onDone?: () => void
+  /**
+   * 播放失败回调（网络 / 解码 / 格式不支持 / 被浏览器拦截）。
+   *
+   * 与 onDone 分开：onDone 表达「这一段结束了」，队列据此推进；
+   * 失败还要让界面显示可重试的错误态，两者不能混成一个回调。
+   */
+  onError?: (reason: string) => void
+  /** 循环播放。 */
+  loop?: boolean
 }
 
 /**
@@ -157,7 +213,7 @@ export interface PlayAudioOptions {
  */
 export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boolean {
   if (typeof Audio === 'undefined' || !url) return false
-  const { key = url, owner = key, rate = 1, onStateChange, onDone } = options
+  const { key = url, owner = key, rate = 1, onStateChange, onDone, onError, loop = false } = options
   if (activeOwner === owner && activeAudio && !activeAudio.paused) {
     stopCurrentAudio()
     onStateChange?.(null)
@@ -175,9 +231,22 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
   const src = prefetched?.url ?? url
   const audio = new Audio(src)
   audio.playbackRate = rate
+  audio.loop = loop
   activeAudio = audio
   activeKey = key
   activeOwner = owner
+  publishPlayback({ key, owner, phase: 'loading', element: audio })
+  /**
+   * 「开始出声」与「开始加载」是两件事：new Audio() 到真正解码出声之间有
+   * 网络与解码延迟。只有 playing 事件能证明声音真的出来了，界面据此把
+   * 加载动画换成播放动画。单测里的 MockAudio 没有 addEventListener，需守卫。
+   */
+  if (typeof audio.addEventListener === 'function') {
+    audio.addEventListener('playing', () => {
+      if (activeAudio !== audio) return
+      publishPlayback({ key, owner, phase: 'playing', element: audio })
+    })
+  }
   if (previousOwner !== owner) onStateChange?.(owner)
   /**
    * 单段收尾。
@@ -187,15 +256,31 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
    * 最终态仍是「这条在播」。
    */
   let settled = false
-  const settle = (): void => {
+  const settle = (reason?: string): void => {
     if (settled) return
     settled = true
-    if (activeAudio === audio) { activeAudio = null; activeKey = null; activeOwner = null }
-    onStateChange?.(null)
+    const own = activeAudio === audio
+    if (own) {
+      activeAudio = null
+      activeKey = null
+      activeOwner = null
+      publishPlayback(null)
+    }
+    // 被别的音频顶掉时（activeAudio 已换人），这次 settle 只是上一段退场的噪音，
+    // 不能再去清别人的高亮，否则界面会「新的一段刚开始就被判为停止」。
+    if (own) onStateChange?.(null)
+    /**
+     * 失败原因要分得清：code 4（MEDIA_ERR_SRC_NOT_SUPPORTED）是资源本身不可用，
+     * code 2 是网络；两者对用户是不同的话（前者重试没用，后者值得重试）。
+     */
+    if (reason) onError?.(reason)
     onDone?.()
   }
-  audio.onended = settle
-  audio.onerror = settle
+  audio.onended = () => settle()
+  audio.onerror = () => {
+    const code = audio.error?.code
+    settle(code === 4 ? 'unsupported' : code === 2 ? 'network' : 'unknown')
+  }
   /**
    * 裁掉 TTS 自带的首尾静音。
    *
@@ -235,7 +320,10 @@ export function playAudioUrl(url: string, options: PlayAudioOptions = {}): boole
       }
     })
   }
-  audio.play().catch(settle)
+  audio.play().catch(() => {
+    // 被主动 pause 时 play() 也会 reject（AbortError），那不是失败。
+    if (activeAudio === audio) settle('blocked')
+  })
   return true
 }
 

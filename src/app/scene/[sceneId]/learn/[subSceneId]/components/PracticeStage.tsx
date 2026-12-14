@@ -1,773 +1,849 @@
 'use client'
 
 /**
- * PracticeStage - 第二阶段：练习题
- * 包含三种题型子组件：ChoiceQuestion、FillBlankQuestion、SpeakingQuestion
- * 每题一屏，顶部进度条，完成后展示"开始AI对话"按钮
+ * PracticeStage —— 第五阶段（子场景练习）
+ *
+ * 三种题型，两种判定方式（设计文档 4.10）：
+ * - LISTENING：封闭答案空间，选项索引硬判。听没听懂只有四个选项，不需要模型。
+ * - CONTROLLED_OUTPUT / FREE_OUTPUT：开放答案空间，语义判定交 LLM judge。
+ *   程序**不做字符串比对**——acceptedResponses 是正例 few-shot，不是穷举答案表。
+ *
+ * 每次作答都 POST /api/practice/attempt，服务端落 practice_attempts。
+ * 复盘要按真实作答序列重建，所以提示级别与重试次数必须一起存，UI 也要显示：
+ * 学习者得知道自己是在"自己想出来的"还是"靠支架拼出来的"。
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { AudioButton } from '@/components/ui/AudioButton'
+import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
+import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { ClickableText } from '@/components/vocab/ClickableText'
+import type {
+  PracticeQuestion,
+  ListeningQuestion,
+  ControlledOutputQuestion,
+  FreeOutputQuestion,
+} from '@/types'
+import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/word-hint'
+import { derivePracticeScore, MIN_PASS_RATE } from '@/lib/scene-learning/practice-score'
+import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
+import { humanizeJudgeText, legalCandidates, roleFacts, slotLabel } from '@/lib/scene-learning/practice-guidance'
 
-import type { PracticeQuestion, ChoiceOption } from '@/types'
+const MAX_HINT_LEVELS = 2
 
-// ============================================================
-// 组件 Props 定义
-// ============================================================
+type Verdict = 'correct' | 'incorrect' | 'skipped'
 
 interface PracticeStageProps {
   subSceneId: string
-  /** 进入下一阶段（AI对话）的回调 */
   onProceed: () => void
-  /** 来源场景名，收藏单词时存下 */
-  sceneName?: string
-  /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
-  sceneId?: string
-}
-
-// ============================================================
-// 工具函数
-// ============================================================
-
-/** 验证填空题答案是否有效（纯空白字符串返回 false） */
-function validateFillBlankAnswer(answer: string): boolean {
-  return answer.trim().length > 0
-}
-
-
-
-/** 忽略大小写和首尾空格比较答案 */
-function compareAnswer(userAnswer: string, correctAnswer: string): boolean {
-  return userAnswer.trim().toLowerCase() === correctAnswer.trim().toLowerCase()
-}
-
-// ============================================================
-// 子组件：录音波形动画（复用 SpeakingPractice 的样式）
-// ============================================================
-
-function WaveformAnimation() {
-  return (
-    <div className="flex items-center gap-0.5 h-6" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <motion.div
-          key={i}
-          className="w-1 rounded-full bg-[#4F7CF0]"
-          animate={{ height: ['6px', '20px', '6px'] }}
-          transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.12, ease: 'easeInOut' }}
-        />
-      ))}
-    </div>
-  )
-}
-
-// ============================================================
-// 子组件：选择题 ChoiceQuestion
-// ============================================================
-
-interface ChoiceQuestionProps {
-  question: Extract<PracticeQuestion, { type: 'choice' }>
-  onNext: () => void
   sceneName?: string
   sceneId?: string
+  /** 本节词表：用于在题面上标「本题会用到」，把学过的词拉回练习 */
+  vocabulary?: VocabularyHint[]
 }
 
-function ChoiceQuestion({ question, onNext, sceneName, sceneId }: ChoiceQuestionProps) {
-  const [selected, setSelected] = useState<string | null>(null)
-  const [hasAnswered, setHasAnswered] = useState(false)
+interface JudgeResponse {
+  evaluated?: boolean
+  verdict?: Verdict
+  completed?: boolean
+  missingSlots?: string[]
+  reasoning?: string
+  correctOptionId?: string
+  message?: string
+}
 
-  const handleSelect = (option: ChoiceOption) => {
-    if (hasAnswered) return
-    setSelected(option.id)
-    setHasAnswered(true)
-  }
+interface AnswerFeedback {
+  verdict: Verdict
+  reasoning: string
+  missingSlots: string[]
+  correctOptionId?: string
+}
 
-  /** 获取选项的样式状态 */
-  const getOptionStyle = (option: ChoiceOption) => {
-    if (!hasAnswered) {
-      return 'bg-white border-gray-200 text-gray-800 hover:border-[#4F7CF0] hover:bg-[#F0F4FF] active:scale-[0.98]'
-    }
-    if (option.isCorrect) {
-      return 'bg-green-50 border-green-400 text-green-800'
-    }
-    if (option.id === selected && !option.isCorrect) {
-      return 'bg-red-50 border-red-400 text-red-800'
-    }
-    return 'bg-white border-gray-100 text-gray-400'
-  }
+/** 完成页要复现「学习者当时说了什么、用了几级提示」，否则错题列表只剩对方台词。 */
+interface QuestionMeta {
+  answer: string
+  hintLevel: number
+}
 
-  const isUserAsks = question.dialogueMode === 'user_asks'
+type DoneHandler = (verdict: Verdict, meta: QuestionMeta) => void
 
-  return (
-    <div className="flex flex-col h-full px-4 pt-4 pb-6">
-      {/* 题目说明 */}
-      <div className="mb-5">
-        <p className="text-xs text-gray-400 mb-1">
-          {isUserAsks ? '选择正确的提问方式' : '选择正确的回应方式'}
-        </p>
-      </div>
+/** 把反馈卡滚进滚动容器。页面不得直接调用元素的自动滚动 API（boundary-check 硬规则），
+ * 这里只对容器做 scrollTo，并按矩形差计算位置，否则反馈会停在折叠线以下。 */
+function revealInScroller(el: HTMLElement | null) {
+  if (!el) return
+  const scroller = el.closest<HTMLElement>('[data-practice-scroll]')
+  if (!scroller) return
+  const elRect = el.getBoundingClientRect()
+  const scRect = scroller.getBoundingClientRect()
+  const top = scroller.scrollTop + (elRect.top - scRect.top) - 12
+  scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+}
 
-      {/* 文本展示 - 根据对话模式显示不同内容 */}
-      {isUserAsks ? (
-        <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-5">
-          <p className="text-xs text-gray-400 mb-1">场景提示：</p>
-          <p className="text-base font-medium text-gray-900 leading-snug">{question.scenarioHint}</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-5">
-          <p className="text-xs text-gray-400 mb-1">对方说：</p>
-          <p className="text-base font-medium text-gray-900 leading-snug">
-            {/* 选择题的 triggerText 是可选的：user_asks 模式下题干在 scenarioHint 里，
-                此时这里本来就不渲染文字，包一层空文本即可 */}
-            <ClickableText text={question.triggerText ?? ''} sentence={question.triggerText} sceneName={sceneName} sceneId={sceneId} />
-          </p>
-          <p className="text-sm text-gray-400 mt-1">{question.triggerTextCn}</p>
-        </div>
-      )}
 
-      {/* 选项列表 */}
-      <div className="flex flex-col gap-3 flex-1">
-        {question.options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => handleSelect(option)}
-            disabled={hasAnswered}
-            className={`w-full text-left px-4 py-3.5 rounded-card border-2 text-sm font-medium transition-all duration-200 ${getOptionStyle(option)}`}
-          >
-            <div className="flex items-center gap-3">
-              {/* 答题后显示对错图标 */}
-              {hasAnswered && option.isCorrect && (
-                <span className="shrink-0 w-5 h-5 rounded-full bg-green-400 flex items-center justify-center">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </span>
-              )}
-              {hasAnswered && option.id === selected && !option.isCorrect && (
-                <span className="shrink-0 w-5 h-5 rounded-full bg-red-400 flex items-center justify-center">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </span>
-              )}
-              <span>{option.text}</span>
-            </div>
-          </button>
-        ))}
-      </div>
+const TYPE_LABEL = PRACTICE_TYPE_LABEL
 
-      {/* 答题后显示解析和"下一题"按钮 */}
-      <AnimatePresence>
-        {hasAnswered && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            transition={{ duration: 0.25 }}
-            className="mt-5"
-          >
-            {/* 答案解析 */}
-            {question.explanation && (
-              <div className="mb-6 p-3 rounded-card bg-blue-50 border border-blue-200">
-                <p className="text-xs text-blue-600 font-medium mb-1">答案解析</p>
-                <p className="text-sm text-gray-700 leading-relaxed">{question.explanation}</p>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={onNext}
-              className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors mt-3"
-            >
-              下一题
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
+// ============================================================
+// 音频按钮由 L2 共享件 AudioButton 渲染，播放实现只在播放层（页面不 new Audio）
+// ============================================================
+
+/**
+ * 题面音频的播放接口。
+ *
+ * 判断与播放都委托给播放层：有录音就播录音，没有录音才合成文本。页面只负责
+ * 回答「这段音频属于哪个来源」，不再持有任何播放状态机——录音坏掉时按钮显示
+ * 错误态并可重试，而不是把失败伪装成「音频准备中」。
+ */
+interface AudioControls {
+  stateOf: (audioUrl: string | null | undefined, text: string) => AudioButtonState
+  onToggle: (audioUrl: string | null | undefined, text: string) => void
 }
 
 // ============================================================
-// 子组件：填空题 FillBlankQuestion（选词填空形式）
+// 通用：对方说的话
 // ============================================================
 
-interface FillBlankQuestionProps {
-  question: Extract<PracticeQuestion, { type: 'fill_blank' }>
-  onNext: () => void
+function PartnerLine({
+  text,
+  textCn,
+  audioUrl,
+  audio,
+  sceneName,
+  sceneId,
+  reveal,
+}: {
+  text: string
+  textCn?: string
+  audioUrl?: string | null
+  audio: AudioControls
   sceneName?: string
   sceneId?: string
-}
+  reveal: boolean
+}) {
+  const audioState = audio.stateOf(audioUrl, text)
+  const isError = audioState === 'error'
 
-function FillBlankQuestion({ question, onNext, sceneName, sceneId }: FillBlankQuestionProps) {
-  // 每个空格对应一个选中的答案
-  const [selectedAnswers, setSelectedAnswers] = useState<(string | null)[]>(
-    question.blanks.map(() => null)
-  )
-  const [hasSubmitted, setHasSubmitted] = useState(false)
-  const [results, setResults] = useState<boolean[]>([])
-
-  // 检查是否有选项可用
-  const hasOptions = question.blanks.every(blank => blank.options && blank.options.length > 0)
-
-  /** 处理选项点击 */
-  const handleOptionClick = (blankIndex: number, option: string) => {
-    if (hasSubmitted) return
-    const next = [...selectedAnswers]
-    next[blankIndex] = option
-    setSelectedAnswers(next)
-  }
-
-  /** 将模板按 ___ 分割，渲染含选项按钮的句子 */
-  const renderTemplate = () => {
-    const template = question.template || ''
-    const parts = template.split('___')
-    return parts.map((part, i) => (
-      <span key={i} className="inline">
-        {/* 只对非空片段包：模板按 ___ 切开后首尾常是空串，包了只是一层无用嵌套 */}
-        <span className="text-gray-800">{part ? <ClickableText text={part} sceneName={sceneName} sceneId={sceneId} /> : null}</span>
-        {i < question.blanks.length && (
-          <span className="inline-flex items-center mx-1">
-            {/* 已选择的答案或空格占位 */}
-            {hasSubmitted ? (
-              <span className={`
-                inline-block px-2 py-0.5 rounded text-sm font-medium
-                ${results[i] ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}
-              `}>
-                {selectedAnswers[i] || '___'}
-              </span>
-            ) : (
-              <span className={`
-                inline-block px-2 py-0.5 rounded text-sm font-medium min-w-[60px] text-center
-                ${selectedAnswers[i] ? 'bg-[#EEF2FF] text-[#4F7CF0] border border-[#C7D4FA]' : 'bg-gray-100 text-gray-400 border border-gray-200'}
-              `}>
-                {selectedAnswers[i] || '___'}
-              </span>
-            )}
-            {/* 答题后显示正确答案（答错时） */}
-            {hasSubmitted && !results[i] && (
-              <span className="ml-1 text-xs text-green-600 font-medium">
-                ({question.blanks[i].answer})
-              </span>
-            )}
-          </span>
-        )}
-      </span>
-    ))
-  }
-
-  /** 渲染选项按钮 */
-  const renderOptions = (blankIndex: number) => {
-    const blank = question.blanks[blankIndex]
-    if (!blank.options) return null
-
+  /**
+   * 听力题在「还没听」时，这张卡只回答一个问题：点哪里听。
+   * 此前它是一张左对齐的卡，左上角一个小喇叭、右边一行灰字占位，
+   * 整块看起来像「内容没加载出来」。改成居中的大播放键，视线一步就能落上去。
+   */
+  if (!reveal) {
     return (
-      <div className="flex flex-wrap gap-2 mt-3">
-        {blank.options.map((option, optIndex) => {
-          const isSelected = selectedAnswers[blankIndex] === option
-          const isCorrect = option === blank.answer
+      <div className="mt-3 flex items-center gap-3 rounded-[14px] border border-[#E9EFFB] bg-[#F7F9FE] px-3 py-2.5">
+        <AudioButton
+          size="md"
+          label={isError ? '重试播放这段音频' : '播放对方说的话'}
+          state={audioState}
+          onClick={() => audio.onToggle(audioUrl, text)}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] leading-snug text-[#4A5468]">
+            {isError ? '这段录音暂时播不出来' : '点一下，听对方说了什么'}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#9AA1AF]">
+            {isError ? '可以点左边按钮重试' : '听不清可以重听，选好答案才算作答'}
+          </p>
+        </div>
+      </div>
+    )
+  }
 
-          let buttonStyle = 'bg-white border-gray-200 text-gray-700 hover:border-[#4F7CF0] hover:bg-[#F0F4FF]'
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] text-[#9AA1AF]">对方说</span>
+        <span aria-hidden className="h-px flex-1 bg-[#F0F2F7]" />
+        <AudioButton
+          variant="chip"
+          label={isError ? '重试播放这段音频' : '播放这段音频'}
+          state={audioState}
+          onClick={() => audio.onToggle(audioUrl, text)}
+        >
+          播放
+        </AudioButton>
+      </div>
+      <ClickableText
+        text={text}
+        sceneName={sceneName}
+        sceneId={sceneId}
+        className="mt-2.5 block text-[17px] font-medium leading-snug text-[#16233A]"
+      />
+      {textCn && <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#9AA1AF]">{textCn}</p>}
+      {isError && <p className="mt-2 text-[11px] text-[#D0685F]">这段录音暂时播不出来，可以点按钮重试</p>}
+    </div>
+  )
+}
 
-          if (hasSubmitted) {
-            if (isCorrect) {
-              buttonStyle = 'bg-green-50 border-green-400 text-green-700'
-            } else if (isSelected && !isCorrect) {
-              buttonStyle = 'bg-red-50 border-red-400 text-red-700'
-            } else {
-              buttonStyle = 'bg-gray-50 border-gray-200 text-gray-400'
-            }
-          } else if (isSelected) {
-            buttonStyle = 'bg-[#EEF2FF] border-[#4F7CF0] text-[#4F7CF0]'
-          }
+// ============================================================
+// 题型一：LISTENING（选项索引硬判）
+// ============================================================
 
+function ListeningView({
+  question,
+  audio,
+  sceneName,
+  sceneId,
+  onDone,
+}: {
+  question: ListeningQuestion
+  audio: AudioControls
+  sceneName?: string
+  sceneId?: string
+  onDone: DoneHandler
+}) {
+  const [selected, setSelected] = useState<string | null>(null)
+  const [reveal, setReveal] = useState(false)
+  const [feedback, setFeedback] = useState<AnswerFeedback | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [attemptNo, setAttemptNo] = useState(1)
+  const [errorMsg, setErrorMsg] = useState('')
+  const feedbackRef = useRef<HTMLDivElement | null>(null)
+
+  const audioState = audio.stateOf(question.audioUrl, question.speakerText)
+  const correctOption = question.intentOptions.find((o) => o.isCorrect || o.id === feedback?.correctOptionId)
+  const picked = question.intentOptions.find((o) => o.id === selected)
+
+  /**
+   * 答错不等于交卷。此前选项在首击后永久 disabled，误触也没有回头路；
+   * 现在「再听一遍，再选一次」重置选择并记一次新的 attempt，学习动作才完整。
+   */
+  useEffect(() => {
+    if (feedback) revealInScroller(feedbackRef.current)
+  }, [feedback])
+
+  const submit = useCallback(
+    async (optionId: string) => {
+      if (selected || submitting) return
+      setSelected(optionId)
+      setSubmitting(true)
+      setErrorMsg('')
+      try {
+        const res = await fetch('/api/practice/attempt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ questionId: question.id, rawAnswer: optionId, hintLevel: 0, attemptNo }),
+        })
+        const data: JudgeResponse = await res.json()
+        // 没判到 ≠ 判错：不能因为网络抖一下就把本题记成真实错误。
+        if (!res.ok || data.evaluated === false) {
+          setSelected(null)
+          setErrorMsg(data.message ?? '这次没有拿到判定结果，请再点一次')
+          return
+        }
+        setFeedback({
+          verdict: data.verdict ?? 'incorrect',
+          reasoning: data.reasoning ?? '',
+          missingSlots: [],
+          correctOptionId: data.correctOptionId,
+        })
+        setReveal(true)
+      } catch {
+        setSelected(null)
+        setErrorMsg('网络错误，请重试')
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [question.id, selected, submitting, attemptNo]
+  )
+
+  const skip = useCallback(async () => {
+    try {
+      await fetch('/api/practice/attempt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionId: question.id, rawAnswer: '', hintLevel: 0, attemptNo, skip: true }),
+      })
+    } catch {
+      /* 跳过失败不阻塞学习 */
+    }
+    onDone('skipped', { answer: '', hintLevel: 0 })
+  }, [question.id, attemptNo, onDone])
+
+  const retry = useCallback(() => {
+    setFeedback(null)
+    setSelected(null)
+    setErrorMsg('')
+    setAttemptNo((n) => n + 1)
+    // 再听一遍就要真的「再听」：把原文收回去，否则第二次是照着念。
+    if (audioState !== 'error') setReveal(false)
+  }, [audioState])
+
+  const next = useCallback(() => {
+    onDone(feedback?.verdict ?? 'skipped', { answer: picked?.intentCn ?? '', hintLevel: 0 })
+  }, [feedback, onDone, picked])
+
+  const correct = feedback?.verdict === 'correct'
+
+  // 单卡流：整道题装在一张白卡里，靠 1px 分隔线分段，而不是五张同样白的卡抢位置。
+  // 卡内顺序固定为「题型 → 题干 → 对方说 → 选项 → 判定」，作答区位置因此恒定。
+  return (
+    <div className="flex flex-1 flex-col px-4 pt-3 pb-0">
+      <div className="rounded-[20px] bg-white px-4 pb-1.5 pt-3.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
+        <div className="flex items-center gap-2">
+          <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
+            {TYPE_LABEL[question.type]}
+          </span>
+          <span className="ml-auto text-[11px] text-[#9AA1AF]">可以重听</span>
+        </div>
+
+        <p className="mt-2.5 text-[14.5px] leading-snug text-[#2B3446]">听对方说的话，选出这句话的目的是什么。</p>
+
+        <PartnerLine
+          text={question.speakerText}
+          textCn={question.speakerTextCn}
+          audioUrl={question.audioUrl}
+          audio={audio}
+          sceneName={sceneName}
+          sceneId={sceneId}
+          reveal={reveal}
+        />
+
+        {/* 原文只在两种情况出现：作答之后，或者录音确实坏了。否则听力题会退化成阅读题。 */}
+        {!reveal && audioState === 'error' && (
+          <button type="button" onClick={() => setReveal(true)} className="mt-2 text-[12px] text-[#B4741E] underline underline-offset-2">
+            录音不可用，先看原文再作答
+          </button>
+        )}
+
+        {/* 选项带序号：四个选项是同一道题的四个位置，序号让「我选了第几个」可被指认，
+            也让重听重选时眼睛能回到原处。选项之间用分隔线而不是四个圆角块，
+            因为它们是同一道题的四个候选，不是四张卡。 */}
+        <div className="mt-3" role="group" aria-label="选择这句话的目的">
+        {question.intentOptions.map((opt, i) => {
+          const isSelected = selected === opt.id
+          const isCorrect = feedback ? (feedback.correctOptionId ? feedback.correctOptionId === opt.id : opt.isCorrect) : false
+          const dimmed = !!feedback && !isCorrect && !isSelected
           return (
             <button
-              key={optIndex}
+              key={opt.id}
               type="button"
-              onClick={() => handleOptionClick(blankIndex, option)}
-              disabled={hasSubmitted}
-              className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-all ${buttonStyle}`}
+              disabled={!!feedback || submitting}
+              aria-pressed={isSelected}
+              onClick={() => submit(opt.id)}
+              className={
+                'flex w-full items-center gap-3 border-t border-[#F0F2F7] py-3 text-left transition-colors first:border-t-0 ' +
+                (dimmed ? 'opacity-50' : '') +
+                (isSelected && !feedback ? ' bg-[#F7FAFF]' : '')
+              }
             >
-              {option}
+              <span
+                aria-hidden
+                className={
+                  'flex h-6 w-6 flex-none items-center justify-center rounded-full text-[11.5px] font-semibold ' +
+                  (isCorrect
+                    ? 'bg-[#2E9E6B] text-white'
+                    : feedback && isSelected
+                      ? 'bg-[#D0685F] text-white'
+                      : 'bg-[#F2F4F8] text-[#8A93A4]')
+                }
+              >
+                {isCorrect ? '✓' : feedback && isSelected ? '✗' : String.fromCharCode(65 + i)}
+              </span>
+              <span
+                className={
+                  'flex-1 text-[14.5px] leading-snug ' +
+                  (isCorrect ? 'font-semibold text-[#1F6B4C]' : dimmed ? 'text-[#A8AFBC]' : 'text-[#2A3444]')
+                }
+              >
+                {opt.intentCn}
+              </span>
+              <span
+                aria-hidden
+                className={
+                  'h-4 w-4 flex-none rounded-full border-[1.5px] ' +
+                  (isCorrect
+                    ? 'border-[#2E9E6B] bg-[#2E9E6B]'
+                    : feedback && isSelected
+                      ? 'border-[#D0685F] bg-[#D0685F]'
+                      : isSelected
+                        ? 'border-[#4F7CF0] bg-[#4F7CF0]'
+                        : 'border-[#D8DEE9]')
+                }
+              />
             </button>
           )
         })}
-      </div>
-    )
-  }
-
-  const handleSubmit = () => {
-    // 检查是否所有空格都已选择
-    const hasEmpty = selectedAnswers.some(a => !a)
-    if (hasEmpty) {
-      return
-    }
-
-    // 对比答案
-    const newResults = question.blanks.map((blank, i) =>
-      selectedAnswers[i] === blank.answer
-    )
-    setResults(newResults)
-    setHasSubmitted(true)
-  }
-
-  const allSelected = selectedAnswers.every(a => a !== null)
-
-  return (
-    <div className="flex flex-col h-full px-4 pt-4 pb-6">
-      {/* 题目说明 */}
-      <p className="text-xs text-gray-400 mb-2">选词填空：选择正确的单词完成句子</p>
-
-      {/* 知识点标签 */}
-      {question.knowledgePoint && (
-        <div className="mb-3">
-          <span className="inline-block px-2.5 py-1 rounded-full bg-purple-50 text-purple-600 text-xs font-medium border border-purple-200">
-            {question.knowledgePoint}
-          </span>
         </div>
-      )}
 
-      {/* 提示 */}
-      {question.hint && (
-        <div className="mb-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200">
-          <p className="text-xs text-amber-700">💡 提示：{question.hint}</p>
-        </div>
-      )}
-
-      {/* 句子模板 */}
-      <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-4 text-base leading-loose">
-        {renderTemplate()}
-      </div>
-
-      {/* 选项区域（每个空格的选项） */}
-      {hasOptions && (
-        <div className="space-y-3 mb-4">
-          {question.blanks.map((blank, index) => (
-            <div key={index} className="bg-gray-50 rounded-lg p-3">
-              <p className="text-xs text-gray-500 mb-2">空格 {index + 1}：</p>
-              {renderOptions(index)}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 答题结果反馈 */}
-      <AnimatePresence>
-        {hasSubmitted && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`rounded-card px-4 py-3 mb-4 text-sm font-medium ${
-              results.every(Boolean)
-                ? 'bg-green-50 text-green-700 border border-green-200'
-                : 'bg-orange-50 text-orange-700 border border-orange-200'
-            }`}
-          >
-            {results.every(Boolean)
-              ? '✓ 全部正确！'
-              : `${results.filter(Boolean).length} / ${results.length} 个正确，红色部分已显示参考答案`}
-          </motion.div>
+        {errorMsg && (
+          <p role="alert" className="mt-2 text-[12px] text-[#D0685F]">
+            {errorMsg}
+          </p>
         )}
-      </AnimatePresence>
 
-      {/* 底部固定操作区 */}
-      <div className="mt-auto">
-        {!hasSubmitted ? (
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!allSelected}
-            className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
-          >
-            提交答案
+        {/* 判定长在这张卡里，不另开一张：它与这条题干是同一件事的两面，
+            分到两张卡里读者要先找「结论在哪」，再回想「结论说的是哪道题」。 */}
+        {feedback && (
+          <div ref={feedbackRef} role="status" aria-live="polite" className="mt-3 border-t border-[#F0F2F7] pt-3">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[#2E9E6B]' : 'bg-[#D0685F]')}
+              >
+                {correct ? '✓' : '✗'}
+              </span>
+              <b className={'text-[14px] font-semibold ' + (correct ? 'text-[#2E7D57]' : 'text-[#A85A52]')}>
+                {correct ? '听对了' : '这次没听对'}
+              </b>
+            </div>
+            {!correct && correctOption && (
+              <p className="mt-2 text-[13px] text-[#4A5468]">
+                <span className="text-[#9AA1AF]">正确答案：</span>
+                <b className="font-semibold text-[#16233A]">{correctOption.intentCn}</b>
+              </p>
+            )}
+            {feedback.reasoning && (
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#8A93A4]">{humanizeJudgeText(feedback.reasoning)}</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* mt-auto 把操作栏推到容器底：sticky 只在滚动时生效，内容不足一屏时
+          它会停在内容后面，看起来像悬在半空。 */}
+      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 border-t border-[#F0F2F7] bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+        {!feedback ? (
+          <button type="button" onClick={skip} className="text-[12.5px] text-[#9AA1AF]">
+            跳过这题
           </button>
+        ) : correct ? (
+          <span className="text-[12.5px] text-[#2E7D57]">已答对</span>
         ) : (
           <button
             type="button"
-            onClick={onNext}
-            className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors"
+            onClick={retry}
+            className="h-11 basis-2/5 rounded-[15px] border border-[#D5DDEB] bg-white text-[13.5px] font-semibold text-[#4A5568]"
           >
-            下一题
+            再听一遍
           </button>
         )}
+        <button
+          type="button"
+          disabled={!feedback}
+          onClick={next}
+          className={
+            'h-11 rounded-[15px] text-[14px] font-semibold transition-colors ' +
+            (feedback
+              ? 'flex-1 bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]'
+              : 'ml-auto bg-[#E7EAF1] px-5 text-[#A8AFBC]')
+          }
+        >
+          下一题
+        </button>
       </div>
     </div>
   )
 }
 
 // ============================================================
-// 子组件：问答题 SpeakingQuestion
+// 题型二/三：CONTROLLED_OUTPUT / FREE_OUTPUT（LLM judge）
 // ============================================================
 
-import { useSpeechRecognition, type BrowserCompatibility } from '@/hooks/useSpeechRecognition'
+function OpenOutputView({
+  question,
+  audio,
+  sceneName,
+  sceneId,
+  onDone,
+}: {
+  question: ControlledOutputQuestion | FreeOutputQuestion
+  audio: AudioControls
+  sceneName?: string
+  sceneId?: string
+  onDone: DoneHandler
+}) {
+  const isControlled = question.type === 'CONTROLLED_OUTPUT'
+  const scaffold = isControlled ? (question as ControlledOutputQuestion).scaffold : null
+  const hintText = isControlled ? (question as ControlledOutputQuestion).hint : ''
+  const truth = question.slotTruth ?? {}
+  const facts = roleFacts(question.requiredSlots ?? [], truth)
 
-/** Web Speech API 识别状态 */
-type SpeakingState = 'idle' | 'recording' | 'recognizing' | 'done' | 'error' | 'unsupported' | 'evaluating' | 'evaluated' | 'requesting_permission' | 'permission_denied'
-
-interface SpeakingQuestionProps {
-  question: Extract<PracticeQuestion, { type: 'speaking' }>
-  onNext: () => void
-}
-
-function SpeakingQuestion({ question, onNext }: SpeakingQuestionProps) {
-  const [state, setState] = useState<SpeakingState>('idle')
-  const [recognizedText, setRecognizedText] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [slotValues, setSlotValues] = useState<Record<string, string>>({})
+  const [hintLevel, setHintLevel] = useState(0)
+  const [attemptNo, setAttemptNo] = useState(1)
+  const [feedback, setFeedback] = useState<AnswerFeedback | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const [evaluationResult, setEvaluationResult] = useState<{
-    isCorrect: boolean
-    feedback: string
-  } | null>(null)
+  const [typing, setTyping] = useState(false)
+  const feedbackRef = useRef<HTMLDivElement | null>(null)
 
-  const isUserAsks = question.dialogueMode === 'user_asks'
-
-  const handleVoiceInput = useCallback((text: string) => {
-    if (!text.trim()) return
-    setRecognizedText(text)
-    setState('done')
-  }, [])
-
-  const handleError = useCallback((error: string) => {
-    if (error.includes('权限被拒绝') || error.includes('权限')) {
-      setState('permission_denied')
-    } else if (error.includes('不支持') || error.includes('HTTPS')) {
-      setState('unsupported')
-    } else {
-      setState('error')
-    }
-    setErrorMsg(error)
-  }, [])
-
-  const {
-    isSupported,
-    isRecording,
-    isRecognizing,
-    startRecording,
-    stopRecording,
-    browserCompatibility,
-    permissionStatus,
-    requestPermission,
-  } = useSpeechRecognition({
-    onResult: handleVoiceInput,
-    onError: handleError,
+  const { isSupported, isRecording, startRecording, stopRecording, browserCompatibility } = useSpeechRecognition({
+    onResult: (text: string) => {
+      if (!text.trim()) return
+      setAnswer((prev) => (prev ? prev + ' ' + text.trim() : text.trim()))
+      setErrorMsg('')
+    },
+    onError: (msg: string) => setErrorMsg(msg),
     lang: 'en-US',
   })
 
   useEffect(() => {
-    if (!browserCompatibility.isSupported && browserCompatibility.unsupportedReason) {
-      setState('unsupported')
-      setErrorMsg(browserCompatibility.unsupportedReason)
-    }
-  }, [browserCompatibility])
+    if (!isSupported && browserCompatibility.unsupportedReason) setTyping(true)
+  }, [isSupported, browserCompatibility])
+
+  const composed = useMemo(() => {
+    if (!scaffold) return ''
+    return scaffold.template.replace(/\{(\w+)\}/g, (_m, name: string) => slotValues[name] || '___')
+  }, [scaffold, slotValues])
+
+  const slotsReady = scaffold ? scaffold.slots.every((slot) => !!slotValues[slot.name]) : false
 
   useEffect(() => {
-    if (isRecording) {
-      setState('recording')
-    } else if (isRecognizing) {
-      setState('recognizing')
-    } else if (state === 'recording' || state === 'recognizing') {
-      setState('idle')
-    }
-  }, [isRecording, isRecognizing, state])
+    if (feedback) revealInScroller(feedbackRef.current)
+  }, [feedback])
 
-  const handleMicClick = useCallback(async () => {
-    console.log('[SpeakingQuestion] handleMicClick 被调用, state:', state, 'browserCompatibility:', browserCompatibility)
-    
-    if (state === 'recording') {
-      stopRecording()
-      return
-    }
+  /**
+   * 判定失败（evaluated:false）与网络错误都不算一次作答：前者不消耗 attempt，
+   * 后者不清空学习者已经说/写的内容。旧实现里答错就清空 answer，等于惩罚
+   * 「愿意再改一次」的人。
+   */
+  const submit = useCallback(
+    async (skip = false) => {
+      if (submitting) return
+      const rawAnswer = skip ? '' : answer.trim()
+      if (!skip && !rawAnswer) {
+        setErrorMsg('先说一句，再提交')
+        return
+      }
+      const nextAttempt = feedback ? attemptNo + 1 : attemptNo
+      setSubmitting(true)
+      setErrorMsg('')
+      try {
+        const res = await fetch('/api/practice/attempt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ questionId: question.id, rawAnswer, hintLevel, attemptNo: nextAttempt, skip }),
+        })
+        const data: JudgeResponse = await res.json()
 
-    if (state === 'done' || state === 'recognizing' || state === 'evaluating' || state === 'evaluated' || state === 'requesting_permission') {
-      console.log('[SpeakingQuestion] 当前状态不允许启动录音:', state)
-      return
-    }
+        if (!res.ok || data.evaluated === false) {
+          setErrorMsg(data.message ?? '这次没有拿到判定结果，请再提交一次')
+          return
+        }
 
-    if (!browserCompatibility.isSupported) {
-      setState('unsupported')
-      setErrorMsg(browserCompatibility.unsupportedReason || '浏览器不支持语音识别')
-      return
-    }
+        if (skip) {
+          onDone('skipped', { answer: '', hintLevel })
+          return
+        }
 
-    if (permissionStatus.state === 'denied') {
-      setState('permission_denied')
-      setErrorMsg('麦克风权限被拒绝，请在浏览器设置中允许访问麦克风')
-      return
-    }
+        if (feedback) setAttemptNo(nextAttempt)
+        setFeedback({
+          verdict: data.verdict ?? (data.completed ? 'correct' : 'incorrect'),
+          reasoning: data.reasoning ?? '',
+          missingSlots: data.missingSlots ?? [],
+        })
+      } catch {
+        setErrorMsg('网络错误，请重试')
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [answer, submitting, question.id, hintLevel, attemptNo, feedback, onDone]
+  )
 
-    setErrorMsg('')
-    setState('idle')
-    
-    try {
-      await startRecording()
-    } catch (err) {
-      console.error('[SpeakingQuestion] startRecording 异常:', err)
-      setState('idle')
-    }
-  }, [state, browserCompatibility, permissionStatus, startRecording, stopRecording])
-
-  const handleRetry = useCallback(() => {
-    setRecognizedText('')
-    setEvaluationResult(null)
-    setErrorMsg('')
-    setState('idle')
+  const handleHint = useCallback(() => {
+    setHintLevel((n) => Math.min(MAX_HINT_LEVELS, n + 1))
   }, [])
 
-  const handleSubmit = useCallback(async () => {
-    if (!recognizedText.trim()) {
-      setErrorMsg('请先录音')
-      return
-    }
+  const sample = question.acceptedResponses?.[0]
 
-    setState('evaluating')
-    setErrorMsg('')
+  const correct = feedback?.verdict === 'correct'
 
-    try {
-      const res = await fetch('/api/sub-scenes/evaluate-speaking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userAnswer: recognizedText,
-          expectedAnswer: question.expectedAnswer || question.triggerText,
-          context: {
-            triggerText: question.triggerText,
-            triggerTextCn: question.triggerTextCn,
-          },
-        }),
-      })
-
-      if (!res.ok) {
-        throw new Error('评测失败')
-      }
-
-      const result: { isCorrect: boolean; feedback: string } = await res.json()
-      setEvaluationResult(result)
-      setState('evaluated')
-    } catch (err) {
-      setErrorMsg('评测失败，请重试')
-      setState('done')
-    }
-  }, [recognizedText, question])
-
+  // 单卡流：与听力题同一套骨架——题型行、情境、对方说、句型、提示、回答、判定
+  // 依次排在一张卡里，用 1px 分隔线断段。学习者一屏读完这一题，且回答框的位置
+  // 永远在卡的下半部，不会因为情境变长就被推出屏幕。
   return (
-    <div className="flex flex-col h-full px-4 pt-4 pb-6">
-      {/* 题目说明 */}
-      <p className="text-xs text-gray-400 mb-4">
-        {isUserAsks ? '根据场景提示，用英语语音提问' : '听对方说的话，用英语语音回应'}
-      </p>
-
-      {/* 场景提示或对方说的话 */}
-      {isUserAsks ? (
-        <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-5">
-          <p className="text-xs text-gray-400 mb-1">场景提示：</p>
-          <p className="text-base font-medium text-gray-900 leading-snug">{question.scenarioHint}</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-card shadow-card border border-gray-100 p-4 mb-5">
-          <p className="text-xs text-gray-400 mb-1">对方说：</p>
-          <p className="text-base font-medium text-gray-900 leading-snug">{question.triggerText}</p>
-          <p className="text-sm text-gray-400 mt-1">{question.triggerTextCn}</p>
-        </div>
-      )}
-
-      {/* 录音区域 */}
-      <div className="flex flex-col items-center gap-4 flex-1 justify-center">
-        {state === 'unsupported' ? (
-          <div className="text-center px-4">
-            <p className="text-sm text-orange-600 mb-2">{errorMsg || '当前浏览器不支持语音识别'}</p>
-            <p className="text-xs text-gray-400">建议使用 Chrome、Edge 或 Safari 浏览器，或直接跳过此题</p>
-          </div>
-        ) : state === 'permission_denied' ? (
-          <div className="text-center px-4">
-            <p className="text-sm text-red-500 mb-2">{errorMsg || '麦克风权限被拒绝'}</p>
-            <p className="text-xs text-gray-400">前往浏览器设置 → 网站权限 → 麦克风，允许本网站访问</p>
-          </div>
-        ) : (
-          <>
-            {/* 麦克风按钮：点击开始/停止 */}
-            <button
-              type="button"
-              onClick={handleMicClick}
-              disabled={state === 'done' || state === 'recognizing' || state === 'evaluating' || state === 'evaluated' || state === 'requesting_permission'}
-              className={`
-                w-20 h-20 rounded-full flex items-center justify-center transition-all duration-200 shadow-lg
-                ${state === 'recording'
-                  ? 'bg-red-500 scale-110 shadow-red-200'
-                  : state === 'done' || state === 'recognizing' || state === 'evaluating' || state === 'evaluated' || state === 'requesting_permission'
-                  ? 'bg-gray-200 cursor-not-allowed'
-                  : 'bg-[#4F7CF0] hover:bg-[#3D6ADE] active:scale-95'
-                }
-              `}
-              aria-label={state === 'recording' ? '点击停止录音' : '点击开始说话'}
-            >
-              {state === 'recording' ? (
-                <WaveformAnimation />
-              ) : state === 'recognizing' || state === 'requesting_permission' ? (
-                <svg className="animate-spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                </svg>
+    <div className="flex flex-1 flex-col px-4 pt-3 pb-0">
+      <div className="rounded-[20px] bg-white px-4 pb-3.5 pt-3.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
+        <div className="flex items-center gap-2">
+          <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
+            {TYPE_LABEL[question.type]}
+          </span>
+          {isControlled && (
+            <div className="ml-auto flex items-center gap-2">
+              <span className="text-[11px] text-[#9AA1AF]">提示 {hintLevel}/{MAX_HINT_LEVELS}</span>
+              {hintLevel < MAX_HINT_LEVELS ? (
+                <button type="button" onClick={handleHint} className="text-[11.5px] font-medium text-[#4F7CF0]">
+                  要一点提示
+                </button>
               ) : (
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" y1="19" x2="12" y2="23" />
-                  <line x1="8" y1="23" x2="16" y2="23" />
-                </svg>
+                <span className="text-[11px] text-[#C3CAD6]">已用完</span>
               )}
-            </button>
+            </div>
+          )}
+        </div>
 
-            {/* 状态提示文字 */}
-            <p className="text-sm text-gray-500">
-              {state === 'idle' && '点击麦克风开始说话'}
-              {state === 'recording' && '录音中，再次点击停止...'}
-              {state === 'recognizing' && '识别中...'}
-              {state === 'requesting_permission' && '正在请求麦克风权限...'}
-              {state === 'done' && '识别完成，请确认后提交'}
-              {state === 'evaluating' && '评测中...'}
-              {state === 'evaluated' && '评测完成'}
-              {state === 'error' && errorMsg}
-            </p>
-          </>
+        {/* 情境先于要求：学习者得先知道「我有什么信息」，否则练习退化成猜剧本——
+            语法正确也可能因为猜错事实被判错。 */}
+        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-[#4A5468]">
+          {question.situation}
+          {question.intent && <span className="text-[#8A93A4]">（对方想确认：{question.intent}）</span>}
+        </p>
+        {facts.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[#9AA1AF]">你要说清楚</span>
+            {facts.map((fact) => (
+              <span key={fact.slot} className="inline-flex items-baseline gap-1 rounded-full bg-[#F2F6FF] px-2 py-0.5">
+                <span className="text-[10.5px] text-[#8A93A4]">{fact.label}</span>
+                <b className="text-[12px] font-semibold text-[#3B62D9]">{fact.value}</b>
+              </span>
+            ))}
+          </div>
         )}
 
-        {/* 识别结果展示 */}
-        <AnimatePresence>
-          {recognizedText && state !== 'evaluated' && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="w-full bg-[#F0F4FF] rounded-card border border-[#C7D4FA] px-4 py-3"
-            >
-              <p className="text-xs text-[#4F7CF0] mb-1">你说的：</p>
-              <p className="text-sm text-gray-800 font-medium">{recognizedText}</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      <PartnerLine
+        text={question.speakerText}
+        textCn={question.speakerTextCn}
+        audioUrl={question.audioUrl ?? null}
+        audio={audio}
+        sceneName={sceneName}
+        sceneId={sceneId}
+        reveal
+      />
 
-        {/* 评测结果展示 */}
-        <AnimatePresence>
-          {evaluationResult && state === 'evaluated' && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`w-full rounded-card border px-4 py-3 ${
-                evaluationResult.isCorrect
-                  ? 'bg-green-50 border-green-200'
-                  : 'bg-orange-50 border-orange-200'
-              }`}
-            >
-              <div className="flex items-start gap-2 mb-2">
-                {evaluationResult.isCorrect ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 mt-0.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F97316" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 mt-0.5">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                )}
-                <div className="flex-1">
-                  <p className={`text-sm font-semibold mb-1 ${
-                    evaluationResult.isCorrect ? 'text-green-700' : 'text-orange-700'
-                  }`}>
-                    {evaluationResult.isCorrect ? '回答正确！' : '可以改进'}
+      {/* 句型支架：空槽用虚线占位而不是「___」。占位符是给程序看的记号，
+          学习者看到的是「这里还缺一个词」，虚线块比下划线更能表达这个意思。 */}
+      {scaffold && (
+        <div className="mt-3 border-t border-[#F0F2F7] pt-3">
+          <p className="text-[11px] text-[#9AA1AF]">照着这个句型说</p>
+          <p className="mt-1.5 text-[15.5px] leading-[1.75] text-[#16233A]">
+            {composed.split(/(___)/).map((part, i) =>
+              part === '___' ? (
+                <span key={i} className="mx-0.5 inline-block min-w-[58px] rounded-md border border-dashed border-[#C3D0EE] bg-[#F7F9FE] px-2 text-center align-baseline text-[13px] text-[#9AA1AF]">
+                  待填
+                </span>
+              ) : (
+                <span key={i}>{part}</span>
+              )
+            )}
+          </p>
+          <div className="mt-3 space-y-2.5 border-t border-[#F0F2F7] pt-3">
+            {scaffold.slots.map((slot) => {
+              const options = legalCandidates(slot.name, slot.candidates, truth)
+              const picked = slotValues[slot.name]
+              return (
+                <div key={slot.name}>
+                  <p className="text-[11px] text-[#9AA1AF]">
+                    {slotLabel(slot.name)}
+                    {!picked && <span className="ml-1 text-[#C3CAD6]">· 还没选</span>}
                   </p>
-                  <p className="text-xs text-gray-600 mb-2">你说的：{recognizedText}</p>
-                  <p className="text-xs text-gray-600 leading-relaxed">{evaluationResult.feedback}</p>
-                </div>
-              </div>
-              
-              {/* 参考答案 */}
-              {question.expectedAnswers && question.expectedAnswers.length > 0 && (
-                <div className="mt-3 pt-3 border-t border-gray-200">
-                  <p className="text-xs text-gray-500 font-medium mb-1.5">参考答案：</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {question.expectedAnswers.map((ans, i) => (
-                      <span key={i} className="inline-block px-2 py-1 bg-white rounded text-xs text-gray-700 border border-gray-200">
-                        {ans}
-                      </span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {options.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setSlotValues((prev) => ({ ...prev, [slot.name]: c }))}
+                        aria-pressed={picked === c}
+                        className={
+                          'h-8 rounded-full px-3 text-[12.5px] transition-colors ' +
+                          (picked === c
+                            ? 'bg-[#4F7CF0] font-semibold text-white'
+                            : 'bg-[#F4F6FB] text-[#4A5468] active:bg-[#E9EEFA]')
+                        }
+                      >
+                        {c}
+                      </button>
                     ))}
                   </div>
                 </div>
-              )}
-              
-              {/* 评分标准 */}
-              {question.evaluationCriteria && question.evaluationCriteria.length > 0 && (
-                <div className="mt-3 pt-3 border-t border-gray-200">
-                  <p className="text-xs text-gray-500 font-medium mb-1.5">评分标准：</p>
-                  <ul className="text-xs text-gray-600 space-y-1">
-                    {question.evaluationCriteria.map((criteria, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
-                        <span className="text-gray-400">•</span>
-                        <span>{criteria}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </motion.div>
+              )
+            })}
+          </div>
+          {slotsReady && (
+            <button
+              type="button"
+              onClick={() => setAnswer(composed.replace(/\s+/g, ' ').trim())}
+              className="mt-3 h-9 w-full rounded-[12px] bg-[#EEF3FF] text-[12.5px] font-semibold text-[#3B62D9] transition-colors active:bg-[#E3EBFF]"
+            >
+              用这句话填进回答框
+            </button>
           )}
-        </AnimatePresence>
+        </div>
+      )}
+
+      {/* 提示是「要不要帮忙」的开关，不该和回答输入框抢同一块视觉重量。
+          提示内容用左竖线标记，像批注，不像正文。 */}
+      {isControlled && hintLevel >= 1 && (
+        <div className="mt-3 border-t border-[#F0F2F7] pt-3">
+          {hintLevel >= 1 && hintText && (
+            <div className="mt-2 rounded-r-[10px] border-l-2 border-[#F0C98A] bg-[#FFFBF3] px-3 py-2.5">
+              <p className="text-[12px] leading-relaxed text-[#8A6A2E]">{hintText}</p>
+            </div>
+          )}
+          {hintLevel >= 2 && sample && (
+            <div className="mt-2 rounded-r-[10px] border-l-2 border-[#C3D0EE] bg-[#F7F9FE] px-3 py-2.5">
+              <p className="text-[12px] leading-relaxed text-[#4A5468]">
+                <span className="text-[#9AA1AF]">可以这么说 </span>
+                {sample}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 回答区：语音与打字是同一个输入的两种入口，不是两个功能。
+          入口切换做成右上角一个小开关，输入本身占满整行宽度。 */}
+      <div className="mt-3 border-t border-[#F0F2F7] pt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[11.5px] text-[#9AA1AF]">
+            你的回答{attemptNo > 1 ? ` · 第 ${attemptNo} 次` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setTyping((v) => !v)}
+            className="text-[11.5px] text-[#4F7CF0]"
+          >
+            {typing ? '改用语音' : '改用打字'}
+          </button>
+        </div>
+
+        {typing ? (
+          <textarea
+            value={answer}
+            onChange={(e) => {
+              setAnswer(e.target.value)
+              if (errorMsg) setErrorMsg('')
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                void submit(false)
+              }
+            }}
+            rows={3}
+            placeholder="用英语写下你的回答"
+            className="w-full rounded-[16px] border border-[#E7EBF3] bg-white px-3.5 py-3 text-[14px] leading-relaxed text-[#16233A] placeholder:text-[#C3CAD6] focus:border-[#4F7CF0] focus:outline-none"
+          />
+        ) : (
+          <div className="rounded-[16px] border border-[#E9EFFB] bg-[#F7F9FE] px-3.5 py-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-label={isRecording ? '停止录音' : '开始录音'}
+                onClick={() => (isRecording ? stopRecording() : startRecording())}
+                disabled={submitting}
+                className={
+                  'flex h-12 w-12 flex-none items-center justify-center rounded-full transition-all disabled:opacity-50 ' +
+                  (isRecording
+                    ? 'bg-[#D0685F] text-white shadow-[0_0_0_6px_rgba(208,104,95,.12)]'
+                    : 'bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.7)]')
+                }
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" y1="19" x2="12" y2="23" />
+                </svg>
+              </button>
+              <p className="text-[12px] leading-relaxed text-[#4A5468]">
+                {isRecording ? '正在录音，说完点一下停止' : '点一下，说出你的回答'}
+              </p>
+            </div>
+            {/* 识别结果要留在屏幕上：学习者得能看见「系统听到了什么」，
+                否则说不清是没说对还是没被听清。 */}
+            {answer && (
+              <p className="mt-3 rounded-[12px] bg-[#F7F9FE] px-3 py-2.5 text-[14px] leading-relaxed text-[#16233A]">
+                {answer}
+              </p>
+            )}
+          </div>
+        )}
+
+        {errorMsg && (
+          <p role="alert" className="mt-2 text-[12px] text-[#D0685F]">
+            {errorMsg}
+          </p>
+        )}
       </div>
 
-      {/* 底部操作区 */}
-      <div className="mt-auto flex flex-col gap-2">
-        {/* 识别完成后：显示重新录制和提交按钮 */}
-        {state === 'done' && (
-          <>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={!recognizedText.trim()}
-              className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+      {feedback && (
+        <div
+          ref={feedbackRef}
+          role="status"
+          aria-live="polite"
+          className="mt-3 border-t border-[#F0F2F7] pt-3"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[#2E9E6B]' : 'bg-[#D0685F]')}
             >
-              提交答案
-            </button>
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="w-full py-2.5 rounded-card bg-gray-100 text-gray-600 text-sm hover:bg-gray-200 transition-colors"
-            >
-              重新录制
-            </button>
-          </>
-        )}
+              {correct ? '✓' : '✗'}
+            </span>
+            <b className={'text-[14px] font-semibold ' + (correct ? 'text-[#2E7D57]' : 'text-[#A85A52]')}>
+              {correct ? '信息传达到位' : '还差一点'}
+            </b>
+          </div>
+          {/* 缺什么用标签列出来，而不是一句话里顿号连缀：
+              学习者要的是「哪几项还没说」，不是一句通顺的抱怨。 */}
+          {feedback.missingSlots.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>
+              {feedback.missingSlots.map((s) => (
+                <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
+                  {slotLabel(s)}
+                </span>
+              ))}
+            </div>
+          )}
+          {feedback.reasoning && (
+            <p className="mt-2 text-[12.5px] leading-relaxed text-[#8A93A4]">{humanizeJudgeText(feedback.reasoning)}</p>
+          )}
+          {!correct && sample && (
+            <div className="mt-2.5 rounded-r-[10px] border-l-2 border-[#C3D0EE] bg-[#F7F9FE] px-3 py-2">
+              <p className="text-[12px] leading-relaxed text-[#4A5468]">
+                <span className="text-[#9AA1AF]">可以这么说 </span>
+                {sample}
+              </p>
+            </div>
+          )}
+          {!correct && <p className="mt-2 text-[11px] text-[#A8AFBC]">改一句再提交就行，不用从头说。</p>}
+        </div>
+      )}
+      </div>
 
-        {/* 评测中：显示加载状态 */}
-        {state === 'evaluating' && (
+      {/* 操作栏与听力题同一套：次要动作靠左、主按钮撑满剩余宽度。
+          答错时「先跳过」降为文字——它是退路，不该和「提交修改」一样大。 */}
+      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 border-t border-[#F0F2F7] bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+        {!feedback ? (
+          <button type="button" onClick={() => submit(true)} className="text-[12.5px] text-[#9AA1AF]">
+            跳过这题
+          </button>
+        ) : correct ? (
+          <span className="text-[12.5px] text-[#2E7D57]">已达成这一题的目标</span>
+        ) : (
           <button
             type="button"
-            disabled
-            className="w-full py-3.5 rounded-card bg-gray-300 text-white text-sm font-semibold cursor-not-allowed flex items-center justify-center gap-2"
+            onClick={() => onDone(feedback.verdict, { answer: answer.trim(), hintLevel })}
+            className="text-[12.5px] text-[#9AA1AF] underline underline-offset-2"
           >
-            <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-            </svg>
-            评测中...
+            先跳过
           </button>
         )}
-
-        {/* 评测完成后：显示下一题按钮 */}
-        {state === 'evaluated' && (
+        {correct ? (
           <button
             type="button"
-            onClick={onNext}
-            className="w-full py-3.5 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors mt-4"
+            onClick={() => onDone('correct', { answer: answer.trim(), hintLevel })}
+            className="h-11 flex-1 rounded-[15px] bg-[#4F7CF0] text-[14px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]"
           >
             下一题
           </button>
-        )}
-
-        {/* 错误或不支持时：显示跳过按钮 */}
-        {(state === 'error' || state === 'unsupported' || state === 'permission_denied') && (
+        ) : (
           <button
             type="button"
-            onClick={onNext}
-            className="w-full py-2.5 rounded-card bg-gray-100 text-gray-500 text-sm hover:bg-gray-200 transition-colors mt-4"
+            onClick={() => submit(false)}
+            disabled={submitting || !answer.trim()}
+            className={
+              'h-11 rounded-[15px] text-[14px] font-semibold transition-colors ' +
+              (submitting || !answer.trim()
+                ? 'ml-auto bg-[#E7EAF1] px-5 text-[#A8AFBC]'
+                : 'flex-1 bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]')
+            }
           >
-            跳过此题
+            {submitting ? '判定中…' : feedback ? '提交修改' : '提交回答'}
           </button>
         )}
       </div>
@@ -776,60 +852,153 @@ function SpeakingQuestion({ question, onNext }: SpeakingQuestionProps) {
 }
 
 // ============================================================
-// 主组件：PracticeStage
+// 主组件
 // ============================================================
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId }: PracticeStageProps) {
-  const [questions, setQuestions] = useState<PracticeQuestion[]>([])
+/**
+ * 错题列表不该只放对方的台词：学习者要看到「我当时说了什么、差在哪里、可以怎么说」，
+ * 否则复盘页只是把题目再列一遍。听力题没有自由文本，就给正确目的。
+ */
+function questionAnswerHint(q: PracticeQuestion): { label: string; value: string } | null {
+  if ('intentOptions' in q) {
+    const correct = q.intentOptions.find((o) => o.isCorrect)
+    return correct ? { label: '正确目的', value: correct.intentCn } : null
+  }
+  const sample = 'acceptedResponses' in q ? q.acceptedResponses?.[0] : ''
+  return sample ? { label: '可以这样说', value: sample } : null
+}
+
+/**
+ * 结果页每道题的标题：只有题型不够用——四道题里有三道都叫「句型练习」，
+ * 学习者认不出是哪一道。补上这道题的必答信息就有了区分度（用餐人数 / 座位偏好）。
+ */
+function questionTitle(q: PracticeQuestion): string {
+  const slots = 'requiredSlots' in q ? (q.requiredSlots ?? []) : []
+  return slots.length ? `${TYPE_LABEL[q.type]} · ${slots.map(slotLabel).join(' / ')}` : TYPE_LABEL[q.type]
+}
+
+/** 通过的题只留一句「我当时说了什么」：结果页的注意力应该全部给没通过的那几题。 */
+function passedSummary(q: PracticeQuestion, answer: string | undefined): string {
+  const said = answer?.trim() ?? ''
+  if ('intentOptions' in q) return said ? `听出「${said}」` : ''
+  return said
+}
+
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [] }: PracticeStageProps) {
+  const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
+  const [queue, setQueue] = useState<PracticeQuestion[]>([])
+  const [index, setIndex] = useState(0)
+  const [results, setResults] = useState<Record<string, Verdict>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  // 当前题目索引（0-based）
-  const [currentIndex, setCurrentIndex] = useState(0)
-  // 是否已完成所有题目
-  const [isCompleted, setIsCompleted] = useState(false)
+  const [finished, setFinished] = useState(false)
+  const [answers, setAnswers] = useState<Record<string, QuestionMeta>>({})
+  const [showSkipPrompt, setShowSkipPrompt] = useState(false)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  // 获取练习题
+  // 题面音频：全局播放层，有录音播录音、没有录音合成文本
+  const playback = useAudioPlayback()
+
   useEffect(() => {
-    const fetchQuestions = async () => {
+    let cancelled = false
+    const load = async () => {
       try {
         setIsLoading(true)
-        setError(null)
         const res = await fetch(`/api/sub-scenes/${subSceneId}/practice`)
-        if (!res.ok) {
-          setError('加载练习题失败，请重试')
-          return
-        }
+        if (!res.ok) throw new Error('load failed')
         const data: { questions: PracticeQuestion[] } = await res.json()
-        setQuestions(data.questions)
+        if (cancelled) return
+        setAllQuestions(data.questions)
+        setQueue(data.questions)
       } catch {
-        setError('网络错误，请检查连接后重试')
+        if (!cancelled) setError('加载练习题失败，请重试')
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
-    fetchQuestions()
+    load()
+    return () => {
+      cancelled = true
+    }
   }, [subSceneId])
 
-  /** 切换到下一题，最后一题完成后标记完成 */
-  const handleNext = useCallback(() => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex((prev) => prev + 1)
-    } else {
-      setIsCompleted(true)
-    }
-  }, [currentIndex, questions.length])
+  const audio: AudioControls = useMemo(
+    () => ({
+      stateOf: (audioUrl, text) => playback.stateOf(sceneAudioSource(audioUrl, text)),
+      onToggle: (audioUrl, text) => playback.toggle(sceneAudioSource(audioUrl, text)),
+    }),
+    [playback]
+  )
 
-  // ---- 加载状态 ----
+  const handleDone = useCallback(
+    (verdict: Verdict, meta: QuestionMeta) => {
+      const current = queue[index]
+      if (!current) return
+      setResults((prev) => ({ ...prev, [current.id]: verdict }))
+      if (meta.answer.trim()) setAnswers((prev) => ({ ...prev, [current.id]: meta }))
+      if (index < queue.length - 1) {
+        setIndex((i) => i + 1)
+        // 切题必须回顶：上一题若停在中段，下一题会从半截开始，等于先看答案。
+        scrollRef.current?.scrollTo({ top: 0 })
+      } else {
+        setFinished(true)
+      }
+    },
+    [queue, index]
+  )
+
+  /**
+   * 通过率的分母是本子场景的**总题数**，不是本次答了几题。
+   *
+   * 用"已答"当分母时，点一次「补练没通过的题」就会把补练前答对的题从 results 里删掉，
+   * 于是 answered 从 4 掉到 2，同一份数据在练习页显示 2/2（100%）、在复盘页显示 2/4（50%），
+   * 闸门也跟着误开。口径统一由 derivePracticeScore 给出，这里只负责喂数。
+   */
+  const score = useMemo(() => {
+    const verdicts = allQuestions.map((q) => results[q.id]).filter(Boolean)
+    return derivePracticeScore({
+      total: allQuestions.length,
+      attempted: verdicts.length,
+      passed: verdicts.filter((v) => v === 'correct').length,
+    })
+  }, [allQuestions, results])
+  const passed = score.passed
+  const failedQuestions = useMemo(
+    () => allQuestions.filter((q) => results[q.id] && results[q.id] !== 'correct'),
+    [allQuestions, results]
+  )
+  const passedQuestions = useMemo(
+    () => allQuestions.filter((q) => results[q.id] === 'correct'),
+    [allQuestions, results]
+  )
+
+  const redoFailed = useCallback(() => {
+    if (!failedQuestions.length) return
+    setResults((prev) => {
+      const next = { ...prev }
+      failedQuestions.forEach((q) => delete next[q.id])
+      return next
+    })
+    setAnswers((prev) => {
+      const next = { ...prev }
+      failedQuestions.forEach((q) => delete next[q.id])
+      return next
+    })
+    setQueue(failedQuestions)
+    setIndex(0)
+    setFinished(false)
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [failedQuestions])
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 px-6">
         <div className="w-10 h-10 border-2 border-[#4F7CF0] border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-sm text-gray-400">加载练习题中...</p>
+        <p className="text-sm text-gray-400">加载练习题中…</p>
       </div>
     )
   }
 
-  // ---- 错误状态 ----
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
@@ -845,133 +1014,259 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     )
   }
 
-  // ---- 无题目状态 ----
-  if (questions.length === 0) {
+  if (allQuestions.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
-        <p className="text-sm text-gray-400 mb-6">暂无练习题，可直接进入AI对话</p>
+        <p className="text-sm text-gray-400 mb-6">这个子场景还没有练习题，可以直接进入 AI 对话</p>
         <button
           type="button"
           onClick={onProceed}
-          className="px-6 py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors"
+          className="px-6 py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md"
         >
-          开始AI对话
+          开始 AI 对话
         </button>
       </div>
     )
   }
 
-  const currentQuestion = questions[currentIndex]
-  const total = questions.length
+  const current = queue[index]
+  const currentHints = current
+    ? findVocabularyHints(
+        [
+          current.speakerText,
+          'situation' in current ? current.situation : null,
+          'scaffold' in current ? (current as ControlledOutputQuestion).scaffold?.template : null,
+        ],
+        vocabulary
+      )
+    : []
 
   return (
-    <div className="flex flex-col min-h-full">
-      {/* 顶部进度条 */}
-      <div className="px-4 pt-4 pb-3 bg-white border-b border-gray-100">
-        {/* 进度文字 */}
-        <div className="flex justify-between items-center mb-2">
-          <span className="text-xs text-gray-500 font-medium">
-            第 {currentIndex + 1} 题 / 共 {total} 题
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-400">
-              {currentQuestion.type === 'choice' ? '选择题' : currentQuestion.type === 'fill_blank' ? '填空题' : '问答题'}
-            </span>
-            {/* 跳过练习按钮 */}
-            <button
-              type="button"
-              onClick={onProceed}
-              className="text-xs text-[#4F7CF0] hover:text-[#3D6ADE] font-medium transition-colors"
-            >
-              跳过练习
-            </button>
+    // min-h-0 必须有：flex 子项默认 min-height:auto，内容一长就撑开容器，
+    // 下面的 overflow-y-auto 永远不会真的滚动，长题面直接被裁掉。
+    <div className="flex flex-col h-full min-h-0">
+      {/* 顶部进度。完成态换成结果页自己的标题栏：题号、进度条、「跳过练习」
+          都是答题过程中的控件，摆在结果页上既没用又抢注意力。 */}
+      {/* 完成态不画页头：外层 HeaderBar 已经写着「场景 1/5 · 入座问候」，
+          再叠一行同样的字只是重复。结果卡自己带结论。 */}
+      {finished ? null : (
+      <div className="border-b border-[#EDF0F6] bg-white px-4 pb-2.5 pt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="flex items-baseline gap-1.5">
+            <b className="text-[15px] font-semibold tabular-nums text-[#16233A]">
+              {Math.min(index + 1, queue.length)}
+            </b>
+            <span className="text-[11.5px] text-[#9AA1AF]">/ {queue.length} 题</span>
+            {current && <span className="ml-1 text-[11.5px] text-[#8A93A4]">· {TYPE_LABEL[current.type]}</span>}
           </div>
+          <button
+            type="button"
+            onClick={() => setShowSkipPrompt((v) => !v)}
+            className="text-[11.5px] text-[#9AA1AF]"
+          >
+            跳过练习
+          </button>
         </div>
-        {/* 进度条 */}
-        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-          <motion.div
-            className="h-full bg-[#4F7CF0] rounded-full"
-            initial={false}
-            animate={{ width: `${((currentIndex + (isCompleted ? 1 : 0)) / total) * 100}%` }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
-          />
+        <div className="flex gap-1" role="progressbar" aria-valuemin={1} aria-valuemax={queue.length} aria-valuenow={Math.min(index + 1, queue.length)} aria-label="练习进度">
+          {queue.map((q, i) => (
+            <span key={q.id} className={'h-[3px] flex-1 rounded-full ' + (i <= index ? 'bg-[#4F7CF0]' : 'bg-[#E4E9F2]')} />
+          ))}
         </div>
-      </div>
-
-      {/* 题目内容区域（每题一屏，AnimatePresence 切换动画） */}
-      <div className="flex-1 overflow-y-auto">
-        <AnimatePresence mode="wait">
-          {isCompleted ? (
-            /* 完成所有题目后的完成页 */
-            <motion.div
-              key="completed"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.3 }}
-              className="flex flex-col items-center justify-center py-16 px-6 text-center"
-            >
-              {/* 完成图标 */}
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 200, damping: 15, delay: 0.1 }}
-                className="w-20 h-20 rounded-full bg-green-50 flex items-center justify-center mb-5"
-              >
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </motion.div>
-
-              <h2 className="text-xl font-bold text-gray-900 mb-2">练习完成！</h2>
-              <p className="text-sm text-gray-400 mb-8 max-w-[240px] leading-relaxed">
-                已完成全部 {total} 道练习题，准备好进入AI对话了吗？
-              </p>
-
-              {/* 开始AI对话按钮 */}
-              <button
-                type="button"
-                onClick={onProceed}
-                className="w-full max-w-[280px] py-4 rounded-card bg-[#4F7CF0] text-white text-base font-semibold shadow-lg hover:bg-[#3D6ADE] active:scale-[0.98] transition-all"
-              >
-                开始AI对话
+        {/* 听力题不标「本题会用到」：它考的是听懂，提前给关键词等于给答案。
+            产出题才是词汇支架该出现的地方。 */}
+        {!finished && current?.type !== 'LISTENING' && currentHints.length > 0 && (
+          <p className="text-[11px] text-gray-500 mt-2 truncate">
+            本题会用到：{currentHints.map((h) => h.word).join(' · ')}
+          </p>
+        )}
+        {/* 音频错误改为按题内联（PartnerLine 下方），这里不再显示全局 error——
+            否则上一题失败后，后面每一题首屏都会带着一句「这段录音暂不可用」。 */}
+        {showSkipPrompt && (
+          <div className="mt-2 p-3 rounded-card bg-amber-50 text-xs text-amber-700 leading-relaxed">
+            <p>
+              跳过后直接进入 AI 对话，本次没答对的题不会被记成通过；完成页仍按真实答对率显示（{score.passed}/{score.total}）。
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <button type="button" onClick={() => setShowSkipPrompt(false)} className="px-3 py-1.5 rounded-full bg-white border border-amber-200">
+                继续练习
               </button>
+              <button type="button" onClick={onProceed} className="px-3 py-1.5 rounded-full bg-amber-500 text-white">
+                确定跳过
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      )}
+
+      <div ref={scrollRef} data-practice-scroll className="flex-1 min-h-0 overflow-y-auto">
+        <AnimatePresence mode="wait">
+          {finished ? (
+            <motion.div key="finished" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="px-4 pt-3 pb-0">
+              <section className="bg-white rounded-card px-5 pt-5 pb-2.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-12px_rgba(23,32,51,.14)]">
+                {/* 分数是这一页的结论，所以它占最大字号；门槛刻度直接画在进度条上，
+                    这样「过没过、差多少」不用读两遍文字。 */}
+                <div className="flex items-end gap-3">
+                  <div className="text-[52px] leading-[0.9] font-bold tracking-[-0.03em] tabular-nums text-[#16233A]">
+                    {score.passPercent}
+                    <span className="text-xl font-semibold text-[#8A93A4] ml-0.5">%</span>
+                  </div>
+                  <div className="ml-auto text-right text-xs text-[#8A93A4] leading-relaxed pb-1">
+                    <b className="block text-sm text-[#3B4557] font-semibold">
+                      {passed} / {score.total} 题
+                    </b>
+                    本次答对
+                  </div>
+                </div>
+                <div className="relative mt-5 mb-1.5 pt-5">
+                  {/* 刻度画在进度条之上：否则答对率过线后，填充条会把刻度线整根盖住，
+                      只剩一个悬空的「70% 可进对话」，读者反而看不出线在哪。 */}
+                  <div
+                    aria-hidden
+                    className={`pointer-events-none absolute top-[17px] bottom-[-3px] z-10 w-px ${
+                      score.passPercent >= Math.round(MIN_PASS_RATE * 100) ? 'bg-white/75' : 'bg-[#C9D2E4]'
+                    }`}
+                    style={{ left: `${Math.round(MIN_PASS_RATE * 100)}%` }}
+                  >
+                    <span className="absolute -top-[17px] left-1/2 -translate-x-1/2 text-[10px] text-[#9AA1AF] whitespace-nowrap">
+                      {Math.round(MIN_PASS_RATE * 100)}% 可进对话
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#EDF0F6] overflow-hidden">
+                    <motion.div
+                      className="h-full rounded-full bg-gradient-to-r from-[#6C8CF5] to-[#4269E8]"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${score.passPercent}%` }}
+                      transition={{ duration: 0.6, ease: 'easeOut' }}
+                    />
+                  </div>
+                </div>
+                {/* 未达门槛不再给绿勾：0% 也「练习完成」是自相矛盾的反馈。 */}
+                <p className="mt-4 text-[13px] text-[#4A5468] leading-relaxed">
+                  {score.gateOpen ? (
+                    <>
+                      已经过线，<b className="text-[#2E7D57]">可以开始对话</b>
+                      {score.remaining > 0 ? `；剩下 ${score.remaining} 题随时可以补。` : '。'}
+                    </>
+                  ) : (
+                    <>
+                      还差 <b className="text-[#B4741E]">{score.remaining} 题</b>到{' '}
+                      {Math.round(MIN_PASS_RATE * 100)}%。先把下面这几句说出来，再进对话。
+                    </>
+                  )}
+                </p>
+                <div className="h-px bg-[#F0F2F7] -mx-5 mt-[18px]" />
+
+                {failedQuestions.length > 0 && (
+                  <>
+                    <p className="pt-3.5 pb-0.5 text-[11.5px] text-[#9AA1AF]">还没通过 · {failedQuestions.length} 题</p>
+                    <ul>
+                      {failedQuestions.map((q) => {
+                        const hint = questionAnswerHint(q)
+                        return (
+                          <li key={q.id} className="flex gap-2.5 py-3 border-b border-[#F4F6FA] last:border-b-0">
+                            <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[#E8B04B] mt-[7px]" />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[11.5px] text-[#8A93A4] leading-relaxed">{questionTitle(q)}</p>
+                              <p className="mt-1 text-[13px] leading-relaxed text-[#2B3446]">{q.speakerText}</p>
+                              <div className="mt-2.5 rounded-xl bg-[#FBFCFE] border border-[#EFF2F8] px-3 py-2.5">
+                                <p className="text-[10.5px] text-[#A6ADBA]">你的回答</p>
+                                <p className="mt-0.5 text-xs leading-relaxed text-[#B4BAC6]">
+                                  {answers[q.id]?.answer?.trim() || '（跳过了这一题）'}
+                                </p>
+                                {hint && (
+                                  <>
+                                    <p className="mt-2.5 pt-2.5 border-t border-[#F1F4F9] text-[10.5px] text-[#A6ADBA]">
+                                      {hint.label}
+                                    </p>
+                                    <p className="mt-0.5 text-xs leading-relaxed text-[#1D6B4A] font-medium">{hint.value}</p>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </>
+                )}
+
+                {passedQuestions.length > 0 && (
+                  <>
+                    <p className="pt-4 pb-0.5 text-[11.5px] text-[#9AA1AF]">通过 · {passedQuestions.length} 题</p>
+                    <ul>
+                      {passedQuestions.map((q) => (
+                        <li key={q.id} className="flex gap-2.5 py-2.5 border-b border-[#F4F6FA] last:border-b-0">
+                          <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[#10B981] mt-2" />
+                          <div className="min-w-0">
+                            <p className="text-[12.5px] font-medium text-[#4A5468]">{questionTitle(q)}</p>
+                            {passedSummary(q, answers[q.id]?.answer) && (
+                              <p className="mt-0.5 text-[11.5px] text-[#A0A7B6]">{passedSummary(q, answers[q.id]?.answer)}</p>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+              {/* 结果页的出口是滚动容器外的固定底栏，这里留出它的高度，
+                  否则最后一道错题的「可以这样说」永远被压在栏下。 */}
+              <div aria-hidden className="h-4" />
             </motion.div>
-          ) : (
-            /* 当前题目 */
-            <motion.div
-              key={`question-${currentIndex}`}
-              initial={{ opacity: 0, x: 40 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -40 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-            >
-              {currentQuestion.type === 'choice' && (
-                <ChoiceQuestion
-                  question={currentQuestion}
-                  onNext={handleNext}
+          ) : current ? (
+            <motion.div key={current.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.22 }} className="flex min-h-full flex-col">
+              {current.type === 'LISTENING' ? (
+                <ListeningView
+                  question={current}
+                  audio={audio}
                   sceneName={sceneName}
                   sceneId={sceneId}
+                  onDone={handleDone}
                 />
-              )}
-              {currentQuestion.type === 'fill_blank' && (
-                <FillBlankQuestion
-                  question={currentQuestion}
-                  onNext={handleNext}
+              ) : (
+                <OpenOutputView
+                  question={current as ControlledOutputQuestion | FreeOutputQuestion}
+                  audio={audio}
                   sceneName={sceneName}
                   sceneId={sceneId}
-                />
-              )}
-              {currentQuestion.type === 'speaking' && (
-                <SpeakingQuestion
-                  question={currentQuestion}
-                  onNext={handleNext}
+                  onDone={handleDone}
                 />
               )}
             </motion.div>
-          )}
+          ) : null}
         </AnimatePresence>
       </div>
+
+      {/* 结果页的两个出口并排：补练是「左退一步」，进对话是「右进一步」，
+          一行就能表达这个取舍；叠成上下两个满宽按钮反而像两道同样重要的门。
+          未达门槛时「开始 AI 对话」置灰但仍在原位——把按钮藏起来，
+          学习者就不知道进度条的意义在哪里。 */}
+      {finished && (
+        <div className="flex-none flex items-center gap-2.5 px-4 pb-3 pt-2">
+          {failedQuestions.length > 0 && (
+            <button
+              type="button"
+              onClick={redoFailed}
+              className="basis-2/5 h-12 rounded-[15px] bg-white border border-[#D5DDEB] text-[13.5px] font-semibold text-[#4A5568] active:bg-[#F7F8FC]"
+            >
+              补练这 {failedQuestions.length} 题
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onProceed}
+            disabled={!score.gateOpen}
+            className={`${failedQuestions.length > 0 ? 'flex-1' : 'w-full'} h-12 rounded-[15px] text-[14.5px] font-semibold transition-colors ${
+              score.gateOpen
+                ? 'bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]'
+                : 'bg-[#E7EAF1] text-[#A8AFBC] cursor-not-allowed'
+            }`}
+          >
+            开始 AI 对话
+          </button>
+        </div>
+      )}
     </div>
   )
 }

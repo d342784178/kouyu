@@ -19,16 +19,33 @@ export const ACCENT_VOICE: Record<'uk' | 'us', string> = {
 
 export type Accent = 'uk' | 'us'
 
-/** 播放单词发音；返回是否真的开始播放（合成失败时 false，调用方不必处理） */
-export async function playWord(word: string, accent: Accent, owner = 'vocab-card'): Promise<boolean> {
+/**
+ * 播放单词发音；返回是否真的开始播放（合成失败时 false，调用方不必处理）。
+ *
+ * owner 必须按「要播的这一条」区分，不能用固定值：同一个 owner 再点一次会被
+ * speech-player 当成 toggle 暂停。列表里所有词共用一个 owner 的后果是
+ * 「点第二个词，第一个还在响」或「点第二个词，它自己立刻停」。
+ *
+ * onDone 在播放结束（含失败）时回调，供调用方复位高亮/转圈状态。
+ */
+export async function playWord(
+  word: string,
+  accent: Accent,
+  owner = 'vocab-card',
+  onDone?: () => void,
+): Promise<boolean> {
   const url = await ensureSpeechUrl(word, { voice: ACCENT_VOICE[accent] })
   if (!url) return false
-  return playAudioUrl(url, { owner })
+  return playAudioUrl(url, { owner, onDone })
 }
 
-/** 播放整句（例句 / 收藏时的原句） */
-export async function playSentence(sentence: string, owner = 'vocab-example'): Promise<boolean> {
+/** 播放整句（例句 / 收藏时的原句 / 句型模板） */
+export async function playSentence(
+  sentence: string,
+  owner = 'vocab-example',
+  onDone?: () => void,
+): Promise<boolean> {
   const url = await ensureSpeechUrl(sentence)
   if (!url) return false
-  return playAudioUrl(url, { owner })
+  return playAudioUrl(url, { owner, onDone })
 }

@@ -42,7 +42,6 @@ export const scenes = pgTable('scenes', {
   difficulty: text('difficulty').notNull(),
   duration: integer('duration').default(10),
   tags: jsonb('tags'),
-  practiceContentCache: jsonb('practice_content_cache'),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`)
 })
@@ -80,6 +79,26 @@ export type Scene = typeof scenes.$inferSelect
 export type NewScene = typeof scenes.$inferInsert
 
 
+/** 子场景核心词汇（出题与学习的共同原料） */
+export interface SubSceneVocabulary {
+  word: string
+  meaning: string
+  level: 'basic' | 'natural' | 'polite'
+}
+
+/** 句型模板的占位声明，{slot} 与 slots[].name 必须一一对应 */
+export interface SubScenePatternSlot {
+  name: string
+  candidates: string[]
+}
+
+/** 三档句型：basic 敢开口 / natural 像本地人 / polite 更得体 */
+export interface SubScenePattern {
+  template: string
+  slots: SubScenePatternSlot[]
+  level: 'basic' | 'natural' | 'polite'
+}
+
 // 子场景表（新增）
 export const subScenes = pgTable('sub_scenes', {
   id: text('id').primaryKey(),                                    // 格式: {scene_id}_sub_{n}
@@ -88,6 +107,10 @@ export const subScenes = pgTable('sub_scenes', {
   description: text('description').notNull(),
   order: integer('order').notNull(),                              // 在场景中的排序（1-based）
   estimatedMinutes: integer('estimated_minutes').default(5),      // 预计学习时长（分钟）
+  /** 本环节核心词汇 [{word, meaning, level}]，level ∈ basic|natural|polite；词必须出现在本环节 qa_pair 中 */
+  vocabulary: jsonb('vocabulary').$type<SubSceneVocabulary[]>().notNull(),
+  /** 句型模板 [{template, slots, level}]，template 含 {slot} 占位，三档各至少 1 条 */
+  patterns: jsonb('patterns').$type<SubScenePattern[]>().notNull(),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
 })
@@ -106,22 +129,47 @@ export const qaPairs = pgTable('qa_pairs', {
   followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]
   usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
-  learnRequirement: text('learn_requirement').notNull(),          // 'speak_trigger' | 'speak_followup' | 'listen_only'
   order: integer('order').notNull(),                              // 在子场景中的排序（1-based）
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
 })
 
 
-// 子场景练习题表（新增）
-export const subScenePracticeQuestions = pgTable('sub_scene_practice_questions', {
-  id: text('id').primaryKey(),                                    // 格式: {subSceneId}_pq_{n}
+// 练习题表（V5）：三种题型由「考什么 + 给不给支架」区分，判定方式由答案空间决定
+//  - LISTENING          封闭空间，选项是「对方在问什么」的意图，索引硬判
+//  - CONTROLLED_OUTPUT  开放空间，有 scaffold + hint，LLM judge
+//  - FREE_OUTPUT        开放空间，无支架，LLM judge
+// 形状由 type 唯一决定；库级约束挡 id 漂移与顺序冲突（不靠应用层自觉）
+export const practiceQuestions = pgTable('practice_questions', {
+  id: text('id').primaryKey(),                                    // 格式: {subSceneId}_{TYPE}_{n}
   subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id),
-  type: text('type').notNull(),                                   // 题目类型（choice/fill_blank/speaking）
-  order: integer('order').notNull(),                              // 题目顺序
-  content: jsonb('content').notNull(),                            // 题目内容
-  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+  type: text('type').notNull(),                                   // LISTENING | CONTROLLED_OUTPUT | FREE_OUTPUT
+  qaId: text('qa_id').notNull().references(() => qaPairs.id),     // 必填外键：这题考的是哪个 qa_pair
+  order: integer('order').notNull(),                              // 子场景内全局顺序，唯一
+  level: text('level').notNull(),                                 // basic | natural | polite
+  content: jsonb('content').notNull(),                            // 题型专属载荷
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+})
+
+// 练习作答记录（V5）：没有这张表，练习阶段的失败永远回不到复盘
+//
+// user_id 是必须有的一列，不是"等登录了再加"。没有它，进度查询只能按
+// sub_scene_id 聚合，所有访客的作答会被合并成同一份进度：大纲页的
+// 「已完成 3/4」「继续上次：第 2 节」显示的是陌生人的进度。
+// 一期没有登录入口，user_id 恒指向 users 里那条 is_default 的记录
+// （解析在 src/lib/vocab/server/identity.ts），二期换成会话解析即可，表不用改。
+export const practiceAttempts = pgTable('practice_attempts', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  questionId: text('question_id').notNull().references(() => practiceQuestions.id),
+  subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id), // 冗余，按子场景聚合免 join
+  rawAnswer: text('raw_answer'),                                  // 学习者原始作答；LISTENING 存选项 id
+  verdict: text('verdict').notNull(),                             // correct | incorrect | skipped
+  hintLevel: integer('hint_level').notNull().default(0),          // 0–2，0 = 未用提示
+  attemptNo: integer('attempt_no').notNull(),                     // 同一题第几次尝试，从 1 开始
+  reasoning: text('reasoning'),                                   // LLM judge 理由；LISTENING 硬判为 null
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
 
 
@@ -130,8 +178,10 @@ export type SubScene = typeof subScenes.$inferSelect
 export type NewSubScene = typeof subScenes.$inferInsert
 export type QAPair = typeof qaPairs.$inferSelect
 export type NewQAPair = typeof qaPairs.$inferInsert
-export type SubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferSelect
-export type NewSubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferInsert
+export type PracticeQuestion = typeof practiceQuestions.$inferSelect
+export type NewPracticeQuestion = typeof practiceQuestions.$inferInsert
+export type PracticeAttempt = typeof practiceAttempts.$inferSelect
+export type NewPracticeAttempt = typeof practiceAttempts.$inferInsert
 export type Topic = typeof topics.$inferSelect
 export type NewTopic = typeof topics.$inferInsert
 export type UserSceneProgress = typeof userSceneProgress.$inferSelect

@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.3
-> 最后更新: 2026-12-10
+> 版本: v1.5
+> 最后更新: 2026-12-14
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -21,7 +21,7 @@
 - [API服务问题](#api服务问题)
 - [AI服务问题](#ai服务问题)
 - [音频问题](#音频问题)
-- [音频与交互问题（本轮重构新增）](#音频与交互问题本轮重构新增)
+- [音频与交互问题（本轮重构新增）](#音频与交互问题本轮重构新增)（含 Q25 音频 404 与 TTS 兜底、Q26 dev 缓存陷阱）
 - [部署问题](#部署问题)
 - [性能问题](#性能问题)
 
@@ -505,6 +505,92 @@ grep -n "slotId=" "src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialo
 
 ---
 
+### Q25: 听力题/跟读屏点播放没声音，或者按钮一直转圈
+
+**问题描述:**
+三种表象，根因不同：
+
+1. 点下去按钮一直转圈（`loading`），几秒后才出声或变红。
+2. 点了立刻变红（`error`），再点还是红。
+3. 播放中音量很小/没有声音，但按钮显示 `playing`。
+
+**背景（这是数据现状，不是代码 bug）:**
+`qa_pairs.audio_url` 的 750 条、`practice_questions.content.audioUrl` 的 40 条**全部指向不存在的 COS 对象**（桶里没有 `qa/` 目录）。直连返回 404：
+
+```bash
+curl -sI "https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com/qa/questions/daily_001_sub_1_qa_1.mp3" | head -1
+# HTTP/1.1 404 Not Found
+```
+
+**当前口径（v1.51 起）：有录音就只播录音，不再自动换 TTS。** 录音坏掉时按钮进入 `error` 态（红底、可重试），而不是把失败伪装成「有声音」。只有**没有 `audio_url`** 的来源（例如跟读屏某句没有录音）才由 `sceneAudioSource()` 选择 `{ kind: 'tts' }` 走服务器合成（`/api/open-test/speech` → `/api/open-test/audio/<id>`）。
+
+**排查顺序:**
+
+```bash
+# 1) TTS 链路本身是否通（只影响「没有录音」的条目）
+curl -s -X POST http://localhost:3000/api/open-test/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Welcome! Do you have a reservation?"}' | head -c 200
+# 期望：{"audioUrl":"/api/open-test/audio/...","voice":"en-US-AriaNeural",...}
+
+# 2) 录音代理链路（404 = 对象不存在，属数据问题，不是播放层 bug）
+curl -sI "http://localhost:3000/api/audio/proxy?path=COS%3A%2Fqa%2Fquestions%2Fdaily_001_sub_1_qa_1.mp3" | head -1
+
+# 3) 页面里不应再有 <audio> 或 audioRef（v1.51 起播放元素只由 speech-player 创建）
+grep -rn "audioRef\|<audio" src/app | grep -v "phrase-detail" || echo "clean"
+```
+
+**看状态而不是猜:** 四个页面的音频按钮都带 `data-state`（`idle`/`loading`/`playing`/`error`）。`error` 是资源问题（重试无用，先修数据）；`loading` 卡住是合成慢（实测首包 1.3–7.7s，属正常）；`playing` 但没声音查系统音量/静音标签页。
+
+**两种典型误判:**
+
+1. **「点了没声音」先怀疑 TTS 挂了**。先看 `data-state`：录音 404 现在是 `error`，不会再静默换 TTS；只有无录音的条目才走合成。
+2. **「按钮点了不灭」以为是 CSS**。全局互斥由 `speech-player` 单例完成，身份键 `audioSourceKey()` 在整段播放期间不变；停必须走 `useAudioPlayback.stop()` → `stopSpeech()`。页面自己 `pause()` 不会清模块级 `activeAudio`，下一次 toggle 会判成「还在播」。
+
+**不要绕过 hook 直接调 `playAudioUrl`**：快照（`loading`/`playing`）与按钮高亮都来自同一份订阅，绕过它会让按钮状态与真实播放分叉。
+---
+
+### Q26: 改了源码，浏览器里跑的还是旧代码
+
+**问题描述:**
+`src/` 已经改完、类型检查也过了，页面上却看不到变化；更麻烦的是**部分功能生效、部分不生效**，看起来像「这次改动只对了一半」。
+
+**根因:** dev 服的 `.next` 缓存与实际编译产物脱节。本仓库实测遇到过一次持续数十分钟的情况：页面能开、接口能通，但 `/_next/static/chunks/app/scene/%5BsceneId%5D/learn/%5BsubSceneId%5D/page.js` 一直是几十分钟前的旧产物，grep 任何新加的标识都零命中。这时靠「看页面像不像」判断是否生效一定会误判。
+
+**判断方法（不靠肉眼）:**
+
+```js
+// 浏览器控制台：直接把 chunk 拉下来看有没有新标识
+const u = [...document.querySelectorAll('script')].map(s => s.src).find(s => /learn.*page/.test(s))
+fetch(u, { cache: 'no-store' }).then(r => r.text()).then(t => console.log(t.includes('useAudioPlayback')))
+// false = 新代码根本没下发
+```
+
+**处理:**
+
+```powershell
+# 1) 杀 3000 端口（MSYS 的 taskkill //F //PID 不生效，必须用 PowerShell）
+Get-NetTCPConnection -LocalPort 3000 -State Listen |
+  Select-ExpandProperty OwningProcess -Unique |
+  ForEach-Object { Stop-Process -Id $_ -Force }
+
+# 2) 清编译产物
+Remove-Item -Recurse -Force .next
+
+# 3) 重启
+pnpm dev
+```
+
+**不要做的事:** 不要在别的端口再起一个 dev。两个实例共用同一个 `.next`，会互相覆盖产物，报出来的错长这样：
+
+```
+Cannot find module './vendor-chunks/@opentelemetry+api@1.9.0.js'
+```
+
+那看起来像依赖装坏了（于是有人去重装 `node_modules`），实际只是两个 dev 在抢同一个目录。
+
+---
+
 ## 部署问题
 
 ### Q14: Vercel 构建失败
@@ -685,6 +771,8 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.5 | 2026-12-14 | Q25 改写：音频层重构后**不再自动用 TTS 兜底录音 404**（有录音只播录音，坏掉显示 `error` 可重试；无录音才合成）；排查改为看按钮 `data-state`，并补「页面已无 `<audio>`/`audioRef`」「不要绕过 `useAudioPlayback` 直调 `playAudioUrl`」 | AI |
+| v1.4 | 2026-12-14 | 新增 Q25（听力题/跟读屏无声音与「按钮点了不灭」：`qa_pairs.audio_url` 750 条全 404，改由 `useSceneAudio` 走 TTS 兜底；附「`<audio ref>` 漏挂则静默无声」与「停掉后再点没反应」两个衍生坑）与 Q26（dev 的 `.next` 缓存陈旧导致改了不生效：用 fetch+no-store 验 chunk、PowerShell 杀端口、禁止双 dev 抢目录） | AI |
 | v1.3 | 2026-12-10 | 新增 Q24：AI 对话页「本次目标」移入页头右栏（portal 进 `#sub-scene-header-slot`），收起态只有 `aria-label` 可读，展开为浮层不推挤消息区；记录三种典型误判（按可见文字找 / 期待遮罩 / 以为会撑开页头） | AI |
 | v1.2 | 2026-12-10 | 新增 Q22（窄屏圆钮被压成椭圆：`flex-1` + 固定宽 + 缺 `shrink-0`）、Q23（AI 回复气泡没有翻译/重听：构建落后，或页面漏传回调时组件安静地不画按钮）；两条都附了「桌面看不出来 / 不报错」的验收与排查口径 | AI |
 | v1.1 | 2026-12-09 | 新增「音频与交互问题」章（Q18–Q21）：整段朗读无声（`INVALID_DIFFICULTY` 被 catch 吞成 null）、两段声音叠加（页面绕过 speech-player）、完成学习跳 404、底部按钮被导航遮住（底部带两个真源）。四条都来自本轮重构中实际发生并已修复的缺陷 | AI |
