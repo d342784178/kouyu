@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.23  
+> 版本: v3.24  
 > 最后更新: 2026-12-16  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -36,6 +36,7 @@ kouyu/
 │   │   │   └── scene-test/       # 开放测试视图组件库（TestAnalysis + components/open-test/）
 │   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
 │   │   │   │                     #   / [sceneId]/learn/[subSceneId]（学习）/ practice（练习）
+│   │   │   │                     #   / [sceneId]/dialogue/[subSceneId]（示范对话：微信式气泡+现成音频逐句展开）
 │   │   │   │                     #   / practice/chat、practice/role-selection（开放对话）
 │   │   ├── phrase-library/       # 短语库页
 │   │   ├── phrase-detail/        # 短语详情页（?id= 查询参数，非动态段）
@@ -98,7 +99,8 @@ kouyu/
 |------|------|----------|
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
 | `/scene` | 场景列表 | Client Component |
-| `/scene/[sceneId]/overview` | 场景详情：子场景卡片、学习入口 | Server + Client Component |
+| `/scene/[sceneId]/overview` | 场景详情：学习路线只显示子场景简介（点开展示对话已移除），卡片点击进入示范对话 | Server + Client Component |
+| `/scene/[sceneId]/dialogue/[subSceneId]` | 示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
 | `/scene/[sceneId]/learn/[subSceneId]` | 学习流程：讲解 / 练习 / 复习三阶段（`AIDialogueStage` 等） | Client Component |
 | `/scene/[sceneId]/practice` | 练习入口 | Client Component |
 | `/scene/[sceneId]/practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
@@ -529,6 +531,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.24 | 2026-12-16 | 新增示范对话路由 `/scene/[sceneId]/dialogue/[subSceneId]`：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），播放时逐句展开、检测回退弹窗确认；大纲页学习路线简化为「序号+名称+状态+一行简介」，点击进对话页而非展开对话 | AI |
 | v3.23 | 2026-12-16 | 产物目录去掉冗余 `-v5` 后缀：`data/sub-scenes-v5/` → `data/sub-scenes/`、`data/practice-questions-v5/` → `data/practice-questions/`（与线上 daily_001/daily_002 同目录、按 sceneId 区分），`regenerate-v5-progress.json` → `regenerate-progress.json`；同步脚本输出路径与文档 | AI |
 | v3.22 | 2026-12-16 | V5 生成脚本优化：qa 2-5 段/词汇 3-6 由 LLM 在脚本边界内自适应，followUps=3/句型三档/题目 1+2+1 保持教学骨架；段间确定性锚定（词汇逐字锚定对话、题目 V#/P# 短编号 targets + 覆盖矩阵，锚点物化时剥掉保持 DB 结构）；acceptedResponse 增 18 词/B1+ 门槛 | AI |
 | v3.21 | 2026-12-16 | 移除废弃的 V4 子场景生成线：`generate-sub-scenes-v4.cjs` 及其专属单测、fixture、spec 一并删除（V5 已判定 communicationMoves 层不存在）；同步删去文档中的脚本表行、V4 规格资源行与变更记录 | AI |

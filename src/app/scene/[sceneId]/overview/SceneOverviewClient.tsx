@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
-import type { DemoDialogueGroup, DemoDialogueLine } from '@/lib/scene-learning/demo-dialogue'
+import { motion } from 'framer-motion'
 import { deriveSubSceneState, pickContinueTarget, type SubSceneState } from '@/lib/scene-learning/scene-progress'
 import Breadcrumb from '@/components/Breadcrumb'
 import BackButton from '@/components/ui/BackButton'
@@ -22,8 +21,6 @@ export interface SubSceneItem {
   estimatedMinutes: number | null
   /** 学习者视角的环节目标（由 description 转换，见设计 6.3） */
   goal: string
-  /** 该环节学习者要说的第一句（从 qa_pair 派生，没有则为 null） */
-  sampleLine: { en: string; cn: string } | null
   /** 核心表达里的词汇条数（无资源时为 0） */
   vocabularyCount: number
   /** 核心表达里的句型条数（无资源时为 0） */
@@ -49,8 +46,6 @@ export interface SceneInfo {
 export interface SceneOverviewData {
   scene: SceneInfo
   subScenes: SubSceneItem[]
-  /** qa_pair 派生的示范对话（设计 6.2），不落库 */
-  demoDialogue: DemoDialogueGroup[]
 }
 
 // ============================================================
@@ -169,7 +164,7 @@ function SceneHeader({
 }
 
 // ============================================================
-// 子组件：环节卡片（目标 + 本段示范对话）
+// 子组件：环节卡片（只显示简介，点击进入示范对话）
 // ============================================================
 
 const STATE_CHIP: Record<SubSceneState, { label: string; className: string }> = {
@@ -182,32 +177,25 @@ function SubSceneCard({
   subScene,
   index,
   isCurrent,
-  demoGroup,
   onClick,
 }: {
   subScene: SubSceneItem
   index: number
   isCurrent: boolean
-  demoGroup: DemoDialogueGroup | undefined
   onClick: () => void
 }) {
-  const [demoOpen, setDemoOpen] = useState(false)
   const state = stateOf(subScene)
   const chip = STATE_CHIP[state]
-  const meta = [
-    subScene.practice && subScene.practice.total > 0 ? `${subScene.practice.total} 题` : null,
-    subScene.vocabularyCount > 0 ? `${subScene.vocabularyCount} 个词` : null,
-    subScene.patternCount > 0 ? `${subScene.patternCount} 个句型` : null,
-    formatDuration(subScene.estimatedMinutes),
-  ].filter(Boolean)
 
   return (
-    <motion.div
+    <motion.button
+      type="button"
+      onClick={onClick}
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
       className={
-        'relative bg-white rounded-card shadow-card border transition-all hover:shadow-md ' +
+        'w-full text-left relative bg-white rounded-card shadow-card border p-4 flex items-start gap-3 transition-all hover:shadow-md ' +
         (isCurrent ? 'border-[#C7D5FB]' : 'border-gray-100')
       }
     >
@@ -215,116 +203,39 @@ function SubSceneCard({
         <span className="absolute left-0 top-4 bottom-4 w-0.5 rounded-full bg-[#4F7CF0]" aria-hidden />
       )}
 
-      <button
-        type="button"
-        onClick={onClick}
-        className="w-full text-left p-4 flex items-start gap-3"
+      <div
+        className={
+          'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-0.5 ' +
+          (state === 'done'
+            ? 'bg-[#E8F6EF] text-[#1A7F53]'
+            : state === 'active'
+              ? 'bg-[#EEF2FF] text-[#3563E9]'
+              : 'bg-gray-100 text-gray-600')
+        }
       >
-        <div
-          className={
-            'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-0.5 ' +
-            (state === 'done'
-              ? 'bg-[#E8F6EF] text-[#1A7F53]'
-              : state === 'active'
-                ? 'bg-[#EEF2FF] text-[#3563E9]'
-                : 'bg-gray-100 text-gray-600')
-          }
-        >
-          {index + 1}
-        </div>
+        {index + 1}
+      </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <h3 className="font-semibold text-gray-900 text-base leading-snug truncate">{subScene.name}</h3>
-            <span
-              className={
-                'text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ' +
-                (state === 'todo' && isCurrent ? STATE_CHIP.active.className : chip.className)
-              }
-            >
-              {state === 'active' && subScene.practice
-                ? `进行中 ${subScene.practice.attempted}/${subScene.practice.total}`
-                : state === 'todo' && isCurrent
-                  ? '下一节'
-                  : chip.label}
-            </span>
-          </div>
-
-          {subScene.sampleLine ? (
-            <p className="text-sm text-gray-800 leading-snug">
-              <span className="text-gray-500">你会说：</span>
-              {subScene.sampleLine.en}
-            </p>
-          ) : (
-            subScene.goal && <p className="text-xs text-gray-500 leading-relaxed">{subScene.goal}</p>
-          )}
-          {subScene.sampleLine?.cn && (
-            <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{subScene.sampleLine.cn}</p>
-          )}
-
-          <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-gray-500">
-            {meta.map((item, i) => (
-              <span key={i} className="flex items-center gap-2">
-                {i > 0 && <span className="text-gray-300" aria-hidden>·</span>}
-                {item}
-              </span>
-            ))}
-          </div>
-
-          {subScene.practice && subScene.practice.total > 0 && state === 'active' && (
-            <div className="mt-2">
-              <div className="h-1 rounded-full bg-gray-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all bg-[#4F7CF0]"
-                  style={{ width: `${Math.min(100, Math.round((subScene.practice.passed / subScene.practice.total) * 100))}%` }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </button>
-
-      {demoGroup && demoGroup.lines.length > 0 && (
-        <div className="px-4 pb-3">
-          <button
-            type="button"
-            onClick={() => setDemoOpen((v) => !v)}
-            aria-expanded={demoOpen}
-            className="flex items-center gap-1 text-xs font-medium text-[#3563E9]"
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <h3 className="font-semibold text-gray-900 text-base leading-snug truncate">{subScene.name}</h3>
+          <span
+            className={
+              'text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ' +
+              (state === 'todo' && isCurrent ? STATE_CHIP.active.className : chip.className)
+            }
           >
-            看这段示范对话（{demoGroup.lines.length} 句）
-            <motion.svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" animate={{ rotate: demoOpen ? 180 : 0 }}>
-              <polyline points="6 9 12 15 18 9" />
-            </motion.svg>
-          </button>
-
-          <AnimatePresence initial={false}>
-            {demoOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2 rounded-xl bg-[#FAFBFC] border border-gray-100 p-3 space-y-1.5">
-                  {demoGroup.lines.map((line: DemoDialogueLine, i: number) => (
-                    <div key={i} className="flex gap-2">
-                      <span className={'text-[11px] shrink-0 mt-0.5 w-8 ' + (line.speaker === 'learner' ? 'text-[#3563E9]' : 'text-gray-500')}>
-                        {line.speaker === 'learner' ? '你' : '对方'}
-                      </span>
-                      <div className="min-w-0">
-                        <p className={'text-sm leading-snug ' + (line.speaker === 'learner' ? 'text-gray-900 font-medium' : 'text-gray-700')}>{line.en}</p>
-                        {line.cn && <p className="text-xs text-gray-500 mt-0.5">{line.cn}</p>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            {state === 'todo' && isCurrent ? '下一节' : chip.label}
+          </span>
         </div>
-      )}
-    </motion.div>
+
+        {subScene.goal && <p className="text-xs text-gray-500 leading-relaxed">{subScene.goal}</p>}
+      </div>
+
+      <svg className="w-4 h-4 text-gray-300 shrink-0 mt-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
+    </motion.button>
   )
 }
 
@@ -408,17 +319,13 @@ export default function SceneOverviewClient({
   sceneId: string
 }) {
   const router = useRouter()
-  const { scene, subScenes, demoDialogue } = data
+  const { scene, subScenes } = data
 
   const target = useMemo(() => pickContinueTarget(subScenes), [subScenes])
   const doneCount = useMemo(() => subScenes.filter((s) => stateOf(s) === 'done').length, [subScenes])
-  const demoBySubScene = useMemo(
-    () => new Map(demoDialogue.map((group) => [group.subSceneId, group])),
-    [demoDialogue]
-  )
 
   const handleNavigateToSubScene = (subSceneId: string) => {
-    router.push(`/scene/${sceneId}/learn/${subSceneId}`)
+    router.push(`/scene/${sceneId}/dialogue/${subSceneId}`)
   }
 
   const handleNavigateToAIPractice = (id: string) => {
@@ -460,7 +367,7 @@ export default function SceneOverviewClient({
             <div className="space-y-3 mb-6">
               <div className="flex items-baseline justify-between mb-2">
                 <h3 className="text-sm font-semibold text-gray-700">学习路线</h3>
-                <span className="text-xs text-gray-500">按顺序练 · 可先看每节示范</span>
+                <span className="text-xs text-gray-500">点开先听示范，再练这一节</span>
               </div>
               {subScenes.map((subScene, index) => (
                 <SubSceneCard
@@ -468,7 +375,6 @@ export default function SceneOverviewClient({
                   subScene={subScene}
                   index={index}
                   isCurrent={target?.id === subScene.id}
-                  demoGroup={demoBySubScene.get(subScene.id)}
                   onClick={() => handleNavigateToSubScene(subScene.id)}
                 />
               ))}

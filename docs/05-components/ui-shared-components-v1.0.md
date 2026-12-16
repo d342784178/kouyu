@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.58
-> 最后更新: 2026-12-14
+> 版本: v1.59
+> 最后更新: 2026-12-16
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -2335,6 +2335,24 @@ export interface WordCardProps {
 
 ---
 
+## 示范对话页（v1.59 新增，已接入）
+
+页面 `src/app/scene/[sceneId]/dialogue/[subSceneId]/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话，外观照抄自主练习的对话视图（无头像的左右气泡）。
+
+| 契约 | 说明 |
+|------|------|
+| 台词来源 | `buildSubSceneAudioDialogue(qaPairs)` 由 qa_pair 派生（只读视图，不落库）：按 qa.order 排序，触发句取 `qa_pairs.audio_url`、回应句取 `followUps[0].audio_url`；台词与音频一一对应，不编造路径 |
+| 说话人 | `user_responds`：对方(trigger)→我(followUp)；`user_asks`：我(trigger)→对方(followUp)；左气泡=assistant=对方、右气泡=user=我，label 显示「对方/我」 |
+| 渐进展开 | 以 `revealed` 游标驱动：打字指示(TypingBubble 三点) → 气泡出现并播这句现成音频 → onDone 后推动下一句；游标是唯一随时间变化的量，不自持消息数组 |
+| 音频 | 后端预生成链接经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue` 全局互斥）；无音频的台词按阅读节奏停留；**不做实时 TTS 合成** |
+| 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
+| 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
+| 完成态 | 全部播完显示「听完了，去练这一节」→ `/scene/[sceneId]/learn/[subSceneId]` |
+
+**反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
+
+---
+
 ## 插件契约（消息级能力，v1.36）
 
 > 这里说的「插件」不是动态加载的模块，而是**旁挂在消息上的能力**：翻译、重听、意图分析、句子分析、录音回放、覆盖判定。它们共享同一套宿主，不各建缓存。
@@ -2556,6 +2574,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.59 | 2026-12-16 | 新增「示范对话页」规格：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），对话页用无头像左右气泡 + revealed 游标驱动音频逐句渐进展开；暂停/继续/重播、回退弹窗确认、完成态进练习 | AI |
 | v1.58 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮因此直连有道，与词卡/复习册链路一致 | AI |
 | v1.57 | 2026-12-14 | 词卡/复习册单词发音改走有道词典 CDN 现成音频：新增 L0 `buildYoudaoAudioUrl` 并收口在 `lib/audioUrl.ts`，`playWord` 改为直连播放（无 TTS 兜底）；有道只认词/词组，例句 `playSentence` 保留服务器 TTS | AI |
 | v1.56 | 2026-12-14 | §20.6 答题三视图改为 **A 单卡流**：整题一张白卡 + 1px 分隔线分段（听力播放条行式化 / 选项行式带单选圈 / 判定长在卡内 / 产出六段同构 / 提示入口前移 / 语音输入行式 / 操作栏 `mt-auto` 贴底） |

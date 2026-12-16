@@ -15,6 +15,15 @@ export interface DemoDialogueGroup {
   lines: DemoDialogueLine[]
 }
 
+/** 示范对话里的一句台词（带后端生成好的现成音频路径） */
+export interface DemoDialogueAudioLine extends DemoDialogueLine {
+  /**
+   * 这句台词的原始音频路径（COS:/... 或完整 URL）；null 表示没有现成音频。
+   * 由调用方经 getAudioUrl 解析成可播放地址——派生函数保持纯，不碰存储协议。
+   */
+  audioUrl: string | null
+}
+
 /** 派生示范对话所需的子场景最小信息 */
 export interface DemoSubSceneInput {
   id: string
@@ -79,4 +88,40 @@ export function buildSceneDemoDialogue(
       return { subSceneId: subScene.id, subSceneName: subScene.name, order: subScene.order, lines }
     })
     .filter((group) => group.lines.length > 0)
+}
+
+/**
+ * 由单个子场景的 qa_pair 派生「带现成音频」的示范对话台词序列。
+ *
+ * 与 buildSceneDemoDialogue 的区别只有两点：
+ *  1. 只取一个子场景（对话页一次只播一个环节）；
+ *  2. 每句台词携带它对应的后端预生成音频路径，供播放器逐句播放。
+ *
+ * 音频来源与台词一一对应，不能张冠李戴：
+ *  - 触发句（triggerText）→ qa.audioUrl（qa_pairs.audio_url）
+ *  - 回应句（followUps[0]）→ followUps[0].audio_url
+ * 台词顺序、说话人判定沿用 buildSceneDemoDialogue 的规则，避免两套口径漂移。
+ */
+export function buildSubSceneAudioDialogue(
+  qaPairs: Array<Pick<QAPair, 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'audioUrl' | 'followUps' | 'order'>>
+): DemoDialogueAudioLine[] {
+  const lines: DemoDialogueAudioLine[] = []
+  const sorted = [...qaPairs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+
+  for (const qa of sorted) {
+    const followUps = Array.isArray(qa.followUps) ? qa.followUps : []
+    const first = followUps[0] as { text?: string; text_cn?: string; audio_url?: string } | undefined
+    const triggerAudio = qa.audioUrl ?? null
+    const followAudio = first?.audio_url ?? null
+
+    if (qa.dialogueMode === 'user_asks') {
+      lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio })
+      if (first?.text) lines.push({ speaker: 'partner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+    } else {
+      lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio })
+      if (first?.text) lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+    }
+  }
+
+  return lines
 }
