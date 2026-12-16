@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.16  
-> 最后更新: 2026-12-14  
+> 版本: v3.20  
+> 最后更新: 2026-12-16  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -358,6 +358,7 @@ prepare/
 │   │   ├── import-sub-scenes.ts        # 导入子场景
 │   │   ├── import-practice-questions.js # 导入练习题（pnpm import:practice）
 │   │   ├── regenerate-all-v9.ts        # 全量重生成（v9 数据口径）
+│   │   ├── regenerate-sub-scene-content-v5.cjs # V5 学习材料全量重生成（qa_pairs/词汇/句型/练习题），忽略旧语料
 │   │   ├── generate-practice-questions.js # 生成练习题（2026-12-12 恢复）
 │   │   ├── generate_qa_audio.py        # 生成问答音频
 │   │   ├── upload_audio_to_cos.py      # 上传音频到腾讯云 COS
@@ -413,7 +414,7 @@ psql "$DATABASE_URL" -f prepare/phrases/data/phrases_100_quality.sql
 | 资源类型 | 数量 | 说明 |
 |----------|------|------|
 | 场景 | 50 个子场景 | `sub-scenes/*.json`，挂在 `scenes_final.json` 的场景下 |
-| 测试题 | 636 个 JSON | 选择题、问答题、填空题、情景再现、词汇激活、开放式对话 |
+| 测试题 | 486 个 JSON | 旧 V9 格式（`{sub_scene_id}_{type}.json`）；原 636 个，`82756dd` 已删除 150 个不合格题 |
 | 音频文件 | 2900+ | 对话与问答音频，存储于腾讯云 COS（mp3 不入库） |
 
 **核心脚本说明**:
@@ -439,6 +440,44 @@ node prepare/scene/scripts/import-practice-questions.js --type fill_blank
 
 # 从数据库导出当前数据（备份）
 npx ts-node prepare/scene/scripts/export-database.ts
+```
+
+### 场景数据 V5（prepare/scene-v4/）
+
+V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔离：旧目录只读提供 `scenes_final.json` 与 `sub-scenes/*.json`，新脚本与新产物全部在 `prepare/scene-v4/` 内，互不覆盖。**运行时只读数据库**；`data/` 是离线产物，未导入前不生效。目录说明见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
+
+| 资源类型 | 数量 / 路径 | 说明 |
+|----------|-------------|------|
+| 子场景（V5，按需） | 3 个场景 | `data/sub-scenes-v5/{sceneId}.json`；2026-12-16 候选未上线、已清理，需要时重跑 `regenerate-sub-scene-content-v5.cjs` |
+| 练习题（V5，按需） | 3 个场景 | `data/practice-questions-v5/{sceneId}.json`，与 sub-scenes-v5 配套；当前未保留 |
+| 语言资源 | 2 个场景 | `data/language-resources/{sceneId}.json`（vocabulary / patterns，线上在用） |
+| 练习题（生成链） | 2 个场景 | `data/practice-questions/{sceneId}.json`（daily_001 / daily_002，线上在用） |
+| V4 任务规格 | 2 个场景 | `data/sub-scenes-v4/specs/{sceneId}.spec.json` |
+| 运行态 | — | `data/*-failures.json`、`data/regenerate-v5-progress.json`，生成时产生、不入库 |
+
+**核心脚本说明**:
+
+| 脚本 | 功能 | 使用场景 |
+|------|------|----------|
+| `generate-language-resources.js` | 从旧 `sub-scenes/*.json` 生成 vocabulary / patterns，写 `data/language-resources/` | 出题前先备原料 |
+| `generate-practice-questions.js` | 按语言资源 + 旧子场景生成 scene 级 V5 练习题，写 `data/practice-questions/` | V5 出题（与旧目录的 762 行同名脚本并存，互不影响） |
+| `validate-practice-questions.js` | 校验语言资源与练习题的 9 条结构事实，不通过不写库 | 导入前 |
+| `import-scene-content.js` | 幂等导入 `data/practice-questions/` 到 sub_scenes / practice_questions | 导入 |
+| `generate-sub-scenes-v4.cjs` | spec 驱动的 V4/V5 子场景生成（含教师视角检查器、并发、`--dry-run`） | 新场景产出 |
+| `regenerate-sub-scene-content-v5.cjs` | 从 scene + sub_scene 全量重出 qa_pairs / 语言资源 / 练习题，三段式校验 + 失败重试 | V5 学习语料重制 |
+
+**快速使用**:
+```bash
+# 1) 生成语言资源与练习题（只处理 daily_001）
+node prepare/scene-v4/scripts/generate-language-resources.js --scene daily_001
+node prepare/scene-v4/scripts/generate-practice-questions.js --scene daily_001
+
+# 2) 导入前结构校验
+node prepare/scene-v4/scripts/validate-practice-questions.js --scene daily_001
+
+# 3) 幂等导入（先 --dry-run 看差异）
+node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001 --dry-run
+node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 ```
 
 ### 音频存储说明
@@ -492,6 +531,10 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.20 | 2026-12-16 | 清理 `prepare/scene-v4/data/` 下未上线的 2026-12-16 v5 候选（`sub-scenes-v5/`、`practice-questions-v5/`）与失败/进度文件；数据表改为「按需生成、当前未保留」，目录只留线上在用的 `language-resources/`、`practice-questions/` 与 V4 规格 | AI |
+| v3.19 | 2026-12-16 | 场景数据按内容模型拆为两套目录：旧 V9 链路留在 `prepare/scene/`（只读 `scenes_final.json` + `sub-scenes/` + 486 个旧练习题 + 音频）；V5 语言资源、出题、导入、V4/V5 子场景生成脚本与产物迁至 `prepare/scene-v4/`，旧输入统一经 `../../scene/data/` 读取；`generate-practice-questions.js` 在旧目录恢复 762 行原版、新版 368 行移入 scene-v4，两者同名不同目录；新增 `prepare/scene-v4/README.md` | AI |
+| v3.18 | 2026-12-16 | 新增 `prepare/scene/scripts/regenerate-sub-scene-content-v5.cjs`：按 V5 模型重出子场景全部学习材料（忽略旧 qaPairs，生成 qa_pairs + vocabulary + patterns + 4 道练习题），三段式生成 + 逐段校验 + 失败重试，输出 `sub-scenes-v5/` 与 `practice-questions-v5/` 独立目录不覆盖生产数据；`--only` 重生成合并写回不丢数据 | AI |
+| v3.17 | 2026-12-16 | 新增 `prepare/scene/scripts/generate-sub-scenes-v4.cjs`：把已验证的 V4 prompt 与检查器落成正式脚本（spec 驱动 + 并发 + `--dry-run`），配 `prepare/scene/data/sub-scenes-v4/specs/` 与检查器单测；输出独立目录，不触碰 V5 数据 | AI |
 | v3.16 | 2026-12-14 | `lib/audioUrl.ts` 的 `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮改走直连，与词卡/复习册一致 | AI |
 | v3.15 | 2026-12-14 | 单词发音改走有道词典 CDN：`lib/audioUrl.ts` 新增 `buildYoudaoAudioUrl`（拼链接逻辑收口），`vocab/speech.ts` 的 `playWord` 直连播放、删除 TTS 与兜底，例句 `playSentence` 保留 TTS | AI |
 | v3.14 | 2026-12-14 | 词表音频字段调查：确认 `vocabulary` 表与 ECDICT 源数据 `audio` 列均无音频（官方标注「待添加」），音频从未进过词表，不是导入遗漏（补记遗漏的版本行） | AI |

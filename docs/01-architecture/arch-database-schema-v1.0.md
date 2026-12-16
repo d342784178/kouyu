@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.4
-> 最后更新: 2026-12-14
+> 版本: v2.5
+> 最后更新: 2026-12-16
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -56,6 +56,18 @@
 | `vocabulary` | 系统词库（单词功能） | 词形、音标、释义、词频、标签 | 8201 条 |
 | `users` | 用户表（单词功能） | 名称、是否默认用户 | 一期 1 条默认用户 |
 | `user_vocab` | 用户复习册（单词功能） | 用户、来源设备、词条、来源场景/句子、SRS 字段 | 按用户 |
+
+### 场景内容的三层职责
+
+| 层 | 表 | 回答的问题 | 粒度 |
+|---|---|---|---|
+| scene | `scenes` | 我要办成什么事？ | 一个完整任务（如酒店入住） |
+| sub_scene | `sub_scenes` | 任务拆成哪几个环节？ | 一个服务环节（如确认预订） |
+| qa_pair | `qa_pairs` | 这个环节里对方会说什么、我怎么答？ | 一个话轮 |
+
+**能派生就不存储**：scene 级示范对话（`qa_pairs` 按 order 串联）、大纲（`sub_scenes` 排序 + 学习者视角转换）、scene 级语言资源（`sub_scenes.vocabulary` / `patterns` 去重合并）都是派生视图；`scenes.practice_content_cache` 已删除，禁止再引入第二份内容真源。
+
+**离线生成、运行时只读**：语言资源和练习题由 `prepare/scene-v4/` 离线生成、校验后导入；应用只读 `practice_questions` / `sub_scenes`，不在运行时拼题。当前线上数据状态见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
 
 ---
 
@@ -768,7 +780,7 @@ export const practiceQuestions = pgTable('practice_questions', {
 
 ### 题型说明
 
-题型由「考什么 × 给不给支架」定义，**判定方式由答案空间决定**（详见 [场景内容模型 4.10](../00-core/prod-scene-content-model-v5.0.md)）：
+题型由「考什么 × 给不给支架」定义，**判定方式由答案空间决定**；程序只判非语义项（选项索引、提示级别、重试计数），语义判定归 LLM judge：
 
 | type | 考什么 | 答案空间 | 判定归属 |
 |------|--------|----------|----------|
@@ -1328,6 +1340,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.5 | 2026-12-16 | 沉淀 V5 内容模型的架构约束：新增「场景内容的三层职责」（scene / sub_scene / qa_pair）、「能派生就不存储」与「离线生成、运行时只读」两条边界；移除指向研发过程设计文档的链接，设计稿移交 `.temp/` | AI |
 | v2.4 | 2026-12-14 | 按迁移 `0004_scene_content_model` 与 `schema.ts` 校正（评审 B-4）：① **删除 `sub_scene_practice_questions` 全部内容**（目录、概览、ER 实体、整节表结构、查询示例、ID 规则）——该表已 `DROP TABLE`，描述一张已删除的表比不写更糟；新增 `practice_questions`（题型三值 CHECK、`qa_id` 必填外键、`(sub_scene_id, order)` 唯一）与 `practice_attempts`（`verdict` 三值 CHECK、`hint_level` / `attempt_no`、`sub_scene_id` 冗余免 join、`user_id` 归属 `users`）两节；② 删除 `qa_pairs.learn_requirement` 全部描述（字段、字段说明、两处示例数据），判定口径改为 `dialogue_mode`（`user_responds` / `user_asks`）；③ 删除 `scenes.practice_content_cache` 全部描述，练习配置改为从 `sub_scenes` / `qa_pairs` 派生；④ `sub_scenes` 补 `vocabulary` / `patterns` 两个 NOT NULL jsonb 字段与字段格式；⑤ ER 图同步（12 实体）；⑥ 表数量 8 → **12**（补 `users` / `vocabulary` / `user_vocab` / 两张练习表）；⑦ 索引章补两条新索引 | AI |
 | v2.3 | 2026-12-12 | 新增 `users` 表，复习册归属从 `device_id` 改为 `user_id`（迁移 `0003_users`）：① 身份唯一真源改为库里的一条记录，`getCurrentUser()` 读 `is_default = true` 那条；② `device_id` 降级为来源归因、可空、不参与鉴权；③ 主键改 `{userId}_{sw}`、唯一约束改 `(user_id, vocab_id)`、索引全部改 `user_id` 前缀；④ 0003 必须先去重（多设备合并到同一用户会撞键，实测 6 行里 2 个重复），并写明「先加可空列 → 回填 → 收紧」与「id 改写先于换约束」的理由 | AI |
 | v2.2 | 2026-12-12 | 校正（评审 D-8/D-11）：① 索引名改为与 `drizzle/0002_vocab.sql` 实际一致（`vocabulary_word_lower_idx` / `vocabulary_bnc_idx` / `user_vocab_device_idx` / `user_vocab_due_idx`），此前文档写的 `idx_*` 在库里不存在；② 补「两份输入不入库」——`temp/ecdict.csv` 与 `temp/vocab-corpus.json` 都不在版本库，语料缺失时脚本改为显式报错而非静默降级 | AI |

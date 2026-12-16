@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v2.19
-> 最后更新: 2026-12-14
+> 版本: v2.23
+> 最后更新: 2026-12-16
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -42,7 +42,6 @@
 
 - [项目概述](./00-core/core-project-overview-v1.0.md) — 背景、目标、核心功能、技术架构与目标用户
 - [快速开始](./00-core/core-quickstart-v1.0.md) — 环境搭建、安装配置与本地验证
-- [场景内容模型与练习体系 V5](./00-core/prod-scene-content-model-v5.0.md) — **数据层设计**：修正 V4 与真实数据的层级错配（V4 subScene→真实 scene、communicationMoves→sub_scene）、能派生不存储原则、练习题重建为 LISTENING/CONTROLLED_OUTPUT/FREE_OUTPUT、语言资源主真源下沉 sub_scene、新增 practice_attempts、scene 级目标判定
 
 ### 架构（01-architecture）
 
@@ -107,6 +106,10 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.23 | 2026-12-16 | 清理 `prepare/scene-v4/data/` 下未上线的 2026-12-16 v5 候选（`sub-scenes-v5/`、`practice-questions-v5/`）与 `*-failures.json`、`regenerate-v5-progress.json`；同步 `arch-project-structure` v3.20，数据表改为「按需生成、当前未保留」 | AI |
+| v2.22 | 2026-12-16 | 移除研发过程文档 `00-core/prod-scene-content-model-v5.0.md`（移至 `.temp/`）：docs 只保留架构文档；其可长期复用的内容已沉淀到 `arch-database-schema` v2.5（三层职责、能派生不存储、离线生成、判定归属）与 `arch-project-structure` v3.19（场景数据双目录与运行时只读边界） | AI |
+| v2.21 | 2026-12-16 | `prepare/scene/` 按内容模型拆为两套目录：旧 V9 链路保留（只读数据 + 486 个旧练习题 + 音频）；V5 语言资源/出题/校验/导入与 V4/V5 子场景生成脚本及产物迁至 `prepare/scene-v4/`，两套同名 `generate-practice-questions.js` 分属不同目录；同步 `arch-project-structure` v3.19、`prod-scene-content-model` V5.17，新增 `prepare/scene-v4/README.md` | AI |
+| v2.20 | 2026-12-16 | 新增正式 V4 子场景生成脚本 `generate-sub-scenes-v4.cjs`（spec 驱动 / 并发 / 检查器回归单测），同步 `arch-project-structure` v3.17；不新增文档，文档清单不变 | AI |
 | v2.19 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 URL（有道 CDN）浏览器直连、自有 COS 相对路径走服务端代理，学习页词汇发音随之直连有道；同步 `05-components` v1.58、`arch-project-structure` v3.16、`prod-scene-content-model` V5.16 | AI |
 | v2.18 | 2026-12-14 | 单词发音改走有道词典 CDN：`lib/audioUrl.ts` 新增 `buildYoudaoAudioUrl`（拼链接收口），`playWord` 直连播放、无 TTS 兜底，例句保留 TTS；同步 `05-components` v1.57、`arch-project-structure` v3.15、`prod-scene-content-model` V5.15 | AI |
 | v2.17 | 2026-12-14 | 练习答题三视图按用户选定的 **A 单卡流** 落地：整题一张白卡 + 1px 分隔线分段（听力播放条与选项行式化、判定长在卡内、产出六段同构、语音输入行式、操作栏 `mt-auto` 贴底）；未换设计风格，只重排内容层级。`05-components` §20.6 规格表同步更新（v1.56） |

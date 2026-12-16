@@ -6,9 +6,9 @@
  * 导入是"把已校验的文件幂等写库"的确定性步骤。混在一起，一次生成失败会留下半个库。
  *
  * 用法：
- *   node prepare/scene/scripts/import-scene-content.js --scene daily_001
- *   node prepare/scene/scripts/import-scene-content.js            # 导入所有已有文件
- *   node prepare/scene/scripts/import-scene-content.js --dry-run
+ *   node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
+ *   node prepare/scene-v4/scripts/import-scene-content.js            # 导入所有已有文件
+ *   node prepare/scene-v4/scripts/import-scene-content.js --dry-run
  */
 const fs = require('fs')
 const path = require('path')
@@ -33,7 +33,7 @@ const args = process.argv.slice(2)
 const sceneFilter = args.includes('--scene') ? args[args.indexOf('--scene') + 1] : null
 const dryRun = args.includes('--dry-run')
 
-const SUB_SCENE_DIR = path.resolve(__dirname, '../data/sub-scenes')
+const SUB_SCENE_DIR = path.resolve(__dirname, '../../scene/data/sub-scenes')
 const LANG_DIR = path.resolve(__dirname, '../data/language-resources')
 const PQ_DIR = path.resolve(__dirname, '../data/practice-questions')
 

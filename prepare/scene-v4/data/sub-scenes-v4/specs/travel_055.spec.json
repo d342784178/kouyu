@@ -1,0 +1,228 @@
+{
+  "sceneId": "travel_055",
+  "subScenes": [
+    {
+      "key": "travel_055_sub_1",
+      "type": "INITIATING",
+      "name": "礼貌打断问路",
+      "outcome": "在别人忙碌时礼貌打断，问清洗手间、药房或地铁出口的方向，并听懂对方的回应",
+      "facts": {
+        "stop1": "restroom",
+        "stop2": "pharmacy",
+        "stop3": "subway exit"
+      },
+      "moves": [
+        "open_quick_restroom",
+        "request_pharmacy_help",
+        "ask_subway_exit"
+      ],
+      "qa": [
+        [
+          "学习者先问",
+          "Excuse me, could I just ask for directions to the restroom quickly?",
+          [
+            "Of course! It's just down the hall to the left, past the kitchen.",
+            "I'm sorry, I'm currently assisting another guest—could I point you there in just a moment?",
+            "Actually, our host at the front desk can help you better—I'll call them over."
+          ]
+        ],
+        [
+          "学习者先问",
+          "Sorry to interrupt, but could you tell me how to get to the nearest pharmacy?",
+          [
+            "Absolutely—it's just two blocks east, across from the bank. I can draw you a map.",
+            "I'm not sure about pharmacies nearby—I recommend calling 911 for urgent medical needs.",
+            "We don't have that info on hand, but the front desk has a local guide—let me get it for you."
+          ]
+        ],
+        [
+          "学习者先问",
+          "Pardon me, I hate to bother you, but do you know where the exit to the subway is?",
+          [
+            "No problem at all—it's through those double doors, then left at the escalator. You have 5 minutes before the next train.",
+            "I'm not familiar with the subway exits—I suggest checking the digital map near the elevators.",
+            "Actually, the exit you need is closed for maintenance—would you like me to call a taxi for you?"
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "travel_055_sub_2",
+      "type": "INITIATING",
+      "name": "询问地点",
+      "outcome": "礼貌开口后说清要找的地点，听懂指路并复述确认关键路线信息",
+      "facts": {
+        "stop1": "bank",
+        "stop2": "hospital",
+        "stop3": "pharmacy"
+      },
+      "moves": [
+        "open_politely",
+        "ask_destination",
+        "confirm_route"
+      ],
+      "qa": [
+        [
+          "学习者先问",
+          "Excuse me, could you tell me where the nearest bank is?",
+          [
+            "Sure! It's just two blocks east, next to the post office.",
+            "Actually, there's an ATM inside the supermarket across the street — that might be more convenient.",
+            "I'm sorry, I'm new here too — maybe you could ask at the information desk down the road?"
+          ]
+        ],
+        [
+          "学习者先问",
+          "Do you know how to get to the hospital from here?",
+          [
+            "Yes, walk straight for five minutes, then turn left at the traffic lights — it's the big white building.",
+            "The hospital is closed now — the emergency clinic is around the corner on Maple Street.",
+            "You should take a taxi — it's about 15 minutes away, and I can call one for you."
+          ]
+        ],
+        [
+          "学习者先问",
+          "Can you help me find the nearest pharmacy?",
+          [
+            "Of course! It's on the ground floor of this mall, next to the coffee shop.",
+            "There's a 24-hour pharmacy just two blocks away — it's open now if you need something urgent.",
+            "I'm not sure — but the front desk at the hotel downstairs might have a list of nearby pharmacies."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "travel_055_sub_3",
+      "type": "INITIATING",
+      "name": "确认方向",
+      "outcome": "听清指路后确认东南西北、左右与前后等方位信息，避免走错",
+      "facts": {
+        "place1": "hospital",
+        "place2": "bank",
+        "place3": "restroom"
+      },
+      "moves": [
+        "confirm_hospital_direction",
+        "confirm_bank_turn",
+        "confirm_restroom_location"
+      ],
+      "qa": [
+        [
+          "学习者先问",
+          "Is the hospital north or south of here?",
+          [
+            "It's north, about five minutes walk. Turn left at the corner, then straight ahead.",
+            "Actually, it's south — I just saw a sign for it a block back.",
+            "I'm not sure — I'm new here too. Maybe ask at the information desk over there?"
+          ]
+        ],
+        [
+          "学习者先问",
+          "Which way do I go to get to the bank? Left or right?",
+          [
+            "Go left — it's right next to the post office, you can't miss it.",
+            "Neither — you need to go straight and cross the street. The bank is on the other side.",
+            "The bank closed at 4 PM — it's already 4:15. Try the credit union down the road."
+          ]
+        ],
+        [
+          "学习者先问",
+          "Is the restroom down this hall or around the corner?",
+          [
+            "Down this hall — it's on the right, just past the elevators.",
+            "Around the corner — but be careful, the sign is broken and it's easy to miss.",
+            "There isn't one here — the nearest is on the second floor of the next building."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "travel_055_sub_4",
+      "type": "RESPONDING",
+      "name": "重复确认",
+      "outcome": "回应对方对目的地的复述，确认、更正或请求重复路线",
+      "facts": {
+        "destination": "hospital",
+        "bankSpot": "across from the post office",
+        "erFor": "child"
+      },
+      "moves": [
+        "confirm_subway_station",
+        "confirm_bank_choice",
+        "confirm_er_exit"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "So you're looking for the nearest subway station, right?",
+          [
+            "Yes, that's correct — and is it walkable?",
+            "Actually, I meant the hospital — did I say subway by mistake?",
+            "Right, but could you repeat the directions? I didn't catch all of it."
+          ]
+        ],
+        [
+          "对方先问",
+          "You want to go to the bank across from the post office, correct?",
+          [
+            "Yes, exactly — the one with the green sign.",
+            "No, I meant the one next to the pharmacy — I got confused.",
+            "Actually, I'm not sure anymore — can you show me on the map?"
+          ]
+        ],
+        [
+          "对方先问",
+          "So you need the exit for the emergency room, right?",
+          [
+            "Yes, please — my child is having trouble breathing.",
+            "Wait — I think I'm at the wrong building. Is this the main hospital?",
+            "No, I meant the pediatric wing — is that the same exit?"
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "travel_055_sub_5",
+      "type": "RESPONDING",
+      "name": "表达感谢",
+      "outcome": "对方帮忙之后真诚致谢、回应关切并友好告别",
+      "facts": {
+        "situation": "just got directions"
+      },
+      "moves": [
+        "thank_for_directions",
+        "reassure_after_help",
+        "say_goodbye"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "Thank you for your help!",
+          [
+            "You're welcome! Have a great meal!",
+            "No problem at all — I really appreciate it!",
+            "Thanks again — you saved me!"
+          ]
+        ],
+        [
+          "对方先问",
+          "Is everything okay?",
+          [
+            "Yes, I found it! Thanks so much!",
+            "Actually, I’m still a bit lost — could you repeat that?",
+            "Perfect! You’re a lifesaver!"
+          ]
+        ],
+        [
+          "对方先问",
+          "Hope you find your table alright!",
+          [
+            "I will — thanks for being so kind!",
+            "Thanks! I’ll come back and tell you how it went!",
+            "You’re awesome — I’m so glad I asked!"
+          ]
+        ]
+      ]
+    }
+  ]
+}

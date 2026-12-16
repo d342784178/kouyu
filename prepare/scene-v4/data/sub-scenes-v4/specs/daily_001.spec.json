@@ -1,0 +1,227 @@
+{
+  "sceneId": "daily_001",
+  "subScenes": [
+    {
+      "key": "daily_001_sub_1",
+      "type": "RESPONDING",
+      "name": "入座问候",
+      "outcome": "在餐厅入座时回应服务员问候，说明预订情况、座位偏好与用餐人数，顺利入座",
+      "facts": {
+        "name": "Chen",
+        "partySize": "2"
+      },
+      "moves": [
+        "respond_reservation",
+        "choose_seat",
+        "answer_party_size"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "Welcome! Do you have a reservation?",
+          [
+            "Yes, under Smith.",
+            "No, we are just here to eat.",
+            "I am not sure, can you check for me?"
+          ]
+        ],
+        [
+          "对方先问",
+          "Would you prefer a table by the window or inside?",
+          [
+            "I would like the window seat, please.",
+            "Inside is fine, as long as it is quiet.",
+            "Can we get a booth instead?"
+          ]
+        ],
+        [
+          "对方先问",
+          "How many people are in your party?",
+          [
+            "Just two of us.",
+            "Four, but one might be late.",
+            "Actually, we are waiting for one more person."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "daily_001_sub_2",
+      "type": "INITIATING",
+      "name": "询问推荐",
+      "outcome": "主动向服务员询问菜品推荐，并根据口味或偏好获得点餐建议",
+      "facts": {
+        "dish": "grilled salmon",
+        "avoidFood": "spicy food"
+      },
+      "moves": [
+        "open_politely",
+        "ask_recommendation",
+        "follow_up_preference",
+        "confirm_choice"
+      ],
+      "qa": [
+        [
+          "学习者先问",
+          "What do you recommend?",
+          [
+            "Our signature dish is the grilled salmon with lemon herb sauce.",
+            "If you like spicy food, I would suggest the Thai curry noodles.",
+            "We are out of the daily special, but the Caesar salad is fresh."
+          ]
+        ],
+        [
+          "学习者先问",
+          "I am not sure what to order, any suggestions?",
+          [
+            "The chicken parmesan is a safe bet.",
+            "How about the steak frites?",
+            "The soup of the day is quite good."
+          ]
+        ],
+        [
+          "学习者先问",
+          "What is popular here?",
+          [
+            "The grilled salmon is very popular.",
+            "Our signature dish, definitely.",
+            "Many guests order the Caesar salad."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "daily_001_sub_3",
+      "type": "RESPONDING",
+      "name": "点餐确认",
+      "outcome": "听懂服务员复述的订单并确认、更正或补充上菜顺序，确保点单准确",
+      "facts": {
+        "main": "grilled salmon",
+        "side": "mashed potatoes",
+        "drink": "lemonade"
+      },
+      "moves": [
+        "confirm_main_order",
+        "confirm_drinks",
+        "arrange_serving_order"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "Just to confirm, you would like the grilled salmon with mashed potatoes and a side salad, right?",
+          [
+            "Yes, that is correct.",
+            "Actually, I would like to swap the mashed potatoes for rice, please.",
+            "Wait, I think I ordered the chicken instead, can you check?"
+          ]
+        ],
+        [
+          "对方先问",
+          "And for drinks, you ordered the lemonade and the sparkling water?",
+          [
+            "Yes, both, please.",
+            "No, I changed my mind, I will take the iced tea instead of the lemonade.",
+            "Actually, I do not need the sparkling water, can I skip it?"
+          ]
+        ],
+        [
+          "对方先问",
+          "Is everything on your order supposed to be served together, or should we bring the appetizer first?",
+          [
+            "Please bring the appetizer first, we are waiting for our friend.",
+            "No, serve everything together, please.",
+            "Can you hold the main course for 10 minutes? I want to eat the salad first."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "daily_001_sub_4",
+      "type": "RESPONDING",
+      "name": "加单请求",
+      "outcome": "在用餐中回应服务员的加单询问，表达加单、拒绝或替换需求",
+      "facts": {
+        "dessert": "chocolate cake",
+        "drink": "red wine"
+      },
+      "moves": [
+        "respond_add_dessert",
+        "respond_add_drink",
+        "respond_more_food"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "Would you like to add anything else to your order?",
+          [
+            "Yes, I will have the chocolate cake for dessert, please.",
+            "Actually, I am full now, no thanks.",
+            "Can I get another coffee to go? I will decide in 2 minutes."
+          ]
+        ],
+        [
+          "对方先问",
+          "Is there anything you would like to order from our appetizers or drinks?",
+          [
+            "Yes, I would like a glass of red wine to go with my meal.",
+            "No, we are good, just the check, please.",
+            "Do you have any specials today I have not seen?"
+          ]
+        ],
+        [
+          "对方先问",
+          "We can bring you more bread or soup if you would like.",
+          [
+            "Oh yes, the soup was delicious, another bowl, please!",
+            "No, thank you, we are already quite full.",
+            "Could I get the bread instead? I do not like soup."
+          ]
+        ]
+      ]
+    },
+    {
+      "key": "daily_001_sub_5",
+      "type": "RESPONDING",
+      "name": "请求结账",
+      "outcome": "用餐结束后回应服务员的结账问题，说明支付方式、收据需求并处理追加请求",
+      "facts": {
+        "payment": "card",
+        "receipt": "paper"
+      },
+      "moves": [
+        "choose_payment",
+        "handle_receipt",
+        "close_bill"
+      ],
+      "qa": [
+        [
+          "对方先问",
+          "How would you like to pay?",
+          [
+            "I will pay by card, please.",
+            "Do you accept cash? I only have bills today.",
+            "Can I split the bill? My friend will pay his part with Apple Pay."
+          ]
+        ],
+        [
+          "对方先问",
+          "Would you like a receipt?",
+          [
+            "Yes, please. I need it for expense reimbursement.",
+            "No, thanks. I am not claiming it.",
+            "Can you email it to me instead? I do not have a printer."
+          ]
+        ],
+        [
+          "对方先问",
+          "Is that all for you today?",
+          [
+            "Yes, that is all. Please process the bill.",
+            "Actually, can I get a to-go box for this leftover? I would like to take it home.",
+            "Wait, I forgot my dessert. Can I add one more?"
+          ]
+        ]
+      ]
+    }
+  ]
+}

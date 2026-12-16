@@ -1,0 +1,323 @@
+{
+  "subScene": {
+    "id": "thank_for_directions_a2",
+    "title": "找到路后感谢指路人",
+    "scenarioType": "RESPONDING",
+    "targetLevel": "A2",
+    "estimatedMinutes": 10,
+    "sceneFacts": {
+      "situation": "just got directions"
+    },
+    "task": {
+      "outcome": "对方帮忙指路后，学习者真诚致谢、回应对方关切并友好告别",
+      "successCriteria": [
+        {
+          "id": "sc_thank",
+          "description": "学习者向指路人明确表达感谢",
+          "required": true
+        },
+        {
+          "id": "sc_reassure",
+          "description": "学习者回应对方的关切，说明自己已经找到路或一切顺利",
+          "required": true
+        },
+        {
+          "id": "sc_goodbye",
+          "description": "学习者用友好的方式向对方告别",
+          "required": true
+        }
+      ]
+    },
+    "communicationMoves": [
+      {
+        "id": "thank_for_directions",
+        "purpose": "向刚帮自己指路的人表达真诚感谢",
+        "evaluation": {
+          "intent": "express_gratitude",
+          "requiredSlots": [
+            "gratitude"
+          ]
+        },
+        "partnerPrompts": [
+          {
+            "text": "Did you find the place with my directions?",
+            "style": "full"
+          },
+          {
+            "text": "Found it okay?",
+            "style": "reduced"
+          },
+          {
+            "text": "My directions — were they helpful?",
+            "style": "reordered"
+          }
+        ],
+        "acceptedResponses": [
+          {
+            "text": "Thank you so much for your help!",
+            "register": "neutral"
+          },
+          {
+            "text": "Thanks a lot for all your help!",
+            "register": "neutral"
+          },
+          {
+            "text": "Thank you so much for being so kind.",
+            "register": "polite"
+          },
+          {
+            "text": "Thank you very much for your directions.",
+            "register": "polite"
+          }
+        ],
+        "branches": []
+      },
+      {
+        "id": "reassure_after_help",
+        "purpose": "回应对方对自己是否迷路的关切，让对方放心",
+        "evaluation": {
+          "intent": "give_reassurance",
+          "requiredSlots": [
+            "reassurance"
+          ]
+        },
+        "partnerPrompts": [
+          {
+            "text": "Are you okay? Did you find the place?",
+            "style": "full"
+          },
+          {
+            "text": "All good now?",
+            "style": "reduced"
+          },
+          {
+            "text": "Still lost, or did you find it?",
+            "style": "reordered"
+          }
+        ],
+        "acceptedResponses": [
+          {
+            "text": "Yes, I'm fine, thank you!",
+            "register": "neutral"
+          },
+          {
+            "text": "Don't worry, I found the place easily.",
+            "register": "neutral"
+          },
+          {
+            "text": "All good now — your directions were perfect!",
+            "register": "neutral"
+          },
+          {
+            "text": "Yes, thank you for asking. Everything is fine.",
+            "register": "polite"
+          }
+        ],
+        "branches": []
+      },
+      {
+        "id": "say_goodbye",
+        "purpose": "在对方祝福后友好告别，自然结束对话",
+        "evaluation": {
+          "intent": "give_farewell",
+          "requiredSlots": [
+            "farewell"
+          ]
+        },
+        "partnerPrompts": [
+          {
+            "text": "Well, enjoy your meal! Have a lovely day!",
+            "style": "full"
+          },
+          {
+            "text": "Enjoy your meal! Bye!",
+            "style": "reduced"
+          },
+          {
+            "text": "Bye for now — enjoy your meal!",
+            "style": "reordered"
+          }
+        ],
+        "acceptedResponses": [
+          {
+            "text": "Thanks! Have a great day! Bye!",
+            "register": "neutral"
+          },
+          {
+            "text": "Bye! Thanks again for everything.",
+            "register": "neutral"
+          },
+          {
+            "text": "Thank you. Take care and goodbye!",
+            "register": "polite"
+          },
+          {
+            "text": "Goodbye! Thanks for being so kind.",
+            "register": "polite"
+          }
+        ],
+        "branches": []
+      }
+    ],
+    "languageResources": {
+      "vocabulary": [
+        {
+          "word": "directions",
+          "meaning": "指路的话；路线说明"
+        },
+        {
+          "word": "found",
+          "meaning": "找到了（find 的过去式）"
+        },
+        {
+          "word": "kind",
+          "meaning": "好心的；友善的"
+        },
+        {
+          "word": "enjoy",
+          "meaning": "享用；好好享受"
+        },
+        {
+          "word": "goodbye",
+          "meaning": "再见"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Thank you so much for your {noun}.",
+          "slots": [
+            {
+              "name": "noun",
+              "candidates": [
+                "help",
+                "directions",
+                "time"
+              ]
+            }
+          ],
+          "level": "basic",
+          "prosody": "Thank you so much / for your help."
+        },
+        {
+          "template": "All good now — your directions were {adjective}.",
+          "slots": [
+            {
+              "name": "adjective",
+              "candidates": [
+                "perfect",
+                "great",
+                "very clear"
+              ]
+            }
+          ],
+          "level": "natural",
+          "prosody": "All good now — / your directions / were perfect."
+        },
+        {
+          "template": "Thanks again for {thing}.",
+          "slots": [
+            {
+              "name": "thing",
+              "candidates": [
+                "everything",
+                "your help",
+                "being so kind"
+              ]
+            }
+          ],
+          "level": "natural",
+          "prosody": "Thanks again / for everything."
+        },
+        {
+          "template": "Thank you very much for {reason}.",
+          "slots": [
+            {
+              "name": "reason",
+              "candidates": [
+                "being so kind",
+                "taking the time",
+                "your help"
+              ]
+            }
+          ],
+          "level": "polite",
+          "prosody": "Thank you very much / for being so kind."
+        },
+        {
+          "template": "Thank you. Take care and {farewell}!",
+          "slots": [
+            {
+              "name": "farewell",
+              "candidates": [
+                "goodbye",
+                "enjoy your meal"
+              ]
+            }
+          ],
+          "level": "polite",
+          "prosody": "Thank you. / Take care / and goodbye!"
+        }
+      ]
+    },
+    "interactionLayer": {
+      "backchannels": [
+        "Right.",
+        "Okay.",
+        "I see."
+      ],
+      "confirmationChecks": [
+        "So I go left at the bank, right?",
+        "So the café is next to the park, right?"
+      ],
+      "hesitation": [
+        "Well…",
+        "Let me see…"
+      ]
+    },
+    "contingencies": [
+      {
+        "condition": "对方以为学习者还没找到路，提出亲自带路",
+        "partnerLine": "Are you sure you can find it?",
+        "expectedResponse": "Yes, don't worry. I know the way.",
+        "outcome": "学习者让对方放心并说明自己已经知道路线，任务完成。"
+      },
+      {
+        "condition": "对方赶时间，道别时走得很急",
+        "partnerLine": "Sorry, I have to run. Bye!",
+        "expectedResponse": "Thanks again! Have a great day!",
+        "outcome": "学习者在对方离开前完成感谢和告别，任务完成。"
+      }
+    ],
+    "variations": [
+      "雨天路人指路后急着离开",
+      "对方是餐厅门口的服务员",
+      "路口正在施工需要绕行"
+    ],
+    "repairStrategies": [
+      {
+        "trigger": "对方说出的转弯次数或门牌数字没听清",
+        "expressions": [
+          "Sorry, was that two lefts?",
+          "Did you say number twelve?",
+          "Two blocks or three blocks?"
+        ]
+      },
+      {
+        "trigger": "对方语速太快，方向信息一带而过",
+        "expressions": [
+          "Sorry, could you say that again?",
+          "Please slow down a little.",
+          "One more time, please?"
+        ]
+      },
+      {
+        "trigger": "对方用了不熟悉的词，如 block 或 landmark",
+        "expressions": [
+          "Sorry, what does 'block' mean?",
+          "Is a block a street or a building?",
+          "Do you mean the bank on the corner?"
+        ]
+      }
+    ]
+  }
+}

@@ -250,6 +250,10 @@ tests/e2e/
 npx ts-node prepare/scene/scripts/import-sub-scenes.ts
 node prepare/scene/scripts/import-practice-questions.js --force
 
+# V5 内容模型（生成 → 校验 → 导入，脚本与产物在 prepare/scene-v4/）
+node prepare/scene-v4/scripts/validate-practice-questions.js --scene daily_001
+node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001 --dry-run
+
 # 从数据库反向导出（备份）
 npx ts-node prepare/scene/scripts/export-database.ts
 

@@ -5,8 +5,8 @@
  * FREE_OUTPUT 的 acceptedResponses 取自 followUps。语言资源是出题的原料，
  * 先生成资源再出题，题目里的答案才不是猜的。
  *
- * 输入：prepare/scene/data/sub-scenes/*.json（每子场景 3 个 qa_pair）
- * 输出：prepare/scene/data/language-resources/{sceneId}.json
+ * 输入：prepare/scene/data/sub-scenes/*.json（旧 V9 数据，只读）
+ * 输出：prepare/scene-v4/data/language-resources/{sceneId}.json
  *
  * 校验（不通过就重试，重试仍失败记入 failures，不写脏数据）：
  *  1. vocabulary 3–5 条，word / meaning 非空，level ∈ basic|natural|polite
@@ -16,7 +16,7 @@
  *  5. 每条 slots[].candidates 非空
  *
  * 用法：
- *   node prepare/scene/scripts/generate-language-resources.js [--scene daily_001] [--force] [--limit 5] [--concurrency 4]
+ *   node prepare/scene-v4/scripts/generate-language-resources.js [--scene daily_001] [--force] [--limit 5] [--concurrency 4]
  */
 
 const fs = require('fs')
@@ -37,7 +37,7 @@ if (fs.existsSync(ENV_PATH)) {
 
 const API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
 const MODEL = process.env.LANG_RES_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b'
-const SUB_SCENE_DIR = path.resolve(__dirname, '../data/sub-scenes')
+const SUB_SCENE_DIR = path.resolve(__dirname, '../../scene/data/sub-scenes')
 const OUT_DIR = path.resolve(__dirname, '../data/language-resources')
 
 const argv = process.argv.slice(2)

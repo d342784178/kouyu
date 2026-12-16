@@ -6,13 +6,13 @@
  * 这里能查 9 条结构事实，就不必等学习者答错题才发现。
  *
  * 用法：
- *   node prepare/scene/scripts/validate-practice-questions.js            # 校验全部已有文件
- *   node prepare/scene/scripts/validate-practice-questions.js --scene daily_001
+ *   node prepare/scene-v4/scripts/validate-practice-questions.js            # 校验全部已有文件
+ *   node prepare/scene-v4/scripts/validate-practice-questions.js --scene daily_001
  */
 const fs = require('fs')
 const path = require('path')
 
-const SUB_SCENE_DIR = path.resolve(__dirname, '../data/sub-scenes')
+const SUB_SCENE_DIR = path.resolve(__dirname, '../../scene/data/sub-scenes')
 const LANG_DIR = path.resolve(__dirname, '../data/language-resources')
 const PQ_DIR = path.resolve(__dirname, '../data/practice-questions')
 

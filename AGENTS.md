@@ -24,8 +24,7 @@ docs/
 ├── README.md                                   # 文档中心导航（索引，含全部文档清单与维护约定）
 ├── 00-core/                                    # 项目是什么、怎么跑起来
 │   ├── core-project-overview-v1.0.md            # 项目背景、核心功能、技术架构图、AI 对话流程
-│   ├── core-quickstart-v1.0.md                  # 环境要求、安装、环境变量、常见问题
-│   └── prod-scene-content-model-v5.0.md         # 场景内容模型与练习体系（数据表 + 题型 + 判定归属，当前方案真源）
+│   └── core-quickstart-v1.0.md                  # 环境要求、安装、环境变量、常见问题
 ├── 01-architecture/                            # 系统怎么搭的
 │   ├── arch-tech-stack-v1.0.md                  # 技术栈、依赖版本、选型理由
 │   ├── arch-project-structure-v1.0.md           # 目录结构、文件组织、关键文件索引
