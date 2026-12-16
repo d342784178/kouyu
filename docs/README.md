@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v2.23
+> 版本: v2.24
 > 最后更新: 2026-12-16
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -106,6 +106,7 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.24 | 2026-12-16 | 同步 V4 子场景生成脚本移除（脚本/单测/fixture/spec），`arch-project-structure` 升至 v3.21；不新增文档，文档清单不变 | AI |
 | v2.23 | 2026-12-16 | 清理 `prepare/scene-v4/data/` 下未上线的 2026-12-16 v5 候选（`sub-scenes-v5/`、`practice-questions-v5/`）与 `*-failures.json`、`regenerate-v5-progress.json`；同步 `arch-project-structure` v3.20，数据表改为「按需生成、当前未保留」 | AI |
 | v2.22 | 2026-12-16 | 移除研发过程文档 `00-core/prod-scene-content-model-v5.0.md`（移至 `.temp/`）：docs 只保留架构文档；其可长期复用的内容已沉淀到 `arch-database-schema` v2.5（三层职责、能派生不存储、离线生成、判定归属）与 `arch-project-structure` v3.19（场景数据双目录与运行时只读边界） | AI |
 | v2.21 | 2026-12-16 | `prepare/scene/` 按内容模型拆为两套目录：旧 V9 链路保留（只读数据 + 486 个旧练习题 + 音频）；V5 语言资源/出题/校验/导入与 V4/V5 子场景生成脚本及产物迁至 `prepare/scene-v4/`，两套同名 `generate-practice-questions.js` 分属不同目录；同步 `arch-project-structure` v3.19、`prod-scene-content-model` V5.17，新增 `prepare/scene-v4/README.md` | AI |

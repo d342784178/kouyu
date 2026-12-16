@@ -9,14 +9,12 @@
 prepare/scene-v4/
 ├── data/
 │   ├── language-resources/       # vocabulary / patterns（daily_001 / daily_002，线上在用）
-│   ├── practice-questions/       # 旧子场景 + 语言资源生成的 V5 练习题（daily_001 / daily_002，线上在用）
-│   └── sub-scenes-v4/specs/      # V4 任务式子场景生成规格（daily_001 / travel_055）
+│   └── practice-questions/       # 旧子场景 + 语言资源生成的 V5 练习题（daily_001 / daily_002，线上在用）
 ├── scripts/
 │   ├── generate-language-resources.js
 │   ├── generate-practice-questions.js
 │   ├── validate-practice-questions.js
 │   ├── import-scene-content.js
-│   ├── generate-sub-scenes-v4.cjs
 │   └── regenerate-sub-scene-content-v5.cjs
 └── README.md
 ```
@@ -44,9 +42,8 @@ prepare/scene/data/sub-scenes/*.json（旧，只读，每子场景 3 个 qa_pair
         └─ ④ import-scene-content.js（幂等写库）
               → sub_scenes.vocabulary / patterns + practice_questions
 
-另两条独立链路（按需生成，当前未保留 v5 产物）：
+另一条独立链路（按需生成，当前未保留 v5 产物）：
   regenerate-sub-scene-content-v5.cjs → data/sub-scenes-v5/ + data/practice-questions-v5/
-  generate-sub-scenes-v4.cjs --spec   → data/sub-scenes-v4/{subSceneKey}.json
 ```
 
 结构性事实由脚本写死：`speakerText` / `speakerTextCn` / `audioUrl` 从 qa_pair 逐字抄写，id / order / sceneId 由脚本编号；LLM 只负责语义内容，因此「speakerText 等于 triggerText」「LISTENING 音频非空」不会被模型写坏。
@@ -59,7 +56,6 @@ prepare/scene/data/sub-scenes/*.json（旧，只读，每子场景 3 个 qa_pair
 | `generate-practice-questions.js` | 旧 `sub-scenes/` + `language-resources/` | `data/practice-questions/` | scene 级 4 题/子场景；三题落在不同 qa_pair |
 | `validate-practice-questions.js` | 上述新产物 | 终端报告 | 9 条结构事实，含候选词必须覆盖 slotTruth、FREE_OUTPUT 不复用 LISTENING 的 qaId |
 | `import-scene-content.js` | `data/practice-questions/` + 语言资源 | 数据库 | 幂等导入；`--dry-run` 只打印差异 |
-| `generate-sub-scenes-v4.cjs` | `data/sub-scenes-v4/specs/*.spec.json` | `data/sub-scenes-v4/`（默认） | spec 驱动 + 教师视角检查器 + 并发 |
 | `regenerate-sub-scene-content-v5.cjs` | 旧 `scenes_final.json` + `sub-scenes/` | `data/sub-scenes-v5/` + `data/practice-questions-v5/` | 忽略旧 qaPairs，三段式重出；`--only` 合并写回 |
 
 ## 快速使用
@@ -81,14 +77,6 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 # V5 子场景全量重制（先用 --dry-run / --validate-only 检查）
 node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene daily_001 --limit 5
 node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene daily_001 --validate-only
-
-# V4 spec 驱动的子场景生成
-node prepare/scene-v4/scripts/generate-sub-scenes-v4.cjs \
-  --spec prepare/scene-v4/data/sub-scenes-v4/specs/travel_055.spec.json
-
-# 只校验已有产物，不请求模型
-node prepare/scene-v4/scripts/generate-sub-scenes-v4.cjs \
-  --check prepare/scene-v4/data/sub-scenes-v4 --spec prepare/scene-v4/data/sub-scenes-v4/specs/travel_055.spec.json
 ```
 
 ## 环境变量
@@ -102,7 +90,6 @@ node prepare/scene-v4/scripts/generate-sub-scenes-v4.cjs \
 | `PRACTICE_MODEL` | 出题模型 | `nvidia/nemotron-3-ultra-550b-a55b` |
 | `V5_PROVIDER` | `regenerate-sub-scene-content-v5.cjs`：anthropic / openai | `anthropic` |
 | `V5_API_BASE` / `V5_API_TOKEN` / `V5_MODEL` | 全量重制所用模型 | codekey / 必填 / `claude-sonnet-5-5` |
-| `V4_API_BASE` / `V4_API_TOKEN` / `V4_MODEL` | V4 子场景生成 | ai.lfree.org / 必填 / `claude-opus-5` |
 | `DATABASE_URL` | `import-scene-content.js` | 必填 |
 
 ## 当前数据状态（2026-12-16）
@@ -113,9 +100,8 @@ node prepare/scene-v4/scripts/generate-sub-scenes-v4.cjs \
 |---|---|---|---|
 | `data/practice-questions/daily_001.json`、`daily_002.json` | 2026-12-13 | ✅ 已导入 | 线上 `practice_questions` 共 40 题（每场景 20），最后写入 2026-12-13；与文件内容逐字段一致（JSON 键顺序不同） |
 | `data/language-resources/daily_001.json`、`daily_002.json` | 2026-12-13 | ✅ 已导入 | 线上对应 10 个子场景的 `vocabulary` / `patterns` 与文件一致 |
-| `data/sub-scenes-v4/specs/*.json` | 2026-12-15 | — | 生成输入，不是数据产物 |
 
-**结论：目录当前只保留线上在用的 2026-12-13 数据（`practice-questions/` + `language-resources/`）与 V4 规格输入；2026-12-16 生成但未上线的 `sub-scenes-v5/`、`practice-questions-v5/` 已清理，需要时用 `regenerate-sub-scene-content-v5.cjs` 重跑。**
+**结论：目录当前只保留线上在用的 2026-12-13 数据（`practice-questions/` + `language-resources/`）；2026-12-16 生成但未上线的 `sub-scenes-v5/`、`practice-questions-v5/` 已清理，需要时用 `regenerate-sub-scene-content-v5.cjs` 重跑。**
 
 ## 与文档的关系
 

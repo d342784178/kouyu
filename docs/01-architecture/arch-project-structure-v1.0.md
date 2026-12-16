@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.20  
+> 版本: v3.21  
 > 最后更新: 2026-12-16  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -452,7 +452,6 @@ V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔�
 | 练习题（V5，按需） | 3 个场景 | `data/practice-questions-v5/{sceneId}.json`，与 sub-scenes-v5 配套；当前未保留 |
 | 语言资源 | 2 个场景 | `data/language-resources/{sceneId}.json`（vocabulary / patterns，线上在用） |
 | 练习题（生成链） | 2 个场景 | `data/practice-questions/{sceneId}.json`（daily_001 / daily_002，线上在用） |
-| V4 任务规格 | 2 个场景 | `data/sub-scenes-v4/specs/{sceneId}.spec.json` |
 | 运行态 | — | `data/*-failures.json`、`data/regenerate-v5-progress.json`，生成时产生、不入库 |
 
 **核心脚本说明**:
@@ -463,7 +462,6 @@ V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔�
 | `generate-practice-questions.js` | 按语言资源 + 旧子场景生成 scene 级 V5 练习题，写 `data/practice-questions/` | V5 出题（与旧目录的 762 行同名脚本并存，互不影响） |
 | `validate-practice-questions.js` | 校验语言资源与练习题的 9 条结构事实，不通过不写库 | 导入前 |
 | `import-scene-content.js` | 幂等导入 `data/practice-questions/` 到 sub_scenes / practice_questions | 导入 |
-| `generate-sub-scenes-v4.cjs` | spec 驱动的 V4/V5 子场景生成（含教师视角检查器、并发、`--dry-run`） | 新场景产出 |
 | `regenerate-sub-scene-content-v5.cjs` | 从 scene + sub_scene 全量重出 qa_pairs / 语言资源 / 练习题，三段式校验 + 失败重试 | V5 学习语料重制 |
 
 **快速使用**:
@@ -531,6 +529,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.21 | 2026-12-16 | 移除废弃的 V4 子场景生成线：`generate-sub-scenes-v4.cjs` 及其专属单测、fixture、spec 一并删除（V5 已判定 communicationMoves 层不存在）；同步删去文档中的脚本表行、V4 规格资源行与变更记录 | AI |
 | v3.20 | 2026-12-16 | 清理 `prepare/scene-v4/data/` 下未上线的 2026-12-16 v5 候选（`sub-scenes-v5/`、`practice-questions-v5/`）与失败/进度文件；数据表改为「按需生成、当前未保留」，目录只留线上在用的 `language-resources/`、`practice-questions/` 与 V4 规格 | AI |
 | v3.19 | 2026-12-16 | 场景数据按内容模型拆为两套目录：旧 V9 链路留在 `prepare/scene/`（只读 `scenes_final.json` + `sub-scenes/` + 486 个旧练习题 + 音频）；V5 语言资源、出题、导入、V4/V5 子场景生成脚本与产物迁至 `prepare/scene-v4/`，旧输入统一经 `../../scene/data/` 读取；`generate-practice-questions.js` 在旧目录恢复 762 行原版、新版 368 行移入 scene-v4，两者同名不同目录；新增 `prepare/scene-v4/README.md` | AI |
 | v3.18 | 2026-12-16 | 新增 `prepare/scene/scripts/regenerate-sub-scene-content-v5.cjs`：按 V5 模型重出子场景全部学习材料（忽略旧 qaPairs，生成 qa_pairs + vocabulary + patterns + 4 道练习题），三段式生成 + 逐段校验 + 失败重试，输出 `sub-scenes-v5/` 与 `practice-questions-v5/` 独立目录不覆盖生产数据；`--only` 重生成合并写回不丢数据 | AI |
