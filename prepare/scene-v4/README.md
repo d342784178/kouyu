@@ -19,7 +19,7 @@ prepare/scene-v4/
 └── README.md
 ```
 
-> `sub-scenes-v5/`、`practice-questions-v5/`、`*-failures.json` 与 `regenerate-v5-progress.json` 都是按需生成的运行态产物，默认不长期保留；2026-12-16 生成但未上线的 v5 候选已清理，需要时重跑 `regenerate-sub-scene-content-v5.cjs`。
+> `sub-scenes/{sceneId}.json`、`practice-questions/{sceneId}.json` 由 `regenerate-sub-scene-content-v5.cjs` 按 sceneId 生成，与线上在用的 daily_001/daily_002 共存于同一目录；`*-failures.json`、`regenerate-progress.json` 是运行态产物，不入库。
 
 > 两个 `generate-practice-questions.js` 同名不同目录，含义不同：
 > - `prepare/scene/scripts/generate-practice-questions.js`：V9 原版（762 行），输出 `{sub_scene_id}_{type}.json`，服务旧导入链；
@@ -43,7 +43,7 @@ prepare/scene/data/sub-scenes/*.json（旧，只读，每子场景 3 个 qa_pair
               → sub_scenes.vocabulary / patterns + practice_questions
 
 另一条独立链路（按需生成，当前未保留 v5 产物）：
-  regenerate-sub-scene-content-v5.cjs → data/sub-scenes-v5/ + data/practice-questions-v5/
+  regenerate-sub-scene-content-v5.cjs → data/sub-scenes/{sceneId}.json + data/practice-questions/{sceneId}.json
 ```
 
 结构性事实由脚本写死：`speakerText` / `speakerTextCn` / `audioUrl` 从 qa_pair 逐字抄写，id / order / sceneId 由脚本编号；LLM 只负责语义内容，因此「speakerText 等于 triggerText」「LISTENING 音频非空」不会被模型写坏。
@@ -56,7 +56,7 @@ prepare/scene/data/sub-scenes/*.json（旧，只读，每子场景 3 个 qa_pair
 | `generate-practice-questions.js` | 旧 `sub-scenes/` + `language-resources/` | `data/practice-questions/` | scene 级 4 题/子场景；三题落在不同 qa_pair |
 | `validate-practice-questions.js` | 上述新产物 | 终端报告 | 9 条结构事实，含候选词必须覆盖 slotTruth、FREE_OUTPUT 不复用 LISTENING 的 qaId |
 | `import-scene-content.js` | `data/practice-questions/` + 语言资源 | 数据库 | 幂等导入；`--dry-run` 只打印差异 |
-| `regenerate-sub-scene-content-v5.cjs` | 旧 `scenes_final.json` + `sub-scenes/` | `data/sub-scenes-v5/` + `data/practice-questions-v5/` | 忽略旧 qaPairs，三段式重出；`--only` 合并写回 |
+| `regenerate-sub-scene-content-v5.cjs` | 旧 `scenes_final.json` + `sub-scenes/` | `data/sub-scenes/{sceneId}.json` + `data/practice-questions/{sceneId}.json` | 忽略旧 qaPairs，三段式重出；`--only` 合并写回 |
 
 ## 快速使用
 
@@ -101,7 +101,7 @@ node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene daily_
 | `data/practice-questions/daily_001.json`、`daily_002.json` | 2026-12-13 | ✅ 已导入 | 线上 `practice_questions` 共 40 题（每场景 20），最后写入 2026-12-13；与文件内容逐字段一致（JSON 键顺序不同） |
 | `data/language-resources/daily_001.json`、`daily_002.json` | 2026-12-13 | ✅ 已导入 | 线上对应 10 个子场景的 `vocabulary` / `patterns` 与文件一致 |
 
-**结论：目录当前只保留线上在用的 2026-12-13 数据（`practice-questions/` + `language-resources/`）；2026-12-16 生成但未上线的 `sub-scenes-v5/`、`practice-questions-v5/` 已清理，需要时用 `regenerate-sub-scene-content-v5.cjs` 重跑。**
+**结论：目录保留线上在用的 2026-12-13 数据（daily_001/daily_002）与按需生成的新场景数据（按 sceneId 命名、同目录共存）；需要时用 `regenerate-sub-scene-content-v5.cjs` 重跑。**
 
 ## 与文档的关系
 
