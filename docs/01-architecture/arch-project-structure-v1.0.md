@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.24  
-> 最后更新: 2026-12-16  
+> 版本: v3.27  
+> 最后更新: 2026-12-17  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -33,6 +33,7 @@ kouyu/
 │   │   ├── _shared/              # 页面层共享装配（不可被 components/ 反向 import）
 │   │   │   ├── audio/            # GlobalAudioController（全局音频互斥，持有播放实现）
 │   │   │   ├── chat/             # MessagePanels（两个消息抽屉的唯一挂载）
+│   │   │   ├── dict/             # DictionaryProvider（字典快照唯一挂载 + 加载失败告警条，零 fetch）
 │   │   │   └── scene-test/       # 开放测试视图组件库（TestAnalysis + components/open-test/）
 │   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
 │   │   │   │                     #   / [sceneId]/learn/[subSceneId]（学习）/ practice（练习）
@@ -49,11 +50,13 @@ kouyu/
 │   │   └── SceneCard.tsx         # 首页场景卡片（仅首页使用）
 │   ├── components/               # 公共组件
 │   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
+│   │   ├── dict/                 # dictionary-context（字典 context + useDict()，未挂载即抛错）
 │   │   ├── practice/             # 语音通话全屏层（CallOverlay）
 │   │   └── ui/                   # 无业务语义的原子件（BackButton）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
 │   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
+│   │   ├── dictionary/           # 枚举字典 L0（类型白名单、translate 回退链、snapshot 分组、分类/难度样式）
 │   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
 │   │   └── scene-learning/       # 底层语音与练习能力（播放、队列、SSE、会话真源…）
 │   ├── types.ts                  # 全局类型定义
@@ -76,7 +79,8 @@ kouyu/
 
 | 路径 | 说明 | 关键文件 |
 |------|------|----------|
-| `api/scenes/` | 场景相关 | `route.ts`, `categories/route.ts`, `[id]/route.ts`, `[id]/sub-scenes/route.ts`, `[id]/practice-content/route.ts` |
+| `api/scenes/` | 场景相关 | `route.ts`, `[id]/route.ts`, `[id]/sub-scenes/route.ts`, `[id]/practice-content/route.ts`（原 `categories/route.ts` 已删除，分类改由字典提供） |
+| `api/dictionaries/` | 枚举字典 | `route.ts`（`GET /api/dictionaries?type=`，`scene-category` / `scene-difficulty` 白名单，失败不返回空表） |
 | `api/sub-scenes/` | 子场景相关 | `[subSceneId]/{route,practice,ai-dialogue,review,speaking-practice}`, `evaluate-speaking/route.ts` |
 | `api/topics/` | 话题相关 | `route.ts`, `[id]/route.ts` |
 | `api/phrases/` | 短语相关 | `route.ts`, `[id]/route.ts` |
@@ -134,6 +138,7 @@ kouyu/
 | ClickableText / ClickableSentence | 全站唯一「可点词的句子」入口：tokenize + 下划线（active/booked）+ 禁用态，12 个渲染点共用 | `vocab/ClickableText.tsx`, `vocab/ClickableSentence.tsx` |
 | WordSheet / WordCard | 词卡底部抽屉外壳 + 词卡本体（四态判别联合：loading/ready/notfound/error） | `vocab/WordSheet.tsx`, `vocab/WordCard.tsx` |
 | vocab-context | 词卡的跨页通道：`openWord` / `closeWord` / `bookedKeys` / 复习册数据；未挂载时抛错，不静默降级 | `vocab/vocab-context.ts` |
+| dictionary-context | 字典的跨页通道：`snapshot` / `t(type, key, lang?)` / `status` / `retry`；未挂载时抛错；刻意不 import hooks（类型由 Provider 侧断言对齐） | `dict/dictionary-context.ts` |
 
 ### src/app/_shared/ - 页面层共享装配
 
@@ -144,6 +149,7 @@ kouyu/
 | chat/MessagePanels | 两个消息抽屉（句子分析 / 💡 意图）的统一挂载：外层 `AnimatePresence` + 按 id 建实例 + 关闭回调透传；只装配，不持状态、不发请求、不碰播放 | `app/_shared/chat/MessagePanels.tsx` |
 | audio/GlobalAudioController | 全局音频互斥：拦截 `HTMLMediaElement.prototype.play`，任何媒体开始播放时暂停其他媒体。**持有播放实现**，因此不能在 `components/`（L2 语义组件不得持有播放实现），只能作装配件挂根布局 | `app/_shared/audio/GlobalAudioController.tsx` |
 | vocab/VocabHost | 词卡唯一挂载点：调一次 `useVocabHost`，Provider 包住 children 并渲染唯一的 `WordSheet`/`WordCard`；跨页共享同一份收藏集合（复习册页也读它，不自己再调 `useVocabBook`） | `app/_shared/vocab/VocabHost.tsx` |
+| dict/DictionaryProvider | 枚举字典唯一挂载点：接 layout 服务端预取的 `initialSnapshot` / `initialError`，零 fetch；`status==='error'` 时渲染顶部告警条 + 重试按钮；所有 `useDict()` 消费方都在其内 | `app/_shared/dict/DictionaryProvider.tsx` |
 
 > 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
 
@@ -160,6 +166,7 @@ kouyu/
 | useVocabBook | 复习册数据（keys 与 items 同一次 refresh、乐观增删 + 代数守卫 + 失败回滚） | `hooks/useVocabBook.ts` |
 | useVocabHost | 组合 useWordLookup + useVocabBook + 当前打开的词；VocabHost 的唯一数据源 | `hooks/useVocabHost.ts` |
 | useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
+| useDictionary | 字典快照与翻译（`status`/`error`/`snapshot`/`t`/`retry`）；重试调 `/api/dictionaries` + `groupEntries`，在途去重 | `hooks/useDictionary.ts` |
 | （已删除）useVocabSpeech | 发音并入 `useAudioPlayback` 的 `{ kind: 'tts' }` 来源；L0 仍为 `lib/vocab/speech.ts` | — |
 
 ### src/lib/ - 工具库
@@ -169,6 +176,12 @@ kouyu/
 | db/index.ts | 数据库连接 | `db/index.ts` |
 | db/schema.ts | 数据库表结构 | `db/schema.ts` |
 | db/scenes.ts | 场景数据获取 | `db/scenes.ts` |
+| db/dictionary.ts | 字典数据访问（60s 进程内缓存，只缓存成功、并发共享在途 Promise 去重、失败下次重试；`listDictionaryEntriesByType` 复用全量缓存；`resolveDictionaryText` 缺项/空文案告警后回退 null） | `db/dictionary.ts` |
+| dictionary/types.ts | 字典 L0 类型与白名单（`DICTIONARY_TYPES` / `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS`）及对外契约 `DictionaryValue`，不含中文文案 | `dictionary/types.ts` |
+| dictionary/filter.ts | `parseCategoryFilter(raw)`：列表接口 `category` 参数解析（省略/空串/`all` 不过滤、合法 key 通过、其余 ok:false 由路由返回 400 `INVALID_CATEGORY`）；`/api/topics` 与 `/api/scenes` 共用 | `dictionary/filter.ts` |
+| dictionary/translate.ts | `translate(snapshot, type, key, lang)` 回退链 目标语言→zh→key；缺 key 告警（生产每 key 一次） | `dictionary/translate.ts` |
+| dictionary/snapshot.ts | `emptySnapshot()` 与 `groupEntries(entries)`（按 type 分组并保序） | `dictionary/snapshot.ts` |
+| dictionary/presentation.ts | 分类/难度的展示样式 `categoryStyle(key)` / `difficultyStyle(key)`（emoji、渐变、颜色），文案不在此处 | `dictionary/presentation.ts` |
 | llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移） | `llm.ts` |
 | chat/types.ts | 界面消息唯一真源 `UiMessage` + `TurnResult`；只在此做来源字段映射，不 import `src/app/**` | `chat/types.ts` |
 | chat/transports.ts | 对话协议适配器（`openTestTransport` / `goalDialogueTransport`）；`isEnd` 与 `isComplete` 语义不同，不可合并 | `chat/transports.ts` |
@@ -296,7 +309,9 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 | 文件 | 说明 |
 |------|------|
-| `package.json` | 依赖管理、脚本定义 |
+| `package.json` | 依赖管理、脚本定义（字典相关：`db:migrate:file`、`check:dictionary`） |
+| `scripts/apply-migration.mjs` | 通用手写迁移执行器：`pnpm db:migrate:file drizzle/0006_dictionaries.sql`；读进程环境或 `.env.local`，按 `--> statement-breakpoint` 逐条执行，失败退出 1（neon-http 无事务，失败不自动回滚） |
+| `scripts/check-dictionary-consistency.mjs` | 字典一致性校验（`pnpm check:dictionary`）：scenes/topics 的 category 与 scenes.difficulty 必须命中 `dictionaries` 且中文非空；无 `DATABASE_URL` 时 SKIP |
 | `tsconfig.json` | TypeScript 配置 |
 | `tailwind.config.ts` | Tailwind CSS 配置 |
 | `next.config.js` | Next.js 配置 |
@@ -531,6 +546,9 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
+| v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
+| v3.25 | 2026-12-17 | 枚举字典化：新增 `src/lib/dictionary/*`（L0 类型/翻译/快照/样式）、`src/lib/db/dictionary.ts`（60s 缓存，失败上抛）、`src/hooks/useDictionary.ts`（L1）、`src/components/dict/dictionary-context.ts`（L2）、`src/app/_shared/dict/DictionaryProvider.tsx`（L4 装配件，零 fetch）、`src/app/api/dictionaries/route.ts`；根 layout 变 async 预取字典快照；删除 `api/scenes/categories/route.ts`；新增校验脚本 `scripts/check-dictionary-consistency.mjs` | AI |
 | v3.24 | 2026-12-16 | 新增示范对话路由 `/scene/[sceneId]/dialogue/[subSceneId]`：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），播放时逐句展开、检测回退弹窗确认；大纲页学习路线简化为「序号+名称+状态+一行简介」，点击进对话页而非展开对话 | AI |
 | v3.23 | 2026-12-16 | 产物目录去掉冗余 `-v5` 后缀：`data/sub-scenes-v5/` → `data/sub-scenes/`、`data/practice-questions-v5/` → `data/practice-questions/`（与线上 daily_001/daily_002 同目录、按 sceneId 区分），`regenerate-v5-progress.json` → `regenerate-progress.json`；同步脚本输出路径与文档 | AI |
 | v3.22 | 2026-12-16 | V5 生成脚本优化：qa 2-5 段/词汇 3-6 由 LLM 在脚本边界内自适应，followUps=3/句型三档/题目 1+2+1 保持教学骨架；段间确定性锚定（词汇逐字锚定对话、题目 V#/P# 短编号 targets + 覆盖矩阵，锚点物化时剥掉保持 DB 结构）；acceptedResponse 增 18 词/B1+ 门槛 | AI |

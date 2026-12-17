@@ -24,7 +24,6 @@ async function getTopicData(topicIdRaw: string) {
     subCounts.forEach((r: any) => { countMap[r.id] = r.n })
     return {
       topic: { id: t.id, name: t.name, category: t.category, level: t.level, description: t.description },
-      breadcrumb: [{ name: t.category }, { name: t.name }],
       scenes: scenes.map((s: any) => ({ id: s.id, name: s.name, description: s.description, difficulty: s.difficulty, order: s.order, subSceneCount: countMap[s.id] || 0 })),
       nextSceneId: scenes[0]?.id || null,
     }

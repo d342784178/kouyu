@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.5
-> 最后更新: 2026-12-16
+> 版本: v2.7
+> 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -40,14 +40,15 @@
 
 ## 表结构概览
 
-当前 `src/lib/db/schema.ts` 共定义 **12 张表**（下方逐表列出）。
+当前 `src/lib/db/schema.ts` 共定义 **13 张表**（下方逐表列出）。
 
 | 表名 | 说明 | 主要字段 | 数据量 |
 |------|------|----------|--------|
-| `topics` | 主题表（L2 主题层，v2新增） | 主题名称、分类、封面、排序 | 待生成 |
-| `scenes` | 场景表（L3） | 所属主题、分类、难度、时长、标签 | 50条 |
-| `sub_scenes` | 子场景表（L4，v2新增） | 子场景名称、排序、预计时长、语言资源（`vocabulary` / `patterns`） | 250条 |
-| `qa_pairs` | 问答对表（v2新增） | 对话模式、触发文本、后续表达、音频URL | 750条 |
+| `dictionaries` | 枚举字典表（迁移 0006 新增） | 类型、枚举 key、中英文文案、排序、元数据 | 9条 |
+| `topics` | 主题表（L2 主题层，v2新增） | 主题名称、分类 key、封面、排序 | 15条 |
+| `scenes` | 场景表（L3） | 所属主题、分类 key、难度 key、时长、标签 | 39条 |
+| `sub_scenes` | 子场景表（L4，v2新增） | 子场景名称、排序、预计时长、语言资源（`vocabulary` / `patterns`） | 0条（v5 重构后待补） |
+| `qa_pairs` | 问答对表（v2新增） | 对话模式、触发文本、后续表达、音频URL | 0条（随子场景待补） |
 | `practice_questions` | 练习题表（V5新增） | 题型、所属问答对、子场景内唯一顺序、三档 `level`、题型载荷 | 待生成 |
 | `practice_attempts` | 练习作答记录表（V5新增） | 用户、题目、子场景、原始作答、判定、提示级别、尝试序号 | 按用户/次 |
 | `phrases` | 短语表 | 英文短语、中文翻译、音频URL | 约200条 |
@@ -73,7 +74,7 @@
 
 ## 表关系图
 
-下面的 ER 图展示 12 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`：
+下面的 ER 图展示 13 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`：
 
 ```mermaid
 erDiagram
@@ -90,9 +91,17 @@ erDiagram
     vocabulary    ||--o{ user_vocab         : "被收藏"
     users         ||--o{ user_vocab         : "拥有"
 
+    dictionaries {
+        text type PK "字典类型"
+        text key PK "枚举key"
+        text zh "中文文案"
+        text en "英文文案"
+        int sort_order "排序"
+        jsonb extra "元数据"
+    }
     topics {
         text id PK "主题ID"
-        text category "分类"
+        text category "分类key"
         text name "主题名称"
         text description "描述"
         text level "层级"
@@ -102,7 +111,7 @@ erDiagram
     scenes {
         text id PK "场景ID"
         text name "场景名称"
-        text category "分类"
+        text category "分类key"
         text topic_id FK "主题ID"
         int order "主题内排序"
     }
@@ -200,6 +209,67 @@ erDiagram
 
 ---
 
+## dictionaries 表（迁移 0006 新增）
+
+枚举字典表：保存「枚举 key → 展示文案」的唯一真源。场景分类、场景难度的展示文案只存在这里，代码只认 key；前端统一经 `GET /api/dictionaries` + `useDict().t(type, key)` 解析，不在页面里另写中文映射。
+
+### 表定义
+
+```typescript
+// src/lib/db/schema.ts
+export const dictionaries = pgTable('dictionaries', {
+  type: text('type').notNull(),
+  key: text('key').notNull(),
+  zh: text('zh').notNull(),
+  en: text('en'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.type, table.key] }),
+}))
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `type` | text | ✅ | 字典类型（复合主键之一）：`scene-category` / `scene-difficulty`，白名单与 `src/lib/dictionary/types.ts` 的 `DICTIONARY_TYPES` 一致 |
+| `key` | text | ✅ | 枚举 key（复合主键之一），存入 `topics.category` / `scenes.category` / `scenes.difficulty` 的就是它 |
+| `zh` | text | ✅ | 中文展示文案 |
+| `en` | text | - | 英文展示文案（可空，`translate` 回退到 `zh`） |
+| `sort_order` | integer | ✅ | 同 type 内展示顺序（默认 0）；分类 tab 的顺序即来自此列 |
+| `extra` | jsonb | ✅ | 与渲染框架无关的元数据（默认 `{}`）；Tailwind class 等样式串不得入库 |
+
+### 种子数据（9 行）
+
+| type | key | zh | en | sort_order |
+|------|-----|----|----|------------|
+| `scene-category` | `travel` | 出国旅行 | Travel Abroad | 1 |
+| `scene-category` | `food` | 日常餐饮 | Food & Dining | 2 |
+| `scene-category` | `shop` | 购物消费 | Shopping | 3 |
+| `scene-category` | `service` | 城市服务 | Everyday Services | 4 |
+| `scene-category` | `transit` | 交通出行 | Getting Around | 5 |
+| `scene-category` | `social` | 社交人际 | Social & Relationships | 6 |
+| `scene-difficulty` | `beginner` | 初级 | Beginner | 1 |
+| `scene-difficulty` | `intermediate` | 中级 | Intermediate | 2 |
+| `scene-difficulty` | `advanced` | 高级 | Advanced | 3 |
+
+### 约束与边界
+
+- **复合主键 `(type, key)`**：同一 key 在不同 type 下允许重名（`travel` 只属于 category，`beginner` 只属于 difficulty）；主键名 `dictionaries_type_key_pk`。
+- **不加外键**：`topics.category` 与 `scenes.category` 同指 `scene-category`、`scenes.difficulty` 指 `scene-difficulty`，是「一列指向同一张多态字典表不同 type」的引用，Postgres 外键无法表达按 type 过滤；一致性由迁移断言与 `scripts/check-dictionary-consistency.mjs` 校验（无 `DATABASE_URL` 时 SKIP）。
+- **只存 key，不抄中文**：中文值只出现在 `dictionaries` 表；代码里 `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS` 仅是防手滑的类型白名单，不承载文案。
+- **语义隔离**：`scene-difficulty` 只服务场景难度；语音练习的 `easy/medium/hard` 与短语难度（`phrases.difficulty`）是另一套值域，不放进本表。
+- **缓存**：`listDictionaryEntries()` 60 秒进程内缓存（只缓存成功、失败下次重试），并发请求共享同一个在途 Promise（inflight 去重）；`listDictionaryEntriesByType(type)` 复用全量缓存再按 type 过滤，不单独查库；`/api/dictionaries` 响应头 `s-maxage=300, stale-while-revalidate=86400`。服务端 `resolveDictionaryText()` 遇到缺失 key 或空文案会 `console.warn` 并回退 null（生产每 key 一次）。
+
+### 迁移与回滚（`drizzle/0006_dictionaries.sql`）
+
+- 迁移内先建 `_bak_0006_scene_category` / `_bak_0006_topic_category` 两张备份表，再用前置断言拒绝未知中文值，随后按显式双射把 `scenes/topics` 的旧中文值改为 key，最后以后置断言确认所有值都存在于字典。
+- 回滚脚本 `drizzle/0006_dictionaries.down.sql` 按字典 key→zh 还原三列，并 DROP `dictionaries` 与两张备份表；已在 Neon 分支实测 up → down（中文完整恢复）→ 再 up。
+- 从 `drizzle/0006` 起，任何写 `topics.category` / `scenes.category` / `scenes.difficulty` 的脚本必须写 key；导入脚本（`.temp/scene-taxonomy-v5/import-final-taxonomy.cjs`）已内置中文→key 映射与未知值报错。
+
+---
+
 ## topics 表（L2 主题层）
 
 主题是信息架构的第二层：`分类 → 主题 → 场景 → 子场景`。主题把同一分类下的场景再做一次聚合，前端主题页通过它组织场景列表。
@@ -226,7 +296,7 @@ export const topics = pgTable('topics', {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | text | ✅ | 主键，主题ID |
-| `category` | text | ✅ | 所属分类：`日常`/`社交`/`旅行` |
+| `category` | text | ✅ | 所属分类 key（`dictionaries` 中 `type='scene-category'`）：`travel`/`food`/`shop`/`service`/`transit`/`social`；展示文案查字典，不存中文 |
 | `name` | text | ✅ | 主题名称 |
 | `description` | text | - | 主题描述 |
 | `level` | text | - | 层级标识 |
@@ -268,11 +338,11 @@ export const scenes = pgTable('scenes', {
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`{category_prefix}_{number}`，如 `daily_001` |
 | `name` | text | ✅ | 场景名称，如"餐厅点餐" |
-| `category` | text | ✅ | 分类：`日常`/`社交`/`旅行`（详见[场景分类](#场景分类)） |
+| `category` | text | ✅ | 分类 key（`dictionaries` 中 `type='scene-category'` 对应条目）：`travel`/`food`/`shop`/`service`/`transit`/`social`（详见[场景分类](#场景分类)） |
 | `topic_id` | text | - | 所属主题ID，外键关联 `topics.id`（L2 主题层） |
 | `order` | integer | - | 在所属主题内的排序 |
 | `description` | text | ✅ | 场景描述，简要说明场景内容 |
-| `difficulty` | text | ✅ | 难度：`初级`/`中级`/`高级` |
+| `difficulty` | text | ✅ | 难度 key（`dictionaries` 中 `type='scene-difficulty'`）：`beginner`/`intermediate`/`advanced`；展示文案查字典 |
 | `duration` | integer | - | 学习时长（分钟），默认10分钟 |
 | `tags` | jsonb | - | 关键词标签数组，如 `["餐厅", "点餐", "食物"]` |
 | `created_at` | text | - | 创建时间 |
@@ -1143,23 +1213,29 @@ export const userVocab = pgTable('user_vocab', {
 
 ## 场景分类
 
-下面的饼图展示 50 个高频场景在三个分类中的分布：
+当前 39 个场景、15 个主题分布在 6 个分类中（分类 key 与中文文案的对应见 [dictionaries 表](#dictionaries-表迁移-0006-新增)）。
 
 ```mermaid
-pie showData title 场景分类分布（共 50 个）
-    "日常" : 28
-    "社交" : 14
-    "旅行" : 8
+pie showData title 场景分类分布（共 39 个场景）
+    "出国旅行 travel" : 11
+    "日常餐饮 food" : 7
+    "购物消费 shop" : 6
+    "城市服务 service" : 5
+    "交通出行 transit" : 5
+    "社交人际 social" : 5
 ```
 
 ---
 
-| 分类 | ID前缀 | 数量 | 说明 |
-|------|--------|------|------|
-| 日常 | `daily_` | 28 | 餐厅、购物、银行等日常场景 |
-| 社交 | `social_` | 14 | 聚会、约会、介绍等社交场景 |
-| 旅行 | `travel_` | 8 | 机场、酒店、景点等旅行场景 |
-| **总计** | - | **50** | - |
+| 分类 key | 中文文案（字典） | ID 前缀 | 场景数 | 主题数 | 说明 |
+|----------|------------------|---------|--------|--------|------|
+| `travel` | 出国旅行 | `travel.` | 11 | 4 | 机场、酒店、餐厅、看医生等出国场景 |
+| `food` | 日常餐饮 | `food.` | 7 | 3 | 点餐、咖啡店、外卖等餐饮场景 |
+| `shop` | 购物消费 | `shop.` | 6 | 3 | 服装、超市、退换货等购物场景 |
+| `service` | 城市服务 | `service.` | 5 | 2 | 看病买药、银行、通信、邮寄、图书馆 |
+| `transit` | 交通出行 | `transit.` | 5 | 2 | 问路、公交地铁、打车、火车等 |
+| `social` | 社交人际 | `social.` | 5 | 2 | 认识寒暄、邀约聚会、情感关怀 |
+| **总计** | - | - | **39** | **15** | - |
 
 ---
 
@@ -1182,8 +1258,9 @@ const result = await neonSql`SELECT * FROM scenes WHERE id = ${'daily_001'}`
 
 ```typescript
 // 分页查询
+// category 存的是字典 key（如 travel），不是中文
 const scenes = await db.query.scenes.findMany({
-  where: eq(scenes.category, '日常'),
+  where: eq(scenes.category, 'travel'),
   limit: 10,
   offset: 0
 })
@@ -1246,8 +1323,10 @@ const examples = await db.query.phraseExamples.findMany({
 
 | 字段 | 允许值 | 说明 |
 |------|--------|------|
-| `category` | `日常`, `社交`, `旅行` | 使用中文 |
-| `difficulty` | `初级`, `中级`, `高级` | 使用中文 |
+| `topics.category` / `scenes.category` | `travel`, `food`, `shop`, `service`, `transit`, `social` | 字典 `scene-category` 的 key，**不再使用中文** |
+| `scenes.difficulty` | `beginner`, `intermediate`, `advanced` | 字典 `scene-difficulty` 的 key，**不再使用中文** |
+
+> 值域以 `dictionaries` 表为准；新增枚举必须先写字典种子再落数据。改完种子/迁移后跑 `node scripts/check-dictionary-consistency.mjs` 校验引用完整性。
 
 ### ID生成规则
 
@@ -1340,6 +1419,8 @@ CREATE INDEX practice_attempts_sub_scene_idx
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.7 | 2026-12-17 | 缓存小节补充评审修复后的真实行为：在途去重（inflight Promise）、`listDictionaryEntriesByType` 复用全量缓存、失败不缓存下次重试、`resolveDictionaryText` 缺项/空文案告警后回退 null | AI |
+| v2.6 | 2026-12-17 | 枚举字典化（迁移 `0006_dictionaries`）：① 新增 `dictionaries` 表（复合主键 `(type,key)`、9 行种子：`scene-category` 6 项 + `scene-difficulty` 3 项）及完整章节——字段语义、种子表、复合主键原因、不加外键的原因（一列指向多态字典不同 type）、缓存、迁移与回滚；② `topics.category` / `scenes.category` / `scenes.difficulty` 只存 key 不再存中文，字段值规范、字段说明、ER 图注释同步；③ 表数量 12 → **13**，同步「场景分类」为当前 6 分类 / 39 场景 / 15 主题分布（替换旧 3 分类 50 场景）；④ 查询示例的 category 改为 key；⑤ 数据量更新为库内实测（topics 15 / scenes 39 / sub_scenes 0 / qa_pairs 0） | AI |
 | v2.5 | 2026-12-16 | 沉淀 V5 内容模型的架构约束：新增「场景内容的三层职责」（scene / sub_scene / qa_pair）、「能派生就不存储」与「离线生成、运行时只读」两条边界；移除指向研发过程设计文档的链接，设计稿移交 `.temp/` | AI |
 | v2.4 | 2026-12-14 | 按迁移 `0004_scene_content_model` 与 `schema.ts` 校正（评审 B-4）：① **删除 `sub_scene_practice_questions` 全部内容**（目录、概览、ER 实体、整节表结构、查询示例、ID 规则）——该表已 `DROP TABLE`，描述一张已删除的表比不写更糟；新增 `practice_questions`（题型三值 CHECK、`qa_id` 必填外键、`(sub_scene_id, order)` 唯一）与 `practice_attempts`（`verdict` 三值 CHECK、`hint_level` / `attempt_no`、`sub_scene_id` 冗余免 join、`user_id` 归属 `users`）两节；② 删除 `qa_pairs.learn_requirement` 全部描述（字段、字段说明、两处示例数据），判定口径改为 `dialogue_mode`（`user_responds` / `user_asks`）；③ 删除 `scenes.practice_content_cache` 全部描述，练习配置改为从 `sub_scenes` / `qa_pairs` 派生；④ `sub_scenes` 补 `vocabulary` / `patterns` 两个 NOT NULL jsonb 字段与字段格式；⑤ ER 图同步（12 实体）；⑥ 表数量 8 → **12**（补 `users` / `vocabulary` / `user_vocab` / 两张练习表）；⑦ 索引章补两条新索引 | AI |
 | v2.3 | 2026-12-12 | 新增 `users` 表，复习册归属从 `device_id` 改为 `user_id`（迁移 `0003_users`）：① 身份唯一真源改为库里的一条记录，`getCurrentUser()` 读 `is_default = true` 那条；② `device_id` 降级为来源归因、可空、不参与鉴权；③ 主键改 `{userId}_{sw}`、唯一约束改 `(user_id, vocab_id)`、索引全部改 `user_id` 前缀；④ 0003 必须先去重（多设备合并到同一用户会撞键，实测 6 行里 2 个重复），并写明「先加可空列 → 回填 → 收紧」与「id 改写先于换约束」的理由 | AI |

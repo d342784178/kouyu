@@ -3,8 +3,8 @@ export interface Scene {
   id: string;
   name: string;
   description: string;
-  category: string;  // 中文: 日常/职场/留学/旅行/社交
-  difficulty: string; // 中文: 初级/中级/高级
+  category: string;  // 字典 key（scene-category）：travel/food/shop/service/transit/social
+  difficulty: string; // 字典 key（scene-difficulty）：beginner/intermediate/advanced
   duration: number;  // 学习时长（分钟）
   tags: string[];
   createdAt?: string;  // 创建时间

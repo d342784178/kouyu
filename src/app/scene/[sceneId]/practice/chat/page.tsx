@@ -45,6 +45,10 @@ interface SceneInfo {
   id: string
   name: string
   category: string
+  /** 服务端按字典解析出的中文分类名；LLM 提示词继续吃中文，展示层仍用 key 走 useDict().t() */
+  categoryName?: string
+  difficulty?: string
+  difficultyName?: string
   description: string
 }
 
@@ -528,7 +532,7 @@ export default function ChatPage() {
       const initRequest = {
         sceneId,
         testId: `practice_${sceneId}`,
-        scene: data.scene.category,
+        scene: data.scene.categoryName || data.scene.category,
         aiRole: aiRoleName,
         userRole: userRoleName,
         dialogueGoal: data.testContent.description,
@@ -607,7 +611,7 @@ export default function ChatPage() {
         conversation: updatedHistory,
         round: conversation.roundForRequest(),
         maxRounds,
-        scene: practiceContent?.scene.category || practiceContent?.testContent.topic,
+        scene: practiceContent?.scene.categoryName || practiceContent?.scene.category || practiceContent?.testContent.topic,
         aiRole: aiRoleName,
         userRole: selectedRole || '用户',
         dialogueGoal: practiceContent?.testContent.description,
@@ -721,7 +725,7 @@ export default function ChatPage() {
       openingText: openingMessage?.content || practiceContent.testContent.suggested_opening,
       openingAudioUrl: openingMessage?.audioUrl,
       sceneId,
-      scene: practiceContent.scene.category,
+      scene: practiceContent.scene.categoryName || practiceContent.scene.category,
       aiRole: aiName,
       userRole: userName,
       dialogueGoal: practiceContent.testContent.description,

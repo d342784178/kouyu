@@ -1,7 +1,7 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.1
-> 最后更新: 2026-12-07
+> 版本: v1.4
+> 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -194,6 +194,30 @@ npx drizzle-kit migrate
 npx drizzle-kit push
 ```
 
+### 手写迁移（0004 起）与字典迁移 0006
+
+`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`，不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
+
+`0006_dictionaries`（分类/难度枚举 key 化 + 通用字典表）的部署与回滚：
+
+```bash
+# 应用：通用手写迁移执行器（随仓库入库，读进程环境或 .env.local；按 --> statement-breakpoint 逐条执行）
+node scripts/apply-migration.mjs drizzle/0006_dictionaries.sql
+
+# 校验：字典 9 行、scenes/topics 只含字典 key、被引用 key 有中文文案（需 DATABASE_URL 或 .env.local，失败退出码 1）
+node scripts/check-dictionary-consistency.mjs   # 等价 pnpm check:dictionary
+
+# 回滚：按字典 key→zh 还原三列，并 DROP dictionaries 与两张备份表
+node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql
+```
+
+- 迁移前置断言会拒绝未知中文值（不会静默映射错）；后置断言确认全部值都存在于字典。
+- 从 0006 起，任何导入/生成脚本写 `topics.category` / `scenes.category` / `scenes.difficulty` 必须写 key；`.temp/scene-taxonomy-v5/import-final-taxonomy.cjs` 已内置中文→key 映射，遇到未登记的中文值直接报错。
+- 回滚是**数据回退**：`down.sql` 用 `dictionaries` 的 `key→zh` 映射把三列翻回中文，随后 DROP `dictionaries` 与两张 `_bak_0006_*` 备份表（恢复迁移前结构，允许再次 up）。备份表**不参与还原**，脚本也不保留备份表；需要核对迁移前原值，请在执行 down 前自行导出这两张表（如 `pg_dump -t _bak_0006_scene_category -t _bak_0006_topic_category`）。迁移后若新增了字典里不存在的 key，UPDATE 会跳过该行——先补字典再回滚。
+- 执行器不包事务（neon-http 无交互式事务），中途失败不会自动回滚已执行语句，需先核对库状态再重试；迁移 SQL 自身的前置断言会在改值前拒绝未知中文值。
+
+---
+
 ### 数据库备份
 
 ```bash
@@ -305,7 +329,12 @@ vercel rollback <deployment-id>
 ```bash
 # 使用备份恢复
 psql $DATABASE_URL < backup_20260115.sql
+
+# 单个迁移的定向回滚（以 0006_dictionaries 为例，详见「数据库迁移」的手写迁移小节）
+node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql
 ```
+
+> `drizzle/0006_dictionaries.down.sql` 已实测 up → down（中文值完整恢复）→ 再 up；其余手写迁移的回滚按各自 `.down.sql` 执行。回滚后三列是中文原值，不能直接跑 `check:dictionary`；如需再次校验字典一致性，先重新执行 up 再 `pnpm check:dictionary`。
 
 ---
 
@@ -361,5 +390,8 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.4 | 2026-12-17 | 修正复审 G1/G3：①「数据库回滚」小节改为 `node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql`，彻底移除 `.temp` 私有脚本引用；② 回滚机制表述与 `down.sql` 对齐——用 `dictionaries` 的 `key→zh` 还原三列（备份表不参与还原），随后 DROP 字典与备份表，需核对原值须在执行前自行导出；③ 注明回滚后三列为中文、要跑 `check:dictionary` 需先重新 up | AI |
+| v1.3 | 2026-12-17 | 迁移/回滚命令改用随仓库入库的 `scripts/apply-migration.mjs`（新增 `pnpm db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（新增 `pnpm check:dictionary`），移除 `.temp` 私有脚本依赖；回滚说明与 `down.sql` 实际行为统一：中文写回后 DROP 备份表与 `dictionaries`，要留档需在 down 前导出；补充执行器无事务的注意事项 | AI |
+| v1.2 | 2026-12-17 | 新增「手写迁移（0004 起）与字典迁移 0006」小节：说明 0004 之后不走 `drizzle-kit generate`、只追加 `_journal.json`；补 0006 应用/校验/回滚命令（`apply-0006.cjs --up/--down`、`verify-0006.cjs`、`verify-restored.cjs`、`scripts/check-dictionary-consistency.mjs`）与「从 0006 起写入必须用字典 key」的约束；回滚策略补定向回滚示例 | AI |
 | v1.1 | 2026-12-07 | 将部署架构图改为 Mermaid 分层流程图，新增部署流程图，提升可读性 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | AI |

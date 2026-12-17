@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { neon } from '@neondatabase/serverless'
 import { getSubScenesBySceneId } from '@/lib/db/sub-scenes'
+import { resolveDictionaryText } from '@/lib/db/dictionary'
 import { buildPracticeContent } from '@/lib/scene-learning/practice-content'
 
 export const dynamic = 'force-dynamic'
@@ -45,8 +46,15 @@ export async function GET(
       id: string
       name: string
       category: string
+      difficulty: string
       description: string
     }
+    // 分类/难度在库里是字典 key；服务端另给一份中文名，供 LLM 提示词与角色选择页这类
+    // 非字典消费者直接使用（行为与迁移前一致），前端展示仍走 useDict().t() 解析 key。
+    const [categoryName, difficultyName] = await Promise.all([
+      resolveDictionaryText('scene-category', scene.category, 'zh'),
+      resolveDictionaryText('scene-difficulty', scene.difficulty, 'zh'),
+    ])
     const testContent = buildPracticeContent(
       scene,
       subScenes.map((s) => ({ name: s.name, vocabulary: s.vocabulary })),
@@ -55,7 +63,15 @@ export async function GET(
 
     return NextResponse.json(
       {
-        scene: { id: scene.id, name: scene.name, category: scene.category, description: scene.description },
+        scene: {
+          id: scene.id,
+          name: scene.name,
+          category: scene.category,
+          categoryName: categoryName ?? scene.category,
+          difficulty: scene.difficulty,
+          difficultyName: difficultyName ?? scene.difficulty,
+          description: scene.description,
+        },
         testContent,
       },
       { headers: { 'Cache-Control': 'no-store' } }

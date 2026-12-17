@@ -12,6 +12,10 @@ interface SceneInfo {
   id: string
   name: string
   category: string
+  /** 服务端按字典解析好的中文分类名（RoleSelectionView 直接展示文本，不接受裸 key） */
+  categoryName?: string
+  difficulty?: string
+  difficultyName?: string
   description: string
 }
 
@@ -64,7 +68,7 @@ export default function RoleSelectionPage() {
         }))
 
         const analysisResult: QuestionAnalysis = {
-          sceneType: data.scene.category || data.testContent.topic,
+          sceneType: data.scene.categoryName || data.scene.category || data.testContent.topic,
           sceneDescription: data.scene.description || data.testContent.scenario_context,
           aiRole: {
             id: 'ai',

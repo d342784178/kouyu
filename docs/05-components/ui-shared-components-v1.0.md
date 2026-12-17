@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.59
-> 最后更新: 2026-12-16
+> 版本: v1.60
+> 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -38,11 +38,11 @@
 
 | 层 | 定义 | 判定标准 | 现有代表 |
 |----|------|----------|----------|
-| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard` |
-| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice` |
-| L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay` |
+| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard`；枚举字典：`lib/dictionary/types`、`translate`、`snapshot`、`presentation`、`filter`（L0 数据层 `lib/db/dictionary`） |
+| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice`；枚举字典：`useDictionary` |
+| L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay`；枚举字典上下文：`components/dict/dictionary-context`（`useDict()`） |
 | L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
-| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider） |
+| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider）、`app/_shared/dict/DictionaryProvider.tsx`（枚举字典唯一挂载点 + 失败告警横幅） |
 | L4 页面编排 | 轮次上限、目标覆盖、完成报告等业务策略 | 有分支、有业务状态机 | `practice/chat/page.tsx` + 视图 `ActiveChatView.tsx`、`AIDialogueStage.tsx` |
 
 判断一段逻辑该放哪一层，只问一个问题：**换个页面它还一样吗？** 一样就往下降一层，不一样就留在 L4。
@@ -2353,6 +2353,32 @@ export interface WordCardProps {
 
 ---
 
+## 枚举字典层（v1.60 新增，已接入）
+
+分类/难度等枚举的「key → 展示文案」唯一真源在数据库 `dictionaries` 表；前端只认 key，展示时统一查字典。该层不是 UI 组件，但按 L0/L1/L2/L4 分层复用，禁止在页面里另写中文映射表或模块级缓存。
+
+| 层 | 位置 | 职责与真实签名 |
+|----|------|----------------|
+| L0 | `src/lib/dictionary/types.ts` | 白名单与类型：`DICTIONARY_TYPES`、`CATEGORY_KEYS`、`SCENE_DIFFICULTY_KEYS`、`isCategoryKey` / `isSceneDifficultyKey` / `isDictionaryType`；对外契约 `DictionaryValue`（`status` / `error` / `snapshot` / `t(type, key, lang?)` / `retry`）只在此定义，L1/L2 共用，不承载任何中文文案 |
+| L0 | `src/lib/dictionary/translate.ts` | `translate(snapshot, type, key, lang)`：回退链 目标语言 → zh → key；缺 key `console.warn`（生产每 key 一次）。纯函数、无 React |
+| L0 | `src/lib/dictionary/snapshot.ts` | `emptySnapshot()`、`groupEntries(entries)`（按 type 分组并保序） |
+| L0 | `src/lib/dictionary/presentation.ts` | `categoryStyle(key)` / `difficultyStyle(key)`：emoji 与配色样式收口，跳过未知 key 给默认样式，不含文案 |
+| L0 | `src/lib/dictionary/filter.ts` | `parseCategoryFilter(raw)`：`null`/空串/`all` → 不过滤；合法 key → 该 key；其余返回 `ok:false`，由 `/api/topics`、`/api/scenes` 路由返回 400 `INVALID_CATEGORY`（不静默返回空数组） |
+| L0 数据层 | `src/lib/db/dictionary.ts` | `getDictionarySnapshot()` / `listDictionaryEntries()` / `listDictionaryEntriesByType()` / `resolveDictionaryText()`：60 秒进程内缓存（只缓存成功、失败下次重试、并发共享 inflight Promise）、byType 复用全量缓存；读失败一律上抛；`resolveDictionaryText` 缺项/空文案告警后回退 null |
+| L1 | `src/hooks/useDictionary.ts` | `useDictionary({ snapshot, error })` → `DictionaryValue`；`status` 三态 `loading` / `ready` / `error`；`retry()` 拉取 `/api/dictionaries` 并 `groupEntries`，inFlight ref 去重，失败保留 error，不复用旧快照以外的第二份缓存 |
+| L2 | `src/components/dict/dictionary-context.ts` | `DictionaryContext` 默认值 `null`；`useDict()` 未挂 Provider 时抛错（不静默降级）；`export type DictionaryContextValue = DictionaryValue` |
+| L4 | `src/app/_shared/dict/DictionaryProvider.tsx` | 唯一挂载点：接收 layout 服务端预取的 `initialSnapshot`/`initialError`，零 fetch、零缓存；`status !== 'ready'` 全程渲染 `role="alert"` 顶部黄条——error 显示「分类文案加载失败，当前显示的是备用键名（错误码）」+「重试」，loading 显示「正在重新加载分类文案…」并禁用按钮；被 `layout.tsx` 包住全站 |
+
+**不变量**
+
+1. 页面/组件只写 `t(type, key)`（非 React 处用 `translate`），不得出现中文分类/难度映射表或裸 key 直接展示给用户；异常兜底返回 key 是最后一道保护，不是正常展示。
+2. 展示文案只存 `dictionaries` 表；代码里的 `CATEGORY_KEYS`/`SCENE_DIFFICULTY_KEYS` 只是防手滑的类型白名单。
+3. 字典加载失败必须可见、可重试（ARCH-019）：Provider 横幅保留到恢复 `ready`；消费页（如 `/scene` 主题列表）自己的接口失败也要有显式错误与重试，不能把失败显示成空数据。
+4. 告警条只展示稳定机器码（如 `DICTIONARY_LOAD_FAILED`），原始错误（可能含 SQL）只进服务端日志。
+5. 值域隔离：`scene-difficulty` 只用于 `scenes.difficulty`；语音练习 `easy/medium/hard` 与短语难度不纳入本字典。
+
+---
+
 ## 插件契约（消息级能力，v1.36）
 
 > 这里说的「插件」不是动态加载的模块，而是**旁挂在消息上的能力**：翻译、重听、意图分析、句子分析、录音回放、覆盖判定。它们共享同一套宿主，不各建缓存。
@@ -2574,6 +2600,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.60 | 2026-12-17 | 登记枚举字典层（已接入）：新增「枚举字典层」章节，列明 L0 `lib/dictionary/*`（含 `DictionaryValue` 契约在 `types.ts`、`translate` 回退链、`filter` 白名单解析）与数据层 `lib/db/dictionary`、L1 `useDictionary`、L2 `dictionary-context`、L4 `DictionaryProvider`（零 fetch、失败/重试中全程保留告警条、只暴露稳定错误码），以及 5 条不变量；分层速查表同步补条目 | AI |
 | v1.59 | 2026-12-16 | 新增「示范对话页」规格：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），对话页用无头像左右气泡 + revealed 游标驱动音频逐句渐进展开；暂停/继续/重播、回退弹窗确认、完成态进练习 | AI |
 | v1.58 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮因此直连有道，与词卡/复习册链路一致 | AI |
 | v1.57 | 2026-12-14 | 词卡/复习册单词发音改走有道词典 CDN 现成音频：新增 L0 `buildYoudaoAudioUrl` 并收口在 `lib/audioUrl.ts`，`playWord` 改为直连播放（无 TTS 兜底）；有道只认词/词组，例句 `playSentence` 保留服务器 TTS | AI |

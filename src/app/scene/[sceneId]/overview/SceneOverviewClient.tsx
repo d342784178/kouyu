@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import { deriveSubSceneState, pickContinueTarget, type SubSceneState } from '@/lib/scene-learning/scene-progress'
 import Breadcrumb from '@/components/Breadcrumb'
 import BackButton from '@/components/ui/BackButton'
+import { useDict } from '@/components/dict/dictionary-context'
 
 // ============================================================
 // 类型定义
@@ -81,6 +82,7 @@ function SceneHeader({
   sceneId: string
 }) {
   const [descOpen, setDescOpen] = useState(false)
+  const { t } = useDict()
   const { done, total, minutes } = useMemo(() => {
     const stats = subScenes.reduce(
       (acc, s) => {
@@ -114,10 +116,10 @@ function SceneHeader({
 
       <div className="flex items-center gap-2 mt-3">
         <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-[#EEF2FF] text-[#3563E9]">
-          {scene.category}
+          {t('scene-category', scene.category)}
         </span>
         <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">
-          {scene.difficulty}
+          {t('scene-difficulty', scene.difficulty)}
         </span>
         <span className="text-xs text-gray-500">
           {total} 个环节 · {formatDuration(minutes)}
@@ -319,6 +321,7 @@ export default function SceneOverviewClient({
   sceneId: string
 }) {
   const router = useRouter()
+  const { t } = useDict()
   const { scene, subScenes } = data
 
   const target = useMemo(() => pickContinueTarget(subScenes), [subScenes])
@@ -345,7 +348,7 @@ export default function SceneOverviewClient({
           <BackButton onClick={handleBack} />
           <div className="ml-3 min-w-0">
             <Breadcrumb items={[
-              { label: scene.category },
+              { label: t('scene-category', scene.category) },
               ...(scene.topicName ? [{ label: scene.topicName, onClick: handleBack }] : []),
               { label: scene.name },
             ]} />

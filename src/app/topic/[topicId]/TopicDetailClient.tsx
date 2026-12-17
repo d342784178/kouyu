@@ -4,17 +4,18 @@ import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import Breadcrumb from '@/components/Breadcrumb'
 import BackButton from '@/components/ui/BackButton'
+import { useDict } from '@/components/dict/dictionary-context'
 
 interface SceneItem { id: string; name: string; description: string; difficulty: string; order: number; subSceneCount: number }
 interface TopicData {
   topic: { id: string; name: string; category: string; level: string | null; description: string | null }
-  breadcrumb: { name: string }[]
   scenes: SceneItem[]
   nextSceneId: string | null
 }
 
 export default function TopicDetailClient({ data, topicId }: { data: TopicData; topicId: string }) {
   const router = useRouter()
+  const { t } = useDict()
   const { topic, scenes, nextSceneId } = data
   const goScene = (id: string) => router.push('/scene/' + id + '/overview')
   const goBack = () => router.push('/scene')
@@ -24,7 +25,7 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
         <div className="flex items-center mb-5">
           <BackButton onClick={goBack} />
           <div className="ml-3 min-w-0">
-            <Breadcrumb items={[{ label: topic.category }, { label: topic.name }]} />
+            <Breadcrumb items={[{ label: t('scene-category', topic.category) }, { label: topic.name }]} />
           </div>
         </div>
         <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} className="bg-gradient-to-br from-[#EEF2FF] to-[#F5F3FF] rounded-2xl p-5 mb-6">
@@ -54,7 +55,7 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
                 </div>
                 <p className="text-xs text-gray-400 mt-1 line-clamp-2">{s.description}</p>
                 <div className="flex gap-2 mt-2">
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{s.difficulty}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{t('scene-difficulty', s.difficulty)}</span>
                   <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F7CF0]">{s.subSceneCount} 个子场景</span>
                 </div>
               </div>

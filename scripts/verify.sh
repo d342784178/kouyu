@@ -32,5 +32,14 @@ else
   echo "OK: vitest 全绿"
 fi
 
+echo "== dictionary consistency (SKIP when no DATABASE_URL) =="
+node scripts/check-dictionary-consistency.mjs > "$log" 2>&1
+rc=$?
+tail -10 "$log"
+if [ $rc -ne 0 ]; then
+  echo "FAIL: check-dictionary-consistency exit=$rc"
+  fail=1
+fi
+
 rm -f "$log"
 exit $fail

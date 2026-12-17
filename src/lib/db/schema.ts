@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp } from 'drizzle-orm/pg-core'
+import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
 
 // 短语表
 export const phrases = pgTable('phrases', {
@@ -47,6 +47,26 @@ export const scenes = pgTable('scenes', {
 })
 
 
+
+// 字典表（枚举 key → 展示文案）
+//
+// 为什么单独建表而不是把中文写进代码：分类/难度是产品可维护的信息架构，
+// 文案的**唯一真源**必须在库里，前端只拿 key、展示时查这张表。
+// 代码里再抄一份中文，就变成"库改了、界面还是旧的"的第二个真源。
+//
+// 复合主键 (type, key)：同一 key 在不同 type 下可以有不同含义（category 的 key
+// 是 travel，难度是 beginner），主键必须是二元组。
+// extra 只放与渲染框架无关的元数据（如 emoji）；Tailwind class 不得入库。
+export const dictionaries = pgTable('dictionaries', {
+  type: text('type').notNull(),
+  key: text('key').notNull(),
+  zh: text('zh').notNull(),
+  en: text('en'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.type, table.key] }),
+}))
 
 // 主题表（L2 信息架构：分类 → 主题 → 场景 → 具体场景）
 export const topics = pgTable('topics', {
@@ -183,6 +203,8 @@ export type NewPracticeQuestion = typeof practiceQuestions.$inferInsert
 export type PracticeAttempt = typeof practiceAttempts.$inferSelect
 export type NewPracticeAttempt = typeof practiceAttempts.$inferInsert
 export type Topic = typeof topics.$inferSelect
+export type DictionaryRow = typeof dictionaries.$inferSelect
+export type NewDictionaryRow = typeof dictionaries.$inferInsert
 export type NewTopic = typeof topics.$inferInsert
 export type UserSceneProgress = typeof userSceneProgress.$inferSelect
 

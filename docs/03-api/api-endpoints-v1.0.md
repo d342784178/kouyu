@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.16
-> 最后更新: 2026-12-14
+> 版本: v2.18
+> 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -42,6 +42,7 @@
 | 模块 | 基础路径 | 说明 |
 |------|----------|------|
 | 主题 | `/api/topics` | 主题列表、主题详情（L2 主题层） |
+| 字典 | `/api/dictionaries` | 枚举字典（场景分类 / 场景难度）：key → 展示文案映射，前端统一经 `useDict()` 消费 |
 | 场景 | `/api/scenes` | 场景列表、详情、测试题 |
 | 短语 | `/api/phrases` | 短语列表、详情 |
 | 开放式测试 | `/api/open-test` | 对话初始化、流式对话（SSE）、分析、语音生成 |
@@ -113,7 +114,7 @@ interface Pagination {
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
-| `category` | string | 否 | - | 按分类筛选，如 `日常`；传 `全部` 或不传则返回所有 |
+| `category` | string | 否 | - | 按分类 **key** 筛选（`travel`/`food`/`shop`/`service`/`transit`/`social`，值域见 `GET /api/dictionaries?type=scene-category`）；传 `all`、空串或不传则返回所有；其余值（含旧中文「全部」）返回 400 `INVALID_CATEGORY` |
 | `page` | number | 否 | 1 | 页码，从1开始 |
 | `pageSize` | number | 否 | 20 | 每页数量，最大100 |
 
@@ -123,18 +124,22 @@ interface Pagination {
 {
   "data": [
     {
-      "id": "daily_topic_1",
-      "name": "餐厅用餐",
-      "category": "日常",
+      "id": "travel.airport",
+      "name": "机场与航班",
+      "category": "travel",
       "level": "L2",
-      "coverImage": "https://.../cover.png",
+      "coverImage": null,
       "order": 1,
-      "sceneCount": 6
+      "sceneCount": 2
     }
   ],
-  "pagination": { "page": 1, "pageSize": 20, "totalCount": 12, "hasMore": false }
+  "pagination": { "page": 1, "pageSize": 20, "totalCount": 4, "hasMore": false }
 }
 ```
+
+> `category` 是字典 key，不是展示文案；前端用 `useDict().t('scene-category', category)` 翻译。`pagination` 实际返回 `page`/`pageSize`/`totalCount`/`hasMore`。
+>
+> 错误码：`category` 非字典 key 且不是 `all`/省略时返回 400 `{ error, code: 'INVALID_CATEGORY', details: { category } }`（不静默返回空数组）；数据库/查询失败返回 500 `{ error, code: 'TOPICS_LOAD_FAILED' }`。
 
 ### GET /api/topics/[id]
 
@@ -150,28 +155,30 @@ interface Pagination {
 
 ```json
 {
-  "topic": { "id": "daily_topic_1", "name": "餐厅用餐", "category": "日常", "level": "L2", "description": "..." },
-  "breadcrumb": [{ "name": "日常" }, { "name": "餐厅用餐" }],
+  "topic": { "id": "travel.airport", "name": "机场与航班", "category": "travel", "level": "L2", "description": "..." },
   "scenes": [
     {
-      "id": "daily_001",
-      "name": "餐厅点餐",
+      "id": "travel.airport.1",
+      "name": "机场值机与行李托运",
       "description": "...",
-      "difficulty": "初级",
+      "difficulty": "beginner",
       "order": 1,
-      "subSceneCount": 3
+      "subSceneCount": 0
     }
   ],
-  "nextSceneId": "daily_001"
+  "nextSceneId": "travel.airport.1"
 }
 ```
 
+> **字段值域**：`topic.category` 为字典 `scene-category` 的 key，`scenes[].difficulty` 为字典 `scene-difficulty` 的 key，接口只返回 key、不返回中文。
+> **响应不再包含 `breadcrumb`**：面包屑是展示层结构，原实现把已翻译中文直接写进 `name`，前端无法区分 key 与文案；现由前端用 `t('scene-category', topic.category)` + `topic.name` 自行拼装。
+
 #### 错误码
 
-| 状态码 | 说明 |
-|--------|------|
-| `404` | Topic not found（主题不存在） |
-| `500` | Internal server error |
+| 状态码 | 说明 | `code` |
+|--------|------|--------|
+| `404` | 主题不存在 | `TOPIC_NOT_FOUND` |
+| `500` | 服务端错误 | `TOPIC_LOAD_FAILED` |
 
 ---
 ## 场景API
@@ -188,7 +195,7 @@ interface Pagination {
 |------|------|------|------|
 | page | number | 否 | 页码，默认1 |
 | pageSize | number | 否 | 每页数量，默认10 |
-| category | string | 否 | 分类筛选：`日常`/`职场`/`留学`/`旅行`/`社交`/`全部` |
+| category | string | 否 | 分类筛选：字典 `scene-category` 的 key（`travel`/`food`/`shop`/`service`/`transit`/`social`）；`all`、空串或不传为全部；其余值返回 400 `INVALID_CATEGORY` |
 | search | string | 否 | 搜索关键词，匹配名称、描述、标签 |
 
 #### 响应示例
@@ -197,13 +204,13 @@ interface Pagination {
 {
   "data": [
     {
-      "id": "daily_001",
-      "name": "餐厅点餐",
-      "category": "日常",
-      "description": "在餐厅点餐的常用对话",
-      "difficulty": "初级",
+      "id": "travel.airport.1",
+      "name": "机场值机与行李托运",
+      "category": "travel",
+      "description": "在机场完成值机、选座与行李托运，顺利拿到登机牌",
+      "difficulty": "beginner",
       "duration": 10,
-      "tags": ["餐厅", "点餐", "食物"],
+      "tags": ["出国旅行", "机场与航班", "混合型"],
       "dialogue": [...],
       "vocabulary": [...],
       "createdAt": "2026-01-15T08:30:00Z",
@@ -220,19 +227,49 @@ interface Pagination {
 }
 ```
 
+> 字段值域：`scene.category` 为字典 `scene-category` 的 key，`scene.difficulty` 为字典 `scene-difficulty` 的 key，前端用 `useDict().t()` 解析展示文案。
+>
+> 错误码：`category` 非法（非字典 key 且不是 `all`/空串/省略）返回 400 `INVALID_CATEGORY` + `details.category`；查询失败返回 500 `SCENES_LOAD_FAILED`。
+
 ---
 
-### GET /api/scenes/categories
+### GET /api/dictionaries
 
-获取所有场景分类。
+通用字典查询：返回枚举的 `key → 展示文案` 映射。分类与场景难度的展示文案**只在数据库 `dictionaries` 表维护**，前端所有枚举展示统一经字典 + `useDict().t(type, key, lang?)` 解析，不得在页面里再写一份中文映射表。
+
+> 原 `GET /api/scenes/categories` 已删除（它聚合 `scenes.category` 却被当作主题 tab 用，且只返回中文）。场景列表页的分类 tab 改为直接取字典快照的 key 顺序（`sort_order`）；不要另建「分类列表」接口。
+
+#### Query参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `type` | string | 否 | - | 字典类型白名单：`scene-category`（场景分类）/ `scene-difficulty`（场景难度，初/中/高三档）。省略返回全部条目；非法值返回 400，不静默给空数组 |
 
 #### 响应示例
 
 ```json
 {
-  "data": ["日常", "职场", "留学", "旅行", "社交"]
+  "data": [
+    { "type": "scene-category", "key": "travel", "zh": "出国旅行", "en": "Travel Abroad", "sortOrder": 1, "extra": {} },
+    { "type": "scene-difficulty", "key": "beginner", "zh": "初级", "en": "Beginner", "sortOrder": 1, "extra": {} }
+  ]
 }
 ```
+
+响应形状与 `ApiResponse<T>` 一致：成功只有 `data`，失败只有 `error` + `code`（不再多包一层 `grouped`，按 type 分组由前端 `groupEntries` 完成）。
+
+#### 缓存
+
+`Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400`；布局层（`layout.tsx`）每次 SSR 预取一次快照（数据层另有 60 秒进程内缓存：只缓存成功结果、并发请求共享同一个在途 Promise 去重，`?type=` 也复用全量缓存），首帧即拿到全部文案；预取失败时降级为空快照 + 顶部告警条可重试（重试中横幅保留并显示「正在重新加载」）。
+
+#### 错误码
+
+| 状态码 | 说明 | `code` |
+|--------|------|--------|
+| `400` | `type` 不在白名单 | `INVALID_DICTIONARY_TYPE` |
+| `500` | 字典加载失败（数据库错误，不返回空表） | `DICTIONARY_LOAD_FAILED` |
+
+> `scene-difficulty` 只用于场景难度（`scenes.difficulty`）。语音练习的 `easy/medium/hard`（`open-test/speech` 的 `difficultyLevel`）与短语难度（`beginner/intermediate/advanced`）是不同语义，**不纳入本字典**。
 
 ---
 
@@ -244,19 +281,21 @@ interface Pagination {
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | string | 是 | 场景ID，如 `daily_001` |
+| id | string | 是 | 场景ID，如 `travel.airport.1` |
+
+> `category` / `difficulty` 为字典 key（`scene-category` / `scene-difficulty`）；下方 `dialogue` / `vocabulary` 为已废弃的旧版字段形状，仅作历史参考。
 
 #### 响应示例
 
 ```json
 {
-  "id": "daily_001",
-  "name": "餐厅点餐",
-  "category": "日常",
-  "description": "在餐厅点餐的常用对话",
-  "difficulty": "初级",
+  "id": "travel.airport.1",
+  "name": "机场值机与行李托运",
+  "category": "travel",
+  "description": "在机场完成值机、选座与行李托运，顺利拿到登机牌",
+  "difficulty": "beginner",
   "duration": 10,
-  "tags": ["餐厅", "点餐", "食物"],
+  "tags": ["出国旅行", "机场与航班", "混合型"],
   "dialogue": [
     {
       "index": 1,
@@ -1716,6 +1755,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.18 | 2026-12-17 | 评审修复同步：① `GET /api/topics` 与 `GET /api/scenes` 的 `category` 增加白名单校验——非法值（含旧哨兵「全部」）返回 400 `INVALID_CATEGORY` + `details.category`，不再静默返回空数组；`/api/scenes` 的「全部」哨兵改为 `all`；② `/api/scenes` 失败统一返回 500 `SCENES_LOAD_FAILED`；③ `GET /api/dictionaries` 的 `en` 示例改为 `Travel Abroad`；缓存说明补「并发请求共享在途 Promise 去重、`?type=` 复用全量缓存、重试中横幅保留并显示正在重新加载」 | AI |
+| v2.17 | 2026-12-17 | 枚举字典化：① 新增 `GET /api/dictionaries`（`?type=scene-category`/`scene-difficulty` 白名单，非法 `type` 400 `INVALID_DICTIONARY_TYPE`，加载失败 500 `DICTIONARY_LOAD_FAILED`，`Cache-Control` 5 分钟 CDN + 1 天 SWR；文案唯一真源为 `dictionaries` 表，前端统一 `useDict().t()`）；② 删除 `GET /api/scenes/categories`（只返回中文且被当作主题 tab 用），分类 tab 改取字典顺序；③ `GET /api/topics` 的 `category` 参数与响应，以及 `GET /api/topics/[id]`、`GET /api/scenes`、`GET /api/scenes/[id]` 的 `category`/`difficulty` 全部改为字典 key（`travel`/`food`/`shop`/`service`/`transit`/`social`；`beginner`/`intermediate`/`advanced`），并明确语音练习 `easy/medium/hard` 与短语难度不纳入字典；④ `GET /api/topics/[id]` 删除 `breadcrumb` 字段（面包屑由前端拼装），补 `TOPIC_NOT_FOUND` / `TOPIC_LOAD_FAILED` / `TOPICS_LOAD_FAILED` 机器码与 `pagination` 实际形状；⑤ `practice-content` 新增服务端解析的 `categoryName` / `difficultyName` 供 LLM 提示词与角色页沿用中文 | AI |
 | v2.16 | 2026-12-14 | 补练习作答链路（评审 B-4）：① 新增 `POST /api/practice/attempt`——请求 `{questionId, rawAnswer, hintLevel?, attemptNo?, skip?}`，响应 `{evaluated, verdict, completed, missingSlots, reasoning, correctOptionId?}`；单列**关键契约**：`evaluated:false` 表示「没有判出来」，HTTP 仍为 200 且**不落库**，调用方不得当成判错；缺参数 400、题目不存在 404；② 新增 `GET /api/sub-scenes/[subSceneId]/practice/attempts`——`{total, attempted, passed, onePassCount, hintedCount, attempts[]}`，统计按「题」不按「次」，`displayAnswer` 把听力题的选项 id 还原成选项文案；③ `GET /api/sub-scenes/[subSceneId]/practice` 改为「读取库里的题目」，响应改三新题型（LISTENING / CONTROLLED_OUTPUT / FREE_OUTPUT）并删掉 `fill_blank`/`speaking` 旧形状；④ 子场景详情示例删 `learnRequirement`（字段已 DROP，判定口径改为 `dialogueMode`）；⑤ 补一句「每次作答（含跳过）都写入 `practice_attempts`，复盘按真实作答序列重建」 | AI |
 | v2.15 | 2026-12-12 | 复习册 `stats` 口径补充：`dueToday` / `mastered` 一期恒为 0（SRS 未启用），字段保留但前端不渲染（HC-005 定稿） | AI |
 | v2.14 | 2026-12-12 | 身份口径变更：单词API 归属改为 `users` 表的当前用户（`is_default = true`），不再用 cookie `deviceId` 当身份；`device_id` 降为来源归因、不参与鉴权。`explain` 限流键同步改为 `user_id`，并记录「键取设备时无 cookie 即绕过」的失效形态。补「换设备/清 cookie/伪造 deviceId 都读到同一份复习册」的可观察结论 | AI |

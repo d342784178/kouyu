@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server'
 import { neon } from '@neondatabase/serverless'
+import { parseCategoryFilter } from '@/lib/dictionary/filter'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -12,13 +13,20 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
     const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') || '10', 10)))
-    const category = searchParams.get('category')
+    const filter = parseCategoryFilter(searchParams.get('category'))
+    if (!filter.ok) {
+      return NextResponse.json(
+        { error: '不支持的分类参数', code: 'INVALID_CATEGORY', details: { category: filter.category } },
+        { status: 400 }
+      )
+    }
+    const category = filter.category
     const search = searchParams.get('search')
     const offset = (page - 1) * pageSize
     
     let totalCount = 0
     try {
-      if (category && category !== '全部') {
+      if (category) {
         if (search) {
           const searchPattern = '%' + search + '%'
           const countResult = await neonSql`
@@ -52,12 +60,12 @@ export async function GET(request: NextRequest) {
       }
     } catch (error) {
       console.error('Error fetching scenes count:', error)
-      return NextResponse.json({ error: 'Failed to fetch count' }, { status: 500 })
+      return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
     }
     
     let rawScenes
     try {
-      if (category && category !== '全部') {
+      if (category) {
         if (search) {
           const searchPattern = '%' + search + '%'
           rawScenes = await neonSql`
@@ -100,7 +108,7 @@ export async function GET(request: NextRequest) {
       }
     } catch (error) {
       console.error('Error fetching scenes from database:', error)
-      return NextResponse.json({ error: 'Failed to fetch scenes' }, { status: 500 })
+      return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
     }
     
     const scenes = rawScenes.map((scene: any) => ({
@@ -136,6 +144,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error fetching scenes:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
   }
 }
