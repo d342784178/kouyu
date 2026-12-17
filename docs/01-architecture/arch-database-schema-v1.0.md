@@ -1,6 +1,6 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.7
+> 版本: v2.8
 > 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -257,14 +257,14 @@ export const dictionaries = pgTable('dictionaries', {
 ### 约束与边界
 
 - **复合主键 `(type, key)`**：同一 key 在不同 type 下允许重名（`travel` 只属于 category，`beginner` 只属于 difficulty）；主键名 `dictionaries_type_key_pk`。
-- **不加外键**：`topics.category` 与 `scenes.category` 同指 `scene-category`、`scenes.difficulty` 指 `scene-difficulty`，是「一列指向同一张多态字典表不同 type」的引用，Postgres 外键无法表达按 type 过滤；一致性由迁移断言与 `scripts/check-dictionary-consistency.mjs` 校验（无 `DATABASE_URL` 时 SKIP）。
+- **不加外键**：`topics.category` 与 `scenes.category` 同指 `scene-category`、`scenes.difficulty` 指 `scene-difficulty`，是「一列指向同一张多态字典表不同 type」的引用，Postgres 外键无法表达按 type 过滤；迁移本身不对现有数据做断言，一致性由 `scripts/check-dictionary-consistency.mjs` 独立校验（无 `DATABASE_URL` 时 SKIP）。
 - **只存 key，不抄中文**：中文值只出现在 `dictionaries` 表；代码里 `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS` 仅是防手滑的类型白名单，不承载文案。
 - **语义隔离**：`scene-difficulty` 只服务场景难度；语音练习的 `easy/medium/hard` 与短语难度（`phrases.difficulty`）是另一套值域，不放进本表。
 - **缓存**：`listDictionaryEntries()` 60 秒进程内缓存（只缓存成功、失败下次重试），并发请求共享同一个在途 Promise（inflight 去重）；`listDictionaryEntriesByType(type)` 复用全量缓存再按 type 过滤，不单独查库；`/api/dictionaries` 响应头 `s-maxage=300, stale-while-revalidate=86400`。服务端 `resolveDictionaryText()` 遇到缺失 key 或空文案会 `console.warn` 并回退 null（生产每 key 一次）。
 
 ### 迁移与回滚（`drizzle/0006_dictionaries.sql`）
 
-- 迁移内先建 `_bak_0006_scene_category` / `_bak_0006_topic_category` 两张备份表，再用前置断言拒绝未知中文值，随后按显式双射把 `scenes/topics` 的旧中文值改为 key，最后以后置断言确认所有值都存在于字典。
+- 迁移先建 `_bak_0006_scene_category` / `_bak_0006_topic_category` 两张备份表并写入字典种子，再按显式 VALUES 表只把命中的旧中文值改为 key；未命中的值原样保留，不读取现有数据做前置/后置断言（迁移不依赖库内数据，可在任意数据状态上执行）。数据是否全部符合字典由 `scripts/check-dictionary-consistency.mjs` 单独校验。
 - 回滚脚本 `drizzle/0006_dictionaries.down.sql` 按字典 key→zh 还原三列，并 DROP `dictionaries` 与两张备份表；已在 Neon 分支实测 up → down（中文完整恢复）→ 再 up。
 - 从 `drizzle/0006` 起，任何写 `topics.category` / `scenes.category` / `scenes.difficulty` 的脚本必须写 key；导入脚本（`.temp/scene-taxonomy-v5/import-final-taxonomy.cjs`）已内置中文→key 映射与未知值报错。
 
@@ -1419,6 +1419,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.8 | 2026-12-17 | 迁移 `0006_dictionaries` 去除对库内数据的依赖：删除前置/后置 DO 断言，只按显式 VALUES 表改写命中的旧中文值，未命中的值原样保留；数据一致性改由 `scripts/check-dictionary-consistency.mjs` 独立校验，迁移可在任意数据状态上执行 | AI |
 | v2.7 | 2026-12-17 | 缓存小节补充评审修复后的真实行为：在途去重（inflight Promise）、`listDictionaryEntriesByType` 复用全量缓存、失败不缓存下次重试、`resolveDictionaryText` 缺项/空文案告警后回退 null | AI |
 | v2.6 | 2026-12-17 | 枚举字典化（迁移 `0006_dictionaries`）：① 新增 `dictionaries` 表（复合主键 `(type,key)`、9 行种子：`scene-category` 6 项 + `scene-difficulty` 3 项）及完整章节——字段语义、种子表、复合主键原因、不加外键的原因（一列指向多态字典不同 type）、缓存、迁移与回滚；② `topics.category` / `scenes.category` / `scenes.difficulty` 只存 key 不再存中文，字段值规范、字段说明、ER 图注释同步；③ 表数量 12 → **13**，同步「场景分类」为当前 6 分类 / 39 场景 / 15 主题分布（替换旧 3 分类 50 场景）；④ 查询示例的 category 改为 key；⑤ 数据量更新为库内实测（topics 15 / scenes 39 / sub_scenes 0 / qa_pairs 0） | AI |
 | v2.5 | 2026-12-16 | 沉淀 V5 内容模型的架构约束：新增「场景内容的三层职责」（scene / sub_scene / qa_pair）、「能派生就不存储」与「离线生成、运行时只读」两条边界；移除指向研发过程设计文档的链接，设计稿移交 `.temp/` | AI |

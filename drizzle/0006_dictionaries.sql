@@ -4,10 +4,10 @@
 -- 手写 SQL（与 0004/0005 一致，不走 drizzle-kit generate）：
 -- drizzle/meta 只保留了 0000/0001 快照，generate 会试图补齐快照并夹带无关改动。
 --
--- 安全设计：
+-- 设计：
 -- 1. 改值前把 scenes/topics 的相关列快照到 _bak_0006_* 表（down 迁移与人工回查用）；
--- 2. 改值前后各做一次断言：未知值直接 RAISE 中止，不会静默映射错；
--- 3. 映射用显式双射 VALUES 表，一条 SQL 可审阅全部 6+3 组对应关系。
+-- 2. 只按显式 VALUES 表改写命中的已知中文值；未命中的值原样保留，不读取数据做断言或校验；
+-- 3. 建表/种子/备份/更新均可重复执行，数据一致性由 scripts/check-dictionary-consistency.mjs 单独检查。
 
 CREATE TABLE IF NOT EXISTS "dictionaries" (
   "type" text NOT NULL,
@@ -44,29 +44,6 @@ ON CONFLICT ("type", "key") DO UPDATE SET
   "sort_order" = EXCLUDED."sort_order";
 --> statement-breakpoint
 
-DO $$
-DECLARE bad text;
-BEGIN
-  SELECT string_agg(DISTINCT category, ', ') INTO bad
-  FROM scenes WHERE category NOT IN ('出国旅行','日常餐饮','购物消费','城市服务','交通出行','社交人际');
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 pre-check failed: scenes.category has unexpected values: %', bad;
-  END IF;
-
-  SELECT string_agg(DISTINCT category, ', ') INTO bad
-  FROM topics WHERE category NOT IN ('出国旅行','日常餐饮','购物消费','城市服务','交通出行','社交人际');
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 pre-check failed: topics.category has unexpected values: %', bad;
-  END IF;
-
-  SELECT string_agg(DISTINCT difficulty, ', ') INTO bad
-  FROM scenes WHERE difficulty NOT IN ('初级','中级','高级');
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 pre-check failed: scenes.difficulty has unexpected values: %', bad;
-  END IF;
-END $$;
---> statement-breakpoint
-
 UPDATE scenes s SET category = v."key"
 FROM (VALUES
   ('出国旅行','travel'),
@@ -98,35 +75,3 @@ FROM (VALUES
   ('高级','advanced')
 ) AS v(zh, "key")
 WHERE s.difficulty = v.zh;
---> statement-breakpoint
-
-DO $$
-DECLARE bad text;
-BEGIN
-  SELECT string_agg(DISTINCT s.category, ', ') INTO bad
-  FROM scenes s
-  WHERE NOT EXISTS (
-    SELECT 1 FROM dictionaries d WHERE d.type = 'scene-category' AND d."key" = s.category
-  );
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 post-check failed: scenes.category has keys outside dictionaries: %', bad;
-  END IF;
-
-  SELECT string_agg(DISTINCT t.category, ', ') INTO bad
-  FROM topics t
-  WHERE NOT EXISTS (
-    SELECT 1 FROM dictionaries d WHERE d.type = 'scene-category' AND d."key" = t.category
-  );
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 post-check failed: topics.category has keys outside dictionaries: %', bad;
-  END IF;
-
-  SELECT string_agg(DISTINCT s.difficulty, ', ') INTO bad
-  FROM scenes s
-  WHERE NOT EXISTS (
-    SELECT 1 FROM dictionaries d WHERE d.type = 'scene-difficulty' AND d."key" = s.difficulty
-  );
-  IF bad IS NOT NULL THEN
-    RAISE EXCEPTION '0006 post-check failed: scenes.difficulty has keys outside dictionaries: %', bad;
-  END IF;
-END $$;

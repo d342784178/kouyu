@@ -1,6 +1,6 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.4
+> 版本: v1.5
 > 最后更新: 2026-12-17
 > 优先级: P1
 > 阅读时间: 15分钟
@@ -211,10 +211,10 @@ node scripts/check-dictionary-consistency.mjs   # 等价 pnpm check:dictionary
 node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql
 ```
 
-- 迁移前置断言会拒绝未知中文值（不会静默映射错）；后置断言确认全部值都存在于字典。
+- 迁移只按显式 VALUES 表改写命中的旧中文值，不读取现有数据做前置/后置断言；未命中的值原样保留，数据一致性由上面的 `check-dictionary-consistency` 独立校验。
 - 从 0006 起，任何导入/生成脚本写 `topics.category` / `scenes.category` / `scenes.difficulty` 必须写 key；`.temp/scene-taxonomy-v5/import-final-taxonomy.cjs` 已内置中文→key 映射，遇到未登记的中文值直接报错。
 - 回滚是**数据回退**：`down.sql` 用 `dictionaries` 的 `key→zh` 映射把三列翻回中文，随后 DROP `dictionaries` 与两张 `_bak_0006_*` 备份表（恢复迁移前结构，允许再次 up）。备份表**不参与还原**，脚本也不保留备份表；需要核对迁移前原值，请在执行 down 前自行导出这两张表（如 `pg_dump -t _bak_0006_scene_category -t _bak_0006_topic_category`）。迁移后若新增了字典里不存在的 key，UPDATE 会跳过该行——先补字典再回滚。
-- 执行器不包事务（neon-http 无交互式事务），中途失败不会自动回滚已执行语句，需先核对库状态再重试；迁移 SQL 自身的前置断言会在改值前拒绝未知中文值。
+- 执行器不包事务（neon-http 无交互式事务），中途失败不会自动回滚已执行语句，需先核对库状态再重试。迁移 SQL 不依赖库内现有数据，但未命中的旧值会保留，需另跑一致性检查确认数据已全部 key 化。
 
 ---
 
@@ -390,6 +390,7 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.5 | 2026-12-17 | 迁移 0006 去除数据依赖：删除前后置断言，只改写命中的已知中文值，未命中值原样保留；一致性改由 `check:dictionary` 独立校验；本小节同步说明与自动执行前需先对齐数据 | AI |
 | v1.4 | 2026-12-17 | 修正复审 G1/G3：①「数据库回滚」小节改为 `node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql`，彻底移除 `.temp` 私有脚本引用；② 回滚机制表述与 `down.sql` 对齐——用 `dictionaries` 的 `key→zh` 还原三列（备份表不参与还原），随后 DROP 字典与备份表，需核对原值须在执行前自行导出；③ 注明回滚后三列为中文、要跑 `check:dictionary` 需先重新 up | AI |
 | v1.3 | 2026-12-17 | 迁移/回滚命令改用随仓库入库的 `scripts/apply-migration.mjs`（新增 `pnpm db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（新增 `pnpm check:dictionary`），移除 `.temp` 私有脚本依赖；回滚说明与 `down.sql` 实际行为统一：中文写回后 DROP 备份表与 `dictionaries`，要留档需在 down 前导出；补充执行器无事务的注意事项 | AI |
 | v1.2 | 2026-12-17 | 新增「手写迁移（0004 起）与字典迁移 0006」小节：说明 0004 之后不走 `drizzle-kit generate`、只追加 `_journal.json`；补 0006 应用/校验/回滚命令（`apply-0006.cjs --up/--down`、`verify-0006.cjs`、`verify-restored.cjs`、`scripts/check-dictionary-consistency.mjs`）与「从 0006 起写入必须用字典 key」的约束；回滚策略补定向回滚示例 | AI |
