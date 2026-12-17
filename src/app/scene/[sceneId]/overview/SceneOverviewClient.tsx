@@ -64,6 +64,19 @@ function stateOf(subScene: SubSceneItem): SubSceneState {
   return deriveSubSceneState(subScene.practice)
 }
 
+/**
+ * 把「中文 / English」的双语名称拆成主标题与副标题。
+ *
+ * 库里同一个字段混装两种语言与两种字宽，单行 truncate 会把它们一起截断成
+ * 「入座并要菜单 / Get Seated an...」——中文没读完、英文是半句，读起来像 bug。
+ * 拆开后中文作主标题（完整可读）、英文作副标题（截断也只是辅助信息的省略）。
+ */
+function splitBilingualName(name: string): { zh: string; en: string } {
+  const match = name.match(/^(.*?)\s+\/\s+(.+)$/)
+  if (!match) return { zh: name, en: '' }
+  return { zh: match[1].trim(), en: match[2].trim() }
+}
+
 // ============================================================
 // 子组件：场景头部信息
 // ============================================================
@@ -96,6 +109,12 @@ function SceneHeader({
   }, [subScenes])
   const target = pickContinueTarget(subScenes)
   const allDone = total > 0 && done === total
+  const targetName = target ? splitBilingualName(target.name).zh : ''
+  const ctaLabel = allDone
+    ? '全部完成 · 去综合演练'
+    : target
+      ? `${stateOf(target) === 'active' ? '继续上次' : `开始第 ${target.order} 节`} · ${targetName}`
+      : '开始学习'
 
   return (
     <div className="mb-5">
@@ -127,16 +146,16 @@ function SceneHeader({
       </div>
 
       {total > 0 && (
-        <div className="mt-4 bg-white rounded-card shadow-card border border-gray-100 p-4">
-          <div className="flex items-center justify-between mb-2">
+        <div className="mt-4 bg-white rounded-card shadow-card border border-gray-100 px-4 py-3.5">
+          <div className="flex items-center justify-between mb-2.5">
             <p className="text-sm font-semibold text-gray-900">
-              已完成 {done}/{total}
+              已完成 <span className="text-[#3563E9]">{done}</span>/{total}
             </p>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-400">
               {allDone ? '全部练完' : `还剩 ${Math.max(0, total - done)} 节`}
             </p>
           </div>
-          <div className="flex gap-1 mb-3" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="场景练习完成进度">
+          <div className="flex gap-1 mb-3.5" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="场景练习完成进度">
             {subScenes.map((s) => {
               const state = stateOf(s)
               return (
@@ -154,10 +173,10 @@ function SceneHeader({
             type="button"
             whileTap={{ scale: 0.98 }}
             onClick={() => (allDone || !target ? onAIPractice(sceneId) : onContinue(target.id))}
-            className="w-full py-2.5 rounded-xl text-sm font-semibold text-white"
+            className="w-full py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm"
             style={{ background: 'linear-gradient(135deg, #4F7CF0, #6366F1)' }}
           >
-            {allDone ? '全部环节已完成 · 去综合演练' : target ? (stateOf(target) === 'active' ? `继续上次：${target.name}` : `开始第 ${target.order} 节：${target.name}`) : '开始学习'}
+            {ctaLabel}
           </motion.button>
         </div>
       )}
@@ -166,14 +185,8 @@ function SceneHeader({
 }
 
 // ============================================================
-// 子组件：环节卡片（只显示简介，点击进入示范对话）
+// 子组件：环节卡片（主标题中文 + 副标题英文 + 简介，点击进入示范对话）
 // ============================================================
-
-const STATE_CHIP: Record<SubSceneState, { label: string; className: string }> = {
-  done: { label: '已完成', className: 'bg-[#E8F6EF] text-[#1A7F53]' },
-  active: { label: '进行中', className: 'bg-[#EEF2FF] text-[#3563E9]' },
-  todo: { label: '未开始', className: 'bg-gray-100 text-gray-500' },
-}
 
 function SubSceneCard({
   subScene,
@@ -187,7 +200,8 @@ function SubSceneCard({
   onClick: () => void
 }) {
   const state = stateOf(subScene)
-  const chip = STATE_CHIP[state]
+  const isDone = state === 'done'
+  const { zh, en } = splitBilingualName(subScene.name)
 
   return (
     <motion.button
@@ -197,44 +211,50 @@ function SubSceneCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
       className={
-        'w-full text-left relative bg-white rounded-card shadow-card border p-4 flex items-start gap-3 transition-all hover:shadow-md ' +
+        'w-full text-left relative bg-white rounded-card shadow-card border py-3.5 pl-3.5 pr-3 flex items-start gap-3 transition-all hover:shadow-card-hover ' +
         (isCurrent ? 'border-[#C7D5FB]' : 'border-gray-100')
       }
     >
       {isCurrent && (
-        <span className="absolute left-0 top-4 bottom-4 w-0.5 rounded-full bg-[#4F7CF0]" aria-hidden />
+        <span className="absolute left-0 top-3.5 bottom-3.5 w-0.5 rounded-full bg-[#4F7CF0]" aria-hidden />
       )}
 
+      {/* 序号圆承载状态：完成=绿勾 / 当前=蓝底数字 / 未开始=灰底数字 */}
       <div
         className={
           'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-0.5 ' +
-          (state === 'done'
+          (isDone
             ? 'bg-[#E8F6EF] text-[#1A7F53]'
-            : state === 'active'
+            : isCurrent
               ? 'bg-[#EEF2FF] text-[#3563E9]'
-              : 'bg-gray-100 text-gray-600')
+              : 'bg-gray-100 text-gray-500')
         }
       >
-        {index + 1}
+        {isDone ? (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-label="已完成">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        ) : index + 1}
       </div>
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <h3 className="font-semibold text-gray-900 text-base leading-snug truncate">{subScene.name}</h3>
-          <span
-            className={
-              'text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ' +
-              (state === 'todo' && isCurrent ? STATE_CHIP.active.className : chip.className)
-            }
-          >
-            {state === 'todo' && isCurrent ? '下一节' : chip.label}
-          </span>
+        <div className="flex items-center gap-2">
+          <h3 className="font-semibold text-gray-900 text-[15px] leading-snug line-clamp-2">{zh}</h3>
+          {isCurrent && !isDone && (
+            <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#3563E9]">
+              下一节
+            </span>
+          )}
         </div>
-
-        {subScene.goal && <p className="text-xs text-gray-500 leading-relaxed">{subScene.goal}</p>}
+        {en && (
+          <p className="text-[11px] text-gray-400 mt-0.5 truncate" title={en}>{en}</p>
+        )}
+        {subScene.goal && (
+          <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">{subScene.goal}</p>
+        )}
       </div>
 
-      <svg className="w-4 h-4 text-gray-300 shrink-0 mt-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg className="w-4 h-4 text-gray-300 shrink-0 mt-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <polyline points="9 18 15 12 9 6" />
       </svg>
     </motion.button>
@@ -272,7 +292,7 @@ function AIPracticeBtn({
       >
         <span className="flex items-center justify-center gap-2">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A1.5 1.5 0 0 0 6 14.5 1.5 1.5 0 0 0 7.5 16 1.5 1.5 0 0 0 9 14.5 1.5 1.5 0 0 0 7.5 13m9 0a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0 1.5-1.5 1.5 1.5 0 0 0-1.5-1.5M12 17.5a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0 1.5-1.5 1.5 1.5 0 0 0-1.5-1.5" />
+            <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2 2M7.5 13A1.5 1.5 0 0 0 6 14.5 1.5 1.5 0 0 0 7.5 16 1.5 1.5 0 0 0 9 14.5 1.5 1.5 0 0 0 7.5 13m9 0a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0 1.5-1.5M12 17.5a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0-1.5-1.5" />
           </svg>
           自主AI练习
         </span>
@@ -367,10 +387,10 @@ export default function SceneOverviewClient({
           <ContentPreparing />
         ) : (
           <>
-            <div className="space-y-3 mb-6">
+            <div className="space-y-2.5 mb-6">
               <div className="flex items-baseline justify-between mb-2">
                 <h3 className="text-sm font-semibold text-gray-700">学习路线</h3>
-                <span className="text-xs text-gray-500">点开先听示范，再练这一节</span>
+                <span className="text-xs text-gray-400">点开先听示范，再练这一节</span>
               </div>
               {subScenes.map((subScene, index) => (
                 <SubSceneCard

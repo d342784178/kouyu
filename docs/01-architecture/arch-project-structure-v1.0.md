@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.27  
+> 版本: v3.28  
 > 最后更新: 2026-12-17  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -546,6 +546,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.28 | 2026-12-17 | 大纲页学习路线排版优化（保持既有蓝紫渐变/白卡风格）：双语子场景名称拆为「中文主标题 + 英文副标题」两行，避免单行 truncate 把中英一起截断；状态由序号圆承载（完成=绿勾/当前=蓝底数字/未开始=灰底数字），去掉三个并列状态徽章；继续学习按钮文案去掉英文，改为「开始第 N 节 · 中文名」单行 | AI |
 | v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
 | v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
 | v3.25 | 2026-12-17 | 枚举字典化：新增 `src/lib/dictionary/*`（L0 类型/翻译/快照/样式）、`src/lib/db/dictionary.ts`（60s 缓存，失败上抛）、`src/hooks/useDictionary.ts`（L1）、`src/components/dict/dictionary-context.ts`（L2）、`src/app/_shared/dict/DictionaryProvider.tsx`（L4 装配件，零 fetch）、`src/app/api/dictionaries/route.ts`；根 layout 变 async 预取字典快照；删除 `api/scenes/categories/route.ts`；新增校验脚本 `scripts/check-dictionary-consistency.mjs` | AI |
