@@ -211,8 +211,8 @@ function SubSceneCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
       className={
-        'w-full text-left relative bg-white rounded-card shadow-card border py-3.5 pl-3.5 pr-3 flex items-start gap-3 transition-all hover:shadow-card-hover ' +
-        (isCurrent ? 'border-[#C7D5FB]' : 'border-gray-100')
+        'w-full text-left relative py-3 pl-4 pr-3.5 flex items-start gap-3 transition-colors ' +
+        (isCurrent ? 'bg-[#F5F8FF]' : 'hover:bg-gray-50')
       }
     >
       {isCurrent && (
@@ -387,20 +387,22 @@ export default function SceneOverviewClient({
           <ContentPreparing />
         ) : (
           <>
-            <div className="space-y-2.5 mb-6">
+            <div className="mb-6">
               <div className="flex items-baseline justify-between mb-2">
                 <h3 className="text-sm font-semibold text-gray-700">学习路线</h3>
                 <span className="text-xs text-gray-400">点开先听示范，再练这一节</span>
               </div>
-              {subScenes.map((subScene, index) => (
-                <SubSceneCard
-                  key={subScene.id}
-                  subScene={subScene}
-                  index={index}
-                  isCurrent={target?.id === subScene.id}
-                  onClick={() => handleNavigateToSubScene(subScene.id)}
-                />
-              ))}
+              <div className="bg-white rounded-card shadow-card border border-gray-100 overflow-hidden divide-y divide-gray-100">
+                {subScenes.map((subScene, index) => (
+                  <SubSceneCard
+                    key={subScene.id}
+                    subScene={subScene}
+                    index={index}
+                    isCurrent={target?.id === subScene.id}
+                    onClick={() => handleNavigateToSubScene(subScene.id)}
+                  />
+                ))}
+              </div>
             </div>
 
             <AIPracticeBtn

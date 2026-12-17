@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.28  
-> 最后更新: 2026-12-17  
+> 版本: v3.29  
+> 最后更新: 2026-12-18  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -103,7 +103,7 @@ kouyu/
 |------|------|----------|
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
 | `/scene` | 场景列表 | Client Component |
-| `/scene/[sceneId]/overview` | 场景详情：学习路线只显示子场景简介（点开展示对话已移除），卡片点击进入示范对话 | Server + Client Component |
+| `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]/dialogue/[subSceneId]` | 示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
 | `/scene/[sceneId]/learn/[subSceneId]` | 学习流程：讲解 / 练习 / 复习三阶段（`AIDialogueStage` 等） | Client Component |
 | `/scene/[sceneId]/practice` | 练习入口 | Client Component |
@@ -546,6 +546,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.29 | 2026-12-18 | 大纲页学习路线由独立卡片改为单白卡 + 分隔线的连续列表：当前行浅蓝底左边条、其余行 hover 浅灰，减少卡片堆叠感 | AI |
 | v3.28 | 2026-12-17 | 大纲页学习路线排版优化（保持既有蓝紫渐变/白卡风格）：双语子场景名称拆为「中文主标题 + 英文副标题」两行，避免单行 truncate 把中英一起截断；状态由序号圆承载（完成=绿勾/当前=蓝底数字/未开始=灰底数字），去掉三个并列状态徽章；继续学习按钮文案去掉英文，改为「开始第 N 节 · 中文名」单行 | AI |
 | v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
 | v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
