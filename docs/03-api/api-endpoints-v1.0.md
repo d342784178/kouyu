@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.18
-> 最后更新: 2026-12-17
+> 版本: v2.19
+> 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -237,7 +237,7 @@ interface Pagination {
 
 通用字典查询：返回枚举的 `key → 展示文案` 映射。分类与场景难度的展示文案**只在数据库 `dictionaries` 表维护**，前端所有枚举展示统一经字典 + `useDict().t(type, key, lang?)` 解析，不得在页面里再写一份中文映射表。
 
-> 原 `GET /api/scenes/categories` 已删除（它聚合 `scenes.category` 却被当作主题 tab 用，且只返回中文）。场景列表页的分类 tab 改为直接取字典快照的 key 顺序（`sort_order`）；不要另建「分类列表」接口。
+> 原 `GET /api/scenes/categories` 已删除（它聚合 `scenes.category` 却被当作主题 tab 用，且只返回中文）。场景列表页按字典快照的 key 顺序（`sort_order`）分区展示全部主题，当前不设顶部分类 tab；不要另建「分类列表」接口。
 
 #### Query参数
 
@@ -1755,6 +1755,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.19 | 2026-12-18 | 同步 `/scene` 移除顶部分类 tab：页面按字典 `sort_order` 分区展示全部主题，不再传 `category` 参数；`GET /api/topics` 的 `category` 参数与校验保持可用，供其他调用方使用 | AI |
 | v2.18 | 2026-12-17 | 评审修复同步：① `GET /api/topics` 与 `GET /api/scenes` 的 `category` 增加白名单校验——非法值（含旧哨兵「全部」）返回 400 `INVALID_CATEGORY` + `details.category`，不再静默返回空数组；`/api/scenes` 的「全部」哨兵改为 `all`；② `/api/scenes` 失败统一返回 500 `SCENES_LOAD_FAILED`；③ `GET /api/dictionaries` 的 `en` 示例改为 `Travel Abroad`；缓存说明补「并发请求共享在途 Promise 去重、`?type=` 复用全量缓存、重试中横幅保留并显示正在重新加载」 | AI |
 | v2.17 | 2026-12-17 | 枚举字典化：① 新增 `GET /api/dictionaries`（`?type=scene-category`/`scene-difficulty` 白名单，非法 `type` 400 `INVALID_DICTIONARY_TYPE`，加载失败 500 `DICTIONARY_LOAD_FAILED`，`Cache-Control` 5 分钟 CDN + 1 天 SWR；文案唯一真源为 `dictionaries` 表，前端统一 `useDict().t()`）；② 删除 `GET /api/scenes/categories`（只返回中文且被当作主题 tab 用），分类 tab 改取字典顺序；③ `GET /api/topics` 的 `category` 参数与响应，以及 `GET /api/topics/[id]`、`GET /api/scenes`、`GET /api/scenes/[id]` 的 `category`/`difficulty` 全部改为字典 key（`travel`/`food`/`shop`/`service`/`transit`/`social`；`beginner`/`intermediate`/`advanced`），并明确语音练习 `easy/medium/hard` 与短语难度不纳入字典；④ `GET /api/topics/[id]` 删除 `breadcrumb` 字段（面包屑由前端拼装），补 `TOPIC_NOT_FOUND` / `TOPIC_LOAD_FAILED` / `TOPICS_LOAD_FAILED` 机器码与 `pagination` 实际形状；⑤ `practice-content` 新增服务端解析的 `categoryName` / `difficultyName` 供 LLM 提示词与角色页沿用中文 | AI |
 | v2.16 | 2026-12-14 | 补练习作答链路（评审 B-4）：① 新增 `POST /api/practice/attempt`——请求 `{questionId, rawAnswer, hintLevel?, attemptNo?, skip?}`，响应 `{evaluated, verdict, completed, missingSlots, reasoning, correctOptionId?}`；单列**关键契约**：`evaluated:false` 表示「没有判出来」，HTTP 仍为 200 且**不落库**，调用方不得当成判错；缺参数 400、题目不存在 404；② 新增 `GET /api/sub-scenes/[subSceneId]/practice/attempts`——`{total, attempted, passed, onePassCount, hintedCount, attempts[]}`，统计按「题」不按「次」，`displayAnswer` 把听力题的选项 id 还原成选项文案；③ `GET /api/sub-scenes/[subSceneId]/practice` 改为「读取库里的题目」，响应改三新题型（LISTENING / CONTROLLED_OUTPUT / FREE_OUTPUT）并删掉 `fill_blank`/`speaking` 旧形状；④ 子场景详情示例删 `learnRequirement`（字段已 DROP，判定口径改为 `dialogueMode`）；⑤ 补一句「每次作答（含跳过）都写入 `practice_attempts`，复盘按真实作答序列重建」 | AI |

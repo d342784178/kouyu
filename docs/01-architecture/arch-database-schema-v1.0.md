@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.8
-> 最后更新: 2026-12-17
+> 版本: v2.9
+> 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -237,7 +237,7 @@ export const dictionaries = pgTable('dictionaries', {
 | `key` | text | ✅ | 枚举 key（复合主键之一），存入 `topics.category` / `scenes.category` / `scenes.difficulty` 的就是它 |
 | `zh` | text | ✅ | 中文展示文案 |
 | `en` | text | - | 英文展示文案（可空，`translate` 回退到 `zh`） |
-| `sort_order` | integer | ✅ | 同 type 内展示顺序（默认 0）；分类 tab 的顺序即来自此列 |
+| `sort_order` | integer | ✅ | 同 type 内展示顺序（默认 0）；场景列表分区顺序即来自此列 |
 | `extra` | jsonb | ✅ | 与渲染框架无关的元数据（默认 `{}`）；Tailwind class 等样式串不得入库 |
 
 ### 种子数据（9 行）
@@ -1419,6 +1419,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.9 | 2026-12-18 | 同步场景列表移除顶部分类 tab：`dictionaries.sort_order` 仍决定页面分类分区的展示顺序，描述从「分类 tab」改为「分区」 | AI |
 | v2.8 | 2026-12-17 | 迁移 `0006_dictionaries` 去除对库内数据的依赖：删除前置/后置 DO 断言，只按显式 VALUES 表改写命中的旧中文值，未命中的值原样保留；数据一致性改由 `scripts/check-dictionary-consistency.mjs` 独立校验，迁移可在任意数据状态上执行 | AI |
 | v2.7 | 2026-12-17 | 缓存小节补充评审修复后的真实行为：在途去重（inflight Promise）、`listDictionaryEntriesByType` 复用全量缓存、失败不缓存下次重试、`resolveDictionaryText` 缺项/空文案告警后回退 null | AI |
 | v2.6 | 2026-12-17 | 枚举字典化（迁移 `0006_dictionaries`）：① 新增 `dictionaries` 表（复合主键 `(type,key)`、9 行种子：`scene-category` 6 项 + `scene-difficulty` 3 项）及完整章节——字段语义、种子表、复合主键原因、不加外键的原因（一列指向多态字典不同 type）、缓存、迁移与回滚；② `topics.category` / `scenes.category` / `scenes.difficulty` 只存 key 不再存中文，字段值规范、字段说明、ER 图注释同步；③ 表数量 12 → **13**，同步「场景分类」为当前 6 分类 / 39 场景 / 15 主题分布（替换旧 3 分类 50 场景）；④ 查询示例的 category 改为 key；⑤ 数据量更新为库内实测（topics 15 / scenes 39 / sub_scenes 0 / qa_pairs 0） | AI |

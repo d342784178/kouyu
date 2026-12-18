@@ -11,9 +11,6 @@ interface Topic {
   coverImage: string | null; order: number; sceneCount: number
 }
 
-/** "未选择分类"的 UI 哨兵；只活在页面状态里，不发给接口、不进字典 */
-const ALL_CATEGORIES = 'all'
-
 const PAGE_SIZE = 20
 
 /**
@@ -59,7 +56,7 @@ function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOp
     <motion.button
       type="button"
       onClick={onOpen}
-      aria-label={`${topic.name}，${topic.sceneCount} 个场景`}
+      aria-label={topic.name + '，' + topic.sceneCount + ' 个场景'}
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.36, delay: Math.min(index, 5) * 0.045, ease: [0.22, 1, 0.36, 1] }}
@@ -107,7 +104,6 @@ export default function SceneLearningList() {
   const router = useRouter()
   const { t, snapshot } = useDict()
   const [topics, setTopics] = useState<Topic[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES)
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
@@ -116,17 +112,14 @@ export default function SceneLearningList() {
   const [loadError, setLoadError] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
 
-  // 请求序号：快速切 tab 时只允许最后一次请求落地，避免旧响应覆盖新分类的结果。
-  // 首屏与加载更多各一套：切分类会让两个都失效（reload 递增 loadMoreSeq）。
+  // 请求序号：重新加载时只允许最后一次请求落地，避免旧响应覆盖新结果。
+  // 首屏与加载更多各一套：reload 会让加载更多失效（递增 loadMoreSeq）。
   const requestSeqRef = useRef(0)
   const loadMoreSeqRef = useRef(0)
 
-  // tab 直接来自字典（按 sort_order 归并后的顺序），不再额外请求分类接口：
-  // 页面拿到的就是全量字典，分类集合与文案只有这一个来源。
-  const categoryTabs = useMemo(() => {
-    const keys = Object.keys(snapshot['scene-category'])
-    return [ALL_CATEGORIES, ...keys]
-  }, [snapshot])
+  // 分类只作为分区组织，不再提供顶部筛选：页面始终展示全部主题。
+  // 分区顺序直接来自字典（按 sort_order 归并），文案也只有这一个来源。
+  const categoryOrder = useMemo(() => Object.keys(snapshot['scene-category']), [snapshot])
 
   // 按字典顺序把主题归入分类分区；未知分类追加在末尾，不丢数据。
   const groupedSections = useMemo(() => {
@@ -136,18 +129,17 @@ export default function SceneLearningList() {
       if (bucket) bucket.push(topic)
       else grouped.set(topic.category, [topic])
     }
-    const ordered = categoryTabs.filter((cat) => cat !== ALL_CATEGORIES && grouped.has(cat))
+    const ordered = categoryOrder.filter((cat) => grouped.has(cat))
     const extras = Array.from(grouped.keys()).filter((cat) => !ordered.includes(cat))
     return [...ordered, ...extras].map((category) => ({
       category,
       topics: grouped.get(category) ?? [],
     }))
-  }, [topics, categoryTabs])
+  }, [topics, categoryOrder])
 
-  const fetchTopics = useCallback(async (pageNum: number, category?: string): Promise<{ topics: Topic[]; hasMore: boolean; totalCount: number; failed: boolean }> => {
+  const fetchTopics = useCallback(async (pageNum: number): Promise<{ topics: Topic[]; hasMore: boolean; totalCount: number; failed: boolean }> => {
     try {
-      const cp = category && category !== ALL_CATEGORIES ? '&category=' + encodeURIComponent(category) : ''
-      const res = await fetch('/api/topics?page=' + pageNum + '&pageSize=' + PAGE_SIZE + cp)
+      const res = await fetch('/api/topics?page=' + pageNum + '&pageSize=' + PAGE_SIZE)
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const result = await res.json()
       return { topics: result.data || [], hasMore: result.pagination?.hasMore || false, totalCount: result.pagination?.totalCount || 0, failed: false }
@@ -159,11 +151,11 @@ export default function SceneLearningList() {
     ++loadMoreSeqRef.current
     setIsLoading(true); setIsLoadingMore(false); setPage(1)
     setLoadError(false); setLoadMoreError(null)
-    const data = await fetchTopics(1, selectedCategory)
+    const data = await fetchTopics(1)
     if (seq !== requestSeqRef.current) return
     setTopics(data.topics); setHasMore(data.hasMore); setTotalCount(data.totalCount); setLoadError(data.failed)
     setIsLoading(false)
-  }, [selectedCategory, fetchTopics])
+  }, [fetchTopics])
 
   useEffect(() => { reload() }, [reload])
 
@@ -172,7 +164,7 @@ export default function SceneLearningList() {
     const seq = ++loadMoreSeqRef.current
     setIsLoadingMore(true); setLoadMoreError(null)
     const nextPage = page + 1
-    const data = await fetchTopics(nextPage, selectedCategory)
+    const data = await fetchTopics(nextPage)
     if (seq !== loadMoreSeqRef.current) return
     if (data.failed) {
       // 加载更多失败不抬高成整页错误：已有列表还在，用户只需重试这一页。
@@ -181,7 +173,7 @@ export default function SceneLearningList() {
       setTopics(prev => [...prev, ...data.topics]); setPage(nextPage); setHasMore(data.hasMore)
     }
     setIsLoadingMore(false)
-  }, [page, isLoadingMore, hasMore, selectedCategory, fetchTopics])
+  }, [page, isLoadingMore, hasMore, fetchTopics])
 
   useEffect(() => {
     const onScroll = () => {
@@ -195,7 +187,7 @@ export default function SceneLearningList() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [loadMore, hasMore, isLoadingMore, loadMoreError])
 
-  const labelOf = (key: string) => (key === ALL_CATEGORIES ? '全部' : t('scene-category', key))
+  const labelOf = (key: string) => t('scene-category', key)
 
   return (
     <div className="min-h-screen bg-[radial-gradient(140%_70%_at_50%_0%,#F5F8FE_0%,#FAFBFC_46%,#EDF1F7_100%)] pb-24">
@@ -205,7 +197,7 @@ export default function SceneLearningList() {
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-4"
+          className="mb-6"
         >
           <div className="flex items-center gap-2">
             <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#152033]">场景学习</h1>
@@ -214,39 +206,9 @@ export default function SceneLearningList() {
           <p className="mt-1.5 text-[13px] leading-5 text-[#7C879B]">按主题探索，AI 陪练对话</p>
         </motion.header>
 
-        <motion.div
-          role="group"
-          aria-label="主题分类"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-          className="-mx-4 mb-5 flex gap-0.5 overflow-x-auto border-b border-[#E7ECF4] px-4 scrollbar-hide"
-        >
-          {categoryTabs.map((cat) => {
-            const isActive = selectedCategory === cat
-            return (
-              <button
-                key={cat}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => setSelectedCategory(cat)}
-                className={
-                  'relative flex min-h-[44px] shrink-0 items-center px-3.5 text-[13.5px] transition-colors ' +
-                  (isActive ? 'font-semibold text-[#18243A]' : 'font-medium text-[#8A94A6] active:text-[#4B5970]')
-                }
-              >
-                {labelOf(cat)}
-                {isActive && (
-                  <span aria-hidden className="absolute inset-x-3.5 bottom-0 h-[3px] rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8]" />
-                )}
-              </button>
-            )
-          })}
-        </motion.div>
-
         {isLoading ? (
-          <div role="status" aria-label="正在加载主题" className="space-y-7">
-            {[0, 1].slice(0, selectedCategory === ALL_CATEGORIES ? 2 : 1).map((section) => (
+          <div role="status" aria-label="正在加载主题" className="space-y-5">
+            {[0, 1].map((section) => (
               <div key={section}>
                 <div className="mb-3 flex items-baseline justify-between px-0.5">
                   <div className="h-[19px] w-20 rounded-md bg-white/85 animate-pulse" />
@@ -286,36 +248,30 @@ export default function SceneLearningList() {
                 <path d="m20 20-3.2-3.2" />
               </svg>
             </div>
-            <p className="text-[14px] font-medium text-[#3B4960]">该分类暂无主题</p>
-            <p className="mt-1.5 text-[12px] text-[#8A94A6]">换个分类看看其他场景</p>
+            <p className="text-[14px] font-medium text-[#3B4960]">暂无学习主题</p>
+            <p className="mt-1.5 text-[12px] text-[#8A94A6]">稍后再来看看其他场景</p>
           </div>
         ) : (
           <div className="space-y-5">
-            {groupedSections.map((section) => {
-              // 单分类筛选时标题与上方筛选重复，直接展示卡片
-              const showSectionHeader = selectedCategory === ALL_CATEGORIES || groupedSections.length > 1
-              return (
-                <section key={section.category} aria-label={`${labelOf(section.category)}主题`}>
-                  {showSectionHeader && (
-                    <div className="mb-3 flex items-baseline justify-between px-0.5">
-                      <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#18243A]">{labelOf(section.category)}</h2>
-                      <span className="text-[11.5px] text-[#9AA4B5]">{section.topics.length} 个主题</span>
-                    </div>
-                  )}
-                  <div style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
-                    className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-0.5 scrollbar-hide">
-                    {section.topics.map((topic, index) => (
-                      <TopicCard
-                        key={topic.id}
-                        topic={topic}
-                        index={index}
-                        onOpen={() => router.push('/topic/' + encodeURIComponent(topic.id))}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )
-            })}
+            {groupedSections.map((section) => (
+              <section key={section.category} aria-label={labelOf(section.category) + '主题'}>
+                <div className="mb-3 flex items-baseline justify-between px-0.5">
+                  <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#18243A]">{labelOf(section.category)}</h2>
+                  <span className="text-[11.5px] text-[#9AA4B5]">{section.topics.length} 个主题</span>
+                </div>
+                <div style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
+                  className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-0.5 scrollbar-hide">
+                  {section.topics.map((topic, index) => (
+                    <TopicCard
+                      key={topic.id}
+                      topic={topic}
+                      index={index}
+                      onOpen={() => router.push('/topic/' + encodeURIComponent(topic.id))}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
 
             <div className="flex flex-col items-center pb-6 pt-2">
               {isLoadingMore && (
