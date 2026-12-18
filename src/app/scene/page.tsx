@@ -16,140 +16,89 @@ const ALL_CATEGORIES = 'all'
 
 const PAGE_SIZE = 20
 
-/** 主题卡封面底色：沿用分类色相，只做浅色层次，避免大块高饱和渐变抢正文 */
-const CATEGORY_SURFACES: Record<string, string> = {
-  travel: 'from-[#E6F8F0] via-[#F5FCF9] to-[#D2F0E2]',
-  food: 'from-[#FFF2D9] via-[#FFFAF1] to-[#FFE4B8]',
-  shop: 'from-[#FFECE4] via-[#FFF7F3] to-[#FFD9CB]',
-  service: 'from-[#E9EEFF] via-[#F6F8FF] to-[#D8E2FF]',
-  transit: 'from-[#E0F8FC] via-[#F3FCFD] to-[#C9F0F7]',
-  social: 'from-[#F1E9FF] via-[#F9F6FF] to-[#E0D2FF]',
-}
-const DEFAULT_CATEGORY_SURFACE = 'from-[#EEF2FF] via-[#F7F9FF] to-[#DFE7FF]'
-
-/** 分类墨色：比分类主色更深一档，用于白底标签、图标描边和分区标记 */
-const CATEGORY_INKS: Record<string, string> = {
-  travel: '#0F7A5A',
-  food: '#A85800',
-  shop: '#B5411F',
-  service: '#3559C7',
-  transit: '#087787',
-  social: '#6D45C8',
-}
-const DEFAULT_CATEGORY_INK = '#4F7CF0'
-
-function surfaceOf(category: string): string {
-  return CATEGORY_SURFACES[category] ?? DEFAULT_CATEGORY_SURFACE
+/**
+ * 主题封面：数据库 coverImage 优先，其次按主题 id 取本地策展图；
+ * 新主题或新分类走分类兜底图，保证列表不会掉回无图的空卡片。
+ */
+const TOPIC_COVERS: Record<string, string> = {
+  'travel.airport': '/images/scene-topics/travel.airport.webp',
+  'travel.hotel': '/images/scene-topics/travel.hotel.webp',
+  'travel.customs': '/images/scene-topics/travel.customs.webp',
+  'travel.attraction': '/images/scene-topics/travel.attraction.webp',
+  'food.restaurant': '/images/scene-topics/food.restaurant.webp',
+  'food.cafe': '/images/scene-topics/food.cafe.webp',
+  'food.delivery': '/images/scene-topics/food.delivery.webp',
+  'shop.instore': '/images/scene-topics/shop.instore.webp',
+  'shop.online': '/images/scene-topics/shop.online.webp',
+  'service.medical': '/images/scene-topics/service.medical.webp',
+  'service.errands': '/images/scene-topics/service.errands.webp',
+  'transit.city': '/images/scene-topics/transit.city.webp',
+  'transit.longdistance': '/images/scene-topics/transit.longdistance.webp',
+  'social.socializing': '/images/scene-topics/social.socializing.webp',
+  'social.care': '/images/scene-topics/social.care.webp',
 }
 
-function inkOf(category: string): string {
-  return CATEGORY_INKS[category] ?? DEFAULT_CATEGORY_INK
+const CATEGORY_FALLBACK_COVERS: Record<string, string> = {
+  travel: '/images/scene-topics/travel.attraction.webp',
+  food: '/images/scene-topics/food.restaurant.webp',
+  shop: '/images/scene-topics/shop.instore.webp',
+  service: '/images/scene-topics/service.errands.webp',
+  transit: '/images/scene-topics/transit.city.webp',
+  social: '/images/scene-topics/social.socializing.webp',
 }
 
-/** 自绘分类线性图标：统一 24 网格、圆头描边，避免系统 emoji 在各端的画风漂移 */
-function CategoryGlyph({ category }: { category: string }) {
-  if (category === 'travel') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M21.5 2.5 10.2 13.8" />
-        <path d="M21.5 2.5 14.7 21l-4.5-7.2L3 9.3l18.5-6.8Z" />
-      </svg>
-    )
-  }
-  if (category === 'food') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M4 12h16a8 8 0 0 1-16 0Z" />
-        <path d="M8.5 8.5c0-1.5 1-2 1-3.5" />
-        <path d="M12.5 8.5c0-1.5 1-2 1-3.5" />
-        <path d="M16.5 8.5c0-1.5 1-2 1-3.5" />
-      </svg>
-    )
-  }
-  if (category === 'shop') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M5.5 8h13l1 12.5h-15L5.5 8Z" />
-        <path d="M9 8V6.2a3 3 0 0 1 6 0V8" />
-        <path d="M9.5 13.5h5" />
-      </svg>
-    )
-  }
-  if (category === 'service') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M3 9.5 12 4l9 5.5" />
-        <path d="M5.5 10v8.5M10 10v8.5M14 10v8.5M18.5 10v8.5" />
-        <path d="M3 20.5h18" />
-      </svg>
-    )
-  }
-  if (category === 'transit') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <rect x="5" y="3" width="14" height="15" rx="4" />
-        <path d="M5 11h14" />
-        <path d="M9 14.5h.01M15 14.5h.01" />
-        <path d="m8.5 21 1.5-3M15.5 21 14 18" />
-      </svg>
-    )
-  }
-  if (category === 'social') {
-    return (
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M4.8 4h11.4A2.8 2.8 0 0 1 19 6.8v5.4a2.8 2.8 0 0 1-2.8 2.8h-5.4L6.5 18v-3h-1.7A2.8 2.8 0 0 1 2 12.2V6.8A2.8 2.8 0 0 1 4.8 4Z" />
-        <path d="M7.5 9.5h.01M11 9.5h.01M14.5 9.5h.01" />
-        <path d="M20 10.5h.2A1.8 1.8 0 0 1 22 12.3v4.2a1.8 1.8 0 0 1-1.8 1.8H20v2.2l-3-2.2" opacity=".45" />
-      </svg>
-    )
-  }
-  return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 6.5C10 5 7 4.5 4 4.5v13c3 0 6 .5 8 2 2-1.5 5-2 8-2v-13c-3 0-6 .5-8 2Z" />
-      <path d="M12 6.5v13" />
-    </svg>
-  )
+const DEFAULT_TOPIC_COVER = '/images/scene-topics/food.cafe.webp'
+
+function coverOf(topic: Topic): string {
+  return topic.coverImage || TOPIC_COVERS[topic.id] || CATEGORY_FALLBACK_COVERS[topic.category] || DEFAULT_TOPIC_COVER
 }
 
-/** 横向滚动里的主题卡：浅分类色封面 + 统一线性插画，不依赖暂未入库的封面图 */
+/** 横向滑动里的主题卡：真实场景封面 + 底部压暗，标题与场景数都压在画面上 */
 function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOpen: () => void }) {
-  const ink = inkOf(topic.category)
   return (
     <motion.button
       type="button"
       onClick={onOpen}
-      initial={{ opacity: 0, y: 14 }}
+      aria-label={`${topic.name}，${topic.sceneCount} 个场景`}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.32, delay: Math.min(index, 5) * 0.04, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.36, delay: Math.min(index, 5) * 0.045, ease: [0.22, 1, 0.36, 1] }}
       whileTap={{ scale: 0.985 }}
-      className="group flex h-[172px] w-[168px] shrink-0 snap-start flex-col overflow-hidden rounded-[22px] border border-white bg-white text-left shadow-[0_14px_32px_-24px_rgba(31,51,92,0.42)] transition-shadow active:shadow-[0_8px_20px_-18px_rgba(31,51,92,0.35)]"
+      className="group relative h-[174px] w-[268px] shrink-0 snap-start overflow-hidden rounded-[22px] bg-[#DDE4EF] text-left shadow-[0_18px_38px_-26px_rgba(13,28,53,0.62)] transition-shadow active:shadow-[0_10px_24px_-20px_rgba(13,28,53,0.5)]"
     >
-      <div className={`relative h-[108px] shrink-0 overflow-hidden bg-gradient-to-br ${surfaceOf(topic.category)}`}>
-        <span aria-hidden className="absolute -right-7 -top-9 h-28 w-28 rounded-full border-[13px] border-white/45" />
-        <span aria-hidden className="absolute -bottom-11 -left-5 h-24 w-24 rounded-full bg-white/35" />
-        <span
-          aria-hidden
-          className="absolute left-1/2 top-[19px] flex h-[54px] w-[54px] -translate-x-1/2 items-center justify-center rounded-[18px] border border-white/75 bg-white/60 shadow-[0_10px_22px_-14px_rgba(31,51,92,0.4)] backdrop-blur-sm"
-          style={{ color: ink }}
-        >
-          <CategoryGlyph category={topic.category} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={coverOf(topic)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="absolute inset-0 h-full w-full select-none object-cover saturate-[.92] transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+      />
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#07101E]/92 via-[#07101E]/32 to-transparent" />
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-r from-[#07101E]/25 via-transparent to-transparent" />
+      <span className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4">
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[18px] font-semibold leading-[1.32] tracking-[-0.01em] text-white [text-shadow:0_1px_10px_rgba(0,0,0,0.35)]">
+            {topic.name}
+          </span>
+          <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {topic.level && (
+              <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-[3px] text-[11px] font-medium leading-4 text-white backdrop-blur-md">
+                {topic.level}
+              </span>
+            )}
+            <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-[3px] text-[11px] font-medium leading-4 text-white backdrop-blur-md">
+              {topic.sceneCount} 个场景
+            </span>
+          </span>
         </span>
-        <span
-          className="absolute bottom-2.5 left-3 inline-flex items-center rounded-full bg-white/70 px-2.5 py-1 text-[12px] font-semibold backdrop-blur-sm"
-          style={{ color: ink }}
-        >
-          {topic.sceneCount} 个场景
-        </span>
-        <span aria-hidden className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white/65 text-[#46566F] shadow-[0_4px_10px_-6px_rgba(31,51,92,0.3)] backdrop-blur-sm transition-transform group-hover:translate-x-0.5">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition-transform group-hover:translate-x-0.5">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m9 18 6-6-6-6" />
           </svg>
         </span>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col justify-center gap-1 px-3.5 py-2.5">
-        <h3 className="line-clamp-2 text-[15px] font-semibold leading-[1.4] text-[#1F2A3D]">{topic.name}</h3>
-        {topic.level && <span className="text-[12px] font-medium text-[#8A94A6]">{topic.level}</span>}
-      </div>
+      </span>
     </motion.button>
   )
 }
@@ -249,17 +198,17 @@ export default function SceneLearningList() {
   const labelOf = (key: string) => (key === ALL_CATEGORIES ? '全部' : t('scene-category', key))
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(140%_70%_at_50%_0%,#F6F9FF_0%,#FAFBFC_42%,#EEF2F8_100%)] pb-24">
+    <div className="min-h-screen bg-[radial-gradient(140%_70%_at_50%_0%,#F5F8FE_0%,#FAFBFC_46%,#EDF1F7_100%)] pb-24">
       <div className="mx-auto max-w-[430px] px-4 pt-5">
 
         <motion.header
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-5"
+          className="mb-4"
         >
           <div className="flex items-center gap-2">
-            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#172033]">场景学习</h1>
+            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#152033]">场景学习</h1>
             <span className="rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] px-2 py-0.5 text-[11px] font-semibold leading-4 text-white shadow-[0_4px_10px_-4px_rgba(79,124,240,0.7)]">新</span>
           </div>
           <p className="mt-1.5 text-[13px] leading-5 text-[#7C879B]">按主题探索，AI 陪练对话</p>
@@ -271,11 +220,10 @@ export default function SceneLearningList() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-          className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-2 scrollbar-hide"
+          className="-mx-4 mb-5 flex gap-0.5 overflow-x-auto border-b border-[#E7ECF4] px-4 scrollbar-hide"
         >
           {categoryTabs.map((cat) => {
             const isActive = selectedCategory === cat
-            const ink = inkOf(cat)
             return (
               <button
                 key={cat}
@@ -283,47 +231,30 @@ export default function SceneLearningList() {
                 aria-pressed={isActive}
                 onClick={() => setSelectedCategory(cat)}
                 className={
-                  'flex min-h-[44px] shrink-0 items-center gap-2 rounded-[14px] px-4 text-[13px] transition-all ' +
-                  (isActive
-                    ? 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] font-semibold text-white shadow-[0_8px_18px_-10px_rgba(79,124,240,0.85)]'
-                    : 'border border-[#EDF1F7] bg-white font-medium text-[#69768B] shadow-[0_4px_12px_-10px_rgba(31,51,92,0.2)] active:bg-[#F8FAFD]')
+                  'relative flex min-h-[44px] shrink-0 items-center px-3.5 text-[13.5px] transition-colors ' +
+                  (isActive ? 'font-semibold text-[#18243A]' : 'font-medium text-[#8A94A6] active:text-[#4B5970]')
                 }
               >
-                <span
-                  aria-hidden
-                  className={'h-1.5 w-1.5 rounded-full ' + (isActive ? 'bg-white/90' : '')}
-                  style={isActive ? undefined : { backgroundColor: ink }}
-                />
                 {labelOf(cat)}
+                {isActive && (
+                  <span aria-hidden className="absolute inset-x-3.5 bottom-0 h-[3px] rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8]" />
+                )}
               </button>
             )
           })}
         </motion.div>
 
-        {!loadError && (isLoading || topics.length > 0) && (
-          <div className="mb-5 flex items-center gap-3">
-            {isLoading ? (
-              <span aria-hidden className="h-3.5 w-20 shrink-0 rounded-full bg-white/90 animate-pulse" />
-            ) : (
-              <p className="shrink-0 text-[12px] text-[#8A94A6]">
-                共 <span className="font-semibold text-[#2A3650]">{totalCount}</span> 个主题
-              </p>
-            )}
-            <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-[#E3E9F3] to-transparent" />
-          </div>
-        )}
-
         {isLoading ? (
           <div role="status" aria-label="正在加载主题" className="space-y-7">
             {[0, 1].slice(0, selectedCategory === ALL_CATEGORIES ? 2 : 1).map((section) => (
               <div key={section}>
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="h-5 w-24 rounded-md bg-white/85 animate-pulse" />
-                  <div className="h-3.5 w-14 rounded bg-white/70 animate-pulse" />
+                <div className="mb-3 flex items-baseline justify-between px-0.5">
+                  <div className="h-[19px] w-20 rounded-md bg-white/85 animate-pulse" />
+                  <div className="h-3 w-12 rounded bg-white/70 animate-pulse" />
                 </div>
-                <div className="flex gap-3 overflow-hidden">
+                <div className="flex gap-3.5 overflow-hidden">
                   {[0, 1].map((card) => (
-                    <div key={card} className="h-[172px] w-[168px] shrink-0 rounded-[22px] border border-white bg-white/75 shadow-sm animate-pulse" />
+                    <div key={card} className="h-[174px] w-[268px] shrink-0 rounded-[22px] bg-[#E7EDF5]/90 animate-pulse" />
                   ))}
                 </div>
               </div>
@@ -361,21 +292,18 @@ export default function SceneLearningList() {
         ) : (
           <div className="space-y-5">
             {groupedSections.map((section) => {
-              const ink = inkOf(section.category)
-              // 单分类筛选时标题与上方计数重复，直接展示卡片
+              // 单分类筛选时标题与上方筛选重复，直接展示卡片
               const showSectionHeader = selectedCategory === ALL_CATEGORIES || groupedSections.length > 1
               return (
                 <section key={section.category} aria-label={`${labelOf(section.category)}主题`}>
                   {showSectionHeader && (
-                    <div className="mb-2.5 flex items-center justify-between px-0.5">
-                      <div className="flex items-center gap-2">
-                        <span aria-hidden className="h-4 w-[3px] rounded-full" style={{ backgroundColor: ink }} />
-                        <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#223048]">{labelOf(section.category)}</h2>
-                      </div>
-                      <span className="text-[12px] text-[#8A94A6]">{section.topics.length} 个主题</span>
+                    <div className="mb-3 flex items-baseline justify-between px-0.5">
+                      <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#18243A]">{labelOf(section.category)}</h2>
+                      <span className="text-[11.5px] text-[#9AA4B5]">{section.topics.length} 个主题</span>
                     </div>
                   )}
-                  <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 pt-1 scrollbar-hide">
+                  <div style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
+                    className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-0.5 scrollbar-hide">
                     {section.topics.map((topic, index) => (
                       <TopicCard
                         key={topic.id}
@@ -409,12 +337,20 @@ export default function SceneLearningList() {
                 </>
               )}
               {!isLoadingMore && !loadMoreError && !hasMore && topics.length > 0 && (
-                <div className="flex w-full items-center gap-3 text-[12px] text-[#A0AABC]">
-                  <span aria-hidden className="h-px flex-1 bg-[#E6EBF3]" />
+                <div className="flex w-full items-center gap-3 text-[11.5px] text-[#A0AABC]">
+                  <span aria-hidden className="h-px flex-1 bg-[#E1E7F0]" />
                   <span>已显示全部 {totalCount} 个主题</span>
-                  <span aria-hidden className="h-px flex-1 bg-[#E6EBF3]" />
+                  <span aria-hidden className="h-px flex-1 bg-[#E1E7F0]" />
                 </div>
               )}
+              <a
+                href="/images/scene-topics/credits.html"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-5 text-[10.5px] text-[#A6AFBD] underline decoration-[#D8DFE9] underline-offset-[3px] transition-colors hover:text-[#7C879B]"
+              >
+                封面图片来源与授权
+              </a>
             </div>
           </div>
         )}
