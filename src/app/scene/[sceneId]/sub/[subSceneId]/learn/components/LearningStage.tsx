@@ -293,10 +293,6 @@ function QAPairCard({
         aria-expanded={alwaysExpanded ? undefined : isExpanded}
       >
         <div className="flex items-start gap-3">
-          <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 bg-gray-100 text-gray-500">
-            {index + 1}
-          </div>
-
           <div className="flex-1 min-w-0">
             {isUserResponds ? (
               <>
@@ -369,12 +365,8 @@ function QAPairCard({
                     {followUps.map((followUp, i) => (
                       <div
                         key={i}
-                        // 第一条是「最该先练的那句」：给边框和浅底，但不给按钮——
-                        // 高亮表达的是推荐顺序，不是「必须选这个」。
-                        className={
-                          'rounded-[14px] p-3 ' +
-                          (i === 0 ? 'border-[1.5px] border-[#4F7CF0] bg-[#F7FAFF]' : 'border border-[#EFF2F8] bg-white')
-                        }
+                        // 每一句回应都是平级的练习选项，不预设「已选中」的视觉状态。
+                        className="rounded-[14px] border border-[#EFF2F8] bg-white p-3"
                       >
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">
