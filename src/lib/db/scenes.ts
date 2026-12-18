@@ -2,7 +2,7 @@
  * 场景数据获取模块
  * 用于服务端组件中获取场景数据
  */
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from './index'
 import type { Scene } from '@/types'
 
 // 数据库返回的原始场景数据类型
@@ -25,7 +25,6 @@ interface RawSceneData {
  */
 export async function getSceneById(id: string): Promise<Scene | null> {
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
     const result = await neonSql`SELECT * FROM scenes WHERE id = ${id}`
     
     if (!result || result.length === 0) {
@@ -62,7 +61,6 @@ export async function getSceneById(id: string): Promise<Scene | null> {
  */
 export async function getAllSceneIds(): Promise<string[]> {
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
     const result = await neonSql`SELECT id FROM scenes`
     return (result as { id: string }[]).map((row) => row.id)
   } catch (error) {
@@ -83,7 +81,6 @@ export async function getSceneMetadata(id: string): Promise<{
   tags: string[]
 } | null> {
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
     const result = await neonSql`
       SELECT name, description, category, difficulty, tags 
       FROM scenes 

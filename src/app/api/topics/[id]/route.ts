@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -13,7 +13,6 @@ export const revalidate = 0
  */
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
-    const sql = neon(process.env.DATABASE_URL || '')
     const { id } = params
     const topicRows = await sql`SELECT * FROM topics WHERE id = ${id}`
     if (!topicRows.length) return NextResponse.json({ error: 'Topic not found', code: 'TOPIC_NOT_FOUND' }, { status: 404 })

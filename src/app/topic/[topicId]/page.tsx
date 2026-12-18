@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { Metadata } from 'next'
-import { neon } from '@neondatabase/serverless'
+import { sql } from '@/lib/db'
 import TopicDetailClient from './TopicDetailClient'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,6 @@ async function getTopicData(topicIdRaw: string) {
   let topicId = topicIdRaw
   try { topicId = decodeURIComponent(topicIdRaw) } catch { /* 已是明文 */ }
   try {
-    const sql = neon(process.env.DATABASE_URL || '')
     const topicRows = await sql`SELECT * FROM topics WHERE id = ${topicId}`
     if (!topicRows.length) return null
     const t = topicRows[0]

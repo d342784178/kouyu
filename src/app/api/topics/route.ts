@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql } from '@/lib/db'
 import { parseCategoryFilter } from '@/lib/dictionary/filter'
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +13,6 @@ export const revalidate = 0
  */
 export async function GET(request: NextRequest) {
   try {
-    const sql = neon(process.env.DATABASE_URL || '')
     const { searchParams } = new URL(request.url)
     const filter = parseCategoryFilter(searchParams.get('category'))
     if (!filter.ok) {

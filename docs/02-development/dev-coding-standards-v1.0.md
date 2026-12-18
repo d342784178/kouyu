@@ -1,7 +1,7 @@
 # 语习集 - 编码规范
 
-> 版本: v1.15
-> 最后更新: 2026-12-12
+> 版本: v1.16
+> 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 16分钟
 
@@ -21,6 +21,7 @@
 - [TypeScript规范](#typescript规范)
 - [类型定义规范](#类型定义规范)
 - [导入顺序](#导入顺序)
+- [数据访问](#数据访问)
 - [错误处理](#错误处理)
 - [注释规范](#注释规范)
 
@@ -401,6 +402,16 @@ import styles from './styles.module.css'
 
 ---
 
+## 数据访问
+
+**唯一入口：`src/lib/db`。**
+
+- 页面与路由一律 `import { sql } from '@/lib/db'`（或 `db`），不得自行 `neon(process.env.DATABASE_URL)`。裸写会绕过客户端的缓存策略，也会把连接配置散成十几份。
+- `src/lib/db/index.ts` 的客户端必须带 `fetchOptions: { cache: 'no-store' }`。Next.js 14 会把 SQL 请求按 query 文本缓存进 Data Cache 并跨部署保留；缺这个参数时，数据更新后页面仍渲染旧值（真实事故：子场景数显示 0，同一份数据的 API 却是新值）。
+- 数据层函数（`src/lib/db/*.ts`）读失败一律上抛；返回空集合只表示「库里确实是 0 条」，不表示查询失败。
+
+---
+
 ## 错误处理
 
 ### API错误处理
@@ -514,6 +525,7 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.16 | 2026-12-18 | 新增「数据访问」：DB 唯一入口 `src/lib/db`，客户端必须 `fetchOptions.cache='no-store'`；页面/路由不得裸写 `neon()`。根因是 Next 14 把 SQL 的 fetch 请求也按 query 文本缓存进 Data Cache 且跨部署保留（子场景数显示 0 的事故） | AI |
 | v1.15 | 2026-12-14 | 音频层约定：播放实现只能有一份（L0 `speech-player`），播放状态机只能有一份（L1 `useAudioPlayback`），按钮只能有一个形态（L2 `AudioButton`）；页面不得持有 `audioRef`/`playingUrl`，也不得用两个布尔表达四态。示例文件名随 `useAudio` 删除改为 `useAudioPlayback.ts` | AI |
 | v1.14 | 2026-12-12 | 新增 §3.6「不要手写字段清单 + 依赖数组的双份镜像」：装配件直接 `const ctx: Ctx = host` 赋值，漏字段才能变成编译错误。来源是 `VocabHost` 漏 `activeKey` 导致「点开过的词永远蓝着」——同一形态在本项目已第三次出现 | AI |
 | v1.13 | 2026-12-12 | 新增 3.5「身份只能来自库里的一条记录」：cookie/请求参数只能当归因，不得进鉴权条件；复习册归属改 `user_id` | AI |

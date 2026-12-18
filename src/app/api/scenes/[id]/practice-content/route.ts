@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 import { getSubScenesBySceneId } from '@/lib/db/sub-scenes'
 import { resolveDictionaryText } from '@/lib/db/dictionary'
 import { buildPracticeContent } from '@/lib/scene-learning/practice-content'
@@ -21,7 +21,6 @@ export async function GET(
   const { id } = params
 
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
     const [sceneRows, subScenes, qaRows] = await Promise.all([
       neonSql`SELECT id, name, category, description, difficulty FROM scenes WHERE id = ${id}`,
       getSubScenesBySceneId(id),

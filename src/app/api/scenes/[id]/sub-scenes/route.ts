@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 import { getSubScenesBySceneId, getPracticeProgressBySceneId } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 
@@ -18,7 +18,6 @@ export async function GET(
   const { id } = params
 
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
     // 进度按用户隔离：不传 userId 就是把所有访客的作答合并成一份进度
     const user = await getCurrentUser()
 

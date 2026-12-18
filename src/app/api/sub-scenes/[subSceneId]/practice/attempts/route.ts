@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 import { getPracticeAttemptsWithQuestion } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { derivePracticeScore } from '@/lib/scene-learning/practice-score'
@@ -25,7 +25,6 @@ export async function GET(
 
   try {
     const user = await getCurrentUser()
-    const neonSql = neon(process.env.DATABASE_URL || '')
     const [totalRows, attempts] = await Promise.all([
       neonSql`SELECT count(*)::int AS total FROM practice_questions WHERE sub_scene_id = ${subSceneId}`,
       getPracticeAttemptsWithQuestion(subSceneId, user.id),

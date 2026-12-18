@@ -5,6 +5,7 @@ import { getSubScenesBySceneId, getPracticeProgressBySceneId } from '@/lib/db/su
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 import { getSceneMetadata, getAllSceneIds } from '@/lib/db/scenes'
+import { sql as neonSql } from '@/lib/db'
 import type { SceneInfo, SubSceneItem, SceneOverviewData } from './SceneOverviewClient'
 
 export const dynamic = 'force-dynamic'
@@ -38,9 +39,6 @@ export async function generateMetadata({
 
 async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData | null> {
   try {
-    const { neon } = await import('@neondatabase/serverless')
-    const neonSql = neon(process.env.DATABASE_URL || '')
-
     const user = await getCurrentUser()
     const [sceneResult, subScenesResult, progressRows] = await Promise.all([
       neonSql`SELECT s.id, s.name, s.description, s.category, s.difficulty, s.topic_id, t.name AS topic_name FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${sceneId}`,

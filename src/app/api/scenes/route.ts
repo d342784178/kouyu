@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 import { parseCategoryFilter } from '@/lib/dictionary/filter'
 
 export const dynamic = 'force-dynamic'
@@ -8,8 +8,6 @@ export const revalidate = 0
 
 export async function GET(request: NextRequest) {
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
-    
     const { searchParams } = new URL(request.url)
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
     const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') || '10', 10)))

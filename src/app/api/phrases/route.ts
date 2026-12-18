@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 
 export async function GET() {
   try {
-    // 使用 neon 客户端执行原始 SQL 查询，解决 Drizzle ORM 的映射问题
-    const neonSql = neon(process.env.DATABASE_URL || '')
+    // 使用原始 SQL 查询，解决 Drizzle ORM 的映射问题
     const rawPhrases = await neonSql`SELECT * FROM phrases`
     
     // 手动映射数据

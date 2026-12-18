@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.5
-> 最后更新: 2026-12-14
+> 版本: v1.6
+> 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -184,6 +184,29 @@ const scene = {
   // ...
 }
 ```
+
+---
+
+### Q27: 页面数据比数据库/接口旧（例如子场景数一直显示 0）
+
+**问题描述:**
+数据库里 `sub_scenes` 已经是新值，`/api/topics/[id]` 也返回新值，但 SSR 页面仍渲染旧值；清浏览器缓存、加时间戳 query、重新部署都无效。
+
+**根因:**
+Next.js 14 的 fetch 数据缓存会把**服务端 SQL 请求**也按 query 文本写进 Data Cache（路由未显式声明动态时走 `auto cache`），而该缓存跟随部署持久化。于是同一句 SQL 在数据变更后仍命中旧结果。
+
+判定方法：在同一个函数里把同一句 SQL 执行两次，第二次在 SQL 末尾加 `/* variant */`。若旧文本返回旧值、新文本返回新值，即为缓存命中；也可以对比 runtime logs 里的查询结果与 API 返回值。
+
+**解决方案:**
+DB 客户端统一在 `src/lib/db/index.ts` 创建，并强制 `fetchOptions: { cache: 'no-store' }`：
+
+```typescript
+export const sql = neon(process.env.DATABASE_URL || '', {
+  fetchOptions: { cache: 'no-store' },
+})
+```
+
+页面与路由一律 `import { sql } from '@/lib/db'`，不再各自 `neon()`。注意：写成 `neonConfig.fetchOptions = ...` 无效——`fetchOptions` 只接受传给 `neon(...)` 的客户端级参数。
 
 ---
 
@@ -771,6 +794,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.6 | 2026-12-18 | 新增 Q27：页面数据比库/接口旧（Next.js fetch Data Cache 缓存了 SQL 查询，且跨部署保留）；修复是 `src/lib/db` 唯一客户端加 `fetchOptions.cache='no-store'`，页面/路由不得裸写 `neon()` | AI |
 | v1.5 | 2026-12-14 | Q25 改写：音频层重构后**不再自动用 TTS 兜底录音 404**（有录音只播录音，坏掉显示 `error` 可重试；无录音才合成）；排查改为看按钮 `data-state`，并补「页面已无 `<audio>`/`audioRef`」「不要绕过 `useAudioPlayback` 直调 `playAudioUrl`」 | AI |
 | v1.4 | 2026-12-14 | 新增 Q25（听力题/跟读屏无声音与「按钮点了不灭」：`qa_pairs.audio_url` 750 条全 404，改由 `useSceneAudio` 走 TTS 兜底；附「`<audio ref>` 漏挂则静默无声」与「停掉后再点没反应」两个衍生坑）与 Q26（dev 的 `.next` 缓存陈旧导致改了不生效：用 fetch+no-store 验 chunk、PowerShell 杀端口、禁止双 dev 抢目录） | AI |
 | v1.3 | 2026-12-10 | 新增 Q24：AI 对话页「本次目标」移入页头右栏（portal 进 `#sub-scene-header-slot`），收起态只有 `aria-label` 可读，展开为浮层不推挤消息区；记录三种典型误判（按可见文字找 / 期待遮罩 / 以为会撑开页头） | AI |

@@ -6,12 +6,8 @@
  * 走原始 SQL + 手工映射反而更可控——字段名不一致时是编译期看不见、运行期才暴露，
  * 所以映射函数单独抽出来并配上单测。
  */
-import { neon } from '@neondatabase/serverless'
+import { sql } from '@/lib/db'
 import type { VocabBookItem, VocabBookStats, WordEntry, WordExample } from '@/lib/vocab/types'
-
-function sql() {
-  return neon(process.env.DATABASE_URL || '')
-}
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -55,7 +51,7 @@ export function mapVocabRow(row: Record<string, unknown>): WordEntry {
 export async function findWords(keys: string[]): Promise<Map<string, WordEntry>> {
   const out = new Map<string, WordEntry>()
   if (keys.length === 0) return out
-  const rows = (await sql()`SELECT * FROM vocabulary WHERE id = ANY(${keys})`) as Record<string, unknown>[]
+  const rows = (await sql`SELECT * FROM vocabulary WHERE id = ANY(${keys})`) as Record<string, unknown>[]
   for (const row of rows) {
     const entry = mapVocabRow(row)
     out.set(entry.id, entry)
@@ -70,7 +66,7 @@ export async function findWord(key: string): Promise<WordEntry | null> {
 
 /** AI 释义回写：已存在则不覆盖（词库值优先于模型生成值） */
 export async function saveAiWord(entry: WordEntry): Promise<void> {
-  await sql()`
+  await sql`
     INSERT INTO vocabulary (
       id, word, type, phonetic, phonetic_us, translation, definition, examples,
       frequency, bnc, collins, oxford, exchange, tags, is_ielts, source
@@ -103,7 +99,7 @@ export async function listBook(userId: string, query: BookQuery): Promise<{ item
   const like = q ? `%${q.toLowerCase()}%` : null
   const filter = query.filter ?? 'all'
 
-  const rows = (await sql()`
+  const rows = (await sql`
     SELECT uv.vocab_id, uv.sentence, uv.scene_id, uv.created_at, uv.status,
            v.word, v.phonetic, v.translation, v.is_ielts,
            s.name AS scene_name
@@ -118,7 +114,7 @@ export async function listBook(userId: string, query: BookQuery): Promise<{ item
     LIMIT ${limit} OFFSET ${offset}
   `) as Record<string, unknown>[]
 
-  const stat = (await sql()`
+  const stat = (await sql`
     SELECT count(*)::int AS total,
            count(*) FILTER (WHERE uv.status = 'mastered')::int AS mastered,
            count(DISTINCT uv.scene_id)::int AS scenes,
@@ -161,7 +157,7 @@ export async function addBook(
   meta: { sceneId?: string; sentence?: string; deviceId?: string }
 ): Promise<'created' | 'existed'> {
   const id = `${userId}_${sw}`
-  const rows = (await sql()`
+  const rows = (await sql`
     INSERT INTO user_vocab (id, user_id, device_id, vocab_id, scene_id, sentence)
     VALUES (${id}, ${userId}, ${meta.deviceId ?? null}, ${sw}, ${meta.sceneId ?? null}, ${meta.sentence ?? null})
     ON CONFLICT (user_id, vocab_id) DO UPDATE SET
@@ -174,13 +170,13 @@ export async function addBook(
 }
 
 export async function removeBook(userId: string, sw: string): Promise<boolean> {
-  const rows = (await sql()`
+  const rows = (await sql`
     DELETE FROM user_vocab WHERE user_id = ${userId} AND vocab_id = ${sw} RETURNING id
   `) as Record<string, unknown>[]
   return rows.length > 0
 }
 
 export async function listBookKeys(userId: string): Promise<string[]> {
-  const rows = (await sql()`SELECT vocab_id FROM user_vocab WHERE user_id = ${userId}`) as Record<string, unknown>[]
+  const rows = (await sql`SELECT vocab_id FROM user_vocab WHERE user_id = ${userId}`) as Record<string, unknown>[]
   return rows.map((r) => String(r.vocab_id))
 }
