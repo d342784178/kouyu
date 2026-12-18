@@ -124,25 +124,26 @@ function PartnerLine({
   const isError = audioState === 'error'
 
   /**
-   * 听力题在「还没听」时，这张卡只回答一个问题：点哪里听。
-   * 此前它是一张左对齐的卡，左上角一个小喇叭、右边一行灰字占位，
-   * 整块看起来像「内容没加载出来」。改成居中的大播放键，视线一步就能落上去。
+   * 听力题在「还没听」时，这一块只回答一个问题：点哪里听。
+   * 它和题干、选项同处一张白卡，不再套第二层底框——一道题里切出「卡中卡」，
+   * 播放键与说明会看起来像另一道题。现在靠留白、字重和一圈柔和投影把播放键立起来。
    */
   if (!reveal) {
     return (
-      <div className="mt-3 flex items-center gap-3 rounded-[14px] border border-[#E9EFFB] bg-[#F7F9FE] px-3 py-2.5">
+      <div className="mt-3.5 flex items-center gap-3">
         <AudioButton
           size="md"
+          className="shadow-[0_3px_10px_-2px_rgba(79,124,240,.28)]"
           label={isError ? '重试播放这段音频' : '播放对方说的话'}
           state={audioState}
           onClick={() => audio.onToggle(audioUrl, text)}
         />
         <div className="min-w-0 flex-1">
-          <p className="text-[12.5px] leading-snug text-[#4A5468]">
+          <p className="text-[13px] font-medium leading-snug text-[#2B3446]">
             {isError ? '这段录音暂时播不出来' : '点一下，听对方说了什么'}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#9AA1AF]">
-            {isError ? '可以点左边按钮重试' : '听不清可以重听，选好答案才算作答'}
+          <p className="mt-0.5 text-[11.5px] leading-snug text-[#9AA1AF]">
+            {isError ? '可以点左边按钮重试' : '听不清可以重听，选好答案再作答'}
           </p>
         </div>
       </div>
@@ -285,10 +286,9 @@ function ListeningView({
           <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
             {TYPE_LABEL[question.type]}
           </span>
-          <span className="ml-auto text-[11px] text-[#9AA1AF]">可以重听</span>
         </div>
 
-        <p className="mt-2.5 text-[14.5px] leading-snug text-[#2B3446]">听对方说的话，选出这句话的目的是什么。</p>
+        <p className="mt-2.5 text-[15px] font-medium leading-[1.55] text-[#1F2A3D]">听对方说的话，选出这句话的目的是什么。</p>
 
         <PartnerLine
           text={question.speakerText}
@@ -323,7 +323,7 @@ function ListeningView({
               aria-pressed={isSelected}
               onClick={() => submit(opt.id)}
               className={
-                'flex w-full items-center gap-3 border-t border-[#F0F2F7] py-3 text-left transition-colors first:border-t-0 ' +
+                'flex w-full items-center gap-3 border-t border-[#F0F2F7] py-3 text-left transition-colors ' +
                 (dimmed ? 'opacity-50' : '') +
                 (isSelected && !feedback ? ' bg-[#F7FAFF]' : '')
               }
