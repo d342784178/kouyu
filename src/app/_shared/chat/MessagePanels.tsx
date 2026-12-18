@@ -12,7 +12,7 @@
  * useMessageActions 给出；打开哪条由 key 决定（每条结论一个实例）。
  */
 import { AnimatePresence } from 'framer-motion'
-import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet'
+import UtteranceAnalysisSheet from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet'
 import ReplyIntentSheet from '@/components/chat/ReplyIntentSheet'
 import type { UtteranceAnalysis } from '@/types'
 import type { ReplyIntent } from '@/lib/chat/reply-intent'

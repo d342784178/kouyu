@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.37  
+> 版本: v3.38  
 > 最后更新: 2026-12-18  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -36,9 +36,8 @@ kouyu/
 │   │   │   ├── dict/             # DictionaryProvider（字典快照唯一挂载 + 加载失败告警条，零 fetch）
 │   │   │   └── scene-test/       # 开放测试视图组件库（TestAnalysis + components/open-test/）
 │   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
-│   │   │   │                     #   / [sceneId]/learn/[subSceneId]（逐句学习）/ practice（练习+AI对话）
-│   │   │   │                     #   / [sceneId]/dialogue/[subSceneId]（示范对话：微信式气泡+现成音频逐句展开）
-│   │   │   │                     #   / practice/chat、practice/role-selection（开放对话）
+│   │   │   │                     #   / [sceneId]/sub/[subSceneId]/demo|learn|train（示范对话/逐句学习/练习+AI对话）
+│   │   │   │                     #   / [sceneId]/open-practice（场景级开放练习：入口/role-selection/chat）
 │   │   ├── phrase-library/       # 短语库页
 │   │   ├── phrase-detail/        # 短语详情页（?id= 查询参数，非动态段）
 │   │   ├── profile/              # 个人中心
@@ -106,12 +105,13 @@ kouyu/
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
-| `/scene/[sceneId]/dialogue/[subSceneId]` | 示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
-| `/scene/[sceneId]/learn/[subSceneId]` | 逐句学习独立页：词汇/句型/问答卡；完成后进入同子场景练习页；`?retry=<qaIds>` 用于从复盘定向重练 | Client Component |
-| `/scene/[sceneId]/learn/[subSceneId]/practice` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；重练跳回逐句学习页并带 `retry` | Client Component |
-| `/scene/[sceneId]/practice` | 练习入口 | Client Component |
-| `/scene/[sceneId]/practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
-| `/scene/[sceneId]/practice/role-selection` | 角色选择（`RoleSelectionView`） | Client Component |
+| `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
+| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句学习：词汇/句型/问答卡；完成后进入同子场景 `train`；`?retry=<qaIds>` 用于从复盘定向重练 | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；重练跳回 `learn` 并带 `retry` | Client Component |
+| `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
+| `/scene/[sceneId]/open-practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
+| `/scene/[sceneId]/open-practice/role-selection` | 角色选择（`RoleSelectionView`） | Client Component |
 | `/vocab-book` | 复习册：收藏的单词列表、搜索/筛选、移出+撤销 | Client Component（`page.tsx` + `VocabBookClient.tsx`） |
 | `/phrase-library` | 短语库 | Server + Client Component |
 | `/phrase-detail` | 短语详情（id 走查询参数） | Server + Client Component |
@@ -129,9 +129,9 @@ kouyu/
 |------|------|------|
 | BottomNav | 底部导航栏（底部带高度由 `--bottom-nav-reserve` 单一 token 表达） | `BottomNav.tsx` |
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
-| UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/learn/[subSceneId]/components/UtteranceAnalysisSheet.tsx` |
-| CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx |
-| SubSceneLearnShell | 子场景学习流程共用壳：数据加载/重试、三段进度（学习/练习/AI对话）、子场景页头与 `#sub-scene-header-slot` | scene/[sceneId]/learn/[subSceneId]/components/SubSceneLearnShell.tsx |
+| UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet.tsx` |
+| CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx |
+| SubSceneLearnShell | 子场景学习流程共用壳：数据加载/重试、三段进度（学习/练习/AI对话）、子场景页头与 `#sub-scene-header-slot` | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
@@ -552,6 +552,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.38 | 2026-12-18 | 子场景页面路由完整收敛：`dialogue/[subSceneId]` → `sub/[subSceneId]/demo`，`learn/[subSceneId]` → `sub/[subSceneId]/learn`，`learn/[subSceneId]/practice` → `sub/[subSceneId]/train`；场景级开放练习 `practice/*` → `open-practice/*`；`/scene/[sceneId]` 与全部旧路径由 `next.config.js` 308 重定向，query 原样透传 | AI |
 | v3.37 | 2026-12-18 | 学习流程拆分路由：`/scene/[sceneId]/learn/[subSceneId]` 改为独立逐句学习页（支持 `?retry=` 定向重练）；新增 `/scene/[sceneId]/learn/[subSceneId]/practice` 承载练习题与 AI 对话两阶段，复盘并入 AI 对话结果态；新增 `SubSceneLearnShell` 统一数据加载、三段进度与子场景页头 | AI |
 | v3.36 | 2026-12-18 | `/scene` 移除顶部分类筛选栏：页面始终展示全部主题，分类只作为分区标题与顺序来源；删除前端分类筛选状态与请求参数，保留按字典 `sort_order` 的分区能力 | AI |
 | v3.35 | 2026-12-18 | `/scene` 场景列表封面改为 15 张本地策展真实场景图（WebP，Wikimedia Commons，附 `CREDITS.md` / `credits.html` 授权说明）；分类筛选改为文字 tab + 渐变下划线；主题卡改为 268×174 沉浸式封面卡（底部压暗、玻璃信息胶囊、滑动吸附）；单分类筛选继续省略分区标题；新增 `public/images/scene-topics/` 静态资源目录 | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.61
+> 版本: v1.62
 > 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -492,7 +492,7 @@ export interface ConversationStageProps {
 
 ### 7.5 `CoverageMenu`（目标清单：页头触发器 + 浮层）
 
-**路径**：`src/app/scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx`（L4 业务组件，只被 AI 对话阶段使用）
+**路径**：`src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx`（L4 业务组件，只被 AI 对话阶段使用）
 
 **职责**：展示「本次目标还差哪几个功能点」，收起态只占页头右栏一个触发器。
 
@@ -2337,7 +2337,7 @@ export interface WordCardProps {
 
 ## 示范对话页（v1.59 新增，已接入）
 
-页面 `src/app/scene/[sceneId]/dialogue/[subSceneId]/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话，外观照抄自主练习的对话视图（无头像的左右气泡）。
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话，外观照抄自主练习的对话视图（无头像的左右气泡）。
 
 | 契约 | 说明 |
 |------|------|
@@ -2347,7 +2347,7 @@ export interface WordCardProps {
 | 音频 | 后端预生成链接经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue` 全局互斥）；无音频的台词按阅读节奏停留；**不做实时 TTS 合成** |
 | 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
 | 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
-| 完成态 | 全部播完显示「听完了，去练这一节」→ `/scene/[sceneId]/learn/[subSceneId]` |
+| 完成态 | 全部播完显示「听完了，去练这一节」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
 
 **反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
 
@@ -2494,8 +2494,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
-| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
-| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
+| 自主练习 `src/app/scene/[sceneId]/open-practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
+| AI 对话 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
 
@@ -2600,6 +2600,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.62 | 2026-12-18 | 子场景路由收敛为 `sub/[subSceneId]/{demo,learn,train}`，开放练习收敛为 `open-practice/*`；同步示范对话页、CoverageMenu、AI 对话与自主练习的路径引用 | AI |
 | v1.61 | 2026-12-18 | 学习流程改为独立逐句学习页 + 练习/AI 对话双阶段页，复盘并入 AI 对话结果态；`SubSceneHeader` 的说明由「四阶段共用」改为「学习流程共用」 | AI |
 | v1.60 | 2026-12-17 | 登记枚举字典层（已接入）：新增「枚举字典层」章节，列明 L0 `lib/dictionary/*`（含 `DictionaryValue` 契约在 `types.ts`、`translate` 回退链、`filter` 白名单解析）与数据层 `lib/db/dictionary`、L1 `useDictionary`、L2 `dictionary-context`、L4 `DictionaryProvider`（零 fetch、失败/重试中全程保留告警条、只暴露稳定错误码），以及 5 条不变量；分层速查表同步补条目 | AI |
 | v1.59 | 2026-12-16 | 新增「示范对话页」规格：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），对话页用无头像左右气泡 + revealed 游标驱动音频逐句渐进展开；暂停/继续/重播、回退弹窗确认、完成态进练习 | AI |

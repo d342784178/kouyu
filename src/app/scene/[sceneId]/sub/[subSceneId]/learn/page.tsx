@@ -41,7 +41,7 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
             patterns={data.subScene.patterns ?? []}
             failedQaIds={failedQaIds}
             goal={toSubSceneGoal(data.subScene.description)}
-            onProceed={() => router.push(`/scene/${data.subScene.sceneId}/learn/${subSceneId}/practice`)}
+            onProceed={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}
             sceneName={data.subScene.name}
             sceneId={data.subScene.sceneId}
           />

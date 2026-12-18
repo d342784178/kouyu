@@ -799,7 +799,7 @@ export default function ChatPage() {
   }
 
   const handleBack = () => {
-    router.push(`/scene/${sceneId}/practice/role-selection`)
+    router.push(`/scene/${sceneId}/open-practice/role-selection`)
   }
 
   const handleComplete = () => {

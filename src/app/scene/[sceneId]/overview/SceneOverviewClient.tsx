@@ -371,11 +371,11 @@ export default function SceneOverviewClient({
   const doneCount = useMemo(() => subScenes.filter((s) => stateOf(s) === 'done').length, [subScenes])
 
   const handleNavigateToSubScene = (subSceneId: string) => {
-    router.push(`/scene/${sceneId}/dialogue/${subSceneId}`)
+    router.push(`/scene/${sceneId}/sub/${subSceneId}/demo`)
   }
 
   const handleNavigateToAIPractice = (id: string) => {
-    router.push(`/scene/${id}/practice`)
+    router.push(`/scene/${id}/open-practice`)
   }
 
   const handleBack = () => {

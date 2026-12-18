@@ -257,7 +257,7 @@ export default function DialogueClient({
             <div className="pt-4 flex justify-center">
               <button
                 type="button"
-                onClick={() => router.push('/scene/' + sceneId + '/learn/' + subSceneId)}
+                onClick={() => router.push('/scene/' + sceneId + '/sub/' + subSceneId + '/learn')}
                 className="px-6 py-2.5 rounded-xl text-sm font-semibold text-white shadow-md active:shadow-sm"
                 style={{ background: 'linear-gradient(135deg, #4F7CF0, #6366F1)' }}
               >

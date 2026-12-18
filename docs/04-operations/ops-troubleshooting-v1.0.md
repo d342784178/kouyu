@@ -1,6 +1,6 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.7
+> 版本: v1.8
 > 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -424,10 +424,10 @@ const difficultyLevel = normalizeDifficultyLevel(rawFromUi)  // 不要写成 as 
 复盘页点完成，落到 `/scene/{id}`，页面不存在。
 
 **根本原因:**
-路由是凭印象拼的。真实存在的只有 `/scene/[sceneId]/overview` 与 `/scene/[sceneId]/practice/*`，`/scene/{id}` 没有任何 `page.tsx`。
+路由是凭印象拼的。旧版本真实存在的只有 `/scene/[sceneId]/overview` 与场景级 `/scene/[sceneId]/practice/*`，`/scene/{id}` 没有任何 `page.tsx`。现在 `/scene/{id}` 由 `next.config.js` 永久重定向到 `overview`，子场景页面也已统一收敛到 `/scene/{id}/sub/{subSceneId}/*`。
 
 **修复:**
-跳到 `/scene/{id}/overview`。判断依据是 `src/app/**/page.tsx` 的实际存在，不是「看起来应该有」。
+跳到 `/scene/{id}/overview`。判断依据仍是 `src/app/**/page.tsx` 的实际存在与 `next.config.js` 的重定向表，不是「看起来应该有」。
 
 ---
 
@@ -494,7 +494,7 @@ AI 对话页里，学习者自己的发言有「分析」按钮，AI 的回复�
 # 1) 组件层是否真的会画（不依赖页面、不依赖浏览器）
 node temp/verify-refactor.mjs   # 断言 AI 气泡同时有「播放 AI 语音」与「翻译成中文」
 # 2) 页面是否传了回调
-grep -n "onReplay\|onTranslate" "src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx"
+grep -n "onReplay\|onTranslate" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx"
 ```
 
 两处都成立却仍然看不到按钮，才去看是不是被流式占位吞掉了：页面先插一条空 AI 消息当打字机容器，空 `text` 时 `AiMessage` 返回 `null`（否则屏幕上会同时出现气泡与「正在输入」两个框）。等第一个 delta 到达、`text` 非空，动作条就会一起出现——这属于正常的首字延迟，不是按钮缺失。
@@ -512,8 +512,8 @@ grep -n "onReplay\|onTranslate" "src/app/scene/[sceneId]/learn/[subSceneId]/comp
 
 ```bash
 # 1) 触发器是否真的被 portal 进页头插槽（不依赖肉眼）
-grep -n "sub-scene-header-slot" "src/app/scene/[sceneId]/learn/[subSceneId]/page.tsx"
-grep -n "slotId=" "src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx"
+grep -n "sub-scene-header-slot" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/page.tsx"
+grep -n "slotId=" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx"
 
 # 2) 浏览器里确认 DOM 归属
 #    在控制台执行：
@@ -796,6 +796,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2026-12-18 | Q20 与组件路径同步子场景路由收敛：旧 `/scene/{id}` 已由 `next.config.js` 重定向到 `overview`，示范对话/逐句学习/练习与开放练习分别迁到 `sub/[subSceneId]/*`、`open-practice/*` | AI |
 | v1.7 | 2026-12-18 | Q27 补「目录数据 TTL 缓存」：DB 层 no-store 不变，目录读取走 `cachedCatalog`（默认 60s、tag `catalog`），数据更新后自动过期刷新 | AI |
 | v1.6 | 2026-12-18 | 新增 Q27：页面数据比库/接口旧（Next.js fetch Data Cache 缓存了 SQL 查询，且跨部署保留）；修复是 `src/lib/db` 唯一客户端加 `fetchOptions.cache='no-store'`，页面/路由不得裸写 `neon()` | AI |
 | v1.5 | 2026-12-14 | Q25 改写：音频层重构后**不再自动用 TTS 兜底录音 404**（有录音只播录音，坏掉显示 `error` 可重试；无录音才合成）；排查改为看按钮 `data-state`，并补「页面已无 `<audio>`/`audioRef`」「不要绕过 `useAudioPlayback` 直调 `playAudioUrl`」 | AI |

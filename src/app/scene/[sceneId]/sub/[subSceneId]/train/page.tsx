@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import PracticeStage from '../components/PracticeStage'
-import AIDialogueStage from '../components/AIDialogueStage'
-import ReviewStage from '../components/ReviewStage'
-import SubSceneLearnShell, { useSubSceneDetail } from '../components/SubSceneLearnShell'
+import PracticeStage from '../learn/components/PracticeStage'
+import AIDialogueStage from '../learn/components/AIDialogueStage'
+import ReviewStage from '../learn/components/ReviewStage'
+import SubSceneLearnShell, { useSubSceneDetail } from '../learn/components/SubSceneLearnShell'
 import type { UtteranceAnalysis } from '@/types'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
 
@@ -78,7 +78,7 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 onComplete={() => { router.push('/scene/' + data.subScene.sceneId + '/overview') }}
                 onRetry={(ids) => {
                   const query = encodeURIComponent(ids.join(','))
-                  router.push(`/scene/${data.subScene.sceneId}/learn/${subSceneId}?retry=${query}`)
+                  router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/learn?retry=${query}`)
                 }}
               />
             </motion.div>

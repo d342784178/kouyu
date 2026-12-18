@@ -117,7 +117,7 @@ export default function RoleSelectionPage() {
       voice: voiceEnabled.toString()
     })
 
-    router.push(`/scene/${sceneId}/practice/chat?${params.toString()}`)
+    router.push(`/scene/${sceneId}/open-practice/chat?${params.toString()}`)
   }
 
   if (isLoading) {
