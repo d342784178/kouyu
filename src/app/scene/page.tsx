@@ -199,10 +199,7 @@ export default function SceneLearningList() {
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           className="mb-6"
         >
-          <div className="flex items-center gap-2">
-            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#152033]">场景学习</h1>
-            <span className="rounded-full bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] px-2 py-0.5 text-[11px] font-semibold leading-4 text-white shadow-[0_4px_10px_-4px_rgba(79,124,240,0.7)]">新</span>
-          </div>
+          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#152033]">场景学习</h1>
           <p className="mt-1.5 text-[13px] leading-5 text-[#7C879B]">按主题探索，AI 陪练对话</p>
         </motion.header>
 
