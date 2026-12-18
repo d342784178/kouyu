@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.33  
+> 版本: v3.34  
 > 最后更新: 2026-12-18  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -102,7 +102,7 @@ kouyu/
 | 路径 | 说明 | 组件类型 |
 |------|------|----------|
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
-| `/scene` | 场景列表 | Client Component |
+| `/scene` | 场景列表：按分类分区展示，主题以横向滑动卡片呈现；分类筛选顺序来自字典 | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]/dialogue/[subSceneId]` | 示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
 | `/scene/[sceneId]/learn/[subSceneId]` | 学习流程：讲解 / 练习 / 复习三阶段（`AIDialogueStage` 等） | Client Component |
@@ -548,6 +548,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.34 | 2026-12-18 | `/scene` 场景列表排版重做：按分类分区 + 横向滑动主题卡，封面使用分类色面与统一线性分类图标；单分类筛选时省略重复分区标题；小字统一到 12px 级别 | AI |
 | v3.33 | 2026-12-18 | 核心类型表补 `src/lib/db/cache.ts`：目录数据 TTL 读缓存 `cachedCatalog`（`unstable_cache`，默认 60s，tag `catalog`） | AI |
 | v3.32 | 2026-12-18 | 大纲页学习路线行去掉英文副标题与「下一节」徽章：当前环节只由品牌渐变序号 + 浅蓝底承载，行内信息收敛为中文标题 + 一行目标 | AI |
 | v3.31 | 2026-12-18 | 核心类型表补 `src/lib/db/index.ts`：唯一 DB 客户端 `sql`（`fetchOptions.cache='no-store'` 防 Next 数据缓存）与 Drizzle 实例 `db` | AI |
