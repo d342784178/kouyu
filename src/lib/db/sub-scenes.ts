@@ -10,6 +10,7 @@
  */
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from './index'
+import { cachedCatalog } from './cache'
 import { qaPairs, practiceAttempts, practiceQuestions, subScenes } from './schema'
 import type { NewPracticeAttempt, PracticeQuestion, SubScene } from './schema'
 
@@ -23,7 +24,9 @@ function fail(scope: string, error: unknown): never {
  * 获取某场景下所有子场景，按 order 升序排列
  * @param sceneId - 场景ID
  */
-export async function getSubScenesBySceneId(sceneId: string): Promise<SubScene[]> {
+export const getSubScenesBySceneId = cachedCatalog(['sub-scenes-by-scene'], loadSubScenesBySceneId)
+
+async function loadSubScenesBySceneId(sceneId: string): Promise<SubScene[]> {
   try {
     return await db
       .select()
@@ -39,7 +42,9 @@ export async function getSubScenesBySceneId(sceneId: string): Promise<SubScene[]
  * 获取单个子场景详情
  * @returns 不存在时返回 null；查询失败则抛出
  */
-export async function getSubSceneById(subSceneId: string): Promise<SubScene | null> {
+export const getSubSceneById = cachedCatalog(['sub-scene-by-id'], loadSubSceneById)
+
+async function loadSubSceneById(subSceneId: string): Promise<SubScene | null> {
   try {
     const result = await db.select().from(subScenes).where(eq(subScenes.id, subSceneId)).limit(1)
     return result[0] ?? null
@@ -51,7 +56,9 @@ export async function getSubSceneById(subSceneId: string): Promise<SubScene | nu
 /**
  * 获取某子场景下所有问答对，按 order 升序排列
  */
-export async function getQAPairsBySubSceneId(subSceneId: string) {
+export const getQAPairsBySubSceneId = cachedCatalog(['qa-pairs-by-subscene'], loadQAPairsBySubSceneId)
+
+async function loadQAPairsBySubSceneId(subSceneId: string) {
   try {
     return await db
       .select()
@@ -70,7 +77,9 @@ export async function getQAPairsBySubSceneId(subSceneId: string) {
  * 列清单交给 drizzle 从 schema 推导——手写 interface 再 as unknown as 的话，
  * 列改名时 tsc 不会报错，只会静默返回 undefined。
  */
-export async function getQAPairsBySceneId(sceneId: string) {
+export const getQAPairsBySceneId = cachedCatalog(['qa-pairs-by-scene'], loadQAPairsBySceneId)
+
+async function loadQAPairsBySceneId(sceneId: string) {
   try {
     return await db
       .select({
@@ -94,7 +103,9 @@ export async function getQAPairsBySceneId(sceneId: string) {
 /**
  * 获取某子场景下所有练习题，按 order 升序排列
  */
-export async function getPracticeQuestionsBySubSceneId(subSceneId: string): Promise<PracticeQuestion[]> {
+export const getPracticeQuestionsBySubSceneId = cachedCatalog(['practice-questions-by-subscene'], loadPracticeQuestionsBySubSceneId)
+
+async function loadPracticeQuestionsBySubSceneId(subSceneId: string): Promise<PracticeQuestion[]> {
   try {
     return await db
       .select()
@@ -110,7 +121,9 @@ export async function getPracticeQuestionsBySubSceneId(subSceneId: string): Prom
  * 按 id 取单道练习题（判定时需要题目的判定契约）
  * @returns 不存在时返回 null；查询失败则抛出——否则路由会把 500 错报成 404「题目不存在」
  */
-export async function getPracticeQuestionById(questionId: string): Promise<PracticeQuestion | null> {
+export const getPracticeQuestionById = cachedCatalog(['practice-question-by-id'], loadPracticeQuestionById)
+
+async function loadPracticeQuestionById(questionId: string): Promise<PracticeQuestion | null> {
   try {
     const result = await db.select().from(practiceQuestions).where(eq(practiceQuestions.id, questionId)).limit(1)
     return result[0] ?? null
@@ -129,7 +142,9 @@ export async function getPracticeQuestionById(questionId: string): Promise<Pract
  *
  * 音频不取 qa_pairs.audio_url：那 750 条是 COS:/... 的历史路径，实测全部 404。
  */
-export async function getPracticeQuestionsWithQaBySubSceneId(subSceneId: string) {
+export const getPracticeQuestionsWithQaBySubSceneId = cachedCatalog(['practice-questions-with-qa'], loadPracticeQuestionsWithQaBySubSceneId)
+
+async function loadPracticeQuestionsWithQaBySubSceneId(subSceneId: string) {
   try {
     return await db
       .select({
@@ -240,7 +255,9 @@ export async function recordPracticeAttempt(attempt: NewPracticeAttempt): Promis
 /**
  * 检查某子场景是否已有练习题
  */
-export async function hasPracticeQuestions(subSceneId: string): Promise<boolean> {
+export const hasPracticeQuestions = cachedCatalog(['has-practice-questions'], loadHasPracticeQuestions)
+
+async function loadHasPracticeQuestions(subSceneId: string): Promise<boolean> {
   try {
     const result = await db
       .select({ id: practiceQuestions.id })

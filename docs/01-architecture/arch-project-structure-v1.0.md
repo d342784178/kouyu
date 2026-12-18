@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.32  
+> 版本: v3.33  
 > 最后更新: 2026-12-18  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -324,6 +324,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/types.ts` | 全局类型定义（Scene, Phrase, Message 等） |
 | `src/lib/db/schema.ts` | 数据库表结构定义 |
 | `src/lib/db/index.ts` | 唯一 DB 客户端（`sql`，含 `fetchOptions.cache='no-store'` 防 Next 数据缓存）与 Drizzle 实例 `db` |
+| `src/lib/db/cache.ts` | 目录数据 TTL 读缓存：`cachedCatalog`（`unstable_cache`，默认 60s / `CATALOG_CACHE_TTL_SECONDS`，tag `catalog`） |
 
 ### 核心工具
 
@@ -547,6 +548,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.33 | 2026-12-18 | 核心类型表补 `src/lib/db/cache.ts`：目录数据 TTL 读缓存 `cachedCatalog`（`unstable_cache`，默认 60s，tag `catalog`） | AI |
 | v3.32 | 2026-12-18 | 大纲页学习路线行去掉英文副标题与「下一节」徽章：当前环节只由品牌渐变序号 + 浅蓝底承载，行内信息收敛为中文标题 + 一行目标 | AI |
 | v3.31 | 2026-12-18 | 核心类型表补 `src/lib/db/index.ts`：唯一 DB 客户端 `sql`（`fetchOptions.cache='no-store'` 防 Next 数据缓存）与 Drizzle 实例 `db` | AI |
 | v3.30 | 2026-12-18 | 大纲页视觉层级重排：场景信息与学习进度合并为一张头卡，只保留一个主 CTA；学习路线加入连续轨迹线，当前行改为品牌渐变序号；综合演练降为次级白卡入口；辅助字号统一到 12px 级别 | AI |

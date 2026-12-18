@@ -1,6 +1,6 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.6
+> 版本: v1.7
 > 最后更新: 2026-12-18
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -207,6 +207,8 @@ export const sql = neon(process.env.DATABASE_URL || '', {
 ```
 
 页面与路由一律 `import { sql } from '@/lib/db'`，不再各自 `neon()`。注意：写成 `neonConfig.fetchOptions = ...` 无效——`fetchOptions` 只接受传给 `neon(...)` 的客户端级参数。
+
+**目录数据的 TTL 缓存（v1.7）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题这类目录只读数据改由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
 
 ---
 
@@ -794,6 +796,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.7 | 2026-12-18 | Q27 补「目录数据 TTL 缓存」：DB 层 no-store 不变，目录读取走 `cachedCatalog`（默认 60s、tag `catalog`），数据更新后自动过期刷新 | AI |
 | v1.6 | 2026-12-18 | 新增 Q27：页面数据比库/接口旧（Next.js fetch Data Cache 缓存了 SQL 查询，且跨部署保留）；修复是 `src/lib/db` 唯一客户端加 `fetchOptions.cache='no-store'`，页面/路由不得裸写 `neon()` | AI |
 | v1.5 | 2026-12-14 | Q25 改写：音频层重构后**不再自动用 TTS 兜底录音 404**（有录音只播录音，坏掉显示 `error` 可重试；无录音才合成）；排查改为看按钮 `data-state`，并补「页面已无 `<audio>`/`audioRef`」「不要绕过 `useAudioPlayback` 直调 `playAudioUrl`」 | AI |
 | v1.4 | 2026-12-14 | 新增 Q25（听力题/跟读屏无声音与「按钮点了不灭」：`qa_pairs.audio_url` 750 条全 404，改由 `useSceneAudio` 走 TTS 兜底；附「`<audio ref>` 漏挂则静默无声」与「停掉后再点没反应」两个衍生坑）与 Q26（dev 的 `.next` 缓存陈旧导致改了不生效：用 fetch+no-store 验 chunk、PowerShell 杀端口、禁止双 dev 抢目录） | AI |
