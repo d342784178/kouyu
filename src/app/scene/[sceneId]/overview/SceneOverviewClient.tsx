@@ -221,7 +221,7 @@ function SubSceneCard({
 }) {
   const state = stateOf(subScene)
   const isDone = state === 'done'
-  const { zh, en } = splitBilingualName(subScene.name)
+  const { zh } = splitBilingualName(subScene.name)
 
   return (
     <motion.button
@@ -263,17 +263,7 @@ function SubSceneCard({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-start gap-2">
-          <h3 className="min-w-0 flex-1 text-[14.5px] font-semibold leading-5 text-[#1F2A3D]">{zh}</h3>
-          {isCurrent && !isDone && (
-            <span className="mt-px shrink-0 rounded-full bg-[#E9EFFF] px-2 py-0.5 text-[10.5px] font-semibold text-[#3F63DC]">
-              下一节
-            </span>
-          )}
-        </div>
-        {en && (
-          <p className="mt-1 truncate text-[12px] leading-4 text-[#8F9AAC]" title={en}>{en}</p>
-        )}
+        <h3 className="text-[14.5px] font-semibold leading-5 text-[#1F2A3D]">{zh}</h3>
         {subScene.goal && (
           <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.65] text-[#66738A]">{subScene.goal}</p>
         )}
