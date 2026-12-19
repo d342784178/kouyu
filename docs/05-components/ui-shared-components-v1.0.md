@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.62
-> 最后更新: 2026-12-18
+> 版本: v1.63
+> 最后更新: 2026-12-19
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -13,7 +13,7 @@
 
 本文档只描述现状，不描述愿景。状态分三档：**已接入**（页面已在用）、**已落地待接入**（文件存在、已过类型检查与单测，但页面还没 import）、**待落地**（文件尚不存在）。
 
-**当前分布（v1.6）**：L0/L1/L2/L3 **全部为「已接入」，「已落地待接入」与「待落地」两档均为空**。`components/ui/BackButton` 已于 v1.6 落地并被 4 个页面接入（`SceneOverviewClient.tsx:6`、`practice/chat/page.tsx:7`、`practice/role-selection/page.tsx:7`、`TopicDetailClient.tsx:6` 均为 `import BackButton from '@/components/ui/BackButton'`），页面内的 4 份局部函数已删除。逐项状态见「已知重复与迁移中目标」——看到名字先确认属于哪一档，不要照着名字 import。
+**当前分布（v1.6）**：L0/L1/L2/L3 **全部为「已接入」，「已落地待接入」与「待落地」两档均为空**。`components/ui/BackButton` 已于 v1.6 落地并被 5 个页面接入（`SceneOverviewClient.tsx`、`open-practice/chat/page.tsx`、`open-practice/role-selection/page.tsx`、`TopicDetailClient.tsx`、`phrase-library/ClientComponent.tsx` 均为 `import BackButton from '@/components/ui/BackButton'`），页面内的局部函数已删除。逐项状态见「已知重复与迁移中目标」——看到名字先确认属于哪一档，不要照着名字 import。
 
 ---
 
@@ -2417,7 +2417,7 @@ export interface WordCardProps {
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
 |------|-----------|-----------|--------|------|
 | `src/components/Loading.tsx` | 双环旋转加载（含文案与进度点）；另导出 `LoadingSpinner` 与 `InlineLoading` | `Loading`: `message?/subMessage?/size?: 'sm'\|'md'\|'lg'/variant?: 'primary'\|'purple'\|'green'\|'orange'/fullScreen?/className?`；`LoadingSpinner`: `size?/variant?/className?`；`InlineLoading`: `message?/size?: 'sm'\|'md'` | 页面/整屏等待用 `Loading`，按钮内联用 `LoadingSpinner`（`AudioInputBar` 就用它） | 不要在页面里手写 `animate-spin` 的 div：尺寸与配色档位已经统一，重复实现会出现两种转圈 |
-| `src/components/BottomNav.tsx` | 底部四项导航（首页/短语库/场景学习/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀）改动会影响全局 |
+| `src/components/BottomNav.tsx` | 底部四项导航（首页/场景学习/复习册/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀；`/vocab-book`、`/phrase-library`、`/phrase-detail` 归入复习册）改动会影响全局 |
 | `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
 | `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
 | `src/app/_shared/audio/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
@@ -2460,7 +2460,7 @@ export interface WordCardProps {
 | 页面里 `fetch` + `getReader()` 手写 SSE | chunk 会切断多字节中文；abort 语义要自己实现 | `readSSEStream` / `runStreamingNarration` | 无（已收敛） |
 | 页面里 `scrollIntoView` / 手改 `scrollTop` | 依赖顺序与「流式占位是否已出字」耦合，也漏掉「用户正在读历史」这个边界 | `ChatSurface` 内部自带 `useAutoScroll(container: true)`；页面不要另挂第二个 | 已收敛（唯一剩余 `CallOverlay.tsx:142`：字幕锚点跟随，属沉浸层自身职责） |
 | 页面里自己拼 `sceneContext` / 自己截历史 | 三条链路口径会漂移，判定退化成「像不像在聊天」 | `buildPayloadForMessage` / `buildAnalyzePayload` | 已收敛（两页均经 `useTurnAnalysis`；`done.evaluation` 只作覆盖判定） |
-| 页面里自己写 `function BackButton(` | 4 份拷贝漂移过一次：`TopicDetailClient` 那份悄悄少了 `shadow-sm`/`border`/`hover`，肉眼分不清是漏写还是刻意变体 | `components/ui/BackButton`（只收 `onClick`，可选 `label`/`className`） | 已收敛（4 页均 import；`boundary-check.sh` 会 FAIL） |
+| 页面里自己写 `function BackButton(` | 4 份拷贝漂移过一次：`TopicDetailClient` 那份悄悄少了 `shadow-sm`/`border`/`hover`，肉眼分不清是漏写还是刻意变体 | `components/ui/BackButton`（只收 `onClick`，可选 `label`/`className`） | 已收敛（5 页均 import；`boundary-check.sh` 会 FAIL） |
 
 ### 层间依赖方向
 
@@ -2600,7 +2600,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.62 | 2026-12-18 | 子场景路由收敛为 `sub/[subSceneId]/{demo,learn,train}`，开放练习收敛为 `open-practice/*`；同步示范对话页、CoverageMenu、AI 对话与自主练习的路径引用 | AI |
+| v1.63 | 2026-12-19 | 页面交互/展示优化：逐句学习词表改两行网格（词+等级一行、释义另起一行）并把音频按钮与词块热区扩到 44px；子场景标题「中文 / English」分两行，避免 AI 对话头被右侧进度触发器截断；短语库补返回入口、去重「短语库」标题、每批 20 条 + 加载更多，`/phrase-library` 与 `/phrase-detail` 在底部导航归入复习册；话题页 0 子场景行禁用并标「建设中」，继续学习跳过空节点；`BackButton` 接入页补至 5 个 | AI |
 | v1.61 | 2026-12-18 | 学习流程改为独立逐句学习页 + 练习/AI 对话双阶段页，复盘并入 AI 对话结果态；`SubSceneHeader` 的说明由「四阶段共用」改为「学习流程共用」 | AI |
 | v1.60 | 2026-12-17 | 登记枚举字典层（已接入）：新增「枚举字典层」章节，列明 L0 `lib/dictionary/*`（含 `DictionaryValue` 契约在 `types.ts`、`translate` 回退链、`filter` 白名单解析）与数据层 `lib/db/dictionary`、L1 `useDictionary`、L2 `dictionary-context`、L4 `DictionaryProvider`（零 fetch、失败/重试中全程保留告警条、只暴露稳定错误码），以及 5 条不变量；分层速查表同步补条目 | AI |
 | v1.59 | 2026-12-16 | 新增「示范对话页」规格：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），对话页用无头像左右气泡 + revealed 游标驱动音频逐句渐进展开；暂停/继续/重播、回退弹窗确认、完成态进练习 | AI |

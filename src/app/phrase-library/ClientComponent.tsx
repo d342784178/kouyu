@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/Loading'
+import BackButton from '@/components/ui/BackButton'
 import { ClickableText } from '@/components/vocab/ClickableText'
 
 // 定义短语类型
@@ -35,7 +36,10 @@ interface Phrase {
   mastered?: boolean
 }
 
+const PAGE_SIZE = 20
+
 export default function PhraseLibraryClient() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const initialScene = searchParams.get('scene_id') || 'all'
   
@@ -45,6 +49,7 @@ export default function PhraseLibraryClient() {
   const [selectedScenes, setSelectedScenes] = useState(['daily_life', 'conversation', 'work', 'social'])
   const [phrases, setPhrases] = useState<Phrase[]>([])
   const [filteredPhrases, setFilteredPhrases] = useState<Phrase[]>([])
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [showFilterModal, setShowFilterModal] = useState(false)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isLoading, setIsLoading] = useState(true)
@@ -114,6 +119,8 @@ export default function PhraseLibraryClient() {
       return true
     })
     setFilteredPhrases(result)
+    // 搜索 / 标签 / 难度变化后回到第一批，避免还停留在上一组筛选条件的滚动深度。
+    setVisibleCount(PAGE_SIZE)
   }, [search, scene, difficulty, selectedScenes, phrases])
   
   // 辅助函数
@@ -155,6 +162,8 @@ export default function PhraseLibraryClient() {
     }
   }
   
+  const visiblePhrases = filteredPhrases.slice(0, visibleCount)
+
   // 应用筛选
   const applyFilters = () => {
     setShowFilterModal(false)
@@ -170,12 +179,13 @@ export default function PhraseLibraryClient() {
     <div id="main-content" className="pb-20">
       {/* 顶部导航栏 */}
       <header id="top-header" className="bg-white px-6 py-4 shadow-sm">
-        <div id="header-content" className="flex items-center justify-between">
+        <div id="header-content" className="flex items-center gap-3">
+          <BackButton onClick={() => router.back()} />
           {/* 页面标题 */}
           <h1 id="page-title" className="text-lg font-semibold text-text-primary">短语库</h1>
           
           {/* 右侧操作按钮 */}
-          <div id="header-actions" className="flex items-center space-x-3">
+          <div id="header-actions" className="ml-auto flex items-center space-x-3">
             {/* 搜索框 */}
             <div id="search-container" className="hidden md:flex flex-1 max-w-xs mr-3">
               <div className="relative">
@@ -268,15 +278,15 @@ export default function PhraseLibraryClient() {
       {/* 短语列表 */}
       <section id="phrases-section" className="px-6">
         <div id="phrases-header" className="flex items-center justify-between mb-4">
-          <h2 id="phrases-title" className="text-lg font-semibold text-text-primary">短语库</h2>
-          <span id="phrases-count" className="text-sm text-text-secondary">共 {filteredPhrases.length} 个短语</span>
+          <h2 id="phrases-title" className="text-sm font-medium text-text-secondary">筛选结果</h2>
+          <span id="phrases-count" className="text-sm text-text-secondary">共 {filteredPhrases.length} 个 · 已显示 {visiblePhrases.length} 个</span>
         </div>
         
         {/* 隐藏的音频元素 */}
         <audio ref={audioRef} />
         
         <div id="phrases-list" className="space-y-3">
-          {filteredPhrases.map(phrase => {
+          {visiblePhrases.map(phrase => {
             const difficultyClass = getDifficultyClass(phrase.difficulty)
             const difficultyText = getDifficultyText(phrase.difficulty)
             const sceneText = getSceneText(phrase.scene)
@@ -380,6 +390,18 @@ export default function PhraseLibraryClient() {
           })}
         </div>
         
+        {/* 分批展示：100 条一次铺完会让页面超过 1 万像素，先放 20 条，按需加载。 */}
+        {visiblePhrases.length < filteredPhrases.length && (
+          <button
+            id="load-more-phrases-btn"
+            type="button"
+            className="mt-4 flex h-11 w-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-sm font-medium text-[#4F7CF0] transition-colors hover:bg-[#F5F8FF] active:bg-[#EEF3FF]"
+            onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+          >
+            加载更多（还剩 {filteredPhrases.length - visiblePhrases.length} 条）
+          </button>
+        )}
+
         {/* 空状态 */}
         {filteredPhrases.length === 0 && (
           <div id="empty-state" className="text-center py-12">

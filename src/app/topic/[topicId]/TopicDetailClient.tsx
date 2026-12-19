@@ -17,6 +17,11 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
   const router = useRouter()
   const { t } = useDict()
   const { topic, scenes, nextSceneId } = data
+  // 继续学习只指向有子场景的节点；避免主按钮把用户带到「暂无内容」的概览。
+  const continueSceneId =
+    nextSceneId && scenes.some((s) => s.id === nextSceneId && s.subSceneCount > 0)
+      ? nextSceneId
+      : scenes.find((s) => s.subSceneCount > 0)?.id ?? null
   const goScene = (id: string) => router.push('/scene/' + id + '/overview')
   const goBack = () => router.push('/scene')
   return (
@@ -34,8 +39,8 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
             {topic.level && <span className="text-xs font-medium px-3 py-1 rounded-full bg-white/70 text-[#6c5ce7]">{topic.level}</span>}
             <span className="text-xs text-gray-500">共 {scenes.length} 个场景</span>
           </div>
-          {nextSceneId && (
-            <button type="button" onClick={() => goScene(nextSceneId)} className="w-full py-3 rounded-xl font-semibold text-white text-sm" style={{background:'linear-gradient(135deg,#4F7CF0,#6366F1)'}}>
+          {continueSceneId && (
+            <button type="button" onClick={() => { if (continueSceneId) goScene(continueSceneId) }} className="w-full py-3 rounded-xl font-semibold text-white text-sm" style={{background:'linear-gradient(135deg,#4F7CF0,#6366F1)'}}>
               继续学习 →
             </button>
           )}
@@ -45,22 +50,39 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
           <span className="text-xs text-gray-400">共 {scenes.length} 个</span>
         </div>
         <div className="space-y-3">
-          {scenes.map((s, i) => (
-            <motion.button key={s.id} type="button" onClick={() => goScene(s.id)} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{delay:i*0.04}} className="w-full text-left bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#EEF2FF] text-[#4F7CF0] font-bold text-sm flex items-center justify-center shrink-0">{s.order}</div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-gray-900 text-base truncate">{s.name}</h3>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2"><path d="m9 18 6-6-6-6"/></svg>
+          {scenes.map((s, i) => {
+            const playable = s.subSceneCount > 0
+            return (
+              <motion.button
+                key={s.id}
+                type="button"
+                disabled={!playable}
+                aria-disabled={!playable}
+                onClick={() => { if (playable) goScene(s.id) }}
+                initial={{opacity:0,y:12}}
+                animate={{opacity:1,y:0}}
+                transition={{delay:i*0.04}}
+                className={'w-full text-left bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex items-center gap-3 ' + (playable ? '' : 'cursor-not-allowed opacity-60')}
+              >
+                <div className={'w-9 h-9 rounded-full font-bold text-sm flex items-center justify-center shrink-0 ' + (playable ? 'bg-[#EEF2FF] text-[#4F7CF0]' : 'bg-gray-100 text-gray-400')}>{s.order}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className={'font-semibold text-base truncate ' + (playable ? 'text-gray-900' : 'text-gray-500')}>{s.name}</h3>
+                    {playable ? (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2"><path d="m9 18 6-6-6-6"/></svg>
+                    ) : (
+                      <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-400">建设中</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1 line-clamp-2">{s.description}</p>
+                  <div className="flex gap-2 mt-2">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{t('scene-difficulty', s.difficulty)}</span>
+                    <span className={'text-xs px-2 py-0.5 rounded-full ' + (playable ? 'bg-[#EEF2FF] text-[#4F7CF0]' : 'bg-gray-100 text-gray-400')}>{playable ? s.subSceneCount + ' 个子场景' : '暂无内容'}</span>
+                  </div>
                 </div>
-                <p className="text-xs text-gray-400 mt-1 line-clamp-2">{s.description}</p>
-                <div className="flex gap-2 mt-2">
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{t('scene-difficulty', s.difficulty)}</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F7CF0]">{s.subSceneCount} 个子场景</span>
-                </div>
-              </div>
-            </motion.button>
-          ))}
+              </motion.button>
+            )
+          })}
         </div>
       </div>
     </div>

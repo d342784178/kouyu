@@ -35,11 +35,20 @@ function SubSceneHeader({ name, currentIndex, totalSubScenes }: {
   currentIndex: number
   totalSubScenes: number
 }) {
+  // 「中文 / English」分两行展示：单行 truncate 会被右侧目标触发器压断英文，
+  // 两行后中文始终完整，英文只在自己的行内省略。
+  const [titleZh, ...titleRest] = name.split(' / ')
+  const titleEn = titleRest.join(' / ')
   return (
     <div className="w-full bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[10px] text-gray-400">场景 {currentIndex} / {totalSubScenes}</p>
-        <h1 className="text-sm font-semibold text-gray-900 truncate">{name}</h1>
+        <h1 aria-label={name} className="mt-0.5 text-sm font-semibold leading-snug text-gray-900">
+          <span className="block truncate">{titleZh}</span>
+          {titleEn && (
+            <span className="mt-0.5 block truncate text-[11px] font-normal leading-snug text-gray-400">{titleEn}</span>
+          )}
+        </h1>
       </div>
       {/*
         右栏空位：AI 对话阶段把「本次目标」触发器 portal 到这里。

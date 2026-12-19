@@ -181,18 +181,26 @@ function LanguageResourceSection({
           </div>
           <div className="space-y-2.5">
             {vocabulary.map((v) => (
-              <div key={v.word} className="flex items-center gap-2">
+              <div key={v.word} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 gap-y-1">
                 <AudioButton
-                  size="sm"
+                  size="md"
+                  className="!h-11 !w-11 self-start"
                   label={'朗读单词 ' + v.word}
                   state={audio.stateOf(buildYoudaoAudioUrl(v.word, 'us'), v.word)}
                   onClick={() => audio.onToggle(buildYoudaoAudioUrl(v.word, 'us'), v.word)}
                 />
-                <ClickableText text={v.word} sceneName={sceneName} sceneId={sceneId} className="text-base font-medium text-[#3563E9]" />
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-50 text-gray-500 shrink-0">
-                  {LEVEL_LABEL[v.level] ?? v.level}
-                </span>
-                <span className="text-xs text-gray-600 leading-relaxed ml-auto text-right">{v.meaning}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <ClickableText
+                    text={v.word}
+                    sceneName={sceneName}
+                    sceneId={sceneId}
+                    className="text-base font-medium leading-snug text-[#3563E9] [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center"
+                  />
+                  <span className="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500">
+                    {LEVEL_LABEL[v.level] ?? v.level}
+                  </span>
+                </div>
+                <p className="col-start-2 text-xs leading-relaxed text-gray-600">{v.meaning}</p>
               </div>
             ))}
           </div>
@@ -218,7 +226,8 @@ function LanguageResourceSection({
                   )}
                 </div>
                 <AudioButton
-                  size="sm"
+                  size="md"
+                  className="!h-11 !w-11 shrink-0"
                   label={'朗读句型：' + patternToSpeech(p)}
                   state={audio.stateOf(null, patternToSpeech(p))}
                   onClick={() => audio.onToggle(null, patternToSpeech(p))}

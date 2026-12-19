@@ -99,7 +99,7 @@ const navItems = [
   },
   {
     // 第三位是复习册：它承接的是「我学过的词」，与首页/场景学习同属学习主链路。
-    // 短语库被挤下去之后仍有入口（首页的短语库卡片），不是孤儿页。
+    // 短语库被挤下去之后仍有入口（首页的短语库卡片）；它和短语详情是复习册的二级页。
     path: '/vocab-book',
     label: '复习册',
     icon: VocabIcon,
@@ -117,6 +117,10 @@ export default function BottomNav() {
   const isActive = (path: string) => {
     if (path === '/') return pathname === '/'
     if (path === '/scene') return pathname.startsWith('/scene') || pathname.startsWith('/topic')
+    // 短语库 / 短语详情从首页进入，视觉上归在复习册下：用户进到这里时导航不再全部失联。
+    if (path === '/vocab-book') {
+      return pathname.startsWith('/vocab-book') || pathname.startsWith('/phrase-library') || pathname.startsWith('/phrase-detail')
+    }
     return pathname.startsWith(path)
   }
 
