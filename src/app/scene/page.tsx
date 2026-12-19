@@ -190,7 +190,7 @@ export default function SceneLearningList() {
   const labelOf = (key: string) => t('scene-category', key)
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(140%_70%_at_50%_0%,#F5F8FE_0%,#FAFBFC_46%,#EDF1F7_100%)] pb-24">
+    <div className="min-h-screen bg-[#F2F4F8] pb-24">
       <div className="mx-auto max-w-[430px] px-4 pt-5">
 
         <motion.header

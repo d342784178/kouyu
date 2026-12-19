@@ -132,7 +132,7 @@ export default function RoleSelectionPage() {
 
   if (error || !practiceContent || !questionAnalysis) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8]">
+      <div className="min-h-screen bg-[#F2F4F8]">
         <div className="max-w-[430px] mx-auto px-6 pt-6">
           <div className="flex items-center mb-6">
             <BackButton onClick={handleBack} />
@@ -166,7 +166,7 @@ export default function RoleSelectionPage() {
   }
 
   return (
-    <div className="h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col">
+    <div className="h-screen bg-[#F2F4F8] flex flex-col">
       <div className="shrink-0 px-6 pt-6 pb-4">
         <div className="flex items-center">
           <BackButton onClick={handleBack} />

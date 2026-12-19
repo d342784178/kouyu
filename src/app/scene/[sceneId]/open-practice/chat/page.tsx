@@ -818,7 +818,7 @@ export default function ChatPage() {
 
   if (error && !practiceContent) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8]">
+      <div className="min-h-screen bg-[#F2F4F8]">
         <div className="max-w-[430px] mx-auto px-6 pt-6">
           <div className="flex items-center mb-6">
             <BackButton onClick={handleBack} />
@@ -855,8 +855,8 @@ export default function ChatPage() {
     // 高度必须一次算清楚：100dvh 减去底部导航带（--bottom-reserve 已含安全区），
     // 不再用 100vh-150px 这种「估出来的 150」——它既不跟导航高度联动，
     // 又在内层再写一遍同样的算式，等于把视口扣两次，输入区最后会被顶出屏幕。
-    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col" >
-      <div className="shrink-0 px-4 pt-4 pb-4 bg-[#F5F6FA]">
+    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-[#F2F4F8] flex flex-col" >
+      <div className="shrink-0 px-4 pb-2 pt-2">
         <div className="flex items-center">
           <BackButton onClick={handleBack} />
           <div className="ml-3">

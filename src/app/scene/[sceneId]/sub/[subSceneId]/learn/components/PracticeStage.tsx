@@ -403,9 +403,9 @@ function ListeningView({
 
       {/* mt-auto 把操作栏推到容器底：sticky 只在滚动时生效，内容不足一屏时
           它会停在内容后面，看起来像悬在半空。 */}
-      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 border-t border-[#F0F2F7] bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
         {!feedback ? (
-          <button type="button" onClick={skip} className="text-[12.5px] text-[#9AA1AF]">
+          <button type="button" onClick={skip} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px">
             跳过这题
           </button>
         ) : correct ? (
@@ -807,9 +807,9 @@ function OpenOutputView({
 
       {/* 操作栏与听力题同一套：次要动作靠左、主按钮撑满剩余宽度。
           答错时「先跳过」降为文字——它是退路，不该和「提交修改」一样大。 */}
-      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 border-t border-[#F0F2F7] bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
         {!feedback ? (
-          <button type="button" onClick={() => submit(true)} className="text-[12.5px] text-[#9AA1AF]">
+          <button type="button" onClick={() => submit(true)} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px">
             跳过这题
           </button>
         ) : correct ? (
@@ -818,7 +818,7 @@ function OpenOutputView({
           <button
             type="button"
             onClick={() => onDone(feedback.verdict, { answer: answer.trim(), hintLevel })}
-            className="text-[12.5px] text-[#9AA1AF] underline underline-offset-2"
+            className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
           >
             先跳过
           </button>
@@ -1050,7 +1050,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       {/* 完成态不画页头：外层 HeaderBar 已经写着「场景 1/5 · 入座问候」，
           再叠一行同样的字只是重复。结果卡自己带结论。 */}
       {finished ? null : (
-      <div className="border-b border-[#EDF0F6] bg-white px-4 pb-2.5 pt-3">
+      <div className="px-4 pb-1 pt-0.5">
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-baseline gap-1.5">
             <b className="text-[15px] font-semibold tabular-nums text-[#16233A]">
@@ -1062,15 +1062,10 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
           <button
             type="button"
             onClick={() => setShowSkipPrompt((v) => !v)}
-            className="text-[11.5px] text-[#9AA1AF]"
+            className="inline-flex h-11 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
           >
             跳过练习
           </button>
-        </div>
-        <div className="flex gap-1" role="progressbar" aria-valuemin={1} aria-valuemax={queue.length} aria-valuenow={Math.min(index + 1, queue.length)} aria-label="练习进度">
-          {queue.map((q, i) => (
-            <span key={q.id} className={'h-[3px] flex-1 rounded-full ' + (i <= index ? 'bg-[#4F7CF0]' : 'bg-[#E4E9F2]')} />
-          ))}
         </div>
         {/* 听力题不标「本题会用到」：它考的是听懂，提前给关键词等于给答案。
             产出题才是词汇支架该出现的地方。 */}

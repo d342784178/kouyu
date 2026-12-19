@@ -25,7 +25,7 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
   const goScene = (id: string) => router.push('/scene/' + id + '/overview')
   const goBack = () => router.push('/scene')
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-10">
+    <div className="min-h-screen bg-[#F2F4F8] pb-10">
       <div className="max-w-[430px] mx-auto px-4 pt-6">
         <div className="flex items-center mb-5">
           <BackButton onClick={goBack} />

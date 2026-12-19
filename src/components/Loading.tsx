@@ -144,7 +144,7 @@ export default function Loading({
 
   if (fullScreen) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex items-center justify-center">
+      <div className="min-h-screen bg-[#F2F4F8] flex items-center justify-center">
         {content}
       </div>
     )

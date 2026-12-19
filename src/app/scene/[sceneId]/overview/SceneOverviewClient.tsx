@@ -384,7 +384,7 @@ export default function SceneOverviewClient({
   }
 
   return (
-    <div className="h-full bg-[radial-gradient(140%_70%_at_50%_0%,#F6F9FF_0%,#FAFBFC_42%,#EEF2F8_100%)] pb-28">
+    <div className="h-full bg-[#F2F4F8] pb-28">
       <div className="max-w-[430px] mx-auto px-4 pt-5">
 
         <div className="flex items-center mb-5">

@@ -21,7 +21,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#F5F6FA',
+  themeColor: '#F2F4F8',
 }
 
 /**
@@ -47,7 +47,7 @@ export default async function RootLayout({
   const dict = await loadDictionary()
   return (
     <html lang="zh-CN">
-      <body className="bg-[#F5F6FA]">
+      <body className="bg-[#F2F4F8]">
         <VConsoleInit />
         <GlobalAudioController />
         {/* 单词功能装配件：提供 useVocab 上下文 + 全站唯一的词卡抽屉 */}

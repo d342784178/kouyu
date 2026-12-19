@@ -298,7 +298,7 @@ export default function ReviewStage({
       {/* 与练习结果页同一条底栏：重练（退一步）在左、完成（进一步）在右。
           两个满宽按钮上下叠放时，读者要逐一看完两行才知道哪个是「走」。 */}
       <div aria-hidden className="h-2" />
-      <div className="sticky bottom-0 -mx-4 mt-1 border-t border-[#EDF0F6] bg-[#FAFBFC]/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-4 mt-1 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
         <div className="flex items-center gap-2.5">
           {retryIds.length > 0 && (
             <button

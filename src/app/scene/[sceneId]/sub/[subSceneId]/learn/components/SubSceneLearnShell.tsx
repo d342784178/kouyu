@@ -13,10 +13,10 @@ const STAGES = [
 
 function StageProgressBar({ currentStage }: { currentStage: LearnFlowStage }) {
   return (
-    <div className="w-full bg-white border-b border-gray-100 px-4 pt-3 pb-2">
+    <div className="w-full px-4 pt-2 pb-1.5">
       <div className="flex justify-between mb-1.5">
         {STAGES.map((stage) => (
-          <span key={stage.id} className={'text-xs font-medium ' + (currentStage === stage.id ? 'text-[#4F7CF0]' : currentStage > stage.id ? 'text-green-500' : 'text-gray-400')}>
+          <span key={stage.id} className={'text-xs font-medium ' + (currentStage === stage.id ? 'text-[#4F7CF0]' : currentStage > stage.id ? 'text-[#4F7CF0]' : 'text-gray-400')}>
             {stage.shortLabel}
           </span>
         ))}
@@ -40,13 +40,13 @@ function SubSceneHeader({ name, currentIndex, totalSubScenes }: {
   const [titleZh, ...titleRest] = name.split(' / ')
   const titleEn = titleRest.join(' / ')
   return (
-    <div className="w-full bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
+    <div className="w-full px-4 py-2 flex items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] text-gray-400">场景 {currentIndex} / {totalSubScenes}</p>
-        <h1 aria-label={name} className="mt-0.5 text-sm font-semibold leading-snug text-gray-900">
+        <p className="text-[11px] text-[#8A93A4]">场景 {currentIndex} / {totalSubScenes}</p>
+        <h1 aria-label={name} className="mt-0.5 text-[15px] font-semibold leading-[1.35] text-[#16233A]">
           <span className="block truncate">{titleZh}</span>
           {titleEn && (
-            <span className="mt-0.5 block truncate text-[11px] font-normal leading-snug text-gray-400">{titleEn}</span>
+            <span className="mt-0.5 block truncate text-[11px] font-normal leading-[1.35] text-[#8A93A4]">{titleEn}</span>
           )}
         </h1>
       </div>
@@ -118,7 +118,7 @@ export default function SubSceneLearnShell({
   return (
     // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
     // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
-    <div className={`h-[calc(100dvh-var(--bottom-reserve))] flex flex-col ${v10 ? 'bg-[#F2F4F8]' : 'bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8]'}`}>
+    <div className={`h-[calc(100dvh-var(--bottom-reserve))] flex flex-col bg-[#F2F4F8]`}>
       <div className="max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
         {!v10 && <StageProgressBar currentStage={currentStage} />}
         {isLoading && <LoadingSkeleton />}

@@ -199,7 +199,7 @@ function RolePill({ mode }: { mode: LearningCard['mode'] }) {
 /** 卡内唯一的定位信息：左上角色 pill + 右侧「第 x / N 句」，不再出现第二条进度。 */
 function StudyHead({ mode, index, total }: { mode: LearningCard['mode']; index: number; total: number }) {
   return (
-    <div className="mb-3 flex min-h-[26px] flex-none items-center justify-between gap-2">
+    <div className="mb-2.5 flex min-h-[26px] flex-none items-center justify-between gap-2">
       <RolePill mode={mode} />
       <span className="whitespace-nowrap text-[12px] font-medium leading-none tracking-[0.01em] text-[#667085]">
         第 {index + 1} / {total} 句
@@ -226,7 +226,7 @@ function AskTarget({
           <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
         </p>
         {card.triggerTextCn && (
-          <p className="mt-[5px] text-[13px] font-normal leading-[1.5] text-[#5A6474]">{card.triggerTextCn}</p>
+          <p className="mt-0.5 text-[13px] font-normal leading-[1.5] text-[#5A6474]">{card.triggerTextCn}</p>
         )}
       </div>
       <ListenButton
@@ -253,7 +253,7 @@ function PossibleReplies({
 }) {
   if (replies.length === 0) return null
   return (
-    <div className="mt-3 flex-none rounded-[14px] bg-[#F5F7FB] pb-2.5 pl-3.5 pr-2 pt-2.5" aria-label="对方可能这样答">
+    <div className="mt-2 flex-none rounded-[14px] bg-[#F5F7FB] pb-2 pl-3 pr-2 pt-2" aria-label="对方可能这样答">
       <p className="text-[12px] font-semibold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方可能这样答</p>
       <div className="mt-0.5">
         {replies.map((reply, i) => (
@@ -295,7 +295,7 @@ function PhraseRow({
   const respond = tone === 'respond'
   return (
     <div
-      className={`flex items-center gap-1 ${respond ? 'pb-[13px] pt-3' : 'pb-[9px] pt-2'} ${
+      className={`flex items-center gap-1 ${respond ? 'pb-2 pt-2' : 'pb-1.5 pt-1.5'} ${
         index > 0 ? 'border-t border-[#EDF0F6]' : ''
       }`}
     >
@@ -340,7 +340,7 @@ function VocabularySection({
   return (
     <section className="flex-none" aria-label={`这句的 ${items.length} 个词`}>
       <SectionHead mark="blue" title={`这句的 ${items.length} 个词`} hint="点喇叭听发音" />
-      <ul className={`grid grid-cols-2 ${respond ? 'mt-1.5 gap-2' : 'mt-[7px] gap-x-2 gap-y-1.5'}`}>
+      <ul className={`grid grid-cols-2 ${respond ? 'mt-1 gap-1.5' : 'mt-1 gap-x-2 gap-y-1'}`}>
         {items.map((item) => {
           const wordAudio = buildYoudaoAudioUrl(item.word, 'us')
           const play = () => audio.onToggle(wordAudio, item.word)
@@ -361,7 +361,7 @@ function VocabularySection({
                   }
                 }}
                 className={`flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 rounded-[12px] bg-[#F8FAFD] pb-2 pl-3 pr-2.5 pt-[7px] text-left transition-colors duration-200 hover:bg-[#EEF3FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[rgba(79,124,240,.5)] ${
-                  respond ? 'min-h-[62px] pb-2.5 pt-[9px]' : 'min-h-[58px]'
+                  respond ? 'min-h-[54px] pb-1.5 pt-[7px]' : 'min-h-[52px] pb-1.5 pt-[6px]'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -403,7 +403,7 @@ function Utterance({
   sceneId?: string
 }) {
   return (
-    <div className="flex flex-none items-center rounded-[14px] bg-[#F5F7FB] py-[13px] pl-3.5 pr-1.5" aria-label="对方说">
+    <div className="flex flex-none items-center rounded-[14px] bg-[#F5F7FB] py-2.5 pl-3 pr-1.5" aria-label="对方说">
       <div className="min-w-0 flex-1">
         <span className="block text-[12px] font-semibold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方说</span>
         <p className="mt-0.5 break-words text-[16px] font-medium leading-[1.45] tracking-[-0.004em] text-[#34425A]">
@@ -457,7 +457,7 @@ function SentenceCard({
   const hasPractice = Boolean(card.practice.text)
   return (
     <section
-      className="flex min-h-full flex-1 flex-col rounded-[20px] bg-white p-5"
+      className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] bg-white p-5"
       style={{ boxShadow: CARD_SHADOW }}
       aria-label={`第 ${index + 1} / ${total} 句精学内容`}
       data-mode={card.mode}
@@ -470,13 +470,13 @@ function SentenceCard({
           {hasHint && <PossibleReplies replies={card.followUps} audio={audio} sceneName={sceneName} sceneId={sceneId} />}
           {hasVocabulary && (
             <>
-              <Rule className="my-3.5" />
+              <Rule className="my-2.5" />
               <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} tone="ask" />
             </>
           )}
           {hasAlternatives && (
             <>
-              <Rule className="my-3.5" />
+              <Rule className="my-2.5" />
               <section className="flex-none alternatives" aria-label="换一种说法">
                 <div className="mb-0.5">
                   <SectionHead mark="purple" title="换一种说法" hint="换句式，同样意思" />
@@ -502,7 +502,7 @@ function SentenceCard({
         <>
           <Utterance card={card} audio={audio} sceneName={sceneName} sceneId={sceneId} />
           {hasAlternatives && (
-            <section className="mt-5 flex-none reply-section" aria-label="你可以这样回">
+            <section className="mt-3.5 flex-none reply-section" aria-label="你可以这样回">
               <div className="mb-1">
                 <SectionHead mark="purple" title="你可以这样回" hint="完整句，挑一句说" />
               </div>
@@ -523,7 +523,7 @@ function SentenceCard({
           )}
           {hasVocabulary && (
             <>
-              <Rule className="my-[19px]" />
+              <Rule className="my-3" />
               <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} tone="respond" />
             </>
           )}
@@ -531,7 +531,7 @@ function SentenceCard({
       )}
 
       {hasPractice && (
-        <div className="mt-auto flex-none pt-3">
+        <div className="mt-auto flex-none pt-2.5">
           <SpeakingPracticeEmpty
             key={`${card.id}-${epoch}`}
             subSceneId={subSceneId}
@@ -579,7 +579,7 @@ function ResultCard({
     score >= 85 ? '发音清楚，节奏也很稳，继续保持这个状态' : '已经顺利通过，再跟读一遍会更流利'
   return (
     <section
-      className="flex min-h-full flex-1 flex-col rounded-[20px] bg-white p-5"
+      className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] bg-white p-5"
       style={{ boxShadow: CARD_SHADOW }}
       aria-label={`第 ${index + 1} / ${total} 句跟读评测结果`}
       data-result="pass"
@@ -604,24 +604,24 @@ function ResultCard({
       </div>
 
       <section
-        className="mt-4 flex flex-1 flex-col items-center justify-center border-t border-[#EDF0F6] pb-2.5 pt-3.5 text-center"
+        className="mt-3 flex flex-1 flex-col items-center justify-center border-t border-[#EDF0F6] pb-2 pt-3 text-center"
         aria-label={`跟读评测结果：${score} 分，说得不错`}
         data-result-zone
       >
         <div className="relative z-0 isolate grid h-[172px] w-[172px] flex-none place-items-center" aria-hidden="true">
           <span
             className="absolute -inset-5 -z-10 rounded-full"
-            style={{ background: 'radial-gradient(circle, rgba(46,158,107,.16) 0%, rgba(46,158,107,.07) 44%, rgba(46,158,107,0) 72%)' }}
+            style={{ background: 'radial-gradient(circle, rgba(79,124,240,.10) 0%, rgba(79,124,240,.04) 44%, rgba(79,124,240,0) 72%)' }}
           />
-          <span className="absolute -inset-[9px] -z-10 rounded-full border border-[rgba(46,158,107,.10)]" />
+          <span className="absolute -inset-[9px] -z-10 rounded-full border border-[#E4E9F2]" />
           <svg className="absolute inset-0 -rotate-90 overflow-visible" width="172" height="172" viewBox="0 0 172 172" fill="none">
             <defs>
               <linearGradient id="learn-score-arc" x1="24" y1="24" x2="148" y2="148" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#5BC898" />
-                <stop offset="1" stopColor="#2E9E6B" />
+                <stop offset="0" stopColor="#8AA9F6" />
+                <stop offset="1" stopColor="#4F7CF0" />
               </linearGradient>
             </defs>
-            <circle cx="86" cy="86" r="76" fill="none" stroke="#E4F3EB" strokeWidth="8" />
+            <circle cx="86" cy="86" r="76" fill="none" stroke="#E4E9F2" strokeWidth="8" />
             <circle
               cx="86"
               cy="86"
@@ -642,13 +642,13 @@ function ResultCard({
             <span className="ml-[3px] text-[16px] font-bold leading-none text-[#1B8057]">分</span>
           </div>
           <span
-            className="absolute right-[5px] top-[5px] z-[2] grid h-9 w-9 place-items-center rounded-full bg-[#2E9E6B] text-white"
-            style={{ boxShadow: '0 0 0 4px #fff, 0 6px 14px rgba(46,158,107,.24)' }}
+            className="absolute right-[5px] top-[5px] z-[2] grid h-9 w-9 place-items-center rounded-full bg-[#4F7CF0] text-white"
+            style={{ boxShadow: '0 0 0 4px #fff, 0 6px 14px rgba(79,124,240,.24)' }}
           >
             <CheckIcon size={18} strokeWidth={2.8} />
           </span>
         </div>
-        <h2 className="mt-4 text-[20px] font-bold leading-[1.35] tracking-[0.005em] text-[#157A52]">说得不错</h2>
+        <h2 className="mt-3 text-[20px] font-bold leading-[1.35] tracking-[0.005em] text-[#2E9E6B]">说得不错</h2>
         <p className="mt-2 text-[14px] font-normal leading-[1.6] text-[#5A6474]">{comment}</p>
       </section>
     </section>
@@ -918,8 +918,13 @@ export default function LearningStage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
-      <header className="flex-none px-5 pt-3">
+      <header className="flex-none px-5 pt-2.5">
         <FlowSteps current="learn" />
+        {sceneName && (
+          <p className="mt-1 truncate text-[13px] font-medium leading-[1.4] text-[#5A6474]" title={sceneName} data-learn-scene-name>
+            {sceneName}
+          </p>
+        )}
         <SegmentProgress
           className="mt-2"
           states={segments}
@@ -950,11 +955,11 @@ export default function LearningStage({
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2.5 pt-2">
+          <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 pt-2">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={showResult ? `${currentCard.id}-result` : currentCard.id}
-                className="flex min-h-full flex-col"
+                className="flex h-full flex-col"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -12 }}
@@ -992,7 +997,7 @@ export default function LearningStage({
 
           {/* v10 吸底操作栏：白底毛玻璃，不套第二层边框卡；48px 主按钮 + 44px 纯文字次操作。 */}
           <footer
-            className="relative z-[5] flex flex-none items-center gap-2 border-t border-[#E8ECF3] bg-white/95 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
+            className="relative z-[5] flex flex-none items-center gap-2 bg-[#F2F4F8]/85 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
             data-learn-dock
           >
             {showResult ? (
@@ -1051,7 +1056,7 @@ export default function LearningStage({
                     <button
                       type="button"
                       onClick={goNext}
-                      className="inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] px-2 text-[12px] font-medium leading-none text-[#98A3B4] underline decoration-[#98A3B4]/60 underline-offset-2 transition-colors duration-200 hover:bg-[#F4F6FA] hover:text-[#667085]"
+                      className="inline-flex h-11 min-w-[52px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
                     >
                       跳过
                     </button>

@@ -368,7 +368,11 @@ export default function DialogueClient({
         : phase === 'paused'
           ? `示范回放进度：已暂停在第 ${segmentValueNow} 段，共 ${rounds.length} 段`
           : `示范回放进度：正在播放第 ${segmentValueNow} 段，共 ${rounds.length} 段`
-  const title = [sceneName, subSceneName].filter(Boolean).join(' · ')
+  // 子场景名形如「机场值机 / Airport Check-in」：中英拼成一个 H1 会折成四行，
+  // 把顶栏顶到 200px。拆成各自单行截断，完整文本仍留在 title 属性里。
+  const [titleZh, ...titleEnParts] = subSceneName.split(' / ')
+  const titleEn = titleEnParts.join(' / ')
+  const fullTitle = [sceneName, subSceneName].filter(Boolean).join(' · ')
 
   const primaryBtn =
     'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
@@ -378,33 +382,43 @@ export default function DialogueClient({
   return (
     <div className="flex h-[calc(100dvh-var(--bottom-reserve))] flex-col bg-[#F2F4F8]" data-dialogue-page>
       <div className="mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
-        <header className="flex-none px-5 pt-3">
+        <header className="flex-none px-5 pt-2.5">
           <FlowSteps current="demo" />
-          <div className="mt-[9px] flex items-center gap-3">
+          <div className="mt-2 flex items-center gap-3">
             <BackButton
               onClick={requestExit}
               className="!h-11 !w-11 !rounded-[14px] !border !border-[#E3E9F2] !bg-white !text-[#3A475B] !shadow-[0_2px_6px_rgba(22,35,58,0.04)] hover:!bg-[#FAFBFD]"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold leading-[1.3] tracking-[0.09em] text-[#3563E9]">示范对话</p>
-              <h1 className="mt-px break-words text-[20px] font-bold leading-[1.32] tracking-[-0.015em] text-[#16233A]" data-demo-title>
-                {title}
+              <h1
+                className="truncate text-[19px] font-bold leading-[1.3] tracking-[-0.015em] text-[#16233A]"
+                data-demo-title
+                title={fullTitle}
+              >
+                {titleZh}
               </h1>
-              <p className="mt-0.5 text-[13px] font-normal leading-[1.45] text-[#5A6474]" data-demo-meta>
-                {rounds.length} 段 · {lines.length} 句
-              </p>
+              {titleEn && (
+                <p className="truncate text-[11px] font-normal leading-[1.4] text-[#8A93A4]" title={titleEn}>
+                  {titleEn}
+                </p>
+              )}
             </div>
           </div>
-          <SegmentProgress
-            className="mt-2.5"
-            states={segmentStates}
-            label={segmentLabel}
-            valueNow={segmentValueNow}
-            valueMax={rounds.length}
-          />
+          <div className="mt-2 flex items-center gap-3">
+            <span className="shrink-0 whitespace-nowrap text-[12px] font-medium leading-none text-[#667085]" data-demo-meta>
+              {rounds.length} 段 · {lines.length} 句
+            </span>
+            <SegmentProgress
+              className="min-w-0 flex-1"
+              states={segmentStates}
+              label={segmentLabel}
+              valueNow={segmentValueNow}
+              valueMax={rounds.length}
+            />
+          </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col px-4 pb-2.5 pt-2">
+        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
           <section
             className="flex min-h-0 flex-1 flex-col rounded-[20px] bg-white p-5"
             style={{ boxShadow: CARD_SHADOW }}
@@ -519,15 +533,15 @@ export default function DialogueClient({
               {/* 底部渐隐：提示还能继续滚动，不拦截指针与内部滚动。 */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[52px]"
-                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.94) 78%, #fff 100%)' }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[34px]"
+                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.85) 100%)' }}
               />
             </div>
           </section>
         </div>
 
         <footer
-          className="flex flex-none items-center gap-2 border-t border-[#E8ECF3] bg-white/95 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
+          className="flex flex-none items-center gap-2 bg-[#F2F4F8]/85 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
           data-dialogue-dock
         >
           {phase === 'idle' ? (
