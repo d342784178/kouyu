@@ -30,6 +30,8 @@
  *   V5_API_BASE   anthropic 默认 https://api.codekey.ai；openai 默认 https://integrate.api.nvidia.com/v1
  *   V5_API_TOKEN  anthropic 必填（x-api-key）；openai 用 NVIDIA_API_KEY
  *   V5_MODEL      默认 claude-sonnet-5-5
+ *   V5_PROMPT_CACHE  prompt cache 开关，默认 1（system 带 cache_control 断点）；中转不支持时设 0 降级为裸 system 字符串
+ *   V5_CACHE_STATS   设为 1 时在 stderr 打印每次调用缓存命中（cache_creation/cache_read token），用于验证缓存
  *
  * 输出（先落独立目录，人工审核后再接入）：
  *   prepare/scene-v4/data/sub-scenes/{sceneId}.json
@@ -55,6 +57,8 @@ const PROVIDER = process.env.V5_PROVIDER || 'anthropic';
 const API_BASE = (process.env.V5_API_BASE || (PROVIDER === 'openai' ? 'https://integrate.api.nvidia.com/v1' : 'https://api.codekey.ai')).replace(/\/$/, '');
 const API_TOKEN = process.env.V5_API_TOKEN || process.env.NVIDIA_API_KEY || '';
 const MODEL = process.env.V5_MODEL || 'claude-sonnet-5-5';
+// prompt cache：把完全静态的 system 作为稳定前缀打断点。中转若不支持 cache_control，设 V5_PROMPT_CACHE=0 降级。
+const PROMPT_CACHE = process.env.V5_PROMPT_CACHE !== '0';
 
 const DATA_DIR = process.env.V5_DATA_DIR ? path.resolve(process.env.V5_DATA_DIR) : path.resolve(__dirname, '../data');
 const SCENES_PATH = path.resolve(__dirname, '../../scene/data/scenes_final.json');
@@ -114,6 +118,150 @@ const templateSlots = (t) => [...String(t || '').matchAll(/\{([a-zA-Z0-9_]+)\}/g
 const STOPWORDS = new Set(['a', 'an', 'the', 'is', 'am', 'are', 'was', 'were', 'be', 'to', 'at', 'in', 'on', 'of', 'for', 'and', 'or', 'but', 'i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'my', 'your', 'this', 'that', 'these', 'those', 'do', 'does', 'did', 'can', 'could', 'would', 'will', 'please', 'excuse', 'sorry', 'hi', 'hello']);
 const tokens = (s) => norm(s).split(' ').filter(Boolean);
 const contentWords = (s) => new Set(tokens(s).filter((w) => !STOPWORDS.has(w)));
+
+// ---------------------------------------------------------------- 质量约束（4 条根因改造）
+// 1) 词形还原：教学词条多用词典式原形/固定搭配，台词里常是变形。把「逐字出现」
+//    放宽为「还原词形后作为连续子序列出现」，既保住「只学要说的话」的初衷，又避免
+//    looking for 匹配不上 look for、turn left 匹配不上 turning left 这类误杀（产能根因）。
+const IRREGULAR = {
+  was: 'be', were: 'be', is: 'be', are: 'be', been: 'be', being: 'be', am: 'be',
+  has: 'have', had: 'have', does: 'do', did: 'do', went: 'go', gone: 'go', goes: 'go',
+  said: 'say', told: 'tell', found: 'find', got: 'get', gotten: 'get', made: 'make',
+  took: 'take', taken: 'take', came: 'come', saw: 'see', seen: 'see', knew: 'know',
+  known: 'know', thought: 'think', caught: 'catch', bought: 'buy', brought: 'bring',
+  felt: 'feel', left: 'leave', stood: 'stand', sat: 'sit', ran: 'run', ate: 'eat',
+  drank: 'drink', wrote: 'write', spoke: 'speak', paid: 'pay', met: 'meet',
+};
+const DETERMINERS = new Set(['a', 'an', 'the', 'your', 'my', 'his', 'her', 'our', 'their', 'this', 'that', 'these', 'those']);
+// 有区分度的地点/交通实体词（作「换说法不换目的地」的语义锚）。刻意不含 station/office/place/way
+// 这类任何目的地都共享的通用后缀——否则 train station↔bus station 会因为都含 station 而漏判。
+const ENTITY_HINTS = new Set(['train', 'bus', 'subway', 'metro', 'taxi', 'airport', 'flight', 'city', 'town', 'village', 'post', 'museum', 'bank', 'hotel', 'restaurant', 'cafe', 'library', 'hospital', 'pharmacy', 'supermarket', 'market', 'park', 'zoo', 'beach', 'gym', 'cinema', 'theater', 'bakery', 'bookstore', 'clinic', 'north', 'south', 'east', 'west', 'main', 'central', 'grand']);
+// 判据1 用：地点类槽位（place/destination/location/landmark）的真值必须含地点词。
+// 与 ENTITY_HINTS 不同——这里要含 station/office/corner 这类通用地点后缀，真值常就是 "train station"/"the corner"。
+const PLACE_WORDS = new Set(['station', 'office', 'corner', 'museum', 'bank', 'airport', 'hotel', 'restaurant', 'cafe', 'library', 'hospital', 'pharmacy', 'supermarket', 'market', 'park', 'zoo', 'beach', 'gym', 'cinema', 'theater', 'bakery', 'bookstore', 'clinic', 'stop', 'square', 'street', 'avenue', 'road', 'bridge', 'block', 'mall', 'shop', 'store', 'side', 'building', 'here', 'there', 'town', 'city', 'village', 'downtown', 'subway', 'train', 'bus', 'post', 'crossing', 'junction', 'traffic', 'light', 'lights', 'crossroad', 'crossroads', 'roundabout']);
+// 判据2 用：目标实体词（地点 + 活动/物品）。从 alternatives 抽取，用于检测「同一 qa 两条回应是否互斥意图」。
+const GOAL_WORDS = new Set([...PLACE_WORDS, 'eat', 'food', 'lunch', 'dinner', 'drink', 'coffee', 'buy', 'purchase', 'phone', 'card', 'ticket', 'book', 'room', 'table', 'seat', 'map', 'direction', 'way']);
+function goalEntities(text) {
+  const out = new Set();
+  for (const w of normalizedTokens(text)) if (GOAL_WORDS.has(w)) out.add(w);
+  return out;
+}
+// 地点类槽位名（这些槽位的真值必须是地点，否则语义类别错配，如 place=phone card）。
+const LOCATION_SLOTS = new Set(['place', 'destination', 'location', 'landmark', 'location_reference', 'spot', 'address']);
+// 3) 填空真值：形容词/副词填回原词＝没练。这类词不能当 slotTruth（白练根因）。
+const NON_SLOT_ADJ = new Set(['kind', 'helpful', 'great', 'nice', 'good', 'bad', 'beautiful', 'wonderful', 'friendly', 'polite', 'happy', 'glad', 'pleased', 'sorry', 'welcome', 'lucky', 'well', 'very', 'really', 'so', 'too', 'quite', 'especially', 'totally', 'absolutely', 'amazing', 'lovely']);
+// 题目设计的「元概念」词：是出题术语，不是场景里说得出口的具体实参，同样不能当真值。
+const ABSTRACT_SLOT = new Set(['interruption', 'action', 'request', 'suggestion', 'direction', 'intention', 'purpose', 'response', 'answer', 'question', 'reason', 'result', 'situation', 'condition', 'option', 'choice', 'need', 'information']);
+const MODALS = new Set(['can', 'could', 'would', 'should', 'will', 'may', 'might', 'must']);
+const PERSONAL_PRONOUNS = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'us', 'them', 'him', 'her']);
+
+function lemmatizeToken(w) {
+  let t = String(w || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!t) return '';
+  if (DETERMINERS.has(t)) return '@det'; // 冠词/物主代词归一：your right 与 the right 视为同一搭配
+  if (IRREGULAR[t]) return IRREGULAR[t];
+  if (t.length > 4 && /ies$/.test(t)) return t.slice(0, -3) + 'y';
+  if (t.length > 4 && /(sses|shes|ches|xes|zes)$/.test(t)) return t.slice(0, -2);
+  if (t.length > 3 && /s$/.test(t) && !/(ss|us|is)$/.test(t)) return t.slice(0, -1);
+  if (t.length > 4 && /ing$/.test(t)) {
+    const base = t.slice(0, -3);
+    return /([bcdfghjklmnpqrstvwxz])\1$/.test(base) ? base.slice(0, -1) : base;
+  }
+  if (t.length > 3 && /ed$/.test(t)) {
+    const base = t.slice(0, -2);
+    return /([bcdfghjklmnpqrstvwxz])\1$/.test(base) ? base.slice(0, -1) : base;
+  }
+  return t;
+}
+const normalizedTokens = (s) => tokens(s).map(lemmatizeToken).filter(Boolean);
+
+// 词形还原后，word 的各 token 是否在 text 里连续出现。
+function containsWordLoose(text, word) {
+  if (containsWord(text, word)) return true; // 精确匹配快速路径
+  const want = normalizedTokens(word);
+  const have = normalizedTokens(text);
+  if (!want.length || want.length > have.length) return false;
+  for (let i = 0; i <= have.length - want.length; i++) {
+    let ok = true;
+    for (let j = 0; j < want.length; j++) {
+      if (have[i + j] !== want[j]) { ok = false; break; }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+// 词条是否属于学习者台词：词形还原后内容词至少命中一个即可。
+// 词的取舍是「程度问题」——台词说 on your right、词条写 on the right side 语义上没错，
+// 用逐字/连续匹配硬卡会误杀产能（实测成功率从 60% 掉到 20%）。内容词交集既放行合理
+// 搭配，又拦住与台词完全无关的抽象词/接收词。
+function wordInLearnerLine(line, word) {
+  const lineContent = new Set(normalizedTokens(line).filter((w) => !STOPWORDS.has(w) && w !== '@det'));
+  const wordContent = normalizedTokens(word).filter((w) => !STOPWORDS.has(w) && w !== '@det');
+  // 纯虚词词条（如 Excuse me / thank you）没有内容词，回退到词形还原后的连续匹配，
+  // 不能一律判无教学价值——礼貌用语本身就是该学的固定表达。
+  if (!wordContent.length) return containsWordLoose(line, word);
+  return wordContent.some((w) => lineContent.has(w));
+}
+
+// 2) 语义锚：从原句抽有区分度的实体词，要求 alternatives 保留至少一个。
+function entityAnchors(s) {
+  const out = new Set();
+  for (const w of tokens(s)) {
+    const base = lemmatizeToken(w);
+    if (base && base !== '@det' && ENTITY_HINTS.has(base)) out.add(base);
+  }
+  return out;
+}
+
+// 4) 词汇粒度：含「情态动词 + 人称代词」的是句子片段（Could you show me），不是词条。
+function isSentenceFragment(s) {
+  const ts = tokens(s);
+  return ts.some((w) => MODALS.has(w)) && ts.some((w) => PERSONAL_PRONOUNS.has(w));
+}
+
+// 3) 填空真值必须是场景里的可替换实参，不是形容词/副词/抽象词。
+function isSlotWorthy(v) {
+  const raw = String(v == null ? '' : v).trim();
+  if (/^\d+$/.test(raw)) return true; // 数量/编号
+  const ts = tokens(raw);
+  if (!ts.length) return false;
+  if (ts.every((w) => NON_SLOT_ADJ.has(w))) return false;
+  if (ts.every((w) => ABSTRACT_SLOT.has(w))) return false;
+  return ts.some((w) => w.length >= 2 && !STOPWORDS.has(w) && !NON_SLOT_ADJ.has(w));
+}
+
+// 3b) 填空槽位名必须是「具体语义角色」（place/time/name/count/direction...），学员填的是可替换实参，
+//     在练句型。泛化占位（thing/landmark/something/object/one）填回上下文刚出现的词＝复述，零迁移价值
+//     ——Claude 评审指出的 sub_3「{landmark}=bank」、sub_5「{thing}=map」即此类。
+const GENERIC_SLOT_NAMES = new Set(['thing', 'things', 'landmark', 'something', 'object', 'one', 'it', 'this', 'that', 'stuff', 'item', 'word', 'answer']);
+function isGenericSlotName(name) {
+  return GENERIC_SLOT_NAMES.has(String(name || '').toLowerCase().trim());
+}
+
+// 判据1：地点类槽位（place/destination/location/landmark）的真值必须是地点词，
+// 否则槽位名与真值语义类别错配，会系统误导学员（如 place=phone card，学员会往里填地名）。
+function slotNameValueMismatch(name, value) {
+  if (!LOCATION_SLOTS.has(String(name || '').toLowerCase().trim())) return false;
+  const vs = tokens(value);
+  if (!vs.length) return false;
+  return !vs.some((w) => PLACE_WORDS.has(w));
+}
+
+// user_asks 的 alternative 应是学习者「换种说法提问」，不能是对方的回答。
+// 回答句几乎总以应答/指路信号词开头；提问句以疑问词、情态动词、礼貌开场开头。
+const ANSWER_OPENERS = ['sure', 'yes', 'no', 'of course', 'certainly', 'definitely', 'go ', 'turn ', 'walk ', 'take ', 'my pleasure', 'you are welcome', "you're welcome"];
+function isAnswerStyleOpening(text) {
+  const t = norm(text);
+  return ANSWER_OPENERS.some((op) => t.startsWith(op));
+}
+
+// 4) 同 qa 词条之间不能共享 token，避免 very much / help / for your help 这种同句碎片。
+function tokenOverlap(a, b) {
+  const A = new Set(tokens(a));
+  for (const w of tokens(b)) if (A.has(w)) return true;
+  return false;
+}
 
 function setJaccard(a, b) {
   const A = a instanceof Set ? a : new Set(a || []);
@@ -204,6 +352,13 @@ async function callLLM(messages, maxTokens) {
       if (PROVIDER === 'anthropic') {
         const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
         const rest = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: m.content }));
+        // system 是跨所有调用完全一致的静态规则，打 cache_control 断点使其成为可复用前缀；
+        // 动态数据在 user message（跟在断点之后），不影响前缀命中。关闭开关时退回裸字符串。
+        // 实测（2026-12-19）：codekey 中转会轮换下游后端，缓存命中不稳定（同 system 有的请求 read=2.8k~3.4k、
+        // 有的 read=0），但确认支持并透传 cache_control；命中率高低取决于中转路由，与本前缀结构无关。
+        const systemBody = PROMPT_CACHE
+          ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }]
+          : system;
         res = await fetch(API_BASE + '/v1/messages', {
           method: 'POST',
           headers: {
@@ -211,7 +366,7 @@ async function callLLM(messages, maxTokens) {
             'x-api-key': API_TOKEN,
             'anthropic-version': '2023-06-01',
           },
-          body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: rest }),
+          body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system: systemBody, messages: rest }),
           signal: AbortSignal.timeout(300000),
         });
       } else {
@@ -232,6 +387,11 @@ async function callLLM(messages, maxTokens) {
         throw lastErr;
       }
       const data = await res.json();
+      // 缓存命中观测：Anthropic 响应 usage 带 cache_creation/cache_read token。用环境变量开启，默认静默。
+      if (PROVIDER === 'anthropic' && process.env.V5_CACHE_STATS === '1') {
+        const u = data.usage || {};
+        console.error('[cache] in=' + (u.input_tokens ?? '?') + ' create=' + (u.cache_creation_input_tokens ?? '?') + ' read=' + (u.cache_read_input_tokens ?? '?') + ' out=' + (u.output_tokens ?? '?'));
+      }
       return PROVIDER === 'anthropic'
         ? (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')
         : (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
@@ -247,7 +407,38 @@ async function callLLM(messages, maxTokens) {
 
 // ---------------------------------------------------------------- 第一段：qa_pairs
 function qaSystem() {
-  return '你是资深英语口语教学内容设计师，服务对象是 CEFR A2 的中国英语学习者。你只输出 JSON，不输出任何解释。';
+  // 全部静态规则集中在 system：跨场景/子场景/重试逐字节一致，作为 prompt cache 的稳定前缀。
+  // 任何随场景变化的值（角色 peer/customer、场景名等）都必须留在 user prompt，不能进这里。
+  return [
+    '你是资深英语口语教学内容设计师，服务对象是 CEFR A2 的中国英语学习者。你只输出 JSON，不输出任何解释。',
+    '',
+    '为一个真实口语场景中的一个环节，设计 2-5 段可直接用于教学的对话（qa_pair）。',
+    '',
+    '【角色与对话方向】',
+    '- triggerSpeakerRole 的具体取值见任务输入，按任务给定的角色值原样填写，不要自行推断。',
+    '- 学习者先开口：dialogueMode = "user_asks"，followUps 必须是对方的 3 种不同回应。',
+    '- 对方先开口：dialogueMode = "user_responds"，followUps 必须是学习者的 3 种不同应答。',
+    '- 这些对话中至少要有 1 段是「对方先开口」（user_responds），因为听力题要播放对方的话；其余按本环节真实走向安排。',
+    '',
+    '【硬性要求】',
+    '1. 对话段数由你决定：2-5 段，每段覆盖该环节一个不同的交际功能或阶段（例如 开口求助 → 听懂指路并复述 → 道谢离开）。少于 2 段说明环节太单薄，多于 5 段说明在凑数。每段必须是不同动作，不能是同一动作换措辞，也不能两条都在「开口」。',
+    '1b. user_responds 那段里，对方说的话必须顺着本环节的目标：对方在提供信息、主动帮忙或发起与环节一致的对话。不要在「学习者要问路」的环节里让对方反过来问学习者「你能告诉我去邮局怎么走吗」——那要求学习者给出他还没学会的回答。',
+    '2. 角色绝不反转：triggerText 永远是先开口那个人说的；followUps 永远是另一方说的。',
+    '3. 语言必须是 A2：triggerText 不超过 14 个英文单词；每条 followUps.text 不超过 18 个英文单词；每句最多一个从句。',
+    '4. 禁止 B1+ 结构：' + BANLIST.join('、') + '。问路不要用 point me to，改用 Where is...? / How do I get to...? / Can you tell me the way to...?',
+    '5. 每段 followUps 恰好 3 条，situation 必须是 3 种本质不同的真实结果（例如 顺利解决 / 需要排队等待 / 不能办理并给替代方案），不能只是语气或措辞差异。',
+    '6. 所有回应必须符合场景常识，禁止荒诞或不合逻辑的内容。例如在餐厅问药房，不能回答"建议拨打 911"；在便利店问商品，不能回答"我们只接受预约"。',
+    '7. 台词要像真人说话：可用 Sure / Well / Let me see / Actually 等口语词，避免书面语和模板腔。',
+    '8. triggerTextCn 与 text_cn 必须准确对应英文，不要过度意译。',
+    '9. scenarioHintCn 用一句中文说明这段对话发生的情境；usageNote 用一句中文说明这段对话的教学价值与注意事项。',
+    '10. 各段 triggerText 不能重复或近似重复。',
+    '11. JSON 字符串内部不要出现未转义的英文双引号；中文里需要引号时用「」，例如 注意「Thank you」比「Thanks」更热情。',
+    '',
+    '【输出格式】只输出这个 JSON（triggerSpeakerRole 用任务输入给定的角色值填）：',
+    '{"qaPairs":[{"dialogueMode":"user_asks","triggerSpeakerRole":"","triggerText":"","triggerTextCn":"","scenarioHintCn":"","followUps":[{"text":"","text_cn":"","situation":""},{"text":"","text_cn":"","situation":""},{"text":"","text_cn":"","situation":""}],"usageNote":""}]}',
+    '',
+    '【输出前自检】① 2-5 段且每段功能不同、mode 合理；② 至少 1 段 user_responds；③ 角色没反；④ 词数没超；⑤ 无 B1+；⑥ 每条 3 个不同真实结果；⑦ 没有荒诞回应；⑧ 中文翻译准确。',
+  ].join('\n');
 }
 
 function qaUser(scene, sub) {
@@ -255,42 +446,46 @@ function qaUser(scene, sub) {
   const peerRole = social ? 'peer' : 'customer';
   const otherRole = social ? 'peer' : 'staff';
   const lines = [];
-  lines.push('为一个真实口语场景中的一个环节，设计 2-5 段可直接用于教学的对话（qa_pair）。');
+  lines.push('【本任务的角色取值】学习者先开口（user_asks）的 triggerSpeakerRole = "' + peerRole + '"；对方先开口（user_responds）的 triggerSpeakerRole = "' + otherRole + '"。');
   lines.push('');
   lines.push('【场景】' + scene.name + '（分类：' + scene.category + '）');
   lines.push('【场景说明】' + scene.description);
   lines.push('【环节】' + sub.name);
   lines.push('【环节说明】' + sub.description);
-  lines.push('');
-  lines.push('【角色与对话方向】');
-  lines.push('- 学习者先开口：dialogueMode = "user_asks"，triggerSpeakerRole = "' + peerRole + '"，followUps 必须是对方的 3 种不同回应。');
-  lines.push('- 对方先开口：dialogueMode = "user_responds"，triggerSpeakerRole = "' + otherRole + '"，followUps 必须是学习者的 3 种不同应答。');
-  lines.push('- 这些对话中至少要有 1 段是「对方先开口」（user_responds），因为听力题要播放对方的话；其余按本环节真实走向安排。');
-  lines.push('');
-  lines.push('【硬性要求】');
-  lines.push('1. 对话段数由你决定：2-5 段，每段覆盖该环节一个不同的交际功能或阶段（例如 开口求助 → 听懂指路并复述 → 道谢离开）。少于 2 段说明环节太单薄，多于 5 段说明在凑数。每段必须是不同动作，不能是同一动作换措辞，也不能两条都在「开口」。');
-  lines.push('1b. user_responds 那段里，对方说的话必须顺着本环节的目标：对方在提供信息、主动帮忙或发起与环节一致的对话。不要在「学习者要问路」的环节里让对方反过来问学习者「你能告诉我去邮局怎么走吗」——那要求学习者给出他还没学会的回答。');
-  lines.push('2. 角色绝不反转：triggerText 永远是先开口那个人说的；followUps 永远是另一方说的。');
-  lines.push('3. 语言必须是 A2：triggerText 不超过 14 个英文单词；每条 followUps.text 不超过 18 个英文单词；每句最多一个从句。');
-  lines.push('4. 禁止 B1+ 结构：' + BANLIST.join('、') + '。问路不要用 point me to，改用 Where is...? / How do I get to...? / Can you tell me the way to...?');
-  lines.push('5. 每段 followUps 恰好 3 条，situation 必须是 3 种本质不同的真实结果（例如 顺利解决 / 需要排队等待 / 不能办理并给替代方案），不能只是语气或措辞差异。');
-  lines.push('6. 所有回应必须符合场景常识，禁止荒诞或不合逻辑的内容。例如在餐厅问药房，不能回答"建议拨打 911"；在便利店问商品，不能回答"我们只接受预约"。');
-  lines.push('7. 台词要像真人说话：可用 Sure / Well / Let me see / Actually 等口语词，避免书面语和模板腔。');
-  lines.push('8. triggerTextCn 与 text_cn 必须准确对应英文，不要过度意译。');
-  lines.push('9. scenarioHintCn 用一句中文说明这段对话发生的情境；usageNote 用一句中文说明这段对话的教学价值与注意事项。');
-  lines.push('10. 各段 triggerText 不能重复或近似重复。');
-  lines.push('11. JSON 字符串内部不要出现未转义的英文双引号；中文里需要引号时用「」，例如 注意「Thank you」比「Thanks」更热情。');
-  lines.push('');
-  lines.push('【输出格式】只输出这个 JSON：');
-  lines.push('{"qaPairs":[{"dialogueMode":"user_asks","triggerSpeakerRole":"' + peerRole + '","triggerText":"","triggerTextCn":"","scenarioHintCn":"","followUps":[{"text":"","text_cn":"","situation":""},{"text":"","text_cn":"","situation":""},{"text":"","text_cn":"","situation":""}],"usageNote":""}]}');
-  lines.push('');
-  lines.push('【输出前自检】① 2-5 段且每段功能不同、mode 合理；② 至少 1 段 user_responds；③ 角色没反；④ 词数没超；⑤ 无 B1+；⑥ 每条 3 个不同真实结果；⑦ 没有荒诞回应；⑧ 中文翻译准确。');
   return lines.join('\n');
 }
 
 // ---------------------------------------------------------------- 第二段：逐句资源（vocabulary / alternatives / user_responds followUps）
 function resourceSystem() {
-  return '你是英语口语教学内容设计师，服务对象是 CEFR A2 的中国英语学习者。只输出 JSON，不输出任何解释。';
+  // 全部静态规则集中在 system（cache 稳定前缀）：动态的场景名/qa 内容/feedback 一律留 user。
+  return [
+    '你是英语口语教学内容设计师，服务对象是 CEFR A2 的中国英语学习者。只输出 JSON，不输出任何解释。',
+    '',
+    '为每条 qa 产出三样东西：',
+    '1) vocabulary：2-3 个本条 qa 最值得掌握的词或短语。',
+    '   - user_asks：word 必须出现在该 qa 的 triggerText 里（允许时态/单复数变形，如台词 saying 可选 say、stations 可选 station）。',
+    '   - user_responds：word 必须出现在你本轮为该 qa 产出的 alternatives 文本里（同样允许词形变形）。',
+    '   - 词条必须是「一个词或固定搭配」，最多 4 个单词；禁止把半句话当词条（例如 Could you show me / for your help 不合格）。',
+    '   - 同一条 qa 的几个词之间不得共享单词：不要从同一句里拆出 very much / help / for your help 这种碎片，各选不同的词或搭配。',
+    '   - 优先名词、动词、固定搭配；不要选 the / please / I / only / actually 这类无教学价值的词或纯副词；同一条 qa 内不得重复。',
+    '   - meaning 用中文、结合语境；level 只能是 basic / natural / polite（basic=不会这个词就说不出；natural=母语者常用更自然；polite=服务或陌生人场合的礼貌表达）。',
+    '2) alternatives：1-2 条学习者可以替换主句的「完整句」，每条 {text, text_cn, level}。',
+    '   - user_asks：学习者是先开口的人，triggerText 是学习者主句；alternatives 是同一交际意图下换一种说法的完整句（例如更直接/更礼貌/换句式），仍是学习者在提问。绝不能写成对方的回答（如 Sure / It is... / Go straight 这类），那换了说话人。',
+    '   - user_responds：triggerText 是对方台词；alternatives 是学习者听到后可以回应的 1-2 条完整句。',
+    '   - 必须是完整句：首字母大写、以 . ? ! 结尾、3-18 个英文单词；不得含 {slot} 花括号占位；不得含 B1+ 结构：' + BANLIST.join('、') + '。',
+    '   - 换说法不换目的地：必须保留原句里的具体地点/实体（train station 里的 train、city museum 里的 city），只能改句式/礼貌程度/信息组织。把 train station 换成 bus station、city museum 换成 post office 属于换了场景，不合格。',
+    '   - 禁止只把原句里的地名/名词换掉：例如原句是 "Where is the train station?"，不能写成 "Where is the bus station?"。必须真正换一种说法（改变句式、礼貌程度或信息组织），不能是同一骨架换词。',
+    '   - 同一 qa 的 alternatives 之间也必须句式不同、语义不重复；text_cn 准确对应英文；level 只能 basic / natural / polite。',
+    '   - 同一 qa 的 alternatives 必须是「同一交际意图的不同说法」，不能是互斥分支：例如 trigger 问「找商店还是吃饭」，两条 alternatives 一条说找餐厅、一条说买电话卡，就是两个互斥意图，不合格。要选定一个意图，给出它的两种说法。',
+    '3) followUps（只有 user_responds 需要输出）：恰好 3 条对方听到学习者回答后的反应 {text, text_cn}。',
+    '   - 这是「对方接下来会说什么」，不是学习者的回答；3 条必须是 3 种本质不同的真实结果（例如顺利解决 / 需要等待或补充 / 不能办理并给替代方案），不能只是语气差异。',
+    '   - 每条 text 不超过 18 个英文单词，不含 B1+ 结构；text_cn 准确对应英文；不得与 alternatives 或彼此重复。',
+    '   - user_asks 不要输出 followUps：对方可能的回答保留 qa 段原结果。',
+    '',
+    '【输出格式】只输出这个 JSON（resources 覆盖任务输入列出的每个 qaIndex；user_asks 项不要带 followUps 字段）：',
+    '{"resources":[{"qaIndex":1,"vocabulary":[{"word":"","meaning":"","level":"basic"}],"alternatives":[{"text":"","text_cn":"","level":"basic"}]},{"qaIndex":2,"vocabulary":[{"word":"","meaning":"","level":"basic"}],"alternatives":[{"text":"","text_cn":"","level":"basic"}],"followUps":[{"text":"","text_cn":""},{"text":"","text_cn":""},{"text":"","text_cn":""}]}]}',
+    'JSON 字符串内部不要出现未转义的英文双引号；中文需要引号时用「」。',
+  ].join('\n');
 }
 
 function resourceUser(scene, sub, qaPairs, onlyIndexes, feedback) {
@@ -307,27 +502,6 @@ function resourceUser(scene, sub, qaPairs, onlyIndexes, feedback) {
   lines.push('下面是「' + scene.name + '」场景中「' + sub.name + '」环节的逐句资源任务。只为下列编号的 qa 产出资源：' + picks.map((n) => 'Q' + n).join('、') + '。');
   lines.push('');
   lines.push(block);
-  lines.push('');
-  lines.push('【为每条 qa 产出三样东西】');
-  lines.push('1) vocabulary：2-3 个本条 qa 最值得掌握的词或短语。');
-  lines.push('   - user_asks：word 必须逐字出现在该 qa 的 triggerText 里（大小写不限，不得改写形态）。');
-  lines.push('   - user_responds：word 必须逐字出现在你本轮为该 qa 产出的 alternatives 文本里（大小写不限，不得改写形态）。');
-  lines.push('   - 优先名词、动词、固定搭配；不要选 the / please / I 这类无教学价值的词；同一条 qa 内不得重复。');
-  lines.push('   - meaning 用中文、结合语境；level 只能是 basic / natural / polite（basic=不会这个词就说不出；natural=母语者常用更自然；polite=服务或陌生人场合的礼貌表达）。');
-  lines.push('2) alternatives：1-2 条学习者可以替换主句的「完整句」，每条 {text, text_cn, level}。');
-  lines.push('   - user_asks：学习者是先开口的人，triggerText 是学习者主句；alternatives 是同一交际意图下换一种说法的完整句（例如更直接/更礼貌/换句式），不是对 trigger 的回答。');
-  lines.push('   - user_responds：triggerText 是对方台词；alternatives 是学习者听到后可以回应的 1-2 条完整句。');
-  lines.push('   - 必须是完整句：首字母大写、以 . ? ! 结尾、3-18 个英文单词；不得含 {slot} 花括号占位；不得含 B1+ 结构：' + BANLIST.join('、') + '。');
-  lines.push('   - 禁止只把原句里的地名/名词换掉：例如原句是 "Where is the train station?"，不能写成 "Where is the bus station?"。必须真正换一种说法（改变句式、礼貌程度或信息组织），不能是同一骨架换词。');
-  lines.push('   - 同一 qa 的 alternatives 之间也必须句式不同、语义不重复；text_cn 准确对应英文；level 只能 basic / natural / polite。');
-  lines.push('3) followUps（只有 user_responds 需要输出）：恰好 3 条对方听到学习者回答后的反应 {text, text_cn}。');
-  lines.push('   - 这是「对方接下来会说什么」，不是学习者的回答；3 条必须是 3 种本质不同的真实结果（例如顺利解决 / 需要等待或补充 / 不能办理并给替代方案），不能只是语气差异。');
-  lines.push('   - 每条 text 不超过 18 个英文单词，不含 B1+ 结构；text_cn 准确对应英文；不得与 alternatives 或彼此重复。');
-  lines.push('   - user_asks 不要输出 followUps：对方可能的回答保留 qa 段原结果。');
-  lines.push('');
-  lines.push('【输出格式】只输出这个 JSON（resources 覆盖上面列出的每个 qaIndex；user_asks 项不要带 followUps 字段）：');
-  lines.push('{"resources":[{"qaIndex":1,"vocabulary":[{"word":"","meaning":"","level":"basic"}],"alternatives":[{"text":"","text_cn":"","level":"basic"}]},{"qaIndex":2,"vocabulary":[{"word":"","meaning":"","level":"basic"}],"alternatives":[{"text":"","text_cn":"","level":"basic"}],"followUps":[{"text":"","text_cn":""},{"text":"","text_cn":""},{"text":"","text_cn":""}]}]}');
-  lines.push('JSON 字符串内部不要出现未转义的英文双引号；中文需要引号时用「」。');
   if (feedback && feedback.length) {
     lines.push('');
     lines.push('【上一版未通过质检，只修正下列 qa】');
@@ -338,7 +512,39 @@ function resourceUser(scene, sub, qaPairs, onlyIndexes, feedback) {
 
 // ---------------------------------------------------------------- 第三段：练习题
 function practiceSystem() {
-  return '你是英语口语练习题目设计专家。只输出 JSON，不输出任何解释。';
+  // 全部静态规则集中在 system（cache 稳定前缀）：动态的场景/qa 内容留 user。
+  return [
+    '你是英语口语练习题目设计专家。只输出 JSON，不输出任何解释。',
+    '',
+    '为一个学习环节设计 4 道题，覆盖「听懂」和「说出」两种能力。',
+    '',
+    '【4 道题的构成】',
+    '1) 1 道 LISTENING：考「听懂对方在说什么」。选项写意图（他在问什么、要求什么），不是回应。4 个选项恰好 1 个正确，其余 3 个必须是不同的意图，不能是正确答案的同义改写。',
+    '2) 2 道 CONTROLLED_OUTPUT：考「用给定句型说出来」。scaffold.template 必须从该题 qaId 对应的某条 alternatives 原文抽出 1-2 个 {slot} 占位得到：除占位外与那条 alternative 逐字一致，slotTruth 填回后应还原成那条 alternative；禁止使用 alternatives 之外的句子或自造模板。hint 给一句中文提示。requiredSlots 必须与 template 占位完全一致。slotTruth 是场景真值（姓名、房型、时间、数量等）。acceptedResponses 给 2-3 个符合真值的不同说法，且每个说法都要包含全部真值。scaffold.slots[].candidates 必须包含 slotTruth 对应的值，且不能放入与该真值冲突的选项。',
+    '3) 1 道 FREE_OUTPUT：考「自由表达」。没有 scaffold 和 hint，只给 situation（中文情境）、intent（中文交际意图）、requiredSlots（2-3 个）、slotTruth、acceptedResponses（2-3 个，必须包含全部真值）。FREE_OUTPUT 的 qaId 不能复用听力题那一句，避免对话时间线倒退。',
+    '3b. FREE_OUTPUT 必须锚定在那个 qa 的学习者台词上：脚本会把该 qa 的 triggerText 抄成 speakerText 给学习者看，所以 situation / intent / slotTruth / acceptedResponses 必须描述同一句话，不能另起一个新情境或新地点。',
+    '',
+    '【硬性要求】',
+    '- 4 道题分布在可用的 qaId 上：每段对话最多出 2 道，尽量覆盖更多对话，但不强求用满全部对话。',
+    '- LISTENING 必须使用标注为「对方先开口」（user_responds）的 qaId，因为要播放对方说的话；该 qaId 不要再被其他题复用。',
+    '- 每个 slot 的 candidates 必须给 2-3 个符合情境的候选值，不能只给 1 个。',
+    '- template 的占位只能写成 {place} 这种小写字母或下划线的名字，不能出现空格、大写或中文，例如不能写 {destination A}。',
+    '- 槽位名必须是具体的语义角色：place / destination / time / name / count / direction / room / price 等，让学员练「用这个句型填任意实参」。禁止用 thing / landmark / something / object 这类泛化占位——填回上下文刚出现的那个词只是复述，没有练习价值。例如不要写 "turn left at the {landmark}" 填 bank，要写 "where is the {place}" 填 train station。',
+    '- scaffold.template 至少要包含 1 个占位；同一占位可在句中出现多次，但 slots 里只声明一次。',
+    '- level 只能是 basic / natural / polite，四题至少覆盖两档。',
+    '- 不要写 speakerText / speakerTextCn / audioUrl，这些由脚本从 qa_pair 抄写。',
+    '- targets 用复合编号：Q<qaIndex>A<n> 指向该 qa 的第 n 条 alternative，Q<qaIndex>V<n> 指向该 qa 的第 n 个词汇（见任务输入 Q1/Q2… 与各条 A1/V1…），1-3 个。这是脚本覆盖校验的锚点，不进最终产物。',
+    '  每道 CONTROLLED_OUTPUT 的 targets 必须至少含 1 个 A 编号且指向它 scaffold 来源的那条 alternative（例如 Q2A1），并至少含 1 个本 qa 的 V 编号；FREE_OUTPUT 至少含 1 个 A 或 V 编号。',
+    '  全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇。',
+    '- slotTruth 的值必须是场景里可替换的具体实参：地点（"train station"）、时间（"3 pm"）、数量（"5"）、人名（"Chen"）、房型等，并且要逐字出现在该题每条 acceptedResponses 里。',
+    '- 槽位名必须与真值的语义类别一致：place/destination/location/landmark 只能填地点词（train station / corner / bank），不能填物品（phone card / ticket）。{place}=phone card 这类错配会系统误导学员。',
+    '- 禁止把形容词/副词当真值：kind / helpful / nice / great 这类填回原词等于没练，不合格。如果一条 alternative 里只有形容词可挖，就换一条有具体实参的 alternative 来出题。也不要用 interruption / action / request 这类抽象标签当真值。',
+    '- JSON 字符串内部不要出现未转义的英文双引号；中文里需要引号时用「」，例如 用「turn left at the bank」确认。',
+    '- 只输出 JSON。',
+    '',
+    '【输出格式】',
+    '{"questions":[{"type":"LISTENING","qaId":"","level":"basic","targets":[],"content":{"intentOptions":[{"intentCn":"","isCorrect":true},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false}],"explanation":""}},{"type":"CONTROLLED_OUTPUT","qaId":"","level":"basic","targets":["Q1A1","Q1V1"],"content":{"situation":"","scaffold":{"template":"","slots":[{"name":"","candidates":[""]}]},"hint":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}},{"type":"FREE_OUTPUT","qaId":"","level":"natural","targets":["Q1A1"],"content":{"situation":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}}]}',
+  ].join('\n');
 }
 
 function practiceUser(scene, sub, qaPairs) {
@@ -350,37 +556,11 @@ function practiceUser(scene, sub, qaPairs) {
     return '- Q' + n + ' qaId=' + q.id + '（' + (q.dialogueMode === 'user_asks' ? '学习者先开口' : '对方先开口') + '）\n  先开口: ' + q.triggerText + '\n  学习者替代表达（alternatives，出题与 scaffold 的原料）:\n' + alts + '\n  核心词（属于本条 qa）: ' + vocab + '\n  ' + (q.dialogueMode === 'user_asks' ? '对方可能回答' : '对方听到回答后的反应') + ': ' + ups;
   }).join('\n');
   const lines = [];
-  lines.push('为一个学习环节设计 4 道题，覆盖「听懂」和「说出」两种能力。');
-  lines.push('');
   lines.push('【场景】' + scene.name);
   lines.push('【环节】' + sub.name + '：' + sub.description);
   lines.push('');
   lines.push('【本环节的 ' + qaPairs.length + ' 段对话与逐句资源】（题目必须用 qaId 关联其中之一）');
   lines.push(qa);
-  lines.push('');
-  lines.push('【4 道题的构成】');
-  lines.push('1) 1 道 LISTENING：考「听懂对方在说什么」。选项写意图（他在问什么、要求什么），不是回应。4 个选项恰好 1 个正确，其余 3 个必须是不同的意图，不能是正确答案的同义改写。');
-  lines.push('2) 2 道 CONTROLLED_OUTPUT：考「用给定句型说出来」。scaffold.template 必须从该题 qaId 对应的某条 alternatives 原文抽出 1-2 个 {slot} 占位得到：除占位外与那条 alternative 逐字一致，slotTruth 填回后应还原成那条 alternative；禁止使用 alternatives 之外的句子或自造模板。hint 给一句中文提示。requiredSlots 必须与 template 占位完全一致。slotTruth 是场景真值（姓名、房型、时间、数量等）。acceptedResponses 给 2-3 个符合真值的不同说法，且每个说法都要包含全部真值。scaffold.slots[].candidates 必须包含 slotTruth 对应的值，且不能放入与该真值冲突的选项。');
-  lines.push('3) 1 道 FREE_OUTPUT：考「自由表达」。没有 scaffold 和 hint，只给 situation（中文情境）、intent（中文交际意图）、requiredSlots（2-3 个）、slotTruth、acceptedResponses（2-3 个，必须包含全部真值）。FREE_OUTPUT 的 qaId 不能复用听力题那一句，避免对话时间线倒退。');
-  lines.push('3b. FREE_OUTPUT 必须锚定在那个 qa 的学习者台词上：脚本会把该 qa 的 triggerText 抄成 speakerText 给学习者看，所以 situation / intent / slotTruth / acceptedResponses 必须描述同一句话，不能另起一个新情境或新地点。');
-  lines.push('');
-  lines.push('【硬性要求】');
-  lines.push('- 4 道题分布在可用的 qaId 上：每段对话最多出 2 道，尽量覆盖更多对话，但不强求用满全部对话。');
-  lines.push('- LISTENING 必须使用标注为「对方先开口」（user_responds）的 qaId，因为要播放对方说的话；该 qaId 不要再被其他题复用。');
-  lines.push('- 每个 slot 的 candidates 必须给 2-3 个符合情境的候选值，不能只给 1 个。');
-  lines.push('- template 的占位只能写成 {place} 这种小写字母或下划线的名字，不能出现空格、大写或中文，例如不能写 {destination A}。');
-  lines.push('- scaffold.template 至少要包含 1 个占位；同一占位可在句中出现多次，但 slots 里只声明一次。');
-  lines.push('- level 只能是 basic / natural / polite，四题至少覆盖两档。');
-  lines.push('- 不要写 speakerText / speakerTextCn / audioUrl，这些由脚本从 qa_pair 抄写。');
-  lines.push('- targets 用复合编号：Q<qaIndex>A<n> 指向该 qa 的第 n 条 alternative，Q<qaIndex>V<n> 指向该 qa 的第 n 个词汇（见上面 Q1/Q2… 与各条 A1/V1…），1-3 个。这是脚本覆盖校验的锚点，不进最终产物。');
-  lines.push('  每道 CONTROLLED_OUTPUT 的 targets 必须至少含 1 个 A 编号且指向它 scaffold 来源的那条 alternative（例如 Q2A1），并至少含 1 个本 qa 的 V 编号；FREE_OUTPUT 至少含 1 个 A 或 V 编号。');
-  lines.push('  全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇。');
-  lines.push('- slotTruth 的值必须是简短的英文词或短语（如 "train station" / "3" / "Chen"），并且要逐字出现在该题每条 acceptedResponses 里；不要用 interruption / action / request 这类抽象标签当真值。');
-  lines.push('- JSON 字符串内部不要出现未转义的英文双引号；中文里需要引号时用「」，例如 用「turn left at the bank」确认。');
-  lines.push('- 只输出 JSON。');
-  lines.push('');
-  lines.push('【输出格式】');
-  lines.push('{"questions":[{"type":"LISTENING","qaId":"","level":"basic","targets":[],"content":{"intentOptions":[{"intentCn":"","isCorrect":true},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false}],"explanation":""}},{"type":"CONTROLLED_OUTPUT","qaId":"","level":"basic","targets":["Q1A1","Q1V1"],"content":{"situation":"","scaffold":{"template":"","slots":[{"name":"","candidates":[""]}]},"hint":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}},{"type":"FREE_OUTPUT","qaId":"","level":"natural","targets":["Q1A1"],"content":{"situation":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}}]}');
   return lines.join('\n');
 }
 
@@ -440,6 +620,8 @@ function validateResourceItem(qa, res, originalLearnerLines) {
   const alts = Array.isArray(r.alternatives) ? r.alternatives : [];
   const vocab = Array.isArray(r.vocabulary) ? r.vocabulary : [];
   if (alts.length < QA_ALT_RANGE.min || alts.length > QA_ALT_RANGE.max) errs.push('alternatives 需 ' + QA_ALT_RANGE.min + '-' + QA_ALT_RANGE.max + ' 条，实际 ' + alts.length);
+  // 语义锚：user_asks 的 alternatives 必须保留原句里的实体（换说法不换目的地）。
+  const anchors = mode === 'user_asks' ? entityAnchors(qa && qa.triggerText) : new Set();
   const altTexts = [];
   for (let j = 0; j < alts.length; j++) {
     const a = alts[j] || {};
@@ -457,11 +639,54 @@ function validateResourceItem(qa, res, originalLearnerLines) {
     for (const o of refs) {
       if (o && isDuplicatePhrasing(text, o)) { errs.push(atag + ' 与原句仅换词/同骨架，不算换一种说法：' + text + ' ≈ ' + o); break; }
     }
+    // user_asks 的 alternatives 是「学习者换种说法提问」，不能长成对方的回答。
+    // user_asks 的 followUps 就是对方可能的回答，若 alternative 与它近似＝换了说话人。
+    // （user_responds 的 alternatives 本就是学习者回应，不适用此规则——Claude 曾误判这一点。）
+    if (mode === 'user_asks' && text) {
+      if (isAnswerStyleOpening(text)) errs.push(atag + ' 是对方的回答口吻（应答/指路开头），不是学习者的另一种问法（换了说话人）：' + text);
+      const answerLines = Array.isArray(qa && qa.followUps) ? qa.followUps.map((f) => f && f.text) : [];
+      for (const ans of answerLines) {
+        if (ans && isDuplicatePhrasing(text, ans)) { errs.push(atag + ' 是对方的回答而非学习者的另一种问法（换了说话人）：' + text + ' ≈ ' + ans); break; }
+      }
+    }
+    // 换说法不换目的地：原句有实体锚时，alternative 必须保留至少一个（否则是换了场景）。
+    if (anchors.size && text) {
+      const altAnchors = entityAnchors(text);
+      let kept = false;
+      for (const e of anchors) if (altAnchors.has(e)) { kept = true; break; }
+      if (!kept) errs.push(atag + ' 换了目的地/实体，不是同一件事的另一种说法（原句实体：' + [...anchors].join('/') + '）：' + text);
+    }
     if (text) altTexts.push(text);
   }
+  // 同一 qa 的 alternatives 之间也不能换目的地：有实体锚的各条必须共享至少一个公共锚。
+  // user_asks 上面已逐条对齐 trigger 锚；user_responds 的 trigger 常无目的地，靠这条拦住
+  // 「一条说 city museum、另一条说 post office」这种换了场景的假说法。
+  const anchored = altTexts.map((t) => entityAnchors(t)).filter((s) => s.size);
+  if (anchored.length >= 2) {
+    const common = new Set(anchored[0]);
+    for (const s of anchored.slice(1)) {
+      for (const e of [...common]) if (!s.has(e)) common.delete(e);
+    }
+    if (!common.size) errs.push('alternatives 之间换了目的地/实体（同一条 qa 应是同一件事的多种说法）');
+  }
+  // 判据2：同一 qa 的 alternatives 应是「同一意图的不同说法」。若两条各自有明确目标实体（地点/活动/物品）
+  // 却毫无交集，说明是互斥意图（如一条找餐厅、一条买电话卡），学员会不知道在学什么。
+  // 用更广的 GOAL_WORDS 补上 ENTITY_HINTS 未覆盖的 eat/buy/phone card 等；上面已报「换了目的地」时不重复报。
+  const goalSets = altTexts.map(goalEntities).filter((s) => s.size);
+  if (goalSets.length >= 2 && !errs.some((e) => /换了目的地\/实体/.test(e))) {
+    const gCommon = new Set(goalSets[0]);
+    for (const s of goalSets.slice(1)) for (const g of [...gCommon]) if (!s.has(g)) gCommon.delete(g);
+    if (!gCommon.size) errs.push('alternatives 指向互斥的目标/意图（如一条找餐厅一条买东西），应是同一意图的不同说法');
+  }
   if (vocab.length < QA_VOCAB_RANGE.min || vocab.length > QA_VOCAB_RANGE.max) errs.push('vocabulary 需 ' + QA_VOCAB_RANGE.min + '-' + QA_VOCAB_RANGE.max + ' 条，实际 ' + vocab.length);
-  // 词必须逐字出现在该 qa 的学习者台词里：user_asks 看 triggerText，user_responds 看 alternatives 文本。
-  const learnerText = mode === 'user_asks' ? String((qa && qa.triggerText) || '') : altTexts.join(' ');
+  // 词必须出现在该 qa 的「学习者台词」里（词形还原后）。学习者台词 = 学习者会开口说的所有句子：
+  //   user_asks    → triggerText（学习者主句）+ alternatives（学习者替换说法）；
+  //   user_responds → alternatives（学习者回应对方的话）。
+  // 此前 user_asks 只查 triggerText，把 alternatives 里的合法词（lost / look for / near here）误杀了——
+  // alternatives 同样是学习者要说的话，没理由排除。
+  const learnerText = mode === 'user_asks'
+    ? String((qa && qa.triggerText) || '') + ' ' + altTexts.join(' ')
+    : altTexts.join(' ');
   const seen = new Set();
   for (let j = 0; j < vocab.length; j++) {
     const v = vocab[j] || {};
@@ -471,7 +696,14 @@ function validateResourceItem(qa, res, originalLearnerLines) {
     const dupKey = w.toLowerCase();
     if (seen.has(dupKey)) errs.push('vocabulary 重复词：' + w);
     seen.add(dupKey);
-    if (!containsWord(learnerText, w)) errs.push('词不在该 qa 学习者台词中逐字出现：' + w);
+    if (!wordInLearnerLine(learnerText, w)) errs.push('词不在该 qa 学习者台词中（内容词无交集）：' + w);
+    // 词汇粒度：必须是词或固定搭配，不能是句子片段，也不能彼此共享 token（同句碎片）。
+    if (wc(w) > 4) errs.push(vtag + ' 词条过长（词或固定搭配，最多 4 词）：' + w);
+    if (isSentenceFragment(w)) errs.push(vtag + ' 是句子片段而非词条（含情态动词+主语）：' + w);
+    for (let k = 0; k < j; k++) {
+      const prev = String((vocab[k] || {}).word || '').trim();
+      if (prev && tokenOverlap(prev, w)) { errs.push(vtag + ' 与 vocabulary[' + (k + 1) + '] 共享词，属同句碎片，应各选不同的词/搭配：' + w); break; }
+    }
     if (!String(v.meaning || '').trim()) errs.push('vocabulary 缺 meaning：' + w);
     if (!LEVELS.includes(v.level)) errs.push('vocabulary 非法 level：' + w);
   }
@@ -567,6 +799,15 @@ function validatePractice(obj, qaPairs, opts) {
       const truth = c.slotTruth || {};
       if (!required.length) errs.push(tag + ' requiredSlots 为空');
       if (required.some((s) => !(s in truth))) errs.push(tag + ' requiredSlots 未覆盖于 slotTruth');
+      // 真值必须是场景可替换实参，FREE_OUTPUT 也要查（此前只查了 CONTROLLED 的 scaffold slots，
+      // 导致 FREE_OUTPUT 用 apology_or_opener 这类抽象标签时，要靠 acceptedResponse 校验间接暴露）。
+      for (const s of required) {
+        if (!isSlotWorthy(truth[s])) errs.push(tag + ' slot 真值不可替换（形容词/副词/抽象词）：' + s + '=' + truth[s]);
+        // 槽位名必须是具体语义角色，泛化占位（thing/landmark）填回上下文刚出现的词＝复述，无迁移价值。
+        if (isGenericSlotName(s)) errs.push(tag + ' 槽位名泛化（' + s + '），填回上下文词＝复述；应改成具体语义角色如 place/time/name/direction');
+        // 槽位名语义类必须与真值一致：地点类槽位填了非地点词（如 place=phone card）会误导学员。
+        if (slotNameValueMismatch(s, truth[s])) errs.push(tag + ' 槽位名与真值语义类别错配：' + s + '=' + truth[s] + '（地点类槽位应填地点词）');
+      }
       const accepted = Array.isArray(c.acceptedResponses) ? c.acceptedResponses.map(String).filter(Boolean) : [];
       if (accepted.length < 2) errs.push(tag + ' acceptedResponses 至少 2 条');
       for (const a of accepted) {
@@ -598,13 +839,13 @@ function validatePractice(obj, qaPairs, opts) {
         const declared = [...new Set((sc.slots || []).map((s) => s && s.name))];
         if (names.sort().join(',') !== declared.sort().join(',')) errs.push(tag + ' scaffold 占位与 slots 不一致');
         if (names.length && required.slice().sort().join(',') !== names.slice().sort().join(',')) errs.push(tag + ' requiredSlots 与 scaffold 占位不一致');
-        if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
-        for (const s of sc.slots || []) {
-          if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));
-          const tv = truth[s && s.name];
-          if (tv !== undefined && !s.candidates.map(String).includes(String(tv))) errs.push(tag + ' 候选值未包含真值：' + (s && s.name));
-        }
-        // scaffold 必须由该 qa 的某条 alternative 抽 slot 得到：slotTruth 填回后与最接近的 alternative 比重合度。
+      if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
+      for (const s of sc.slots || []) {
+        if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));
+        const tv = truth[s && s.name];
+        if (tv !== undefined && !s.candidates.map(String).includes(String(tv))) errs.push(tag + ' 候选值未包含真值：' + (s && s.name));
+      }
+      // scaffold 必须由该 qa 的某条 alternative 抽 slot 得到：slotTruth 填回后与最接近的 alternative 比重合度。
         let bestIdx = -1, best = -1;
         (qa.alternatives || []).forEach((a, ai) => {
           const ov = scaffoldOverlap(sc.template, truth, a.text);
@@ -874,7 +1115,8 @@ async function main() {
 
   if (dryRun) {
     const { scene, sub } = tasks[0];
-    console.log('\n===== qa_pairs prompt =====\n' + qaUser(scene, sub).slice(0, 1200) + '\n...(截断)');
+    console.log('\n===== qa_pairs prompt (system, 缓存前缀) =====\n' + qaSystem().slice(0, 1200) + '\n...(截断)');
+    console.log('\n===== qa_pairs prompt (user, 动态数据) =====\n' + qaUser(scene, sub));
     return;
   }
 
@@ -997,4 +1239,19 @@ module.exports = {
   setJaccard,
   scaffoldOverlap,
   parseTargetCode,
+  lemmatizeToken,
+  containsWordLoose,
+  entityAnchors,
+  isSentenceFragment,
+  isSlotWorthy,
+  tokenOverlap,
+  isGenericSlotName,
+  slotNameValueMismatch,
+  goalEntities,
+  qaSystem,
+  qaUser,
+  resourceSystem,
+  resourceUser,
+  practiceSystem,
+  practiceUser,
 };

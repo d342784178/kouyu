@@ -1,6 +1,6 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.11
+> 版本: v2.13
 > 最后更新: 2026-12-19
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -714,8 +714,9 @@ export interface QAAlternative {
 
 约束与兼容口径：
 
-- **alternatives 不允许是原句挖槽换地名**：例如把 `Where is the train station?` 改成 `Where is the bus station?` 只是同骨架换词，不算换一种说法。生成脚本用全 token LCS / 较长句长 ≥ 0.80 或（去停用词后的）内容词 Jaccard ≥ 0.85 判为同句并拒绝；真正改句式的完整句才放行。
-- **vocabulary 的词必须逐字出现在该 qa 的学习者台词中**：`user_asks` 看 `trigger_text`，`user_responds` 看 `alternatives` 的文本（不是 `trigger_text`）。新生成数据每条 qa 2–3 条，同 qa 内不重复。
+- **alternatives 不允许是原句挖槽换地名、也不许换目的地、更不许是互斥意图**：把 `Where is the train station?` 改成 `Where is the bus station?` 只是同骨架换词，不算换一种说法。生成脚本用全 token LCS / 较长句长 ≥ 0.80 或（去停用词后的）内容词 Jaccard ≥ 0.85 判为同句并拒绝；再抽原句里有区分度的实体词（如 `train` / `city`，刻意不含 station/office 这类通用后缀）作语义锚，要求同一 qa 的 alternatives 保留至少一个锚——「换说法不换目的地」，既拦 `train station`→`bus station`，也拦同一 qa 内一条说 `city museum`、另一条说 `post office`。此外同一 qa 的 alternatives 必须是「同一意图的不同说法」：若两条各自有明确目标实体（地点/活动/物品，如一条找餐厅 `restaurant/eat`、一条买东西 `phone card/buy`）却毫无交集，判为互斥意图并拒绝。`user_asks` 的 alternatives 还须是学习者提问，不能是对方的回答口吻（Sure/Go straight 开头）。
+- **vocabulary 的词必须属于该 qa 的「学习者台词」**：`user_asks` 看 `trigger_text` + `alternatives`（都是学习者会开口说的话），`user_responds` 看 `alternatives`（不是 `trigger_text`）。匹配用词形还原后的内容词交集（至少命中一个内容词），不规则动词/单复数/时态归一、冠词归一，`looking for` 可对上台词里的 `look for`、`on the right side` 可对上 `on your right`；纯礼貌用语（Excuse me 等）回退到词形还原后的连续匹配。新生成数据每条 qa 2–3 条、同 qa 内不重复、每条最多 4 词，禁止把半句话当词条（含情态动词+主语的 `Could you show me`），同一 qa 的词条之间不得共享单词（避免 `very much` / `help` / `for your help` 这种同句碎片）。
+- **练习题 slotTruth 必须是场景可替换实参**：地点/时间/数量/人名等，不能是形容词/副词（`kind` / `helpful` 填回原词等于没练）或出题术语（`interruption` / `action` / `request`）。槽位名必须是具体语义角色（place/time/direction/name），不能是泛化占位（`thing` / `landmark` 填回上下文词＝复述）；地点类槽位（place/destination/location/landmark）的真值必须是地点词，禁止 `place=phone card` 这类语义类别错配。此约束对 CONTROLLED_OUTPUT 与 FREE_OUTPUT 都生效。
 - **旧数据兼容**：`user_responds` 的 `alternatives` 为空时，学习卡、示范对话、复盘参考句与对话量规都回退到 `follow_ups`（取其中作为学习者应答的旧语义）；`user_asks` 没有 `alternatives` 时不编造。新数据的 `user_responds` 学习卡不展示 `follow_ups` 反应区。
 - **回填占位不是新资源**：预览库现有 53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`；旧数据的 `alternatives` 由旧 `sub_scenes.patterns` 模板填占位，`text_cn` 为空，需要重新生成才能得到真实换一种说法。
 
@@ -1423,6 +1424,8 @@ CREATE INDEX practice_attempts_sub_scene_idx
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v2.13 | 2026-12-19 | 同步 V5 生成脚本依据 Claude 三轮独立评审新增的质量校验（不改表结构）：① alternatives 加互斥意图检测（两条各有目标实体却无交集＝互斥分支，如一条找餐厅一条买电话卡）与 user_asks 回答口吻检测（不能把对方回答当学习者的另一种问法）；② 填空题槽位名禁泛化占位（thing/landmark＝复述）、地点类槽位真值必须是地点词（禁 place=phone card 语义错配）。同步 practice/resource 两段 prompt | AI |
+| v2.12 | 2026-12-19 | 同步 V5 生成脚本质量校验的 4 条根因改造（不改表结构）：① alternatives 加语义锚，同一 qa 的替代说法必须保留原句有区分度的实体词（train/city），换说法不换目的地，也拦 alternatives 彼此换目的地；② vocabulary 匹配从逐字改为词形还原后的内容词交集，user_asks 的学习者台词含 trigger + alternatives，新增不规则动词/单复数/时态/冠词归一，纯礼貌用语回退连续匹配；③ 词汇粒度划线：词条≤4 词、禁句子片段、同 qa 词条不得共享词；④ 练习题 slotTruth 限定场景可替换实参，CONTROLLED_OUTPUT 与 FREE_OUTPUT 都禁形容词/副词/出题术语真值 | AI |
 | v2.10 | 2026-12-19 | 语言资源主真源从 `sub_scenes` 下沉到 `qa_pairs`（迁移 0007 / 0008，journal idx 7/8）：① `qa_pairs` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`）两列，均为 `jsonb NOT NULL DEFAULT '[]'`；写明没有 `answer` 字段，以及 `user_asks` / `user_responds` 下 `trigger`、`alternatives`、`followUps` 的语义、禁止原句挖槽换地名与旧数据回退口径；② 重写 `sub_scenes` 节：删除 `vocabulary` / `patterns` 两列、`SubSceneVocabulary` / `SubScenePattern*` 旧结构与示例，改为迁移与回填说明（`.temp/backfill-qa-resources.cjs` 不入库；现状 53 条 qa 中 52 条有词汇、53 条有替代，旧替代为 patterns 占位、`text_cn` 为空）；③ 表结构概览、数据量（sub_scenes 16 / qa_pairs 53 / practice_questions 64）、ER 图与关系要点同步；④ 更新 `follow_ups` 字段说明与两份完整示例为逐句资源新语义 | AI |
 | v2.9 | 2026-12-18 | 同步场景列表移除顶部分类 tab：`dictionaries.sort_order` 仍决定页面分类分区的展示顺序，描述从「分类 tab」改为「分区」 | AI |
 | v2.8 | 2026-12-17 | 迁移 `0006_dictionaries` 去除对库内数据的依赖：删除前置/后置 DO 断言，只按显式 VALUES 表改写命中的旧中文值，未命中的值原样保留；数据一致性改由 `scripts/check-dictionary-consistency.mjs` 独立校验，迁移可在任意数据状态上执行 | AI |

@@ -171,3 +171,290 @@ describe('同句判据工具', () => {
     expect(M.skeletonRatio('Where is the bus station, please?', 'Where is the train station, please?')).toBeGreaterThanOrEqual(0.8)
   })
 })
+
+describe('词形还原匹配（治「词不在台词」误杀）', () => {
+  it('lemmatizeToken 处理不规则动词、单复数、时态、冠词归一', () => {
+    expect(M.lemmatizeToken('stations')).toBe('station')
+    expect(M.lemmatizeToken('caught')).toBe('catch')
+    expect(M.lemmatizeToken('looking')).toBe('look')
+    expect(M.lemmatizeToken('your')).toBe('@det')
+    expect(M.lemmatizeToken('the')).toBe('@det')
+  })
+
+  it('containsWordLoose 匹配变形词与冠词差异，但仍拒绝语义无关的词', () => {
+    expect(M.containsWordLoose('I am looking for the museum', 'look for')).toBe(true)
+    expect(M.containsWordLoose('turning left at the bank', 'turn left')).toBe(true)
+    expect(M.containsWordLoose('it is on the right', 'on your right')).toBe(true)
+    expect(M.containsWordLoose('I caught the bus', 'catch')).toBe(true)
+    expect(M.containsWordLoose('I am looking for the museum', 'train station')).toBe(false)
+  })
+
+  it('词形还原放宽后，validateResourceItem 接受台词里是变形的词条', () => {
+    const ok = clone(resOf(qas[0]))
+    ok.vocabulary = [
+      { word: 'stop', meaning: '停下', level: 'basic' },
+      { word: 'train station', meaning: '火车站', level: 'basic' },
+    ]
+    // qas[0] trigger 里是 "sorry to stop you. Where is the train station" —— stop/station 原形即可
+    expect(M.validateResourceItem(qas[0], ok, []).join('|')).not.toMatch(/不在该 qa 学习者台词/)
+  })
+
+  it('内容词交集放行语义相关但措辞不同的词条，仍拦完全无关的词', () => {
+    const ok = clone(resOf(qas[1]))
+    // qas[1] 的 alternatives 里有 the city museum；词条写 museum 命中内容词即可
+    ok.vocabulary = [
+      { word: 'museum', meaning: '博物馆', level: 'basic' },
+      { word: 'looking for', meaning: '寻找', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qas[1], ok, []).join('|')).not.toMatch(/不在该 qa 学习者台词/)
+    const bad = clone(resOf(qas[1]))
+    bad.vocabulary = [
+      { word: 'museum', meaning: '博物馆', level: 'basic' },
+      { word: 'interruption', meaning: '打断', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qas[1], bad, []).join('|')).toMatch(/不在该 qa 学习者台词/)
+  })
+})
+
+describe('语义锚（治「换说法变换场景」）', () => {
+  it('entityAnchors 只抽有区分度的实体词，不含通用后缀 station', () => {
+    const anchors = M.entityAnchors('Where is the train station, please?')
+    expect(anchors.has('train')).toBe(true)
+    expect(anchors.has('station')).toBe(false)
+    expect(M.entityAnchors('city museum').has('city')).toBe(true)
+  })
+
+  it('user_asks 的 alternative 换目的地被拦，换句式保留实体则放行', () => {
+    const swapped = clone(resOf(qas[0]))
+    swapped.alternatives = [{ text: 'Could you tell me how to get to the bus station?', text_cn: '您能告诉我怎么去公交站吗？', level: 'basic' }]
+    expect(M.validateResourceItem(qas[0], swapped, []).join('|')).toMatch(/换了目的地/)
+    const kept = clone(resOf(qas[0]))
+    kept.alternatives = [{ text: 'Could you tell me the way to the train station?', text_cn: '您能告诉我去火车站的路吗？', level: 'basic' }]
+    expect(M.validateResourceItem(qas[0], kept, []).join('|')).not.toMatch(/换了目的地/)
+  })
+
+  it('user_asks 的词可来自 trigger 或 alternatives（学习者会说的所有话）', () => {
+    const ok = clone(resOf(qas[0]))
+    // lost / looking for 只出现在新加的 alternative 里，不在原 trigger 里
+    ok.alternatives = [{ text: 'Actually, I am a bit lost and looking for the train station.', text_cn: '我有点迷路，在找火车站', level: 'basic' }]
+    ok.vocabulary = [
+      { word: 'lost', meaning: '迷路的', level: 'basic' },
+      { word: 'looking for', meaning: '寻找', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qas[0], ok, []).join('|')).not.toMatch(/不在该 qa 学习者台词/)
+  })
+
+  it('user_responds 的 alternatives 之间换目的地被拦', () => {
+    const swapped = clone(resOf(qas[1]))
+    swapped.alternatives = [
+      { text: 'Yes, please. I am looking for the city museum.', text_cn: '是的，我在找城市博物馆。', level: 'basic' },
+      { text: 'Could you show me how to get to the post office?', text_cn: '你能告诉我怎么去邮局吗？', level: 'natural' },
+    ]
+    expect(M.validateResourceItem(qas[1], swapped, []).join('|')).toMatch(/alternatives 之间换了目的地/)
+  })
+})
+
+describe('填空真值可替换（治「挖形容词填回原词」）', () => {
+  it('isSlotWorthy 拒绝形容词/抽象词，放行地点/数量/人名/时间', () => {
+    expect(M.isSlotWorthy('kind')).toBe(false)
+    expect(M.isSlotWorthy('helpful')).toBe(false)
+    expect(M.isSlotWorthy('very')).toBe(false)
+    expect(M.isSlotWorthy('interruption')).toBe(false)
+    expect(M.isSlotWorthy('action')).toBe(false)
+    expect(M.isSlotWorthy('request')).toBe(false)
+    expect(M.isSlotWorthy('train station')).toBe(true)
+    expect(M.isSlotWorthy('3')).toBe(true)
+    expect(M.isSlotWorthy('Chen')).toBe(true)
+    expect(M.isSlotWorthy('3 pm')).toBe(true)
+  })
+
+  it('validatePractice 拦截形容词真值的 scaffold', () => {
+    const qs = withTargets()
+    qs[1].content.scaffold.template = 'You are very {kind}.'
+    qs[1].content.slotTruth = { kind: 'kind' }
+    qs[1].content.requiredSlots = ['kind']
+    qs[1].content.scaffold.slots = [{ name: 'kind', candidates: ['kind', 'nice'] }]
+    qs[1].content.acceptedResponses = ['You are very kind.', 'You are very nice.']
+    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/slot 真值不可替换/)
+  })
+})
+
+describe('词汇粒度（治「半句话当词条/同句拆碎片」）', () => {
+  it('isSentenceFragment 拦句子片段，tokenOverlap 抓同句碎片', () => {
+    expect(M.isSentenceFragment('Could you show me')).toBe(true)
+    expect(M.isSentenceFragment('train station')).toBe(false)
+    expect(M.tokenOverlap('help', 'for your help')).toBe(true)
+    expect(M.tokenOverlap('Excuse me', 'train station')).toBe(false)
+  })
+
+  it('validateResourceItem 拦句子片段与共享词的碎片', () => {
+    const frag = clone(resOf(qas[0]))
+    frag.vocabulary = [
+      { word: 'Could you show me', meaning: '你能给我看', level: 'basic' },
+      { word: 'train station', meaning: '火车站', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qas[0], frag, []).join('|')).toMatch(/句子片段/)
+    const overlap = clone(resOf(qas[0]))
+    overlap.vocabulary = [
+      { word: 'station', meaning: '车站', level: 'basic' },
+      { word: 'train station', meaning: '火车站', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qas[0], overlap, []).join('|')).toMatch(/共享词/)
+  })
+})
+
+describe('prompt cache：静态 system 前缀稳定', () => {
+  const sceneA = { id: 'travel_055', name: '机场问路', category: 'travel', description: '在机场问路' }
+  const sceneB = { id: 'social_076', name: '社交闲聊', category: '社交', description: '和朋友聊天' }
+  const subA = { id: 'sub_1', name: '礼貌打断', description: '搭话' }
+  const subB = { id: 'sub_2', name: '道谢离开', description: '告别' }
+
+  it('三段 system 跨场景/环节完全一致（缓存命中的必要条件）', () => {
+    expect(M.qaSystem()).toBe(M.qaSystem())
+    expect(M.resourceSystem()).toBe(M.resourceSystem())
+    expect(M.practiceSystem()).toBe(M.practiceSystem())
+    // system 取值不接受任何场景/环节参数，天然与场景无关
+    expect(M.qaSystem.length).toBe(0)
+    expect(M.resourceSystem.length).toBe(0)
+    expect(M.practiceSystem.length).toBe(0)
+  })
+
+  it('角色值随场景变化，但只出现在 user prompt，不污染 system', () => {
+    const qaSys = M.qaSystem()
+    expect(qaSys).not.toMatch(/customer/)
+    expect(qaSys).not.toMatch(/peer/)
+    // 非社交场景 user 里是 customer/staff，社交场景是 peer
+    expect(M.qaUser(sceneA, subA)).toMatch(/customer/)
+    expect(M.qaUser(sceneA, subA)).toMatch(/staff/)
+    expect(M.qaUser(sceneB, subB)).toMatch(/peer/)
+  })
+
+  it('动态场景数据只出现在 user prompt', () => {
+    expect(M.qaUser(sceneA, subA)).toMatch(/机场问路/)
+    expect(M.qaUser(sceneA, subA)).toMatch(/礼貌打断/)
+    expect(M.qaSystem()).not.toMatch(/机场问路/)
+    expect(M.resourceUser(sceneA, subA, qas)).toMatch(/机场问路/)
+    expect(M.resourceSystem()).not.toMatch(/机场问路/)
+    expect(M.practiceUser(sceneA, subA, qas)).toMatch(/机场问路/)
+    expect(M.practiceSystem()).not.toMatch(/机场问路/)
+  })
+
+  it('feedback 只追加在 user prompt（重试不改 system 前缀）', () => {
+    const withoutFb = M.resourceUser(sceneA, subA, qas)
+    const withFb = M.resourceUser(sceneA, subA, qas, null, ['Q1 词汇不在台词'])
+    expect(withFb).toContain(withoutFb)
+    expect(withFb).toMatch(/上一版未通过质检/)
+    expect(M.resourceSystem()).not.toMatch(/上一版未通过质检/)
+  })
+
+  it('搬迁后关键规则未丢失（system 含各段核心约束与输出格式）', () => {
+    expect(M.qaSystem()).toMatch(/至少要有 1 段/)
+    expect(M.qaSystem()).toMatch(/输出格式/)
+    expect(M.resourceSystem()).toMatch(/换说法不换目的地/)
+    expect(M.resourceSystem()).toMatch(/输出格式/)
+    expect(M.practiceSystem()).toMatch(/slotTruth/)
+    expect(M.practiceSystem()).toMatch(/输出格式/)
+  })
+
+  it('输出格式 JSON 模板合法（无笔误）', () => {
+    for (const sys of [M.qaSystem(), M.resourceSystem(), M.practiceSystem()]) {
+      const tmpl = sys.split('\n').find((l: string) => l.trim().startsWith('{"'))
+      expect(tmpl).toBeTruthy()
+      expect(() => JSON.parse(tmpl.trim())).not.toThrow()
+    }
+  })
+})
+
+describe('填空槽位名具体化（Claude 评审：治「挖 landmark/thing 复述上下文」）', () => {
+  it('isGenericSlotName 拦泛化占位，放行具体语义角色', () => {
+    expect(M.isGenericSlotName('thing')).toBe(true)
+    expect(M.isGenericSlotName('landmark')).toBe(true)
+    expect(M.isGenericSlotName('something')).toBe(true)
+    expect(M.isGenericSlotName('object')).toBe(true)
+    expect(M.isGenericSlotName('place')).toBe(false)
+    expect(M.isGenericSlotName('destination')).toBe(false)
+    expect(M.isGenericSlotName('time_amount')).toBe(false)
+    expect(M.isGenericSlotName('direction')).toBe(false)
+  })
+
+  it('validatePractice 拦泛化槽位名（Claude 指出的 bank/map 两道）', () => {
+    const qs = withTargets()
+    const c = qs[1].content
+    c.scaffold.template = 'Sorry, did you say turn left at the {landmark}?'
+    c.scaffold.slots = [{ name: 'landmark', candidates: ['bank', 'post office'] }]
+    c.slotTruth = { landmark: 'bank' }
+    c.requiredSlots = ['landmark']
+    c.acceptedResponses = ['Sorry, did you say turn left at the bank?', 'Did you say turn left at the post office?']
+    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/槽位名泛化/)
+  })
+})
+
+describe('user_asks alternatives 不换说话人（Claude 评审：治「问法写成对方回答」）', () => {
+  it('user_asks 的 alternative 与对方回答近似被拦', () => {
+    const qa = qas[0] // user_asks, followUps 里有 "Sure! Go straight..."
+    const res = clone(resOf(qa))
+    // 保留 train 实体（避开语义锚）但明显是对方的回答口吻
+    res.alternatives = [{ text: 'Sure! The train station is about five minutes away.', text_cn: '当然，火车站大约五分钟就到', level: 'basic' }]
+    expect(M.validateResourceItem(qa, res, []).join('|')).toMatch(/换了说话人/)
+  })
+
+  it('user_responds 的 alternatives 本就是学员回应，不受此规则误伤', () => {
+    const qa = qas[1] // user_responds：trigger 是对方问，alternatives 是学员答
+    const res = clone(resOf(qa))
+    // 这两条都是学员回应，不应因「像回答」被拦
+    expect(M.validateResourceItem(qa, res, []).join('|')).not.toMatch(/换了说话人/)
+  })
+})
+
+describe('槽位名语义对齐（Claude 二评：治「place=phone card」错配）', () => {
+  it('slotNameValueMismatch 拦地点槽位填非地点词，放行地点词', () => {
+    expect(M.slotNameValueMismatch('place', 'phone card')).toBe(true)
+    expect(M.slotNameValueMismatch('destination', 'movie ticket')).toBe(true)
+    expect(M.slotNameValueMismatch('place', 'train station')).toBe(false)
+    expect(M.slotNameValueMismatch('landmark', 'the traffic lights')).toBe(false)
+    expect(M.slotNameValueMismatch('place', 'corner')).toBe(false)
+    // 非地点槽位不检查
+    expect(M.slotNameValueMismatch('direction', 'left')).toBe(false)
+    expect(M.slotNameValueMismatch('time_amount', 'a minute')).toBe(false)
+  })
+
+  it('validatePractice 拦地点槽位错配真值', () => {
+    const qs = withTargets()
+    const c = qs[1].content
+    c.scaffold.template = "Yes, I'm looking for a shop. Where can I buy a {place} near here?"
+    c.scaffold.slots = [{ name: 'place', candidates: ['phone card', 'train station'] }]
+    c.slotTruth = { place: 'phone card' }
+    c.requiredSlots = ['place']
+    c.acceptedResponses = ["Where can I buy a phone card near here?", "Where can I buy a phone card here?"]
+    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/语义类别错配/)
+  })
+})
+
+describe('alternatives 意图一致性（Claude 二评：治「互斥意图分裂」）', () => {
+  it('goalEntities 抽取目标实体', () => {
+    const a = M.goalEntities("I'm looking for a place to eat. Where is the restaurant?")
+    expect(a.has('restaurant')).toBe(true)
+    expect(a.has('eat')).toBe(true)
+    expect(M.goalEntities('Where can I buy a phone card?').has('phone')).toBe(true)
+  })
+
+  it('user_responds 两条 alternatives 互斥意图被拦', () => {
+    const qa = qas[1] // user_responds
+    const res = clone(resOf(qa))
+    res.alternatives = [
+      { text: "I'm looking for a place to eat. Where is the nearest restaurant?", text_cn: '我找吃饭的地方', level: 'basic' },
+      { text: "Yes, I'm looking for a shop. Where can I buy a phone card near here?", text_cn: '我找商店买电话卡', level: 'basic' },
+    ]
+    expect(M.validateResourceItem(qa, res, []).join('|')).toMatch(/互斥的目标\/意图/)
+  })
+
+  it('同一意图的两种说法不误伤（共享目标实体）', () => {
+    const qa = qas[0]
+    const res = clone(resOf(qa))
+    res.alternatives = [
+      { text: 'Where is the train station?', text_cn: '火车站在哪', level: 'basic' },
+      { text: 'How can I get to the train station?', text_cn: '怎么去火车站', level: 'natural' },
+    ]
+    expect(M.validateResourceItem(qa, res, []).join('|')).not.toMatch(/互斥的目标\/意图/)
+  })
+})
