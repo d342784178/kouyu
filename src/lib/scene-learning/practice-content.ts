@@ -9,6 +9,8 @@
  * 开场白从哪来、核心表达取几个），写在 route 里既没法单测，也会被下一个路由复制一份。
  */
 
+import type { VocabularyItem } from '@/lib/db/schema'
+
 export interface PracticeContentQaInput {
   dialogueMode: string
   triggerText: string
@@ -17,7 +19,6 @@ export interface PracticeContentQaInput {
 
 export interface PracticeContentSubSceneInput {
   name: string
-  vocabulary?: Array<{ word: string }> | null
 }
 
 export interface PracticeContentRole {
@@ -48,14 +49,15 @@ const MAX_KEY_WORDS = 8
  * - roles：AI 扮演出现最多的那个对方角色，学习者扮演下一个角色。
  *   取众数而不是"取第一个"是因为少数跨角色的 qa 不该改写人设。
  * - topic / description：场景自身的名与描述。
- * - analysis：环节列表 + 核心表达，全部来自库里已有内容。
+ * - analysis：环节列表 + 核心表达（qa_pairs.vocabulary 汇总），全部来自库里已有内容。
  * - suggested_opening：优先取第一个「学习者主动提问」的 qa，
  *   这类题的学习者台词本身就是一句可用的开场；没有就留空，不编。
  */
 export function buildPracticeContent(
   scene: PracticeContentSceneInput,
   subScenes: PracticeContentSubSceneInput[],
-  qaPairs: PracticeContentQaInput[]
+  qaPairs: PracticeContentQaInput[],
+  vocabulary: VocabularyItem[] = []
 ): PracticeContent {
   const roleCount = new Map<string, number>()
   for (const q of qaPairs) {
@@ -68,8 +70,9 @@ export function buildPracticeContent(
   const aiRole = sortedRoles[0] || '对方'
   const userRole = sortedRoles[1] || '你'
 
+  // 词汇主真源已从 sub_scenes 迁到 qa_pairs.vocabulary；调用方按出现顺序汇总去重后传入。
   const words = Array.from(
-    new Set(subScenes.flatMap((s) => (s.vocabulary ?? []).map((v) => v.word)))
+    new Map(vocabulary.filter((v) => v.word?.trim()).map((v) => [v.word.trim().toLowerCase(), v.word.trim()])).values()
   ).slice(0, MAX_KEY_WORDS)
   const subSceneNames = subScenes.map((s) => s.name)
 

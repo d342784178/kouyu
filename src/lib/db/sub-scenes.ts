@@ -71,32 +71,58 @@ async function loadQAPairsBySubSceneId(subSceneId: string) {
 }
 
 /**
- * 一个场景下全部问答对（示范对话的原料）。
+ * 一个场景下全部问答对（示范对话、练习配置、复盘共用的原料）。
  *
- * 只取派生所需字段：整表 select 会把 audioUrl/usageNote 等不用的列也拖进首屏。
- * 列清单交给 drizzle 从 schema 推导——手写 interface 再 as unknown as 的话，
- * 列改名时 tsc 不会报错，只会静默返回 undefined。
+ * 取整行：消费方从台词、角色一路用到 vocabulary / alternatives，显式列清单
+ * 每加一个消费字段就要同步一次，漏掉时 tsc 不报错、只静默返回 undefined。
+ * 行数按场景收敛（数十条），整行 select 的代价远小于字段漂移。
  */
 export const getQAPairsBySceneId = cachedCatalog(['qa-pairs-by-scene'], loadQAPairsBySceneId)
 
 async function loadQAPairsBySceneId(sceneId: string) {
   try {
-    return await db
-      .select({
-        id: qaPairs.id,
-        subSceneId: qaPairs.subSceneId,
-        dialogueMode: qaPairs.dialogueMode,
-        triggerText: qaPairs.triggerText,
-        triggerTextCn: qaPairs.triggerTextCn,
-        followUps: qaPairs.followUps,
-        order: qaPairs.order,
-      })
+    const rows = await db
+      .select({ qa: qaPairs })
       .from(qaPairs)
       .innerJoin(subScenes, eq(subScenes.id, qaPairs.subSceneId))
       .where(eq(subScenes.sceneId, sceneId))
       .orderBy(asc(subScenes.order), asc(qaPairs.order))
+    return rows.map((row) => row.qa)
   } catch (error) {
     fail(`getQAPairsBySceneId(${sceneId})`, error)
+  }
+}
+
+/** 子场景的语言资源条数（按 qa_pairs 聚合，不把整个 jsonb 拖到应用层） */
+export interface SubSceneLanguageResourceCount {
+  subSceneId: string
+  vocabularyCount: number
+  alternativeCount: number
+}
+
+/**
+ * 一个场景下各子场景的词汇/替代表达条数（大纲页与 API 共用）。
+ *
+ * 口径：qa_pairs.vocabulary 与 qa_pairs.alternatives 的 jsonb 数组长度之和，
+ * 按 sub_scene_id 分组；没有 qa 的子场景不出现在结果里，调用方按 0 补齐。
+ */
+export async function getLanguageResourceCountsBySceneId(
+  sceneId: string
+): Promise<SubSceneLanguageResourceCount[]> {
+  try {
+    const rows = await db
+      .select({
+        subSceneId: qaPairs.subSceneId,
+        vocabularyCount: sql<number>`coalesce(sum(jsonb_array_length(${qaPairs.vocabulary})), 0)::int`,
+        alternativeCount: sql<number>`coalesce(sum(jsonb_array_length(${qaPairs.alternatives})), 0)::int`,
+      })
+      .from(qaPairs)
+      .innerJoin(subScenes, eq(subScenes.id, qaPairs.subSceneId))
+      .where(eq(subScenes.sceneId, sceneId))
+      .groupBy(qaPairs.subSceneId)
+    return rows
+  } catch (error) {
+    fail(`getLanguageResourceCountsBySceneId(${sceneId})`, error)
   }
 }
 

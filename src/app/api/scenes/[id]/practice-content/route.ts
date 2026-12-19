@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
-import { getSubScenesBySceneId } from '@/lib/db/sub-scenes'
+import { getSubScenesBySceneId, getQAPairsBySceneId } from '@/lib/db/sub-scenes'
+import type { VocabularyItem } from '@/lib/db/schema'
 import { resolveDictionaryText } from '@/lib/db/dictionary'
 import { buildPracticeContent } from '@/lib/scene-learning/practice-content'
 
@@ -21,17 +22,10 @@ export async function GET(
   const { id } = params
 
   try {
-    const [sceneRows, subScenes, qaRows] = await Promise.all([
+    const [sceneRows, subScenes, qaPairs] = await Promise.all([
       neonSql`SELECT id, name, category, description, difficulty FROM scenes WHERE id = ${id}`,
       getSubScenesBySceneId(id),
-      neonSql`
-        SELECT q.dialogue_mode AS "dialogueMode", q.trigger_text AS "triggerText",
-               q.trigger_speaker_role AS "triggerSpeakerRole"
-        FROM qa_pairs q
-        JOIN sub_scenes s ON s.id = q.sub_scene_id
-        WHERE s.scene_id = ${id}
-        ORDER BY s."order", q."order"
-      `,
+      getQAPairsBySceneId(id),
     ])
 
     if (!sceneRows || sceneRows.length === 0) {
@@ -54,10 +48,20 @@ export async function GET(
       resolveDictionaryText('scene-category', scene.category, 'zh'),
       resolveDictionaryText('scene-difficulty', scene.difficulty, 'zh'),
     ])
+    // 核心表达的真源是各 qa.vocabulary：按 qa 出现顺序汇总、按词去重，最多带 8 条进分析。
+    const vocabulary: VocabularyItem[] = Array.from(
+      new Map(
+        qaPairs
+          .flatMap((qa) => (Array.isArray(qa.vocabulary) ? qa.vocabulary : []))
+          .filter((v) => v?.word?.trim())
+          .map((v) => [v.word.trim().toLowerCase(), v] as const)
+      ).values()
+    ).slice(0, 8)
     const testContent = buildPracticeContent(
       scene,
-      subScenes.map((s) => ({ name: s.name, vocabulary: s.vocabulary })),
-      qaRows as Array<{ dialogueMode: string; triggerText: string; triggerSpeakerRole: string }>
+      subScenes.map((s) => ({ name: s.name })),
+      qaPairs,
+      vocabulary
     )
 
     return NextResponse.json(

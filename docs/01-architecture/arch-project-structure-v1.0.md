@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.38  
-> 最后更新: 2026-12-18  
+> 版本: v3.40  
+> 最后更新: 2026-12-19  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -36,7 +36,7 @@ kouyu/
 │   │   │   ├── dict/             # DictionaryProvider（字典快照唯一挂载 + 加载失败告警条，零 fetch）
 │   │   │   └── scene-test/       # 开放测试视图组件库（TestAnalysis + components/open-test/）
 │   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
-│   │   │   │                     #   / [sceneId]/sub/[subSceneId]/demo|learn|train（示范对话/逐句学习/练习+AI对话）
+│   │   │   │                     #   / [sceneId]/sub/[subSceneId]/demo|learn|train（示范对话/逐句精学/练习+AI对话）
 │   │   │   │                     #   / [sceneId]/open-practice（场景级开放练习：入口/role-selection/chat）
 │   │   ├── phrase-library/       # 短语库页
 │   │   ├── phrase-detail/        # 短语详情页（?id= 查询参数，非动态段）
@@ -106,8 +106,8 @@ kouyu/
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
-| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：微信式左右气泡（无头像），播放 qa_pair 预生成音频、逐句渐进展开；回退弹窗确认 | Server + Client Component |
-| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句学习：词汇/句型/问答卡；完成后进入同子场景 `train`；`?retry=<qaIds>` 用于从复盘定向重练 | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：带头像的左右气泡（对方左侧浅灰、你右侧蓝紫渐变），整段台词进入页面即以未播淡化态可见、播放中句高亮发光，顶部 `StudyFlowBar` 流程条与分段进度；回退弹窗确认 | Server + Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（`user_asks` 原句/换一种说法/对方可能这样答/这句的词；`user_responds` 对方台词/你可以这样回/这句的词，不展示 followUps），吸底「跟读这句 / 下一句」推进，完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`；外壳传 `variant="v10"`，顶部流程条 / 句进度由页面自画 | Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；重练跳回 `learn` 并带 `retry` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
 | `/scene/[sceneId]/open-practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
@@ -131,7 +131,8 @@ kouyu/
 | CircularProgress | 圆形进度条 | `CircularProgress.tsx` |
 | UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet.tsx` |
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx |
-| SubSceneLearnShell | 子场景学习流程共用壳：数据加载/重试、三段进度（学习/练习/AI对话）、子场景页头与 `#sub-scene-header-slot` | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
+| SubSceneLearnShell | 子场景学习流程共用壳：数据加载/重试、三段进度（学习/练习/AI对话）、子场景页头与 `#sub-scene-header-slot`；`variant?: 'classic' \| 'v10'`（默认 classic），v10 只给纯色画布与高度约束、外壳进度条与页头让位给页面自画，`/learn` 传 v10、`/train` 仍走 classic | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
+| StudyFlowBar | L2 纯呈现件：`FlowSteps`（三步骤条，当前步蓝色加粗 + 浅蓝胶囊底）与 `SegmentProgress`（4px 分段进度条，已过 `#4F7CF0` / 当前柔光 / 未过 `#E4E9F2`）；示范对话页与逐句精学页共用 | scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
@@ -207,9 +208,9 @@ kouyu/
 | chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent`；v1.33 起 store 是 `message-resource` 的薄包装 | `chat/useReplyIntent.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/scene-progress.ts | 大纲页进度派生（环节状态、继续上次目标；读 practice_attempts 投影，不存完成标记） | `scene-learning/scene-progress.ts` |
-| scene-learning/demo-dialogue.ts | scene 级示范对话与环节目标（由 `qa_pairs` 派生的只读视图：顺序串联、视角转换、脚本不编台词） | `scene-learning/demo-dialogue.ts` |
-| scene-learning/word-hint.ts | 练习题 → 本节词表的回链（按词边界/短语包含匹配，见 `findVocabularyHints`）；不做词形还原 | `scene-learning/word-hint.ts` |
-| scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属） | `scene-learning/dialogue.ts` |
+| scene-learning/demo-dialogue.ts | scene 级示范对话与环节目标（由 `qa_pairs` 派生的只读视图：顺序串联、视角转换、脚本不编台词；`user_responds` 的学习者第二句取 `alternatives[0]`，空回退 `followUps[0]`，新数据该句无预生成音频则 `audioUrl=null`） | `scene-learning/demo-dialogue.ts` |
+| scene-learning/word-hint.ts | 练习题 → 本节词表的回链（按词边界/短语包含匹配，见 `findVocabularyHints`）；不做词形还原；词表来源是 `train/page.tsx` 用 `collectVocabularyHints(qaPairs)` 从各 `qa.vocabulary` 汇总去重后的结果 | `scene-learning/word-hint.ts` |
+| scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属）；`buildRubric` 的 `user_responds` 参考表达取 `alternatives[].text`（空回退 `followUps[].text`），`aiResponseHints` 两种模式都取 `followUps[].text`（`user_asks`=对方回答、`user_responds`=对方听到回答后的反应） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
 | scene-learning/outcome.ts | 学习结果模型（必说环节状态为原始事实，反馈与分数解耦） | `scene-learning/outcome.ts` |
 | scene-learning/utterance.ts | 表达归一化 / 发音参考对齐 / JSON 提取 | `scene-learning/utterance.ts` |
@@ -316,6 +317,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `package.json` | 依赖管理、脚本定义（字典相关：`db:migrate:file`、`check:dictionary`） |
 | `scripts/apply-migration.mjs` | 通用手写迁移执行器：`pnpm db:migrate:file drizzle/0006_dictionaries.sql`；读进程环境或 `.env.local`，按 `--> statement-breakpoint` 逐条执行，失败退出 1（neon-http 无事务，失败不自动回滚） |
 | `scripts/check-dictionary-consistency.mjs` | 字典一致性校验（`pnpm check:dictionary`）：scenes/topics 的 category 与 scenes.difficulty 必须命中 `dictionaries` 且中文非空；无 `DATABASE_URL` 时 SKIP |
+| `drizzle/0007_qa_language_resources.sql` / `drizzle/0008_drop_subscene_language_resources.sql` | 语言资源迁移（手写 SQL，journal `idx: 7` / `idx: 8`，无 `.down.sql`）：0007 给 `qa_pairs` 加 `vocabulary` / `alternatives`（`jsonb NOT NULL DEFAULT '[]'::jsonb`）；旧数据由不入库的 `.temp/backfill-qa-resources.cjs` 在两步之间回填（仅预览库、幂等）；0008 用 `DROP COLUMN IF EXISTS` 删 `sub_scenes.vocabulary` / `patterns` |
 | `tsconfig.json` | TypeScript 配置 |
 | `tailwind.config.ts` | Tailwind CSS 配置 |
 | `next.config.js` | Next.js 配置 |
@@ -337,6 +339,9 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/llm.ts` | GLM-4 API 调用封装 |
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
 | `src/hooks/useAudioPlayback.ts` | 音频播放逻辑层（全局互斥 + 阶段 + 失败重试） |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model.ts` | 逐句精学纯数据层（无 React/DOM）：`buildLearningCard` / `buildLearningCards`（按 order 排序、按 `failedQaIds` 过滤）、`collectVocabularyHints`（从各 `qa.vocabulary` 汇总按 word 去重，供 `train/page.tsx` 词提示）、`advanceSentence`（末句再点进入完成态并停在末句）、`buildCompletionView`（完成态 N 个勾与下一步文案）；只 `import type` 引 `@/lib/db/schema` 的 `LanguageLevel` / `VocabularyItem`，不把 drizzle 带进客户端包。配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx` | L2 纯呈现件（无状态、不发请求）：`FlowSteps({ current, className? })` 三步骤条「示范对话 → 逐句精学 → 练习」，当前步蓝色加粗 + 浅蓝胶囊底（`bg-[#E9EEFF]`、`aria-current="step"`）；`SegmentProgress({ states, label, valueNow, valueMax, className? })` 4px 分段条，已过 `#4F7CF0`、当前柔光、未过 `#E4E9F2`，`role="progressbar"` 的无障碍文案由页面按真实游标传入。示范对话与逐句精学共用，避免两页各写一套样式漂移 |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SpeakingPracticeEmpty.tsx` | v10 新增可选 `onResult?: (result: PronunciationAssessmentResult) => void`，评测结果上抛外层换结果卡；阈值 `PASS_THRESHOLD = 60`、1500ms 后 `onCompleted` 节奏不变；录音面板出现时通过 `rootRef` 找父级滚动区调 `scrollTop`，避免被吸底栏裁掉 |
 | `src/lib/scene-learning/practice-guidance.ts` | 练习题的学习者可读文案：槽位中文名 `slotLabel`、按真值过滤候选词 `legalCandidates`、角色卡 `roleFacts`、判定理由去内部词 `humanizeJudgeText` |
 | `src/lib/chat/undo-turn.ts` | 撤销 L0 纯函数（唯一切分原语 splitAtTurn + findTurnAt + buildTurnIndex + countUserTurns，末轮 = turnIndex 取满；预览、可撤销性、提交原子性 swapMessagesWithRollback、TurnRunOutcome） |
 | `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建，唯一截断原语 truncateCoverageTo） |
@@ -381,13 +386,26 @@ prepare/
 │   │   ├── import-sub-scenes.ts        # 导入子场景
 │   │   ├── import-practice-questions.js # 导入练习题（pnpm import:practice）
 │   │   ├── regenerate-all-v9.ts        # 全量重生成（v9 数据口径）
-│   │   ├── regenerate-sub-scene-content-v5.cjs # V5 学习材料全量重生成（qa_pairs/词汇/句型/练习题），忽略旧语料
 │   │   ├── generate-practice-questions.js # 生成练习题（2026-12-12 恢复）
 │   │   ├── generate_qa_audio.py        # 生成问答音频
 │   │   ├── upload_audio_to_cos.py      # 上传音频到腾讯云 COS
 │   │   ├── generate-sub-scenes.js      # 历史归档（v9 之前的子场景生成）
 │   │   ├── generate_scenes_110.js      # 历史归档（110 场景生成）
 │   │   └── scene-manager.ts            # 历史归档（reset/verify 等子命令）
+│   └── README.md
+│
+├── scene-v4/                     # V5 内容模型离线链路（旧 scene/ 只读输入）
+│   ├── data/
+│   │   ├── sub-scenes/           # {sceneId}.json：子场景 + qaPairs（内联 vocabulary/alternatives）
+│   │   ├── practice-questions/   # {sceneId}.json：扁平 questions[]（新契约 + 历史 daily 旧产物）
+│   │   ├── language-resources/   # 历史：子场景级 vocabulary/patterns，不参与新导入
+│   │   └── regenerate-progress.json  # 运行态，不入库
+│   ├── scripts/
+│   │   ├── regenerate-sub-scene-content-v5.cjs # V5 三段式重生成（qa → 逐句资源 → 练习题）
+│   │   ├── import-scene-content.js   # 新契约单事务先删后插
+│   │   ├── validate-practice-questions.js      # 历史脚本（旧契约）
+│   │   ├── generate-language-resources.js      # 历史脚本（旧契约）
+│   │   └── generate-practice-questions.js      # 历史脚本（旧契约）
 │   └── README.md
 │
 ├── qa_audio/                     # 问答音频流水线
@@ -467,39 +485,38 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 ### 场景数据 V5（prepare/scene-v4/）
 
-V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔离：旧目录只读提供 `scenes_final.json` 与 `sub-scenes/*.json`，新脚本与新产物全部在 `prepare/scene-v4/` 内，互不覆盖。**运行时只读数据库**；`data/` 是离线产物，未导入前不生效。目录说明见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
+V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔离：旧目录只读提供 `scenes_final.json` 与 `sub-scenes/*.json`（新链路仅取子场景名称/描述），新脚本与新产物全部在 `prepare/scene-v4/` 内。**运行时只读数据库**；`data/` 是离线产物，未导入前不生效。目录与规则详见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
 
-| 资源类型 | 数量 / 路径 | 说明 |
-|----------|-------------|------|
-| 子场景（V5，按需） | 3 个场景 | `data/sub-scenes/{sceneId}.json`；同目录已有线上在用的 daily_001/daily_002，按 sceneId 区分；需要时重跑 `regenerate-sub-scene-content-v5.cjs` |
-| 练习题（V5，按需） | 3 个场景 | `data/practice-questions/{sceneId}.json`，与 sub-scenes 配套；同目录已有线上在用的 daily_001/daily_002，按 sceneId 区分 |
-| 语言资源 | 2 个场景 | `data/language-resources/{sceneId}.json`（vocabulary / patterns，线上在用） |
-| 练习题（生成链） | 2 个场景 | `data/practice-questions/{sceneId}.json`（daily_001 / daily_002，线上在用） |
-| 运行态 | — | `data/*-failures.json`、`data/regenerate-progress.json`，生成时产生、不入库 |
+2026-12-19 起内容模型变更：`sub_scenes.vocabulary` / `patterns` 已废弃并删除；`vocabulary`（`VocabularyItem[]`：`{word,meaning,level}`）与 `alternatives`（`QAAlternative[]`：`{text,text_cn,level}`）下沉到每条 `qa_pairs`；`user_responds` 的 `follow_ups` 新语义是对方听到回答后的反应。
+
+| 资源类型 | 路径 | 说明 |
+|----------|------|------|
+| 子场景（V5，按需） | `data/sub-scenes/{sceneId}.json` | `regenerate-sub-scene-content-v5.cjs` 产物：`{ subScenes: [{ id, sceneId, name, description, order, estimatedMinutes, qaPairs }] }`，qaPairs 内联 `vocabulary` / `alternatives` / `followUps` |
+| 练习题（V5，按需） | `data/practice-questions/{sceneId}.json` | `{ questions: [{ id, subSceneId, type, qaId, order, level, content }] }`；新产物 `scaffold` 从某条 `alternative` 抽槽，生成阶段 `targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>` 并在物化时剥离 |
+| 历史语言资源 | `data/language-resources/{sceneId}.json` | 旧子场景级 `vocabulary` / `patterns`（daily_001 / daily_002），仅保留为历史文件，不参与新导入 |
+| 运行态 | `data/*-failures.json`、`data/regenerate-progress.json`、`.temp/v5-failures/` | 生成时产生、不入库 |
 
 **核心脚本说明**:
 
 | 脚本 | 功能 | 使用场景 |
 |------|------|----------|
-| `generate-language-resources.js` | 从旧 `sub-scenes/*.json` 生成 vocabulary / patterns，写 `data/language-resources/` | 出题前先备原料 |
-| `generate-practice-questions.js` | 按语言资源 + 旧子场景生成 scene 级 V5 练习题，写 `data/practice-questions/` | V5 出题（与旧目录的 762 行同名脚本并存，互不影响） |
-| `validate-practice-questions.js` | 校验语言资源与练习题的 9 条结构事实，不通过不写库 | 导入前 |
-| `import-scene-content.js` | 幂等导入 `data/practice-questions/` 到 sub_scenes / practice_questions | 导入 |
-| `regenerate-sub-scene-content-v5.cjs` | 从 scene + sub_scene 全量重出 qa_pairs / 词汇 / 句型 / 练习题；qa 2-5 段自适应、词汇 3-6、句型 3-5、followUps=3 与题目 1+2+1 为教学骨架；段间用「逐字锚定 + V#/P# 短编号 targets 覆盖矩阵」衔接，锚点校验后剥掉保持 DB 结构；三段式校验 + 失败重试 | V5 学习语料重制 |
+| `regenerate-sub-scene-content-v5.cjs` | 三段式重制：qa → 逐句资源（每条 qa 生成 `vocabulary` 2–3 条、`alternatives` 1–2 条完整句；`user_responds` 另生成 3 条对方反应替换旧 `followUps`；alternatives 与原句按全 token LCS / 较长句长 ≥ 0.80 或内容词 Jaccard ≥ 0.85 判同句/换地名并拒绝）→ practice（`scaffold` 从 alternative 抽槽，`targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`，物化时剥离）。`--validate-only` 校验产物内每条 qa 资源；逐句资源失败按 qaIndex 定位重试；新增单测 `tests/unit/scene-learning/regenerate-content-v5.test.ts` | V5 学习语料重制 |
+| `import-scene-content.js` | 单事务按 scene 先删后插（`practice_questions` → `qa_pairs` → `sub_scenes` → 依次插回），写 `qa_pairs.vocabulary` / `alternatives` / `follow_ups`；不再写 `sub_scenes.vocabulary` / `patterns`，不再读取 `language-resources/`；缺逐句资源的旧产物直接报错。支持 `--scene` / `--dry-run`（dry-run 不连库、仍校验资源是否存在） | 导入 |
+| `validate-practice-questions.js` | 历史脚本（旧契约：校验旧 `data/practice-questions/` + 子场景级语言资源的 9 条结构事实）；不覆盖逐句资源 | 追溯旧产物 |
+| `generate-language-resources.js` / `generate-practice-questions.js` | 历史脚本（旧契约：从旧 `sub-scenes/*.json` 生成子场景级 `vocabulary` / `patterns` 与旧练习题） | 追溯旧产物 |
 
 **快速使用**:
 ```bash
-# 1) 生成语言资源与练习题（只处理 daily_001）
-node prepare/scene-v4/scripts/generate-language-resources.js --scene daily_001
-node prepare/scene-v4/scripts/generate-practice-questions.js --scene daily_001
+# 1) V5 子场景重制（--dry-run 看提示词 / --validate-only 校验已有产物）
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --limit 5
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --validate-only
 
-# 2) 导入前结构校验
-node prepare/scene-v4/scripts/validate-practice-questions.js --scene daily_001
-
-# 3) 幂等导入（先 --dry-run 看差异）
-node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001 --dry-run
-node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
+# 2) 幂等导入（先 --dry-run；单事务先删后插）
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055 --dry-run
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
 ```
+
+> 数据现状：旧契约产物（`data/language-resources/daily_*.json`、旧格式 `data/practice-questions/daily_*.json`）保留为历史文件，不再被新导入脚本消费；`data/sub-scenes/` 下的新契约产物才可被导入（缺少逐句资源会直接报错）。`validate-practice-questions.js` 与 `--validate-only` 是两条不同口径：前者只认旧语言资源契约，后者校验逐句资源 + 题目结构。
 
 ### 音频存储说明
 
@@ -552,6 +569,8 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v3.40 | 2026-12-19 | v10 视觉实现的文件索引与呈现差异：① 关键文件索引 / 组件表新增 `learn/components/StudyFlowBar.tsx`（`FlowSteps` 三步骤条 + `SegmentProgress` 4px 分段进度条，示范对话与逐句精学共用），两页路由说明同步；② `SubSceneLearnShell` 新增 `variant?: 'classic' \| 'v10'`（默认 classic）：`/learn` 传 v10（纯色画布、外壳进度条与页头让位给页面自画），`/train` 仍走 classic 旧壳；③ `SpeakingPracticeEmpty` 新增可选 `onResult` 上抛评测结果换结果卡、录音面板 `scrollTop` 自动滚入父级滚动区；④ `DialogueClient` 整段台词进入页面即全量可见（未播 `opacity-[0.86]`、已播 `opacity-[0.68]`、播放中发光 + 「播放中」动态条），idle 底栏主按钮「开始播放这段对话」替代旧中央播放圆钮。无新增目录，不新增文档 | AI |
+| v3.39 | 2026-12-19 | 语言资源下沉到 `qa_pairs` 与学习页逐句精学：① 新增 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model.ts`（逐句精学纯数据层：`buildLearningCard` / `buildLearningCards` / `collectVocabularyHints` / `advanceSentence` / `buildCompletionView`，type-only 引 schema 类型）及单测 `learning-stage-model.test.ts`；`LearningStage` 改为每句一卡、吸底跟读→下一句→完成态去练习，`SpeakingPracticeEmpty` 增加 `startLabel` / `startSignal` / `hideStartButton` 并修复二次失败无声；`train/page.tsx` 词提示改从 `qaPairs` 汇总；② 迁移 `0007_qa_language_resources.sql` / `0008_drop_subscene_language_resources.sql`（journal idx 7/8，回填脚本 `.temp/backfill-qa-resources.cjs` 不入库，现状 53 条 qa 中 52 条有词汇、53 条有替代），`db/sub-scenes.ts` 新增 `getLanguageResourceCountsBySceneId` 聚合计数；③ V5 脚本：`regenerate-sub-scene-content-v5.cjs` 删除子场景级语言资源段、新增 qa 之后的「逐句资源」段（每 qa 2–3 词 + 1–2 条完整句替代，`user_responds` 另生成 3 条对方反应；同句 LCS≥0.80 / 内容词 Jaccard≥0.85 拦截；scaffold 从 alternative 抽槽，targets 改 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>` 物化剥离；`--validate-only` 校验每条 qa 资源），`import-scene-content.js` 改单事务删后插并写新字段，新增单测 `regenerate-content-v5.test.ts`；④ `demo-dialogue.ts`（`user_responds` 学习者句取 `alternatives[0]`，空回退 `followUps[0]`，替代句无预生成音频为 `null`）、`dialogue.ts` 的 `buildRubric`（参考表达取 `alternatives`、`aiResponseHints` 取 `followUps`）同步；旧 V9 目录 `prepare/scene/scripts/` 中误列的 `regenerate-sub-scene-content-v5.cjs` 条目已移回 `prepare/scene-v4/` | AI |
 | v3.38 | 2026-12-18 | 子场景页面路由完整收敛：`dialogue/[subSceneId]` → `sub/[subSceneId]/demo`，`learn/[subSceneId]` → `sub/[subSceneId]/learn`，`learn/[subSceneId]/practice` → `sub/[subSceneId]/train`；场景级开放练习 `practice/*` → `open-practice/*`；`/scene/[sceneId]` 与全部旧路径由 `next.config.js` 308 重定向，query 原样透传 | AI |
 | v3.37 | 2026-12-18 | 学习流程拆分路由：`/scene/[sceneId]/learn/[subSceneId]` 改为独立逐句学习页（支持 `?retry=` 定向重练）；新增 `/scene/[sceneId]/learn/[subSceneId]/practice` 承载练习题与 AI 对话两阶段，复盘并入 AI 对话结果态；新增 `SubSceneLearnShell` 统一数据加载、三段进度与子场景页头 | AI |
 | v3.36 | 2026-12-18 | `/scene` 移除顶部分类筛选栏：页面始终展示全部主题，分类只作为分区标题与顺序来源；删除前端分类筛选状态与请求参数，保留按字典 `sort_order` 的分区能力 | AI |

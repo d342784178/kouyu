@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
-import { getSubScenesBySceneId, getPracticeProgressBySceneId } from '@/lib/db/sub-scenes'
+import {
+  getSubScenesBySceneId,
+  getPracticeProgressBySceneId,
+  getLanguageResourceCountsBySceneId,
+} from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 
 // 禁用 Next.js 数据缓存
@@ -22,10 +26,11 @@ export async function GET(
     const user = await getCurrentUser()
 
     // 并行获取场景信息和子场景列表
-    const [sceneResult, subScenes, progressRows] = await Promise.all([
+    const [sceneResult, subScenes, progressRows, resourceRows] = await Promise.all([
       neonSql`SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${id}`,
       getSubScenesBySceneId(id),
       getPracticeProgressBySceneId(id, user.id),
+      getLanguageResourceCountsBySceneId(id),
     ])
 
     // 场景不存在时返回 404
@@ -36,10 +41,11 @@ export async function GET(
     const scene = sceneResult[0]
 
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
+    const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))
     const withProgress = subScenes.map((s) => ({
       ...s,
-      vocabularyCount: s.vocabulary?.length ?? 0,
-      patternCount: s.patterns?.length ?? 0,
+      vocabularyCount: resourceMap.get(s.id)?.vocabularyCount ?? 0,
+      alternativeCount: resourceMap.get(s.id)?.alternativeCount ?? 0,
       practice: progressMap.has(s.id)
         ? {
             total: progressMap.get(s.id)!.total,

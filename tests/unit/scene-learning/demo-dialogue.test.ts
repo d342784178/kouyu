@@ -13,7 +13,8 @@ const qas = [
     dialogueMode: 'user_responds',
     triggerText: 'May I see your passport, please?',
     triggerTextCn: '可以看一下您的护照吗？',
-    followUps: [{ text: 'Sure, here it is.', text_cn: '当然，给您。' }],
+    followUps: [{ text: 'Thank you.', text_cn: '谢谢。' }],
+    alternatives: [{ text: 'Certainly, here it is.', text_cn: '当然，给您。', level: 'natural' }],
     order: 1,
   },
   {
@@ -37,11 +38,17 @@ const qas = [
 ]
 
 describe('buildSceneDemoDialogue', () => {
-  it('按子场景 order 串联，user_responds 是对方先说', () => {
+  it('按子场景 order 串联，user_responds 是对方先说；旧数据无 alternatives 回退 followUps', () => {
     const groups = buildSceneDemoDialogue(subs, qas as never)
     expect(groups.map((g) => g.subSceneName)).toEqual(['确认预订', '出示证件'])
     expect(groups[0].lines[0]).toMatchObject({ speaker: 'partner', en: 'Do you have a reservation?' })
     expect(groups[0].lines[1]).toMatchObject({ speaker: 'learner', en: 'Yes, under Lee.' })
+  })
+
+  it('user_responds 有 alternatives 时学习者说 alternatives[0]，而不是 followUps[0]', () => {
+    const groups = buildSceneDemoDialogue(subs, qas as never)
+    expect(groups[1].lines[1]).toMatchObject({ speaker: 'learner', en: 'Certainly, here it is.', cn: '当然，给您。' })
+    expect(groups[1].lines.map((l) => l.en)).not.toContain('Thank you.')
   })
 
   it('user_asks 是学习者先说、对方回应', () => {
@@ -51,9 +58,9 @@ describe('buildSceneDemoDialogue', () => {
     expect(askLines[1]).toMatchObject({ speaker: 'partner', en: 'From seven to ten.' })
   })
 
-  it('没有 followUps 时不编造学习者台词', () => {
+  it('没有 followUps 且没有 alternatives 时不编造学习者台词', () => {
     const groups = buildSceneDemoDialogue(subs, [
-      { id: 'x', subSceneId: 's1', dialogueMode: 'user_responds', triggerText: 'Hi', triggerTextCn: '嗨', followUps: [], order: 1 },
+      { id: 'x', subSceneId: 's1', dialogueMode: 'user_responds', triggerText: 'Hi', triggerTextCn: '嗨', followUps: [], alternatives: [], order: 1 },
     ] as never)
     expect(groups[0].lines).toHaveLength(1)
   })

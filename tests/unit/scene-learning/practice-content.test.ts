@@ -27,11 +27,20 @@ describe('buildPracticeContent', () => {
     expect(buildPracticeContent(scene, [{ name: '点餐' }], [qa[0]]).suggested_opening).toBe('')
   })
 
-  it('核心表达按去重后的顺序取，最多 8 个', () => {
-    const words = ['a', 'b', 'a', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((w) => ({ word: w }))
-    const c = buildPracticeContent(scene, [{ name: '点餐', vocabulary: words }], qa)
-    expect(c.analysis).toContain('a / b / c')
+  it('核心表达来自 qa_pairs.vocabulary 汇总参数，按去重后的顺序取，最多 8 个', () => {
+    const words = ['a', 'b', 'a', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((w) => ({
+      word: w,
+      meaning: w,
+      level: 'basic' as const,
+    }))
+    const c = buildPracticeContent(scene, [{ name: '点餐' }], qa, words)
+    expect(c.analysis).toContain('a / b / c / d / e / f / g / h')
     expect(c.analysis).not.toContain(' / i')
+  })
+
+  it('不传词汇时不编造核心表达', () => {
+    const c = buildPracticeContent(scene, [{ name: '点餐' }], qa)
+    expect(c.analysis).not.toContain('核心表达')
   })
 
   it('场景名与环节列表进入 topic 与 scenario_context', () => {

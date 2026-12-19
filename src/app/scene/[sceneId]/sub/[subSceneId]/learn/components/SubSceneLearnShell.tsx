@@ -100,7 +100,7 @@ export function useSubSceneDetail(subSceneId: string) {
 }
 
 export default function SubSceneLearnShell({
-  data, isLoading, error, onRetry, currentStage, children,
+  data, isLoading, error, onRetry, currentStage, children, variant = 'classic',
 }: {
   data: SubSceneDetailResponse | null
   isLoading: boolean
@@ -108,22 +108,30 @@ export default function SubSceneLearnShell({
   onRetry: () => void
   currentStage: LearnFlowStage
   children: ReactNode
+  /**
+   * classic：练习 / AI 对话阶段的旧三段外壳，保持原样；
+   * v10：逐句精学页面自己画顶部流程条与句进度，外壳只提供纯色画布与高度约束。
+   */
+  variant?: 'classic' | 'v10'
 }) {
+  const v10 = variant === 'v10'
   return (
     // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
     // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
-    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] flex flex-col">
+    <div className={`h-[calc(100dvh-var(--bottom-reserve))] flex flex-col ${v10 ? 'bg-[#F2F4F8]' : 'bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8]'}`}>
       <div className="max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
-        <StageProgressBar currentStage={currentStage} />
+        {!v10 && <StageProgressBar currentStage={currentStage} />}
         {isLoading && <LoadingSkeleton />}
         {!isLoading && error && <ErrorView message={error} onRetry={onRetry} />}
         {!isLoading && !error && data && (
           <>
-            <SubSceneHeader
-              name={data.subScene.name}
-              currentIndex={data.currentIndex}
-              totalSubScenes={data.totalSubScenes}
-            />
+            {!v10 && (
+              <SubSceneHeader
+                name={data.subScene.name}
+                currentIndex={data.currentIndex}
+                totalSubScenes={data.totalSubScenes}
+              />
+            )}
             <div className="flex-1 min-h-0 flex flex-col">
               {children}
             </div>

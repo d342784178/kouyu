@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.63
+> 版本: v1.65
 > 最后更新: 2026-12-19
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1150,7 +1150,7 @@ export function useAudioProgress(): { currentTime: number; duration: number; pro
 - **`onDone` 与 `onError` 分开**：前者推进队列，后者驱动「错误态 + 重试」；混成一个回调，失败会被当下一次正常结束。
 - **单测守卫**：`MockAudio` 没有 `addEventListener`，新增监听必须判 `typeof audio.addEventListener === 'function'`。
 
-**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（对方说 / 播放回应 / 词汇与句型朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
+**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（逐句精学卡内：目标句 / 对方说、对方可能这样答 / 你可以这样回、换一种说法、这句的词的朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
 
 **反例**
 - 不要在页面里 `if (!audioUrl) return null` 把按钮藏掉：数据坏掉时用户连重试的机会都没有。
@@ -1232,7 +1232,7 @@ humanizeJudgeText('与 slotTruth 中的信息一致')  // '与场景信息一致
 
 反例（本轮改掉）：把 `正确目的：xxx` 整串拼在 helper 里返回，界面只能原样塞进 `<p>`，于是同一句话既是标签又是内容，换版式就得回来改 helper。
 
-#### 四屏统一视觉语言（角色选择 / 对话练习 / 逐句跟读 / 复盘）
+#### 四屏统一视觉语言（角色选择 / 对话练习 / 逐句精学 / 复盘）
 
 四屏与结果页共用一套「先给结论、再给动作」的语言。新增练习类页面时照这套写，不要各调各的：
 
@@ -2337,22 +2337,104 @@ export interface WordCardProps {
 
 ## 示范对话页（v1.59 新增，已接入）
 
-页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话，外观照抄自主练习的对话视图（无头像的左右气泡）。
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。v10 视觉稿改为带头像的左右气泡（对方左侧「对」、你右侧「你」），顶部流程条与分段进度由 `StudyFlowBar` 提供，与逐句精学页共用同一套样式。
 
 | 契约 | 说明 |
 |------|------|
-| 台词来源 | `buildSubSceneAudioDialogue(qaPairs)` 由 qa_pair 派生（只读视图，不落库）：按 qa.order 排序，触发句取 `qa_pairs.audio_url`、回应句取 `followUps[0].audio_url`；台词与音频一一对应，不编造路径 |
-| 说话人 | `user_responds`：对方(trigger)→我(followUp)；`user_asks`：我(trigger)→对方(followUp)；左气泡=assistant=对方、右气泡=user=我，label 显示「对方/我」 |
-| 渐进展开 | 以 `revealed` 游标驱动：打字指示(TypingBubble 三点) → 气泡出现并播这句现成音频 → onDone 后推动下一句；游标是唯一随时间变化的量，不自持消息数组 |
+| 台词来源 | `buildSubSceneAudioDialogue(qaPairs)` 由 qa_pair 派生（只读视图，不落库）：按 qa.order 排序，触发句取 `qa_pairs.audio_url`；`user_asks` 的对方回答与 `user_responds` 旧数据回退用的 `followUps[0]` 取 `followUps[0].audio_url`；`user_responds` 新数据的学习者回应取 `alternatives[0]`（没有预生成音频，`audioUrl=null`）；台词与音频一一对应，不编造路径 |
+| 说话人 | `user_responds`：对方(trigger)→我(`alternatives[0].text`，为空时回退 `followUps[0].text`)；`user_asks`：我(trigger)→对方(`followUps[0].text`)；左气泡=assistant=对方（浅灰 `#F3F5F9` + 头像「对」）、右气泡=user=我（蓝紫渐变 + 头像「你」，`flex-row-reverse` 靠右） |
+| 整段可见 + 游标高亮 | v10 起整段台词（示例 8 句）进入页面即以未播淡化态（`opacity-[0.86]`）铺在滚动区，**不再只渲染 revealed 句**；`revealed` 游标只驱动播放中句（`opacity-100` + 蓝色外发光 + 头像柔环 + 动态「播放中」条）、已播（`opacity-[0.68]`）、未播（`opacity-[0.86]`）三态与三点打字指示；游标是唯一随时间变化的量，不自持消息数组 |
 | 音频 | 后端预生成链接经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue` 全局互斥）；无音频的台词按阅读节奏停留；**不做实时 TTS 合成** |
 | 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
 | 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
-| 完成态 | 全部播完显示「听完了，去练这一节」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
+| 完成态 | 全部播完时底栏并排「重播」与「听完了，去学这 N 句」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
+| 顶部流程条 | `FlowSteps current="demo"` + `SegmentProgress`（段数 = qa 数，`label` 按 phase 给「示范回放进度：正在播放第 i 段 / 已暂停在第 i 段」）；与逐句精学页共用 `StudyFlowBar` |
+| 底栏按钮 | `idle` 为主按钮「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
 
 **反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
 
 ---
 
+## 逐句精学页（v1.64 新增，已接入）
+
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/`（`page.tsx` + `components/LearningStage.tsx` + `components/SpeakingPracticeEmpty.tsx` + `learning-stage-model.ts`）。2026-12-19 起学习页从旧的「整页词表 + 逐句跟读」两屏改为**逐句精学**：词表不再整页平铺，语言资源也不再来自 `sub_scenes.vocabulary / patterns`（两列与对应类型已删除），而是跟着每条 `qa_pairs` 的 `vocabulary` / `alternatives` 走；每句一张卡，卡片内完成「看懂这一句 → 学这句的词 / 换一种说法 → 吸底跟读这一句 → 下一句」。
+
+| 契约 | 说明 |
+|------|------|
+| 逻辑层 | `learning-stage-model.ts` 是纯数据层（无 React、无 DOM），页面与单测共用同一口径；只 `import type { LanguageLevel, VocabularyItem } from '@/lib/db/schema'`，不把 drizzle 带进客户端包 |
+| 卡片构建 | `buildLearningCards(qaPairs, failedQaIds)` 按 `order` 升序；`failedQaIds` 非空时只保留这些 qa（`?retry=` 定向重练），再逐条 `buildLearningCard(qa)` |
+| `user_asks`（你问） | 角色徽标「这一句：你问」/「先听，再跟读」。主句是 `triggerText`（可点词、带音频）；有 `alternatives` 时展示「换一种说法」（最多 3 条，空则不编造）；`followUps` 最多 3 条放「对方可能这样答」并保留各自音频；再展示「这句的 N 个词」`vocabulary`；跟读目标 = `triggerText`，示范音优先 `audioUrl`，无录音交 TTS |
+| `user_responds`（你答） | 角色徽标「这一句：你答」/「先听懂对方，再回应」。「对方说」= `triggerText`；可回应句放「你可以这样回」：取 `alternatives`（最多 3 条），**旧数据 `alternatives` 为空时回退 `followUps`**；新数据的 `followUps` 是对方听到回答后的反应，**不展示**；「这句的 N 个词」取 `vocabulary`；跟读目标 = `alternatives[0]`（回退时即 `followUps[0]`），示范音只用该条自己的 `audioUrl`，没有则 `null` 交 TTS |
+| 逐句词汇 | `parseVocabulary` 清洗 `vocabulary`：无 word 丢弃、按 word 去重、非法 level 归 `natural`；空数组时整块隐藏 |
+| 吸底跟读 | 底部 `sticky bottom-0`：左「← 上一句」（首句禁用），右侧主按钮在「跟读这句」与「下一句 →」间切换——当前句未完成且 `card.practice.text` 非空时是「跟读这句」（点击自增 `startSignal` 并停止当前播放，不把跟读按钮画进卡片），否则是「下一句 →」；未完成时另留「跳过」文字按钮（跳过不进已完成集合，进度条如实显示）；切句或重练先 `playback.stop()` |
+| 完成态 | `advanceSentence(index, total)` 在最后一句再点下一句时返回 `{ index: total-1, finished: true }`；`buildCompletionView(total)` 给出 `count`、全 `true` 的 `dots`、标题「N 句都学完了」与副标题「接下来用 3 道题巩固这些说法」；完成卡「去练习 →」走 `onProceed` 进同子场景 `train`，「再跟读一遍」重置已完成集合 / 索引 / 完成态并自增 `epoch` 重挂跟读组件（`startSignal` 保持单调不回零） |
+| 进度条 | 顶部「第 i / N 句」+ 分段进度条（`role="progressbar"`，按已完成 qa 数计）；右侧「回看示范对话」链到 `sub/[subSceneId]/demo` |
+
+### 逻辑层导出（`learning-stage-model.ts`）
+
+| 导出 | 行为 |
+|------|------|
+| `buildLearningCard(qa)` | 输出 `LearningCard`：`mode`、`roleLabel` / `roleNote`、`triggerText` / `triggerTextCn` / `triggerAudioUrl`、`followUps`（最多 3）、`alternatives`（`user_responds` 为空时回退 `followUps`，最多 3）、`vocabulary`、`practice: { text, textCn, demoAudioUrl }` |
+| `buildLearningCards(qaPairs, failedQaIds = [])` | 排序 + 可选定项过滤 + 逐条构卡 |
+| `collectVocabularyHints(qaPairs)` | 练习页词提示：遍历各 qa 的 `vocabulary`，按 `word` 去重汇总。`train/page.tsx` 用它从 `data.qaPairs` 生成 `vocabularyHints` 传给 `PracticeStage`，不再读已删除的 `data.subScene.vocabulary` |
+| `advanceSentence(index, total)` | 推进游标；`total <= 0` 直接完成，最后一句再点返回完成态并停在最后一句 |
+| `buildCompletionView(total)` | 完成视图：`count`、`dots`、`title`、`subtitle` |
+| `parseVocabulary` / `parseAlternatives` / `parseFollowUps` 等 | 宽松解析旧数据与未迁移 `followUps`（snake_case / camelCase 字段兼容）；坏项跳过不抛错；`parseVocabulary` 对非法档位回退 `natural`，`parseAlternatives` 对非法 `level` 不输出档位（页面 `levelLabel` 回退「自然」）；`parseFollowUps` 无档位概念 |
+
+配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` 钉住：两种模式的跟读主目标、`user_asks` 的「对方可能这样答」最多 3 条、`user_responds` 空 `alternatives` 回退 `followUps` 且主目标为第一条、非法档位过滤与词汇去重、`collectVocabularyHints` 汇总去重、推进到完成态与完成视图文案。
+
+### `SpeakingPracticeEmpty` 的新 props 与失败修复（v1.64）
+
+| prop / 行为 | 契约 |
+|-------------|------|
+| `startLabel?: string` | 内置开始按钮文案与 `aria-label`，默认「开口练习」；逐句精学传「跟读这句」 |
+| `startSignal?: number` | 外部驱动的开始信号：**只在自增时**开始一轮跟读（`lastStartSignalRef` 记录上次值，挂载时 signal=0 不抢麦克风）；已完成 / 录音 / 识别 / 评估中则忽略 |
+| `hideStartButton?: boolean` | 隐藏卡片内置开始按钮，开始动作交给吸底主按钮；卡片内仍提示 `点下方「跟读这句」开始，说完自动评分`，避免卡底空白让用户不知去哪点 |
+| 二次失败无声修复 | 失败计数在分支外先算 `newFailCount = failCount + 1`，不在 `setState` 更新函数里做副作用；达到 `MAX_FAIL_COUNT = 2` 时先 `setState('completed')` 并展示「再听听示范吧」，再 `setTimeout(() => playDemoAudio(), 0)` 等完成态提交后播示范音，同时 `onCompleted?.()`；依赖数组补上 `failCount`。此前示范音放在更新函数里，会被同一轮渲染清理打断，表现为第二次失败后不响 |
+
+**反例**：不要在 `LearningStage` 里重新按 `subScene.vocabulary` / `patterns` 取词（列与类型已删除）；不要在页面里重写卡片装配 / 推进判定（放 `learning-stage-model.ts`，与单测共用）；不要把新数据 `user_responds` 的 `followUps` 当学习者参考句或展示成回应区；不要用倒回 0 的 state 当「开始跟读」信号。
+
+---
+
+## 学习页 v10 视觉（v1.65 新增，已接入）
+
+2026-12-19 逐句精学与示范对话按视觉稿重排。呈现层的统一入口是 L2 纯呈现件 `StudyFlowBar`；`/learn` 走新外壳 variant，示范对话页与逐句精学页共用同一份流程条 / 句进度样式；`/train` 仍走旧外壳，不受影响。数据层口径（含单测钉住的 `levelLabel('polite') = '得体'`）不改，只在呈现层把档位显示为「礼貌」。
+
+### 共享流程条 `StudyFlowBar`（`learn/components/StudyFlowBar.tsx`，L2 纯呈现）
+
+| 导出 | 契约 |
+|------|------|
+| `FlowSteps({ current, className? })` | 三步骤条「示范对话 → 逐句精学 → 练习」，`current: 'demo' \| 'learn' \| 'practice'`。当前步蓝色加粗（`font-bold text-[#3563E9]`）+ 浅蓝胶囊底（`bg-[#E9EEFF] rounded-full`）、`aria-current="step"`；已过步 `font-semibold text-[#5A6474]`、未过步 `font-medium text-[#98A3B4]`，步间 1px 连线。不持有进度状态 |
+| `SegmentProgress({ states, label, valueNow, valueMax, className? })` | 4px（`h-1`）分段进度条，`states: ('done' \| 'current' \| 'upcoming')[]`；已过 `#4F7CF0`、当前 `#4F7CF0` + 柔光阴影、未过 `#E4E9F2`。`role="progressbar"` + `aria-valuenow/max`，`label` 由页面按真实语义传（「本节逐句精学进度…」/「示范回放进度…」） |
+
+**不变量**：两个件都是纯呈现，进度由页面按真实游标算好传入；示范对话与逐句精学共用同一份字号 / 配色 / 4px 样式，避免两页各写一套而漂移。
+
+### `SubSceneLearnShell` 的 `variant`
+
+`variant?: 'classic' | 'v10'`（默认 `classic`）。`classic` 保留旧三段外壳（`StageProgressBar` + `SubSceneHeader` + 渐变画布）供练习 / AI 对话页；`v10` 只给纯色画布（`bg-[#F2F4F8]`）与视口高度约束（`h-[calc(100dvh-var(--bottom-reserve))]`），顶部流程条 / 句进度由页面自己画。`/learn` 页传 `variant="v10"`，`/train` 不传（走 `classic`），因此练习页不受影响。
+
+### `LearningStage` 的 v10 排版
+
+- 卡内顶部只留角色 pill + 「第 x / N 句」，进度不重复；顶部由 `FlowSteps current="learn"` + `SegmentProgress` 承担。
+- 你问卡（`user_asks`）：22px / 700 主句 + 紫色「你问」pill；浅灰蓝区块「对方可能这样答」（`followUps`）；两列浅底词表（`vocabulary`）；细线分隔的「换一种说法」（`alternatives`）。
+- 你答卡（`user_responds`）：19px / 600 同级两条可回应句（新数据取 `alternatives`，旧数据回退 `followUps`）；新数据的 `followUps` 不展示。
+- 完成页：薄荷绿徽章 + 4 句迷你清单（`learnedSentences`：你问取目标句、你答取第一条可回应句）+ 主次按钮横排（40% / 60%），主按钮「去练习」进 `train`、次按钮「再跟读一遍」重置。
+- 吸底栏：主按钮「跟读这句 / 下一句 →」+「← 上一句」+「跳过」。
+
+### `SpeakingPracticeEmpty` 的 `onResult`
+
+新增可选 `onResult?: (result: PronunciationAssessmentResult) => void`：评测结果只上抛给外层换结果卡（`LearningStage` 用它切「结果态」），原 props 不变。通过阈值仍为 `PASS_THRESHOLD = 60`、通过后仍 1500ms 再 `setState('completed')` 并 `onCompleted?.()`；录音中态只显示波形 /「正在听你读…」/ 结束提示，不出分、不显示细项；结果态为 48px / 800 绿色分数 + 圆环 + 点评 + 单一「下一句」按钮。录音面板出现时用 `rootRef` 向上找父级滚动区（`overflowY` 为 `auto` / `scroll`）直接调整 `scrollTop`，把练习区底部对齐可视范围，避免被吸底栏裁掉——页面不调 `scrollIntoView`（boundary 硬规则）。
+
+### `DialogueClient`（示范对话）的 v10 呈现
+
+- 顶部：眉题 / 标题 / 段句数 + `FlowSteps current="demo"` + `SegmentProgress`（段数 = qa 数）。
+- 台词：整段（示例 8 句）进入页面即以未播淡化态（`opacity-[0.86]`）铺在滚动区，**不再只渲染 revealed 句**；已播 `opacity-[0.68]`、播放中 `opacity-100` + 蓝色外发光 + 头像柔环 + 动态「播放中」条（`PlayingBadge`）。`revealed` 游标只驱动高亮 / 打字指示 / 音频推进，不自持消息数组。
+- 左右头像气泡：对方左侧「对」浅灰（`#F3F5F9`），你右侧「你」蓝紫渐变（`flex-row-reverse`）。
+- 底栏主按钮：`idle` 为「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变。
+
+**反例**：不要在页面里另写一份流程条 / 句进度样式（走 `StudyFlowBar`）；不要在呈现层改数据层 `levelLabel` 的「得体」（单测钉住），档位文案差异只在 `LearningStage` 的 `displayLevelLabel` 里处理；不要用倒回 0 的 state 当「开始跟读」信号，也不要用 `scrollIntoView` 顶替 `scrollTop` 对齐。
+
+---
 ## 枚举字典层（v1.60 新增，已接入）
 
 分类/难度等枚举的「key → 展示文案」唯一真源在数据库 `dictionaries` 表；前端只认 key，展示时统一查字典。该层不是 UI 组件，但按 L0/L1/L2/L4 分层复用，禁止在页面里另写中文映射表或模块级缓存。
@@ -2600,6 +2682,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.65 | 2026-12-19 | v10 视觉实现补齐：① 新增 L2 纯呈现件 `learn/components/StudyFlowBar.tsx`（`FlowSteps` 三步骤条：当前步蓝色加粗 + 浅蓝胶囊底；`SegmentProgress` 4px 分段条：已过 `#4F7CF0` / 当前柔光 / 未过 `#E4E9F2`），示范对话页与逐句精学页共用；② `SubSceneLearnShell` 新增 `variant?: 'classic' \| 'v10'`（默认 classic），`/learn` 传 v10、`/train` 仍走旧壳；③ `LearningStage` 按视觉稿重排你问卡（22px/700 主句 + 紫色你问 pill + 浅灰蓝「对方可能这样答」+ 两列浅底词表 + 细线分隔「换一种说法」）、你答卡（19px/600 两条同级回复 + 无 followUps 区块）、完成页（薄荷绿徽章 + 4 句迷你清单 + 40%/60% 主次按钮横排）与吸底栏，卡内只留角色 pill + 第 x/N 句；④ `SpeakingPracticeEmpty` 新增可选 `onResult`（上抛既有评测结果供外层换结果卡；阈值 60 与 1500ms 回调节奏不变，录音面板用 ref 调 `scrollTop` 自动滚入父级滚动区）；⑤ 示范对话整段 8 句进入页面即以未播淡化态可见（旧「只渲染 revealed 句」不再成立），idle 用底部「开始播放这段对话」替代中央播放圆钮；⑥ 呈现层单独把 `polite` 显示为「礼貌」（数据层 `levelLabel('polite') = '得体'` 被单测钉住，不改）。验证：pnpm verify 84 files / 809 tests 全绿、boundary 0 FAIL，Chromium 390×844 实测 /demo 与 /learn 全链路无 console error/overflow | AI |
+| v1.64 | 2026-12-19 | 学习页从「整页词表 + 逐句跟读」两屏改为逐句精学并新增逻辑层：① 新增「逐句精学页（v1.64 新增，已接入）」章节，写明每句一卡的字段与交互（`user_asks`：原句 + 对方可能这样答 + 换一种说法 + 这句的词；`user_responds`：对方说 + 你可以这样回（新 `alternatives`，旧数据回退 `followUps`）+ 这句的词，不展示 `followUps`；吸底「跟读这句 / 下一句 → / 跳过」→ 完成态「去练习 →」）；② 登记纯数据层 `learning-stage-model.ts`：`buildLearningCard` / `buildLearningCards` / `collectVocabularyHints` / `advanceSentence` / `buildCompletionView` 与宽松解析器，`train/page.tsx` 词提示改由 `collectVocabularyHints(qaPairs)` 汇总；③ 登记 `SpeakingPracticeEmpty` 新增 `startLabel` / `startSignal` / `hideStartButton` 契约，以及二次失败无声修复（副作用移出 `setState` 更新函数、完成态提交后再播示范音）；④ 同步示范对话页 `user_responds` 台词与音频口径（学习者回应取 `alternatives[0]`、空回退 `followUps[0]`，替代句无预生成音频 `audioUrl=null`）；⑤ §20 已接入清单与四屏视觉语言标题中的学习页改为逐句精学；旧两屏描述由本节取代 | AI |
 | v1.63 | 2026-12-19 | 页面交互/展示优化：逐句学习词表改两行网格（词+等级一行、释义另起一行）并把音频按钮与词块热区扩到 44px；子场景标题「中文 / English」分两行，避免 AI 对话头被右侧进度触发器截断；短语库补返回入口、去重「短语库」标题、每批 20 条 + 加载更多，`/phrase-library` 与 `/phrase-detail` 在底部导航归入复习册；话题页 0 子场景行禁用并标「建设中」，继续学习跳过空节点；`BackButton` 接入页补至 5 个 | AI |
 | v1.61 | 2026-12-18 | 学习流程改为独立逐句学习页 + 练习/AI 对话双阶段页，复盘并入 AI 对话结果态；`SubSceneHeader` 的说明由「四阶段共用」改为「学习流程共用」 | AI |
 | v1.60 | 2026-12-17 | 登记枚举字典层（已接入）：新增「枚举字典层」章节，列明 L0 `lib/dictionary/*`（含 `DictionaryValue` 契约在 `types.ts`、`translate` 回退链、`filter` 白名单解析）与数据层 `lib/db/dictionary`、L1 `useDictionary`、L2 `dictionary-context`、L4 `DictionaryProvider`（零 fetch、失败/重试中全程保留告警条、只暴露稳定错误码），以及 5 条不变量；分层速查表同步补条目 | AI |

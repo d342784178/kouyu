@@ -44,11 +44,15 @@ export async function POST(
       if (!qa) return null
 
       const followUps: FollowUp[] = Array.isArray(qa.followUps) ? (qa.followUps as FollowUp[]) : []
-      // 学生该说的话：user_asks 是 triggerText（学生主动），user_responds 是 followUps（学生回应）
+      const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
+      const alternativeTexts = alternatives.map((a) => a.text).filter((t): t is string => !!t)
+      const followUpTexts = followUps.map((r) => r.text).filter((t): t is string => !!t)
+      // 学生该说的话：user_asks 是 triggerText（学生主动）；user_responds 优先全部 alternatives，
+      // 旧数据 alternatives 为空时回退 followUps（兼容迁移前的复盘）。
       const userAsks = qa.dialogueMode === 'user_asks'
       const referenceText = userAsks
-        ? (qa.triggerText || followUps.map((r) => r.text).join(' / '))
-        : followUps.map((r) => r.text).join(' / ')
+        ? (qa.triggerText || alternativeTexts.join(' / ') || followUpTexts.join(' / '))
+        : (alternativeTexts.join(' / ') || followUpTexts.join(' / '))
       const roleHint = userAsks
         ? '学生（本场景主动方）说：' + qa.triggerText + (followUps.length ? '；对方回应如：' + followUps.map((r) => r.text).join(' / ') : '')
         : '对方说：' + qa.triggerText + '；学生（回应方）说，如：' + referenceText

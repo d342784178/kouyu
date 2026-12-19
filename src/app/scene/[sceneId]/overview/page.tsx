@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation'
 import { Metadata } from 'next'
 import SceneOverviewClient from './SceneOverviewClient'
-import { getSubScenesBySceneId, getPracticeProgressBySceneId } from '@/lib/db/sub-scenes'
+import {
+  getSubScenesBySceneId,
+  getPracticeProgressBySceneId,
+  getLanguageResourceCountsBySceneId,
+} from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 import { getSceneMetadata, getAllSceneIds } from '@/lib/db/scenes'
@@ -40,12 +44,14 @@ export async function generateMetadata({
 async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData | null> {
   try {
     const user = await getCurrentUser()
-    const [sceneResult, subScenesResult, progressRows] = await Promise.all([
+    const [sceneResult, subScenesResult, progressRows, resourceRows] = await Promise.all([
       neonSql`SELECT s.id, s.name, s.description, s.category, s.difficulty, s.topic_id, t.name AS topic_name FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${sceneId}`,
       getSubScenesBySceneId(sceneId),
       getPracticeProgressBySceneId(sceneId, user.id),
+      getLanguageResourceCountsBySceneId(sceneId),
     ])
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
+    const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))
 
     if (!sceneResult || sceneResult.length === 0) {
       return null
@@ -80,8 +86,8 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
       estimatedMinutes: s.estimatedMinutes,
       // 大纲展示学习者视角（设计 6.3）：库里是编者视角的旁白
       goal: toSubSceneGoal(s.description),
-      vocabularyCount: s.vocabulary?.length ?? 0,
-      patternCount: s.patterns?.length ?? 0,
+      vocabularyCount: resourceMap.get(s.id)?.vocabularyCount ?? 0,
+      alternativeCount: resourceMap.get(s.id)?.alternativeCount ?? 0,
       practice: progressMap.has(s.id)
         ? {
             total: progressMap.get(s.id)!.total,

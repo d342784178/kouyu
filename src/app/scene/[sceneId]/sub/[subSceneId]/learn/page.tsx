@@ -25,6 +25,7 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
       error={error}
       onRetry={retry}
       currentStage={1}
+      variant="v10"
     >
       {data && (
         <motion.div
@@ -32,13 +33,11 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.25 }}
-          className="flex-1 min-h-0 overflow-y-auto"
+          className="flex min-h-0 flex-1 flex-col"
         >
           <LearningStage
             subSceneId={subSceneId}
             qaPairs={data.qaPairs}
-            vocabulary={data.subScene.vocabulary ?? []}
-            patterns={data.subScene.patterns ?? []}
             failedQaIds={failedQaIds}
             goal={toSubSceneGoal(data.subScene.description)}
             onProceed={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}

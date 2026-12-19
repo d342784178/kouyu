@@ -24,8 +24,8 @@ export interface SubSceneItem {
   goal: string
   /** 核心表达里的词汇条数（无资源时为 0） */
   vocabularyCount: number
-  /** 核心表达里的句型条数（无资源时为 0） */
-  patternCount: number
+  /** 核心表达里的换一种说法条数（无资源时为 0） */
+  alternativeCount: number
   /** 练习进度；该子场景尚无题目时为 null */
   practice: { total: number; attempted: number; passed: number } | null
   /** 最近一次练习时间（ISO）；没练过为 null。用于决定「继续上次」 */

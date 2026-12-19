@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v2.27
-> 最后更新: 2026-12-16
+> 版本: v2.28
+> 最后更新: 2026-12-19
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -45,7 +45,7 @@
 
 ### 架构（01-architecture）
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 12 张表结构与 ER 关系图（含 topics 主题层、practice_questions / practice_attempts）、JSONB 字段格式、查询示例与索引设计
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 13 张表结构与 ER 关系图（含 topics 主题层、practice_questions / practice_attempts、qa_pairs 逐句 vocabulary / alternatives 与迁移 0007 / 0008）、JSONB 字段格式、查询示例与索引设计
 - [项目结构](./01-architecture/arch-project-structure-v1.0.md) — 目录划分、命名规范、Server/Client 组件选择指南
 - [技术栈详解](./01-architecture/arch-tech-stack-v1.0.md) — 前后端技术、存储、AI 与语音服务及选型理由
 
@@ -83,7 +83,7 @@
 
 以下文档包含 Mermaid 图表，在支持 Mermaid 的阅读器（GitHub、Typora、VS Code 插件等）中可直接渲染：
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：12 表 ER 关系图、场景分类饼图
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：13 表 ER 关系图、场景分类饼图
 - [项目概述](./00-core/core-project-overview-v1.0.md)：技术架构图、AI 对话流程图
 - [部署流程](./04-operations/ops-deployment-v1.0.md)：部署架构分层图、部署流程图
 
@@ -106,6 +106,7 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.28 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）与学习页逐句精学：`arch-database-schema` 升至 v2.10（qa_pairs 新增 `vocabulary` / `alternatives`、删除 sub_scenes 旧两列、迁移回填与新示例）、`api-endpoints` 升至 v2.20（子场景计数改 `vocabularyCount` / `alternativeCount`、qa 内联逐句资源、补 practice-content 文档、重写 review 参考句口径）、`arch-project-structure` 升至 v3.39（新增 `learning-stage-model.ts` 与单测、迁移 0007/0008、V5 生成/导入脚本与目录树更新）、`ui-shared-components` 升至 v1.64（新增「逐句精学页」章节、逻辑层与 `SpeakingPracticeEmpty` 新契约、示范对话新口径）、`ops-deployment` 升至 v1.6（补 0007/0008 迁移顺序与回填说明）；文档清单不变，仅修正文档中心里数据库表数 12 → 13 | AI |
 | v2.27 | 2026-12-16 | 大纲页学习路线简化（只显示子场景简介，点击进对话页而非展开），新增示范对话路由；沉淀到 `arch-project-structure` v3.24（路由）与 `05-components` v1.59（音频驱动对话页规格）；不新增文档，文档清单不变 | AI |
 | v2.26 | 2026-12-16 | 同步 V5 产物目录去冗余后缀（-v5 → 无后缀，同目录按 sceneId 区分）；`arch-project-structure` 升至 v3.23；不新增文档，文档清单不变 | AI |
 | v2.25 | 2026-12-16 | 同步 V5 生成脚本优化（自适应数量 + 段间确定性锚定 + A2 门槛）；`arch-project-structure` 升至 v3.22；不新增文档，文档清单不变 | AI |

@@ -99,24 +99,21 @@ export type Scene = typeof scenes.$inferSelect
 export type NewScene = typeof scenes.$inferInsert
 
 
-/** 子场景核心词汇（出题与学习的共同原料） */
-export interface SubSceneVocabulary {
+/** 表达档位：basic 敢开口 / natural 像本地人 / polite 更得体 */
+export type LanguageLevel = 'basic' | 'natural' | 'polite'
+
+/** 问答对携带的核心词汇（由该 qa 的台词与语境决定，不再挂在子场景上） */
+export interface VocabularyItem {
   word: string
   meaning: string
-  level: 'basic' | 'natural' | 'polite'
+  level: LanguageLevel
 }
 
-/** 句型模板的占位声明，{slot} 与 slots[].name 必须一一对应 */
-export interface SubScenePatternSlot {
-  name: string
-  candidates: string[]
-}
-
-/** 三档句型：basic 敢开口 / natural 像本地人 / polite 更得体 */
-export interface SubScenePattern {
-  template: string
-  slots: SubScenePatternSlot[]
-  level: 'basic' | 'natural' | 'polite'
+/** 同义/换一种说法的完整句替代，不是原句挖槽换地名 */
+export interface QAAlternative {
+  text: string
+  text_cn: string
+  level: LanguageLevel
 }
 
 // 子场景表（新增）
@@ -127,10 +124,6 @@ export const subScenes = pgTable('sub_scenes', {
   description: text('description').notNull(),
   order: integer('order').notNull(),                              // 在场景中的排序（1-based）
   estimatedMinutes: integer('estimated_minutes').default(5),      // 预计学习时长（分钟）
-  /** 本环节核心词汇 [{word, meaning, level}]，level ∈ basic|natural|polite；词必须出现在本环节 qa_pair 中 */
-  vocabulary: jsonb('vocabulary').$type<SubSceneVocabulary[]>().notNull(),
-  /** 句型模板 [{template, slots, level}]，template 含 {slot} 占位，三档各至少 1 条 */
-  patterns: jsonb('patterns').$type<SubScenePattern[]>().notNull(),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
 })
@@ -146,7 +139,11 @@ export const qaPairs = pgTable('qa_pairs', {
   triggerSpeakerRole: text('trigger_speaker_role').notNull(),     // 触发说话者角色
   scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
   scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
-  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]
+  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
+  /** 本 qa 的核心词汇 VocabularyItem[]，最多 3 条 */
+  vocabulary: jsonb('vocabulary').$type<VocabularyItem[]>().notNull().default([]),
+  /** 换一种说法的完整句 QAAlternative[]，最多 2 条；旧数据为空数组 */
+  alternatives: jsonb('alternatives').$type<QAAlternative[]>().notNull().default([]),
   usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
   order: integer('order').notNull(),                              // 在子场景中的排序（1-based）

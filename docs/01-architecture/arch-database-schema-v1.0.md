@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.9
-> 最后更新: 2026-12-18
+> 版本: v2.11
+> 最后更新: 2026-12-19
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -47,9 +47,9 @@
 | `dictionaries` | 枚举字典表（迁移 0006 新增） | 类型、枚举 key、中英文文案、排序、元数据 | 9条 |
 | `topics` | 主题表（L2 主题层，v2新增） | 主题名称、分类 key、封面、排序 | 15条 |
 | `scenes` | 场景表（L3） | 所属主题、分类 key、难度 key、时长、标签 | 39条 |
-| `sub_scenes` | 子场景表（L4，v2新增） | 子场景名称、排序、预计时长、语言资源（`vocabulary` / `patterns`） | 0条（v5 重构后待补） |
-| `qa_pairs` | 问答对表（v2新增） | 对话模式、触发文本、后续表达、音频URL | 0条（随子场景待补） |
-| `practice_questions` | 练习题表（V5新增） | 题型、所属问答对、子场景内唯一顺序、三档 `level`、题型载荷 | 待生成 |
+| `sub_scenes` | 子场景表（L4，v2新增） | 子场景名称、排序、预计时长（语言资源已迁出） | 16条 |
+| `qa_pairs` | 问答对表（v2新增） | 对话模式、触发文本、后续表达、逐句语言资源（`vocabulary` / `alternatives`）、音频URL | 53条（52条含 `vocabulary`、53条含 `alternatives`） |
+| `practice_questions` | 练习题表（V5新增） | 题型、所属问答对、子场景内唯一顺序、三档 `level`、题型载荷 | 64条 |
 | `practice_attempts` | 练习作答记录表（V5新增） | 用户、题目、子场景、原始作答、判定、提示级别、尝试序号 | 按用户/次 |
 | `phrases` | 短语表 | 英文短语、中文翻译、音频URL | 约200条 |
 | `phrase_examples` | 短语示例表 | 示例句子、用法说明 | 约400条 |
@@ -66,7 +66,7 @@
 | sub_scene | `sub_scenes` | 任务拆成哪几个环节？ | 一个服务环节（如确认预订） |
 | qa_pair | `qa_pairs` | 这个环节里对方会说什么、我怎么答？ | 一个话轮 |
 
-**能派生就不存储**：scene 级示范对话（`qa_pairs` 按 order 串联）、大纲（`sub_scenes` 排序 + 学习者视角转换）、scene 级语言资源（`sub_scenes.vocabulary` / `patterns` 去重合并）都是派生视图；`scenes.practice_content_cache` 已删除，禁止再引入第二份内容真源。
+**能派生就不存储**：scene 级示范对话（`qa_pairs` 按 order 串联）、大纲（`sub_scenes` 排序 + 学习者视角转换）、scene 级语言资源汇总（各 `qa_pairs.vocabulary` 按出现顺序去重合并，练习配置最多取 8 条）、子场景语言资源计数（`qa_pairs.vocabulary` / `alternatives` 的 jsonb 数组长度按子场景求和）都是派生视图；`scenes.practice_content_cache` 已删除，禁止再引入第二份内容真源。语言资源的唯一真源是每条 `qa_pairs` 自带的两列，`sub_scenes` 上不再保存词表或句型。
 
 **离线生成、运行时只读**：语言资源和练习题由 `prepare/scene-v4/` 离线生成、校验后导入；应用只读 `practice_questions` / `sub_scenes`，不在运行时拼题。当前线上数据状态见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
 
@@ -74,7 +74,7 @@
 
 ## 表关系图
 
-下面的 ER 图展示 13 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`：
+下面的 ER 图展示 13 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`；语言资源（`vocabulary` / `alternatives`）作为 `qa_pairs` 的 JSONB 列挂在每条问答对上：
 
 ```mermaid
 erDiagram
@@ -120,14 +120,14 @@ erDiagram
         text scene_id FK "场景ID"
         int order "排序"
         int estimated_minutes "预计时长"
-        jsonb vocabulary "核心词汇 [{word,meaning,level}]"
-        jsonb patterns "句型模板 [{template,slots,level}]"
     }
     qa_pairs {
         text id PK "问答对ID"
         text sub_scene_id FK "子场景ID"
         text dialogue_mode "对话模式"
-        jsonb follow_ups "后续表达"
+        jsonb follow_ups "后续表达（对方回答/反应；user_responds 旧数据存学习者应答）"
+        jsonb vocabulary "逐句核心词汇 [{word,meaning,level}]"
+        jsonb alternatives "换一种说法的完整句 [{text,text_cn,level}]"
     }
     practice_questions {
         text id PK "{subSceneId}_{TYPE}_{n}"
@@ -200,7 +200,8 @@ erDiagram
 - 信息架构层级：`topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）`，逐层一对多。
 - `user_scene_progress` 通过 `scene_id` 记录用户对场景的学习进度与解锁状态。
 - `phrases` 与 `phrase_examples` 是独立的一对多关系，与场景体系没有外键连接（短语通过 `scene` 文本字段做逻辑关联）。
-- `sub_scenes.vocabulary` / `sub_scenes.patterns`、`follow_ups`、`content`、`completed_sub_scene_ids` 都是 JSONB 字段，内部结构见各表章节。
+- `qa_pairs.vocabulary` / `qa_pairs.alternatives`、`follow_ups`、`content`、`completed_sub_scene_ids` 都是 JSONB 字段，内部结构见各表章节；`sub_scenes` 的原 `vocabulary` / `patterns` 两列已由迁移 0008 删除。
+- 子场景列表接口与大纲页的 `vocabularyCount` / `alternativeCount` 不是存储列，而是各自子场景下所有 `qa_pairs.vocabulary` / `alternatives` 的 jsonb 数组长度之和（SQL 聚合，无 qa 的子场景按 0 返回）。
 - `practice_questions` 挂在子场景之下，并通过必填外键 `qa_id` 指向它考的那个 `qa_pairs` 记录；`practice_attempts` 同时冗余 `sub_scene_id`，为的是按子场景聚合复盘时不必回 join 题目表。
 - `practice_attempts.user_id` 归属 `users`：一期取 `is_default = true` 的那条记录，与 `user_vocab` 同一条身份口径。
 - `users` 与 `user_vocab` 是一对多：一个词条可被多个用户收藏，同一用户同一词条只有一条（唯一约束 `user_id + vocab_id`）。
@@ -566,10 +567,6 @@ export const subScenes = pgTable('sub_scenes', {
   description: text('description').notNull(),
   order: integer('order').notNull(),
   estimatedMinutes: integer('estimated_minutes').default(5),
-  /** 本环节核心词汇 [{word, meaning, level}]，level ∈ basic|natural|polite；词必须出现在本环节 qa_pair 中 */
-  vocabulary: jsonb('vocabulary').$type<SubSceneVocabulary[]>().notNull(),
-  /** 句型模板 [{template, slots, level}]，template 含 {slot} 占位，三档各至少 1 条 */
-  patterns: jsonb('patterns').$type<SubScenePattern[]>().notNull(),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
 })
@@ -585,67 +582,21 @@ export const subScenes = pgTable('sub_scenes', {
 | `description` | text | ✅ | 子场景描述 |
 | `order` | integer | ✅ | 在场景中的排序，从1开始 |
 | `estimated_minutes` | integer | - | 预计学习时长（分钟），默认5分钟 |
-| `vocabulary` | jsonb | ✅ | 核心词汇数组，见下方格式说明。**NOT NULL**：语言资源的主真源，scene 级展示按 word 去重合并、不落库 |
-| `patterns` | jsonb | ✅ | 三档句型模板数组，见下方格式说明。**NOT NULL**：`template` 的 `{slot}` 集合必须与 `slots[].name` 一一对应 |
 | `created_at` | text | - | 创建时间 |
 | `updated_at` | text | - | 更新时间 |
 
-### vocabulary 字段格式（迁移 0004 新增）
+> **语言资源列已删除**：`sub_scenes.vocabulary`（原 `SubSceneVocabulary[]`）与 `sub_scenes.patterns`（原 `SubScenePattern[]`，槽位类型 `SubScenePatternSlot`）在迁移 `0004` 中加入，现由 [0008_drop_subscene_language_resources.sql](../../drizzle/0008_drop_subscene_language_resources.sql) 删除；对应的 `SubSceneVocabulary` / `SubScenePattern*` 类型已从 `src/lib/db/schema.ts` 移除。语言资源的唯一真源下沉到每条 `qa_pairs`（见下方 [qa_pairs 逐句语言资源](#逐句语言资源迁移-0007-新增)），子场景不再保存词表或句型模板，`GET /api/sub-scenes/[subSceneId]` 返回的 `subScene` 也不再包含这两列。
 
-```typescript
-interface SubSceneVocabulary {
-  word: string                              // 英文词，必须出现在本环节的 qa_pair 文本里
-  meaning: string                           // 中文释义
-  level: 'basic' | 'natural' | 'polite'     // 表达档位
-}
-```
+### 语言资源迁移与回填（迁移 0007 / 0008）
 
-**示例:**
+语言资源主真源从 `sub_scenes` 迁到 `qa_pairs`；**回填已内置在 0007 的 SQL 里**，按顺序执行两条迁移即可，不依赖任何不入库的手工脚本：
 
-```json
-[
-  { "word": "reservation", "meaning": "预订", "level": "basic" },
-  { "word": "under the name", "meaning": "以……的名义", "level": "natural" },
-  { "word": "I have a booking under ...", "meaning": "我以……的名字订了位", "level": "polite" }
-]
-```
+1. **`drizzle/0007_qa_language_resources.sql`（journal `idx: 7`）**：先给 `qa_pairs` 加 `vocabulary`、`alternatives` 两列，均为 `jsonb NOT NULL DEFAULT '[]'::jsonb`（带默认值保证既有行得到空数组，后续插入未显式提供时仍是 `[]` 而不是 `NULL`）；**同一迁移内随即用 SQL 回填**：词汇从所属 `sub_scenes` 旧 `vocabulary` 中按本 qa 台词文本命中优先取前 3 条；`alternatives` 对 `user_asks` 用旧 `patterns` 模板填首个槽位候选、`user_responds` 用旧 `follow_ups` 文本，排除与 `trigger_text` 相同的句子后去重取前 2 条。只填 `jsonb_array_length(...) = 0` 的 qa，已有资源不覆盖（幂等）。旧列通过 `to_jsonb(s) -> 'key'` 读取，列已被手工删除的环境读不到键，回填自动 no-op。
+2. **`drizzle/0008_drop_subscene_language_resources.sql`（journal `idx: 8`）**：`ALTER TABLE sub_scenes DROP COLUMN IF EXISTS vocabulary / patterns`，可重复执行，且兼容已手工删过列的环境。
 
-### patterns 字段格式（迁移 0004 新增）
+`.temp/backfill-qa-resources.cjs`（不入库）现在是 0007 SQL 的离线等价版，只用于质量复核：`--dry-run` / `--stats` 只读，无参数写入仅作历史补救；部署顺序不再包含它。
 
-```typescript
-interface SubScenePatternSlot {
-  name: string          // 占位名，与 template 里的 {name} 一一对应
-  candidates: string[]  // 该槽位的候选值，前端直接用候选值渲染占位符
-}
-
-interface SubScenePattern {
-  template: string                        // 含 {slot} 占位的句型
-  slots: SubScenePatternSlot[]
-  level: 'basic' | 'natural' | 'polite'
-}
-```
-
-**示例:**
-
-```json
-[
-  {
-    "template": "The reservation is under {name}.",
-    "slots": [{ "name": "name", "candidates": ["Chen", "Smith", "Li"] }],
-    "level": "basic"
-  },
-  {
-    "template": "I have a reservation under {name} for {nights} nights.",
-    "slots": [
-      { "name": "name", "candidates": ["Chen", "Smith"] },
-      { "name": "nights", "candidates": ["two", "three"] }
-    ],
-    "level": "natural"
-  }
-]
-```
-
-> 两列在迁移 0004 中先带 `DEFAULT '[]'::jsonb` 加列（沿用 250 行既有数据），随后立即 `DROP DEFAULT`——「必须有值」由应用写入保证，而不是留一个默认空数组当挡箭牌。
+**回填现状（2026-12-19）**：53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`。其中旧数据的 `alternatives` 来自旧 `sub_scenes.patterns` 模板填占位，`text_cn` 为空；它们只是兼容旧数据结构的占位，不等同于新生成脚本产出的「换一种说法」。0007 / 0008 没有配套的 `.down.sql`。
 
 ### 关联关系
 
@@ -668,8 +619,12 @@ export const qaPairs = pgTable('qa_pairs', {
   triggerSpeakerRole: text('trigger_speaker_role').notNull(),     // 触发说话者角色
   scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
   scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
-  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]
-  usageNote: text('usage_note'),
+  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
+  /** 本 qa 的核心词汇 VocabularyItem[]，最多 3 条 */
+  vocabulary: jsonb('vocabulary').$type<VocabularyItem[]>().notNull().default([]),
+  /** 换一种说法的完整句 QAAlternative[]，最多 2 条；旧数据为空数组 */
+  alternatives: jsonb('alternatives').$type<QAAlternative[]>().notNull().default([]),
+  usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
   order: integer('order').notNull(),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
@@ -684,17 +639,21 @@ export const qaPairs = pgTable('qa_pairs', {
 | `id` | text | ✅ | 主键，格式：`{sub_scene_id}_qa_{n}`，如 `daily_001_sub_1_qa_1` |
 | `sub_scene_id` | text | ✅ | 关联的子场景ID，外键 |
 | `dialogue_mode` | text | ✅ | 对话模式：`user_responds`（用户回应）或 `user_asks`（用户提问） |
-| `trigger_text` | text | ✅ | 触发文本（英文），根据模式不同含义不同 |
+| `trigger_text` | text | ✅ | 触发文本（英文），根据模式不同含义不同（见下方逐句语言资源） |
 | `trigger_text_cn` | text | ✅ | 触发文本（中文翻译） |
 | `trigger_speaker_role` | text | ✅ | 触发说话人的角色，如 "服务员"、"店员"；无明确说话人时可填空字符串 |
 | `scenario_hint` | text | - | 场景提示（英文），帮助用户理解语境 |
 | `scenario_hint_cn` | text | - | 场景提示（中文翻译） |
-| `follow_ups` | jsonb | ✅ | 后续表达数组，见下方格式说明 |
+| `follow_ups` | jsonb | ✅ | 后续表达数组 `FollowUp[]`，语义随模式不同：`user_asks` 是对方可能的回答；`user_responds` 新数据是对方听到学习者回答后的反应，旧数据仍是学习者应答（回退用），见下方逐句语言资源与格式说明 |
+| `vocabulary` | jsonb | ✅ | 逐句核心词汇 `VocabularyItem[]`，**NOT NULL DEFAULT `'[]'::jsonb`**（迁移 0007 新增）。新生成数据每条 qa 2–3 条，schema 注释上限 3 条；旧数据可能是空数组 |
+| `alternatives` | jsonb | ✅ | 换一种说法的完整句 `QAAlternative[]`，**NOT NULL DEFAULT `'[]'::jsonb`**（迁移 0007 新增）。新生成数据每条 qa 1–2 条，schema 注释上限 2 条；旧数据可能是空数组，消费方回退 `follow_ups` |
 | `usage_note` | text | - | 使用说明 |
 | `audio_url` | text | - | trigger_text 的真人音频（`COS:/...` 格式） |
 | `order` | integer | ✅ | 在子场景中的排序，从1开始 |
 | `created_at` | text | - | 创建时间 |
 | `updated_at` | text | - | 更新时间 |
+
+> **没有 `answer` 字段**：学习者的表达由 `trigger_text`（`user_asks`）或 `alternatives`（`user_responds`）承载；新增资源列时不要按旧「一问一答」直觉再造一个单一标准答案列。
 
 ### 对话模式说明
 
@@ -716,35 +675,72 @@ export const qaPairs = pgTable('qa_pairs', {
 **user_responds 模式示例：**
 - 场景：餐厅点餐
 - 服务员说："Would you like to see the menu?"
-- 用户需要回应：选择看菜单或直接点餐
+- 用户需要回应：`alternatives` 给出完整句回应（如 "Yes, please."），新数据的 `follow_ups` 是服务员听到回答后的反应
 
 **user_asks 模式示例：**
 - 场景：酒店入住
-- 用户应该问："What time is breakfast served?"
-- 前台回答相关内容
+- 用户应该问："What time is breakfast served?"（`trigger_text` 是学习者主句）
+- `alternatives` 是换一种说法的完整句；`follow_ups` 是前台可能给出的回答
+
+### 逐句语言资源（迁移 0007 新增）
+
+语言资源的主真源已从 `sub_scenes` 下沉到 `qa_pairs`：每条 qa 自带 `vocabulary` 与 `alternatives`。两列共用三档表达档位 `LanguageLevel`；类型定义在 `src/lib/db/schema.ts`，并由 `src/lib/db/schema.ts` 的 `qaPairs` 列 `$type` 约束：
+
+```typescript
+/** 表达档位：basic 敢开口 / natural 像本地人 / polite 更得体 */
+export type LanguageLevel = 'basic' | 'natural' | 'polite'
+
+/** 问答对携带的核心词汇（由该 qa 的台词与语境决定，不再挂在子场景上） */
+export interface VocabularyItem {
+  word: string
+  meaning: string
+  level: LanguageLevel
+}
+
+/** 同义/换一种说法的完整句替代，不是原句挖槽换地名 */
+export interface QAAlternative {
+  text: string
+  text_cn: string
+  level: LanguageLevel
+}
+```
+
+两种模式下的语义（对照上表与下方完整示例）：
+
+| 模式 | `trigger_text` 是谁说的 | `alternatives` 是什么 | `follow_ups` 是什么 |
+|------|------------------------|------------------------|----------------------|
+| `user_asks` | 学习者主句（学习者先开口） | 1–2 条换一种说法的**完整句**，意思不变、句式/说法不同 | 对方可能的回答（学习页最多展示 3 条「对方可能这样答」） |
+| `user_responds` | 对方台词（对方先开口） | 学习者 1–2 条可回应的**完整句** | 新数据：对方听到学习者回答后的反应（生成脚本产出 3 条）；旧数据：仍存学习者应答，`alternatives` 为空时消费方回退 `follow_ups` |
+
+约束与兼容口径：
+
+- **alternatives 不允许是原句挖槽换地名**：例如把 `Where is the train station?` 改成 `Where is the bus station?` 只是同骨架换词，不算换一种说法。生成脚本用全 token LCS / 较长句长 ≥ 0.80 或（去停用词后的）内容词 Jaccard ≥ 0.85 判为同句并拒绝；真正改句式的完整句才放行。
+- **vocabulary 的词必须逐字出现在该 qa 的学习者台词中**：`user_asks` 看 `trigger_text`，`user_responds` 看 `alternatives` 的文本（不是 `trigger_text`）。新生成数据每条 qa 2–3 条，同 qa 内不重复。
+- **旧数据兼容**：`user_responds` 的 `alternatives` 为空时，学习卡、示范对话、复盘参考句与对话量规都回退到 `follow_ups`（取其中作为学习者应答的旧语义）；`user_asks` 没有 `alternatives` 时不编造。新数据的 `user_responds` 学习卡不展示 `follow_ups` 反应区。
+- **回填占位不是新资源**：预览库现有 53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`；旧数据的 `alternatives` 由旧 `sub_scenes.patterns` 模板填占位，`text_cn` 为空，需要重新生成才能得到真实换一种说法。
 
 ### follow_ups 字段格式
 
 ```typescript
 interface FollowUp {
-  text: string;       // 英文表达
+  text: string;       // 英文表达（对方台词/反应，或旧 user_responds 数据中的学习者应答）
   text_cn: string;    // 中文翻译
   audio_url?: string; // 该表达的音频（COS:/... 格式）
 }
 ```
 
-**示例:**
+`follow_ups` 在不同模式/新旧数据中的含义见上节；元素的字段形状始终是 `FollowUp`。示例（`user_asks` 的对方可能回答 / `user_responds` 新数据的对方反应）：
 
 ```json
 [
   {
-    "text": "I'd like to check in two bags, please.",
-    "text_cn": "我想托运两件行李。",
+    "text": "Of course. Here is our menu.",
+    "text_cn": "当然，这是我们的菜单。",
     "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp1.mp3"
   },
   {
-    "text": "Two suitcases to check.",
-    "text_cn": "两个行李箱要托运。",
+    "text": "No problem. Take your time.",
+    "text_cn": "没关系，您慢慢看。",
     "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp2.mp3"
   }
 ]
@@ -752,7 +748,7 @@ interface FollowUp {
 
 ### 完整示例数据
 
-**user_responds 模式示例：**
+**user_responds 模式示例（新语义：学习者回应在 alternatives，follow_ups 是对方反应）：**
 
 ```json
 {
@@ -765,16 +761,18 @@ interface FollowUp {
   "scenario_hint": "The waiter is offering you a menu at a restaurant.",
   "scenario_hint_cn": "服务员在餐厅给你提供菜单。",
   "follow_ups": [
-    {
-      "text": "Yes, please.",
-      "text_cn": "好的，谢谢。",
-      "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp1.mp3"
-    },
-    {
-      "text": "No thanks, I already know what I want.",
-      "text_cn": "不用了，我已经知道想要什么了。",
-      "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp2.mp3"
-    }
+    { "text": "Of course. Here is our menu.", "text_cn": "当然，这是我们的菜单。", "audio_url": null },
+    { "text": "No problem. Take your time.", "text_cn": "没关系，您慢慢看。", "audio_url": null },
+    { "text": "Sure. I will give you a few minutes.", "text_cn": "好的，我给您几分钟时间。", "audio_url": null }
+  ],
+  "vocabulary": [
+    { "word": "please", "meaning": "请；好的", "level": "basic" },
+    { "word": "know", "meaning": "知道", "level": "basic" },
+    { "word": "want", "meaning": "想要", "level": "natural" }
+  ],
+  "alternatives": [
+    { "text": "Yes, please.", "text_cn": "好的，谢谢。", "level": "basic" },
+    { "text": "No thanks, I already know what I want.", "text_cn": "不用了，我已经知道想要什么了。", "level": "natural" }
   ],
   "usage_note": "这是餐厅进店后的常见对话，可以根据是否需要看菜单来选择回应。",
   "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
@@ -782,7 +780,7 @@ interface FollowUp {
 }
 ```
 
-**user_asks 模式示例：**
+**user_asks 模式示例（trigger 是学习者主句，alternatives 是换一种说法的完整句，follow_ups 是对方可能回答）：**
 
 ```json
 {
@@ -795,11 +793,17 @@ interface FollowUp {
   "scenario_hint": "You want to know the breakfast hours at your hotel.",
   "scenario_hint_cn": "你想知道酒店的早餐时间。",
   "follow_ups": [
-    {
-      "text": "Breakfast is served from 7 to 10 am.",
-      "text_cn": "早餐供应时间是早上7点到10点。",
-      "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp1.mp3"
-    }
+    { "text": "Breakfast is served from 7 to 10 am.", "text_cn": "早餐供应时间是早上7点到10点。", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp1.mp3" },
+    { "text": "It's served from 7 to 10 every morning.", "text_cn": "每天早上7点到10点供应。", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp2.mp3" },
+    { "text": "From 7 to 10 am. Would you like a table by the window?", "text_cn": "早上7点到10点。您想要靠窗的位置吗？", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp3.mp3" }
+  ],
+  "vocabulary": [
+    { "word": "breakfast", "meaning": "早餐", "level": "basic" },
+    { "word": "served", "meaning": "供应", "level": "basic" }
+  ],
+  "alternatives": [
+    { "text": "Could you tell me when breakfast is served?", "text_cn": "您能告诉我早餐几点供应吗？", "level": "natural" },
+    { "text": "What are the breakfast hours?", "text_cn": "早餐是几点到几点？", "level": "basic" }
   ],
   "usage_note": "在酒店入住时询问早餐时间是常见需求。",
   "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_trigger.mp3",
@@ -811,6 +815,7 @@ interface FollowUp {
 
 - 一个子场景（`sub_scenes`）可以有多个问答对（`qa_pairs`）
 - 通过 `sub_scene_id` 建立一对多关系
+- 每条 qa 自带 `vocabulary` / `alternatives`；练习配置与子场景计数从这些列派生，不另存第二份
 
 ---
 
@@ -1418,7 +1423,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
-|------|------|----------|------|
+| v2.10 | 2026-12-19 | 语言资源主真源从 `sub_scenes` 下沉到 `qa_pairs`（迁移 0007 / 0008，journal idx 7/8）：① `qa_pairs` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`）两列，均为 `jsonb NOT NULL DEFAULT '[]'`；写明没有 `answer` 字段，以及 `user_asks` / `user_responds` 下 `trigger`、`alternatives`、`followUps` 的语义、禁止原句挖槽换地名与旧数据回退口径；② 重写 `sub_scenes` 节：删除 `vocabulary` / `patterns` 两列、`SubSceneVocabulary` / `SubScenePattern*` 旧结构与示例，改为迁移与回填说明（`.temp/backfill-qa-resources.cjs` 不入库；现状 53 条 qa 中 52 条有词汇、53 条有替代，旧替代为 patterns 占位、`text_cn` 为空）；③ 表结构概览、数据量（sub_scenes 16 / qa_pairs 53 / practice_questions 64）、ER 图与关系要点同步；④ 更新 `follow_ups` 字段说明与两份完整示例为逐句资源新语义 | AI |
 | v2.9 | 2026-12-18 | 同步场景列表移除顶部分类 tab：`dictionaries.sort_order` 仍决定页面分类分区的展示顺序，描述从「分类 tab」改为「分区」 | AI |
 | v2.8 | 2026-12-17 | 迁移 `0006_dictionaries` 去除对库内数据的依赖：删除前置/后置 DO 断言，只按显式 VALUES 表改写命中的旧中文值，未命中的值原样保留；数据一致性改由 `scripts/check-dictionary-consistency.mjs` 独立校验，迁移可在任意数据状态上执行 | AI |
 | v2.7 | 2026-12-17 | 缓存小节补充评审修复后的真实行为：在途去重（inflight Promise）、`listDictionaryEntriesByType` 复用全量缓存、失败不缓存下次重试、`resolveDictionaryText` 缺项/空文案告警后回退 null | AI |

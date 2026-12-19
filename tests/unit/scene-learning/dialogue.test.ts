@@ -9,7 +9,7 @@ const makeQA = (
   id: string,
   cn: string,
   followUps: unknown[] = [],
-  opts: { mode?: 'user_responds' | 'user_asks'; trigger?: string; usageNote?: string | null } = {}
+  opts: { mode?: 'user_responds' | 'user_asks'; trigger?: string; usageNote?: string | null; alternatives?: unknown[] } = {}
 ): QAPair => ({
   id,
   triggerText: opts.trigger || id + '-en',
@@ -17,6 +17,8 @@ const makeQA = (
   dialogueMode: opts.mode || 'user_responds',
   triggerSpeakerRole: 'staff',
   followUps,
+  vocabulary: [],
+  alternatives: opts.alternatives ?? [],
   learnRequirement: 'speak_followup',
   scenarioHint: null,
   scenarioHintCn: null,
@@ -67,13 +69,39 @@ describe('dialogue 目标驱动引擎', () => {
   })
 
   // ---- 话语归属：user_responds（对方先说，学生回应）----
-  it('user_responds：triggerText 是 AI 台词，followUps 是学生台词', () => {
-    const qa = makeQA('q1', '您有预订吗？', [{ text: 'Yes, under Smith.' }], { trigger: 'Welcome! Do you have a reservation?' })
+  it('user_responds 新语义：alternatives 是学生台词，followUps 是对方听到回答后的反应', () => {
+    const qa = makeQA('q1', '您有预订吗？',
+      [{ text: 'Sure, here are the keys.', text_cn: '好的，这是房卡。' }],
+      {
+        trigger: 'Welcome! Do you have a reservation?',
+        alternatives: [{ text: 'Yes, a table for two under Smith.', text_cn: '有的，史密斯订的两人桌。', level: 'natural' }],
+      })
     const [item] = buildRubric([qa])
     expect(item.aiPrompt).toBe('Welcome! Do you have a reservation?')
+    expect(item.expectedExpressions).toEqual(['Yes, a table for two under Smith.'])
+    expect(item.referenceExpressions).toEqual(['Yes, a table for two under Smith.'])
+    expect(item.aiResponseHints).toEqual(['Sure, here are the keys.'])
+  })
+
+  it('user_responds 旧数据：alternatives 为空时回退 followUps 作为学生台词', () => {
+    const qa = makeQA('q1', '您有预订吗？', [{ text: 'Yes, under Smith.' }], { trigger: 'Welcome! Do you have a reservation?' })
+    const [item] = buildRubric([qa])
     expect(item.expectedExpressions).toEqual(['Yes, under Smith.'])
     expect(item.referenceExpressions).toEqual(['Yes, under Smith.'])
+    // 旧数据的 followUps 是学习者应答，不是对方反应；不能喂给 AI 当下一句
     expect(item.aiResponseHints).toBeUndefined()
+  })
+
+  it('user_responds 的 goal 优先取 alternative 的中文兜底', () => {
+    const qa = makeQA('q1', '欢迎！您有预订吗？',
+      [{ text: 'Sure, here are the keys.', text_cn: '好的，这是房卡。' }],
+      {
+        trigger: 'Welcome! Do you have a reservation?',
+        usageNote: '服务员欢迎客人并询问预订',
+        alternatives: [{ text: 'Yes, a table for two under Smith.', text_cn: '有的，史密斯订的两人桌。', level: 'natural' }],
+      })
+    const [item] = buildRubric([qa])
+    expect(item.goal).toBe('有的，史密斯订的两人桌。')
   })
 
   it('goal 是学生视角：顾客视角 usageNote 直接用，绝不用服务员台词', () => {
@@ -107,6 +135,19 @@ describe('dialogue 目标驱动引擎', () => {
     expect(item.aiResponseHints).toEqual(['Our signature dish is grilled salmon.'])
     // 目标仍是学生视角
     expect(item.goal).toBe('用户主动询问推荐菜品')
+  })
+
+  it('user_asks：alternatives 不替代 trigger 作为学生主台词，followUps 仍是对方回答', () => {
+    const qa = makeQA('q1', '你们有什么推荐的吗？',
+      [{ text: 'Our signature dish is grilled salmon.' }],
+      {
+        mode: 'user_asks',
+        trigger: 'What do you recommend?',
+        alternatives: [{ text: 'What would you suggest?', text_cn: '你会推荐什么？', level: 'natural' }],
+      })
+    const [item] = buildRubric([qa])
+    expect(item.expectedExpressions).toEqual(['What do you recommend?'])
+    expect(item.aiResponseHints).toEqual(['Our signature dish is grilled salmon.'])
   })
 
   it('user_asks 即使 learnRequirement=speak_followup 也按 mode 判定话语归属', () => {

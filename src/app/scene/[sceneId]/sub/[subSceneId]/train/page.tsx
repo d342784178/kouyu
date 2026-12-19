@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import PracticeStage from '../learn/components/PracticeStage'
 import AIDialogueStage from '../learn/components/AIDialogueStage'
 import ReviewStage from '../learn/components/ReviewStage'
 import SubSceneLearnShell, { useSubSceneDetail } from '../learn/components/SubSceneLearnShell'
+import { collectVocabularyHints } from '../learn/learning-stage-model'
 import type { UtteranceAnalysis } from '@/types'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
 
@@ -20,6 +21,15 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
   const { subSceneId } = params
   const router = useRouter()
   const { data, isLoading, error, retry } = useSubSceneDetail(subSceneId)
+
+  /**
+   * 本节词汇只存在于每句 qa_pair 自带的 vocabulary 里（sub_scenes 已不再有词表）。
+   * 练习页的词提示逻辑不变，只是汇总口径改为「从每句收集、按 word 去重」。
+   */
+  const vocabularyHints = useMemo(
+    () => collectVocabularyHints(data?.qaPairs ?? []),
+    [data?.qaPairs]
+  )
 
   const [stage, setStage] = useState<PracticeChatStage>(2)
   const [reviewVisible, setReviewVisible] = useState(false)
@@ -53,7 +63,7 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 onProceed={() => setStage(3)}
                 sceneName={data.subScene.name}
                 sceneId={data.subScene.sceneId}
-                vocabulary={data.subScene.vocabulary ?? []}
+                vocabulary={vocabularyHints}
               />
             </motion.div>
           ) : reviewVisible ? (

@@ -54,13 +54,14 @@ export function toSubSceneGoal(description: string): string {
  * 由 qa_pair 派生 scene 级示范对话（设计文档 6.2）。
  *
  * 规则：按 (sub_scene.order, qa.order) 串联；每一对 qa 出两句——
- *  - user_responds：对方说 triggerText，学习者说 followUps[0]；
+ *  - user_responds：对方说 triggerText，学习者说 alternatives[0]
+ *    （旧数据没有 alternatives 时回退 followUps[0]）；
  *  - user_asks：学习者说 triggerText，对方回应 followUps[0]。
- * 没有 followUps 的 qa 只出对方那句，不编造学习者台词。
+ * 没有可用的学习者台词时只出对方那句，不编造。
  */
 export function buildSceneDemoDialogue(
   subScenes: DemoSubSceneInput[],
-  qaPairs: Array<Pick<QAPair, 'id' | 'subSceneId' | 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'followUps' | 'order'>>
+  qaPairs: Array<Pick<QAPair, 'id' | 'subSceneId' | 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'followUps' | 'alternatives' | 'order'>>
 ): DemoDialogueGroup[] {
   const sorted = [...subScenes].sort((a, b) => a.order - b.order)
   return sorted
@@ -75,13 +76,17 @@ export function buildSceneDemoDialogue(
         const first = followUps[0] as { text?: string; text_cn?: string } | undefined
         const followEn = first?.text ?? ''
         const followCn = first?.text_cn ?? ''
+        const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
+        const alternative = alternatives[0] as { text?: string; text_cn?: string } | undefined
+        const learnerEn = alternative?.text || followEn
+        const learnerCn = alternative?.text_cn || followCn
 
         if (qa.dialogueMode === 'user_asks') {
           lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn })
           if (followEn) lines.push({ speaker: 'partner', en: followEn, cn: followCn })
         } else {
           lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn })
-          if (followEn) lines.push({ speaker: 'learner', en: followEn, cn: followCn })
+          if (learnerEn) lines.push({ speaker: 'learner', en: learnerEn, cn: learnerCn })
         }
       }
 
@@ -99,11 +104,13 @@ export function buildSceneDemoDialogue(
  *
  * 音频来源与台词一一对应，不能张冠李戴：
  *  - 触发句（triggerText）→ qa.audioUrl（qa_pairs.audio_url）
- *  - 回应句（followUps[0]）→ followUps[0].audio_url
+ *  - 学习者回应句（alternatives[0]）→ 无预生成音频，audioUrl=null；
+ *    旧数据回退 followUps[0] 时才用 followUps[0].audio_url
+ *  - user_asks 的对方回答（followUps[0]）→ followUps[0].audio_url
  * 台词顺序、说话人判定沿用 buildSceneDemoDialogue 的规则，避免两套口径漂移。
  */
 export function buildSubSceneAudioDialogue(
-  qaPairs: Array<Pick<QAPair, 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'audioUrl' | 'followUps' | 'order'>>
+  qaPairs: Array<Pick<QAPair, 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'audioUrl' | 'followUps' | 'alternatives' | 'order'>>
 ): DemoDialogueAudioLine[] {
   const lines: DemoDialogueAudioLine[] = []
   const sorted = [...qaPairs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -111,6 +118,8 @@ export function buildSubSceneAudioDialogue(
   for (const qa of sorted) {
     const followUps = Array.isArray(qa.followUps) ? qa.followUps : []
     const first = followUps[0] as { text?: string; text_cn?: string; audio_url?: string } | undefined
+    const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
+    const alternative = alternatives[0] as { text?: string; text_cn?: string } | undefined
     const triggerAudio = qa.audioUrl ?? null
     const followAudio = first?.audio_url ?? null
 
@@ -119,7 +128,12 @@ export function buildSubSceneAudioDialogue(
       if (first?.text) lines.push({ speaker: 'partner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
     } else {
       lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio })
-      if (first?.text) lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+      // 新语义下学习者回应优先取 alternatives[0]；它没有预生成音频，只能留空
+      if (alternative?.text) {
+        lines.push({ speaker: 'learner', en: alternative.text, cn: alternative.text_cn ?? '', audioUrl: null })
+      } else if (first?.text) {
+        lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+      }
     }
   }
 
