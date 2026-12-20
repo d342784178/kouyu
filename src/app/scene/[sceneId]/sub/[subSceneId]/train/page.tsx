@@ -31,7 +31,6 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
     () => collectVocabularyHints(data?.qaPairs ?? []),
     [data?.qaPairs]
   )
-
   const [stage, setStage] = useState<PracticeChatStage>(2)
   const [reviewVisible, setReviewVisible] = useState(false)
   const [learningOutcome, setLearningOutcome] = useState<LearningOutcome | null>(null)
@@ -39,6 +38,12 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
   const [sceneGoal, setSceneGoal] = useState('')
   const [dialogueHistory, setDialogueHistory] = useState<{ qaId: string; userText: string; passed: boolean }[]>([])
   const [utteranceAnalyses, setUtteranceAnalyses] = useState<UtteranceAnalysis[]>([])
+  // 复盘页头的第二级标题：取最后一次作答对应的问答对中文标题。
+  const reviewQapairTitle = useMemo(() => {
+    const lastQaId = dialogueHistory[dialogueHistory.length - 1]?.qaId
+    if (!lastQaId) return ''
+    return data?.qaPairs.find((pair) => pair.id === lastQaId)?.triggerTextCn ?? ''
+  }, [dialogueHistory, data?.qaPairs])
 
   // 复盘页保留顶部页头（不再由外壳统一画）：对话已结束，仍停在「AI 对话」阶段；
   // 目标页与复盘页不画二级点阵——目标进度已在「本次目标」抽屉与复盘卡里表达。
@@ -67,9 +72,8 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 sceneName={data.subScene.name}
                 sceneId={data.subScene.sceneId}
                 vocabulary={vocabularyHints}
-                subSceneIndex={data.currentIndex}
-                totalSubScenes={data.totalSubScenes}
-                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
+                qaPairs={data.qaPairs}
+                onBack={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/learn`)}
               />
             </motion.div>
           ) : reviewVisible ? (
@@ -83,10 +87,9 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
             >
               <StudyFlowHeader
                 current="dialogue"
-                name={data.subScene.name}
-                currentIndex={data.currentIndex}
-                totalSubScenes={data.totalSubScenes}
-                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
+                subSceneName={data.subScene.name}
+                qapairTitle={reviewQapairTitle}
+                onBack={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}
               />
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <ReviewStage
@@ -121,9 +124,7 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 sceneName={data.subScene.name}
                 sceneId={data.subScene.sceneId}
                 qaPairs={data.qaPairs}
-                subSceneIndex={data.currentIndex}
-                totalSubScenes={data.totalSubScenes}
-                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
+                onBack={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}
                 onProceed={(outcome, history, analyses, goal) => {
                   setLearningOutcome(outcome)
                   setFailedQaIds(outcome.results.filter((r) => r.status === 'failed').map((r) => r.qaId))

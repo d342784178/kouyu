@@ -10,8 +10,8 @@ import BackButton from '@/components/ui/BackButton'
  * 学习路线，页头只能有一份视觉与语义。进度状态归各阶段所有，由调用方按真实游标
  * 算好传进来；本文件不持业务状态、不发请求、不绑定二级点阵的点击。
  *
- * 页头只保留中文：面包屑为「场景 x/y / qapair 中文标题」两级，英文标题若仍需语境
- * 应放正文；四阶段轨道下方是只读二级点阵，不铺满屏、不占点击热区。
+ * 页头只保留中文：面包屑为「子场景中文 / qapair 中文」两级，英文名只留在 title
+ * 属性里，不进入可见文案；四阶段轨道下方是只读点阵，没有计数副标题。
  */
 
 export type StudyFlowStep = 'demo' | 'learn' | 'practice' | 'dialogue'
@@ -20,8 +20,6 @@ export type StudySegmentState = 'done' | 'current' | 'upcoming'
 
 export interface StudyFlowDots {
   states: StudySegmentState[]
-  /** 二级点阵下方的一行计数，例如「第 3 / 8 句」或「目标 2 / 4」。 */
-  label: string
 }
 
 const STEPS: { id: StudyFlowStep; label: string }[] = [
@@ -83,29 +81,26 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
 }
 
 /**
- * 二级点阵：只读位置指示，不绑定任何点击。
- * 完成点变深、当前点拉长、未开始点浅灰；点宽固定，总数增加时也不铺满屏。
+ * 二级点阵：只读位置指示，不绑定任何点击，也不显示计数副标题。
+ * 完成点变浅蓝、当前点拉长、未开始点浅灰；点宽固定，总数增加时也不铺满屏。
  */
-export function StageDots({ states, label, className = '' }: StudyFlowDots & { className?: string }) {
+export function StageDots({ states, className = '' }: StudyFlowDots & { className?: string }) {
   return (
-    <div data-stage-dots className={`flex flex-col items-center gap-[5px] ${className}`}>
-      <div aria-hidden="true" className="flex h-2 items-center justify-center gap-[9px]">
-        {states.map((state, index) => (
-          <i
-            key={index}
-            data-dot-state={state}
-            className={
-              'block h-[6px] shrink-0 rounded-full transition-[width,background-color] duration-200 ' +
-              (state === 'current'
-                ? 'w-4 bg-[#3563E9] shadow-[0_0_0_3px_rgba(53,99,233,0.12)]'
-                : state === 'done'
-                  ? 'w-[6px] bg-[#A9BDF0]'
-                  : 'w-[6px] bg-[#D7E0EE]')
-            }
-          />
-        ))}
-      </div>
-      <span className="text-[10.5px] font-medium leading-none tracking-[0.03em] text-[#8B97AA]">{label}</span>
+    <div aria-hidden="true" data-stage-dots className={`flex h-2 items-center justify-center gap-[9px] ${className}`}>
+      {states.map((state, index) => (
+        <i
+          key={index}
+          data-dot-state={state}
+          className={
+            'block h-[6px] shrink-0 rounded-full transition-[width,background-color] duration-200 ' +
+            (state === 'current'
+              ? 'w-4 bg-[#3563E9] shadow-[0_0_0_3px_rgba(53,99,233,0.12)]'
+              : state === 'done'
+                ? 'w-[6px] bg-[#A9BDF0]'
+                : 'w-[6px] bg-[#D7E0EE]')
+          }
+        />
+      ))}
     </div>
   )
 }
@@ -113,9 +108,9 @@ export function StageDots({ states, label, className = '' }: StudyFlowDots & { c
 export interface StudyFlowHeaderProps {
   current: StudyFlowStep
   /** 子场景完整名称（「中文 / English」），页头只展示中文部分。 */
-  name: string
-  currentIndex: number
-  totalSubScenes: number
+  subSceneName: string
+  /** 当前问答对的中文标题（`qa_pairs.trigger_text_cn`）；空串时只显示子场景。 */
+  qapairTitle: string
   dots?: StudyFlowDots
   onBack?: () => void
   className?: string
@@ -123,14 +118,15 @@ export interface StudyFlowHeaderProps {
 
 export function StudyFlowHeader({
   current,
-  name,
-  currentIndex,
-  totalSubScenes,
+  subSceneName,
+  qapairTitle,
   dots,
   onBack,
   className = '',
 }: StudyFlowHeaderProps) {
-  const [titleZh] = name.split(' / ')
+  const [subSceneZh] = subSceneName.split(' / ')
+  const qapairZh = qapairTitle.trim()
+  const breadcrumbLabel = qapairZh ? `${subSceneZh} / ${qapairZh}` : subSceneZh
   return (
     <header className={`flex-none px-5 pt-2.5 ${className}`} data-study-flow-header data-flow-current={current}>
       <div className="flex items-center gap-2.5">
@@ -140,29 +136,40 @@ export function StudyFlowHeader({
             className="!h-10 !w-10 !rounded-[13px] !border !border-[#E3E9F2] !bg-white !text-[#3A475B] !shadow-[0_2px_6px_rgba(22,35,58,0.04)] hover:!bg-[#FAFBFD]"
           />
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <h1
+          aria-label={breadcrumbLabel}
+          data-flow-breadcrumb
+          className="flex min-w-0 flex-1 items-center gap-1.5"
+        >
           <span
-            className="shrink-0 whitespace-nowrap text-[11px] font-medium leading-none text-[#8A93A4]"
-            data-flow-scene-index
+            title={subSceneZh}
+            data-flow-subscene
+            className={
+              'min-w-0 truncate text-[11.5px] font-medium leading-none text-[#8A93A4] ' +
+              (qapairZh ? 'max-w-[45%] shrink' : 'flex-1')
+            }
           >
-            场景 {currentIndex}/{totalSubScenes}
+            {subSceneZh}
           </span>
-          <span aria-hidden="true" className="shrink-0 text-[11px] leading-none text-[#C2CAD6]">
-            /
-          </span>
-          <h1
-            aria-label={titleZh}
-            title={name}
-            data-flow-title
-            className="min-w-0 truncate text-[13.5px] font-semibold leading-[1.35] tracking-[0.005em] text-[#16233A]"
-          >
-            {titleZh}
-          </h1>
-        </div>
+          {qapairZh && (
+            <>
+              <span aria-hidden="true" className="shrink-0 text-[11px] leading-none text-[#C2CAD6]">
+                /
+              </span>
+              <span
+                title={qapairZh}
+                data-flow-qapair
+                className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-[1.35] tracking-[0.005em] text-[#16233A]"
+              >
+                {qapairZh}
+              </span>
+            </>
+          )}
+        </h1>
       </div>
       <FlowSteps current={current} className="mt-2.5" />
       <div className="relative mt-1.5 flex min-h-[22px] items-center justify-center">
-        {dots && dots.states.length > 0 && <StageDots states={dots.states} label={dots.label} />}
+        {dots && dots.states.length > 0 && <StageDots states={dots.states} />}
         {/*
           AI 对话阶段把「本次目标」触发器 portal 到二级行右侧的空位。
           放在这里而不是面包屑右上：右侧触发器会压掉 qapair 中文标题；点阵居中，

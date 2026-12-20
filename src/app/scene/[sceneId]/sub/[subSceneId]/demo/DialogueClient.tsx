@@ -28,8 +28,6 @@ interface DialogueClientProps {
   sceneId: string
   subSceneId: string
   subSceneName: string
-  currentIndex: number
-  totalSubScenes: number
   goal: string
   lines: DemoDialogueAudioLine[]
 }
@@ -143,8 +141,6 @@ export default function DialogueClient({
   sceneId,
   subSceneId,
   subSceneName,
-  currentIndex,
-  totalSubScenes,
   lines,
 }: DialogueClientProps) {
   const router = useRouter()
@@ -352,9 +348,8 @@ export default function DialogueClient({
       <div className="mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
         <StudyFlowHeader
           current="demo"
-          name={subSceneName}
-          currentIndex={currentIndex}
-          totalSubScenes={totalSubScenes}
+          subSceneName={subSceneName}
+          qapairTitle={lines[Math.min(cursorRef.current, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
           onBack={requestExit}
         />
 

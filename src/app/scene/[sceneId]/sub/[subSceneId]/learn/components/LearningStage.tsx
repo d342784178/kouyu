@@ -704,10 +704,10 @@ interface LearningStageProps {
   sceneName?: string
   /** 来源场景 id，透传给点词（复习册按场景筛选用） */
   sceneId?: string
-  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
-  subSceneIndex: number
-  totalSubScenes: number
-  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
+  subSceneIndex?: number
+  totalSubScenes?: number
+  /** 返回上一步；页头返回键的行为由页面决定 */
   onBack?: () => void
 }
 
@@ -746,8 +746,6 @@ export default function LearningStage({
   onProceed,
   sceneName,
   sceneId,
-  subSceneIndex,
-  totalSubScenes,
   onBack,
 }: LearningStageProps) {
   const filterKey = failedQaIds.join(',')
@@ -832,9 +830,8 @@ export default function LearningStage({
       <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
         <StudyFlowHeader
           current="learn"
-          name={sceneName ?? ''}
-          currentIndex={subSceneIndex}
-          totalSubScenes={totalSubScenes}
+          subSceneName={sceneName ?? ''}
+          qapairTitle=""
           onBack={onBack}
         />
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
@@ -851,10 +848,6 @@ export default function LearningStage({
   const segments: StudySegmentState[] = cards.map((_, index) =>
     finished || index < safeIndex ? 'done' : index === safeIndex ? 'current' : 'upcoming'
   )
-  const dotsLabel = finished
-    ? `第 ${cards.length} / ${cards.length} 句`
-    : `第 ${safeIndex + 1} / ${cards.length} 句`
-
   /** 完成页迷你清单：你问取目标句；你答取第一条可回应句（旧数据回退 followUps[0]）。 */
   const learnedSentences = cards
     .map((card) =>
@@ -871,11 +864,10 @@ export default function LearningStage({
     <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
       <StudyFlowHeader
         current="learn"
-        name={sceneName ?? ''}
-        currentIndex={subSceneIndex}
-        totalSubScenes={totalSubScenes}
+        subSceneName={sceneName ?? ''}
+        qapairTitle={finished ? '' : currentCard.triggerTextCn}
         onBack={onBack}
-        dots={{ states: segments, label: dotsLabel }}
+        dots={{ states: segments }}
       />
 
       {failedQaIds.length > 0 && (

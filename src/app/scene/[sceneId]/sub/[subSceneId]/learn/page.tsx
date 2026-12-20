@@ -41,9 +41,7 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
             onProceed={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}
             sceneName={data.subScene.name}
             sceneId={data.subScene.sceneId}
-            subSceneIndex={data.currentIndex}
-            totalSubScenes={data.totalSubScenes}
-            onBack={() => router.push(`/scene/${data.subScene.sceneId}/overview`)}
+            onBack={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/demo`)}
           />
         </motion.div>
       )}

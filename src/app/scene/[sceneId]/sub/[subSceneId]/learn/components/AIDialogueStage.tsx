@@ -70,10 +70,10 @@ interface AIDialogueStageProps {
   sceneId?: string
   qaPairs: QAPair[]
   onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
-  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
-  subSceneIndex: number
-  totalSubScenes: number
-  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
+  subSceneIndex?: number
+  totalSubScenes?: number
+  /** 返回上一步；页头返回键的行为由页面决定 */
   onBack?: () => void
 }
 
@@ -122,7 +122,7 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
   )
 }
 
-export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, subSceneIndex, totalSubScenes, onBack }: AIDialogueStageProps) {
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, onBack }: AIDialogueStageProps) {
   const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
   const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
   /**
@@ -607,15 +607,25 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   const guidanceAnnouncement = guidanceHealthy
     ? buildGoalGuidanceAnnouncement(guidance)
     : ''
+  // 第二级标题跟着当前对话焦点走：指引插件点名「下一句要练哪条」时用那条的
+  // 中文标题；还没开始（idle）时用第一条；其余状态（完成 / 不可用）只显示子场景。
+  const headerQaId =
+    guidanceHealthy && guidance.kind === 'next'
+      ? guidance.nextFocus.id
+      : guidanceHealthy && guidance.kind === 'idle'
+        ? qaPairs[0]?.id
+        : undefined
+  const qapairTitle = headerQaId
+    ? qaPairs.find((pair) => pair.id === headerQaId)?.triggerTextCn ?? ''
+    : ''
   return (
     <ConversationStage
       className="flex-1 bg-[#F9FAFB] relative"
       headerSlot={
         <StudyFlowHeader
           current="dialogue"
-          name={sceneName}
-          currentIndex={subSceneIndex}
-          totalSubScenes={totalSubScenes}
+          subSceneName={sceneName}
+          qapairTitle={qapairTitle}
           onBack={onBack}
         />
       }

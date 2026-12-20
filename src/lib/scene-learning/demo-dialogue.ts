@@ -22,6 +22,12 @@ export interface DemoDialogueAudioLine extends DemoDialogueLine {
    * 由调用方经 getAudioUrl 解析成可播放地址——派生函数保持纯，不碰存储协议。
    */
   audioUrl: string | null
+  /**
+   * 这句台词所属问答对的中文标题（`qa_pairs.trigger_text_cn`）。
+   * 页头第二级面包屑跟着当前播放/揭晓的句子走，由这里带出所属 qa 的标题，
+   * 不在客户端按台词文本反查——台词是派生视图，反查会张冠李戴。
+   */
+  qaTitleCn: string
 }
 
 /** 派生示范对话所需的子场景最小信息 */
@@ -122,17 +128,18 @@ export function buildSubSceneAudioDialogue(
     const alternative = alternatives[0] as { text?: string; text_cn?: string } | undefined
     const triggerAudio = qa.audioUrl ?? null
     const followAudio = first?.audio_url ?? null
+    const qaTitleCn = qa.triggerTextCn ?? ''
 
     if (qa.dialogueMode === 'user_asks') {
-      lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio })
-      if (first?.text) lines.push({ speaker: 'partner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+      lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio, qaTitleCn })
+      if (first?.text) lines.push({ speaker: 'partner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio, qaTitleCn })
     } else {
-      lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio })
+      lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio, qaTitleCn })
       // 新语义下学习者回应优先取 alternatives[0]；它没有预生成音频，只能留空
       if (alternative?.text) {
-        lines.push({ speaker: 'learner', en: alternative.text, cn: alternative.text_cn ?? '', audioUrl: null })
+        lines.push({ speaker: 'learner', en: alternative.text, cn: alternative.text_cn ?? '', audioUrl: null, qaTitleCn })
       } else if (first?.text) {
-        lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio })
+        lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio, qaTitleCn })
       }
     }
   }

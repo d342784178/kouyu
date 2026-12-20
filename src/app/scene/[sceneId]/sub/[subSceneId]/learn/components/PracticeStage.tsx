@@ -24,6 +24,7 @@ import type {
   ListeningQuestion,
   ControlledOutputQuestion,
   FreeOutputQuestion,
+  QAPair,
 } from '@/types'
 import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/word-hint'
 import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
@@ -43,10 +44,12 @@ interface PracticeStageProps {
   sceneId?: string
   /** 本节词表：用于在题面上标「本题会用到」，把学过的词拉回练习 */
   vocabulary?: VocabularyHint[]
-  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
-  subSceneIndex: number
-  totalSubScenes: number
-  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  /** 本节问答对：用于把当前题目的 qaId 回查成页头第二级中文标题 */
+  qaPairs?: Pick<QAPair, 'id' | 'triggerTextCn'>[]
+  /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
+  subSceneIndex?: number
+  totalSubScenes?: number
+  /** 返回上一步；页头返回键的行为由页面决定 */
   onBack?: () => void
 }
 
@@ -882,7 +885,7 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], subSceneIndex, totalSubScenes, onBack }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs, onBack }: PracticeStageProps) {
   const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
   const [queue, setQueue] = useState<PracticeQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -999,15 +1002,19 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     queue.length > 0
       ? {
           states: queue.map((_, i) => (i < index ? 'done' : i === index ? 'current' : 'upcoming')),
-          label: `第 ${Math.min(index + 1, queue.length)} / ${queue.length} 题`,
         }
       : undefined
+  // 第二级标题跟着当前题走：题面来自哪个 qa_pair，就显示哪一句的中文标题；
+  // 加载中 / 出错 / 空队列时没有当前题，只显示子场景。
+  const headerQuestion = queue[Math.min(index, queue.length - 1)]
+  const qapairTitle = headerQuestion
+    ? qaPairs?.find((pair) => pair.id === headerQuestion.qaId)?.triggerTextCn ?? ''
+    : ''
   const flowHeader = (
     <StudyFlowHeader
       current="practice"
-      name={sceneName ?? ''}
-      currentIndex={subSceneIndex}
-      totalSubScenes={totalSubScenes}
+      subSceneName={sceneName ?? ''}
+      qapairTitle={qapairTitle}
       onBack={onBack}
       dots={flowDots}
     />
@@ -1198,7 +1205,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
                             <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[#E8B04B] mt-[7px]" />
                             <div className="flex-1 min-w-0">
                               <p className="text-[11.5px] text-[#8A93A4] leading-relaxed">{questionTitle(q)}</p>
-                              <p className="mt-1 text-[13px] leading-relaxed text-[#2B3446]">{q.speakerText}</p>
+                              <p className="mt-1 text-[13px] leading-relaxed text-[#2B3446]">{q.dialogueMode === 'user_responds' && q.speakerText ? q.speakerText : ('situation' in q ? q.situation : '')}</p>
                               <div className="mt-2.5 rounded-xl bg-[#FBFCFE] border border-[#EFF2F8] px-3 py-2.5">
                                 <p className="text-[10.5px] text-[#A6ADBA]">你的回答</p>
                                 <p className="mt-0.5 text-xs leading-relaxed text-[#B4BAC6]">

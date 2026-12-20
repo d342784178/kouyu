@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.55
+> 版本: v3.56
 > 最后更新: 2026-12-20  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -106,9 +106,9 @@ kouyu/
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
-| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：整段台词全量可见，气泡复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳，无头像，标签「对方」/「我」，左白底 / 右蓝紫渐变），不再淡化或发光，仅当前句气泡内显示「播放中」；顶部统一页头 `StudyFlowHeader`（中文两级面包屑 + 四阶段轨，不画二级点阵）；回退弹窗确认 | Server + Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：整段台词全量可见，气泡复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳，无头像，标签「对方」/「我」，左白底 / 右蓝紫渐变），不再淡化或发光，仅当前句气泡内显示「播放中」；顶部统一页头 `StudyFlowHeader`（面包屑「子场景中文 / 当前轮 qapair 中文」，来自台词 `qaTitleCn` + 四阶段轨，不画二级点阵）；回退弹窗确认 | Server + Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；统一页头由 `LearningStage` 自画（四阶段轨 + 句点阵），外壳只提供高度与加载态 | Client Component |
-| `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；四阶段统一页头：练习点在 `PracticeStage`、AI 点在 `AIDialogueStage`（目标触发器仍在 `#sub-scene-header-slot`），复盘页头由 `train/page.tsx` 提供；重练跳回 `learn` 并带 `retry` | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；四阶段统一页头：练习点在 `PracticeStage`、AI 点在 `AIDialogueStage`（目标触发器仍在 `#sub-scene-header-slot`），复盘页头由 `train/page.tsx` 提供；面包屑第二级为当前题/当前目标/最近一条历史所属 qapair 的 `triggerTextCn`；返回链：练习 → 同子场景 `/learn`，AI 与复盘 → 同子场景 `/train`；重练跳回 `learn` 并带 `retry` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
 | `/scene/[sceneId]/open-practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
 | `/scene/[sceneId]/open-practice/role-selection` | 角色选择（`RoleSelectionView`） | Client Component |
@@ -133,7 +133,7 @@ kouyu/
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx |
 | GoalGuidanceCard / GoalGuidanceLiveRegion / GoalGuidanceContribution | 目标引导卡（L2 纯展示，无业务状态）、常驻 `aria-live` 播报、AI 对话页的 L3 贡献常量（`id: goal-guidance`，只在最新已提交目标存在时渲染） | scene/[sceneId]/sub/[subSceneId]/learn/components/{GoalGuidanceCard,GoalGuidanceLiveRegion,GoalGuidanceContribution}.tsx |
 | SubSceneLearnShell | 子场景学习流程共用壳：只负责数据加载/重试、加载/错误态、`h-[calc(100dvh-var(--bottom-reserve))]` 高度约束与 `max-w-[430px]` 画布；不再画 `StageProgressBar` / `SubSceneHeader`，也不再接收 `variant` / `showHeader` / `currentStage`。页头由各阶段自画共享 `StudyFlowHeader` | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
-| StudyFlowBar | L2 纯呈现件：`StudyFlowHeader`（中文两级面包屑 + 四阶段轨 + 可选点阵 + 右侧 `#sub-scene-header-slot`，可选返回）、`FlowSteps`（四步骤条）、`StageDots`（只读点阵）；四阶段共用页头，点阵只用于精学/练习 | scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx |
+| StudyFlowBar | L2 纯呈现件：`StudyFlowHeader({ current, subSceneName, qapairTitle, dots?, onBack?, className? })`（中文两级面包屑「子场景中文 / qapair 中文」+ 四阶段轨 + 可选只读点阵 + 右侧 `#sub-scene-header-slot`，可选返回）、`FlowSteps`（四步骤条）、`StageDots({ states, className? })`（只读点阵，无可见计数、`aria-hidden`）；四阶段共用页头，点阵只用于精学/练习 | scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx |
 | SpeakingPracticeSheet | L2 公共跟读面板：`SpeakingPracticeSheet`（portal 底部抽屉，打开即自动录音，结束展示评分 / 逐词反馈 / 下一句；`onPassed` 可选，v1.70 学习页不传、不保存结果），结论口径走 L0 `buildPracticeVerdict`。`SpeakingPracticeTrigger` 为 v1.68 句内胶囊导出，v1.70 起学习页改用 `LearningStage` 内 `PracticeControls`，该导出仅兼容保留、无生产消费者 | `practice/SpeakingPracticeSheet.tsx` |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
@@ -345,7 +345,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
 | `src/hooks/useAudioPlayback.ts` | 音频播放逻辑层（全局互斥 + 阶段 + 失败重试） |
 | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model.ts` | 逐句精学纯数据层（无 React/DOM）：`buildLearningCard` / `buildLearningCards`（按 order 排序、按 `failedQaIds` 过滤；v1.69 起每张卡输出 `sentences: StudySentence[]` 与 `practiceKey`，由 `studySentenceKey(cardId, role, index?)` 生成句级 key；v1.70 页面读取 `sentences` 为每句渲染 `PracticeControls`（喇叭 icon + 麦+跟读），但**不保存跟读结果**，`passedResults` 已从 `LearningStage` 移除；`practiceKey` / `practice` 仅兼容保留，页面当前不读，将来持久化时可用其稳定键）、`collectVocabularyHints`（从各 `qa.vocabulary` 汇总按 word 去重，供 `train/page.tsx` 词提示）、`advanceSentence`（末句再点进入完成态并停在末句）、`buildCompletionView`（完成态 N 个勾与下一步文案）；只 `import type` 引 `@/lib/db/schema` 的 `LanguageLevel` / `VocabularyItem`，不把 drizzle 带进客户端包。配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` |
-| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx` | L2 纯呈现件（无状态、不发请求）：`StudyFlowHeader({ current, name, currentIndex, totalSubScenes, dots?, onBack?, className? })` 统一页头——可见面包屑只保留中文两级「场景 x/y / qapair 中文」，英文只进 `title`；`FlowSteps` 四阶段轨「示范对话 → 逐句精学 → 练习 → AI 对话」；`StageDots` 只读点阵（当前蓝条 16px、已完成/未开始 6px 点，计数在下方），只在逐句精学（句）与练习（题）使用；示范对话、AI 对话与复盘不画点阵，AI 只保留右侧目标槽位；`#sub-scene-header-slot` 绝对定位在点阵行右侧，供 `CoverageMenu` portal。各阶段自算 `states` / `label`，页头不持业务状态 |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx` | L2 纯呈现件（无状态、不发请求）：`StudyFlowHeader({ current, subSceneName, qapairTitle, dots?, onBack?, className? })` 统一页头——可见面包屑是中文两级「子场景中文（`sub_scenes.name` 中文部分，灰小字）/ 当前 qapair 中文标题（`triggerTextCn`，深色加粗）」，不再显示「场景 x/y」序号，英文只进 `title`；`qapairTitle` 为空时只显示子场景；`FlowSteps` 四阶段轨「示范对话 → 逐句精学 → 练习 → AI 对话」；`StageDots({ states, className? })` 只读点阵（当前蓝条 16px、已完成/未开始 6px 点，无可见计数、`aria-hidden="true"`），只在逐句精学（句）与练习（题）使用；示范对话、AI 对话与复盘不画点阵，AI 只保留右侧目标槽位；`#sub-scene-header-slot` 绝对定位在点阵行右侧，供 `CoverageMenu` portal。各阶段自算 `states` 与当前 `qapairTitle`，页头不持业务状态；返回链由页面传入：精学 → `/demo`，练习 → `/learn`，AI/复盘 → `/train`，示范保留退出确认 |
 | `src/components/practice/SpeakingPracticeSheet.tsx` | L2 公共跟读面板（v1.67，取代已删除的 `learn/components/SpeakingPracticeEmpty.tsx`）：`SpeakingPracticeTrigger` 只负责叫出面板（v1.68 为句内轻量描边胶囊；v1.70 起逐句精学页改用页面内 `PracticeControls`，不再使用该 trigger）；`SpeakingPracticeSheet` portal 到底部抽屉、打开 320ms 后自动录音、结束展示 `ScoreRing` + 三维度 + 弱词，通过回调 `onPassed`、主按钮 `onNext`；卸载即归还麦克风与音频 |
 | `src/lib/scene-learning/practice-result.ts` | L0 结果口径（v1.67）：`PRACTICE_PASS_THRESHOLD` / `WEAK_WORD_THRESHOLD` 与 `buildPracticeVerdict(result, threshold)`，把评估分数翻成 `{score, passed, title, comment, weakWords}`；面板与单测共用，不在组件里写阈值 |
 | `src/lib/scene-learning/practice-guidance.ts` | 练习题的学习者可读文案：槽位中文名 `slotLabel`、按真值过滤候选词 `legalCandidates`、角色卡 `roleFacts`、判定理由去内部词 `humanizeJudgeText` |
@@ -582,6 +582,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v3.56 | 2026-12-20 | 页头面包屑/点阵/返回链修正：`StudyFlowHeader` 入参改为 `{ current, subSceneName, qapairTitle, dots?, onBack?, className? }`，面包屑为「子场景中文 / 当前 qapair 中文标题」，不再显示「场景 x/y」；`StageDots` 无可见计数、`aria-hidden`；`DemoDialogueAudioLine` 新增 `qaTitleCn`；返回链逆序退一步（精学→`/demo`、练习→`/learn`、AI/复盘→`/train`）；对应 `ui-shared-components` v1.78 | AI |
 | v3.55 | 2026-12-20 | 示范对话页去掉二级导航：`DialogueClient` 不再向 `StudyFlowHeader` 传 `dots`，二级行保留占位；点阵只保留在逐句精学与练习；对应 `ui-shared-components` v1.77 | AI |
 | v3.54 | 2026-12-20 | 目标页去掉二级导航：`AIDialogueStage` 与复盘页不再传 `dots`，`#sub-scene-header-slot` 仍保留在二级行右侧，二级行高度不塌；点阵只用于示范轮/精学句/练习题；对应 `ui-shared-components` v1.76 | AI |
 | v3.53 | 2026-12-20 | 学习流程导航统一为 D3：新增 L2 `StudyFlowHeader`（中文两级面包屑 + 四阶段轨 + 只读点阵），`SubSceneLearnShell` 删除 `variant` / `showHeader` / `currentStage` 与 `StageProgressBar` / `SubSceneHeader`，只保留数据加载/错误态、高度与画布；页头分别由 `DialogueClient`、`LearningStage`、`PracticeStage`、`AIDialogueStage` 的 `headerSlot` 与 `train/page.tsx`（复盘）自画，点阵单位依次为轮/句/题/目标；`#sub-scene-header-slot` 移到点阵行右侧；对应 `ui-shared-components` v1.75 | AI |
