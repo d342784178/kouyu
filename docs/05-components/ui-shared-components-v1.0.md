@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.72
+> 版本: v1.73
 > 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2482,13 +2482,13 @@ export interface WordCardProps {
 
 ## 示范对话页（v1.59 新增，已接入）
 
-页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。v10 视觉稿改为带头像的左右气泡（对方左侧「对」、你右侧「你」），顶部流程条与分段进度由 `StudyFlowBar` 提供，与逐句精学页共用同一套样式。
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。气泡复用 AI 对话页的公共外壳 `BubbleShell`（与 `ChatBubble` 同一实现）：无头像，说话人标签「对方」/「我」在气泡上方，左右对齐、16px 圆角、白底细边 / 蓝紫渐变、阴影、内边距与 14px 正文完全沿用公共件，页面不再自写圆角、渐变色、字号或发光。顶部流程条与分段进度由 `StudyFlowBar` 提供，与逐句精学页共用同一套样式。
 
 | 契约 | 说明 |
 |------|------|
 | 台词来源 | `buildSubSceneAudioDialogue(qaPairs)` 由 qa_pair 派生（只读视图，不落库）：按 qa.order 排序，触发句取 `qa_pairs.audio_url`；`user_asks` 的对方回答与 `user_responds` 旧数据回退用的 `followUps[0]` 取 `followUps[0].audio_url`；`user_responds` 新数据的学习者回应取 `alternatives[0]`（没有预生成音频，`audioUrl=null`）；台词与音频一一对应，不编造路径 |
-| 说话人 | `user_responds`：对方(trigger)→我(`alternatives[0].text`，为空时回退 `followUps[0].text`)；`user_asks`：我(trigger)→对方(`followUps[0].text`)；左气泡=assistant=对方（浅灰 `#F3F5F9` + 头像「对」）、右气泡=user=我（蓝紫渐变 + 头像「你」，`flex-row-reverse` 靠右） |
-| 整段可见 + 游标高亮 | v10 起整段台词（示例 8 句）进入页面即以未播淡化态（`opacity-[0.86]`）铺在滚动区，**不再只渲染 revealed 句**；`revealed` 游标只驱动播放中句（`opacity-100` + 蓝色外发光 + 头像柔环 + 动态「播放中」条）、已播（`opacity-[0.68]`）、未播（`opacity-[0.86]`）三态与三点打字指示；游标是唯一随时间变化的量，不自持消息数组 |
+| 说话人 | `user_responds`：对方(trigger)→我(`alternatives[0].text`，为空时回退 `followUps[0].text`)；`user_asks`：我(trigger)→对方(`followUps[0].text`)；左气泡=assistant=对方（直接组合 `BubbleShell side="left" surface="tone"`：白底 `bg-white`、`border-gray-100`、`text-[#1F2937]`、`shadow-md`）、右气泡=user=我（`side="right" surface="user"`：`bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8]` 白字），标签「对方」/「我」在气泡上方，不再有圆形头像「对」/「你」 |
+| 整段可见 + 游标状态 | 整段台词（示例 8 句）进入页面即全量铺在滚动区，所有气泡始终保持与 AI 对话页一致的外观（不按已播/未播淡化，也不加蓝色外发光）。`revealed` 游标只驱动当前句：`playing` 在该句气泡内显示 `PlayingBadge`「播放中」，`typing` 使用同一 `BubbleShell` 画三点打字指示；游标是唯一随时间变化的量，不自持消息数组 |
 | 音频 | 后端预生成链接经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue` 全局互斥）；无音频的台词按阅读节奏停留；**不做实时 TTS 合成** |
 | 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
 | 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
@@ -2596,11 +2596,11 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 - 听读工具条（v1.70）：每句英文下方固定一行 `PracticeControls`——无底色喇叭 icon（只播该句示范音）+ 「麦克风 icon + 跟读」文字按钮；点「跟读」先停全局示范音，再以该句文本与示范音打开公共面板（自动开录、评分）；结果不保存，关闭面板即丢弃本轮，再点同一句从零重开。
 - 底栏（v1.70）：只有「48px 圆形返回 + 蓝色主按钮」一种形态——非末句「下一句」、末句「完成本节」；不再按跟读通过与否分流，也不再有吸底大按钮或文字次按钮。页面底色 `#F2F4F8`，底栏下方紧接全局 80px `BottomNav`（白底 + 上投影）。
 
-### `DialogueClient`（示范对话）的 v10 呈现
+### `DialogueClient`（示范对话）的呈现
 
 - 顶部：眉题 / 标题 / 段句数 + `FlowSteps current="demo"` + `SegmentProgress`（段数 = qa 数）。
-- 台词：整段（示例 8 句）进入页面即以未播淡化态（`opacity-[0.86]`）铺在滚动区，**不再只渲染 revealed 句**；已播 `opacity-[0.68]`、播放中 `opacity-100` + 蓝色外发光 + 头像柔环 + 动态「播放中」条（`PlayingBadge`）。`revealed` 游标只驱动高亮 / 打字指示 / 音频推进，不自持消息数组。
-- 左右头像气泡：对方左侧「对」浅灰（`#F3F5F9`），你右侧「你」蓝紫渐变（`flex-row-reverse`）。
+- 台词：整段（示例 8 句）进入页面即全量铺在滚动区，**不再只渲染 revealed 句**；所有气泡保持与 AI 对话页一致的外观，不按已播/未播淡化，也不加外发光。`revealed` 游标只驱动当前句的 `PlayingBadge`「播放中」/ 打字指示 / 音频推进，不自持消息数组。
+- 气泡：直接组合公共 `BubbleShell`（与 `ChatBubble` 同一外壳）——左气泡「对方」白底 `border-gray-100`、右气泡「我」`surface="user"` 蓝紫渐变；标签在气泡上方，无圆形头像；公共件统一给出 16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文与 20px 气泡间距。
 - 底栏主按钮：`idle` 为「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变。
 
 **反例**：不要在页面里另写一份流程条 / 句进度样式（走 `StudyFlowBar`）；不要在呈现层改数据层 `levelLabel` 的「得体」（单测钉住），档位文案差异只在 `LearningStage` 的 `displayLevelLabel` 里处理；不要把跟读做成吸底大按钮，也不要恢复已废弃的 `SpeakingPracticeTrigger` 胶囊或按通过态分流的底栏——v1.70 统一用页面内 `PracticeControls` 逐句入口 + 公共面板，底栏固定为圆形返回 + 蓝色主按钮；也不要用 `scrollIntoView` 顶替 `scrollTop` 对齐。
@@ -2853,6 +2853,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.73 | 2026-12-20 | 示范对话气泡样式与 AI 对话页完全对齐（用户反馈）：`DialogueClient` 删除自写气泡/头像「对」/「你」/非对称圆角/自定义渐变与发光，改用公共 `BubbleShell`（与 `ChatBubble` 同一实现）渲染每一句——左白底细边 + 标签「对方」、右 `surface="user"` 蓝紫渐变 + 标签「我」、16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文、20px 气泡间距；译文改走与 AI 页译文相同的上边框区块；整段可见但不再按已播/未播淡化或发光，只在当前句气泡内显示「播放中」；打字指示复用同一外壳；新增 `demo-dialogue-render.test.ts` 源码守卫禁止退回自写样式/头像；390×844 浏览器实测无溢出、0 page error | AI |
 | v1.72 | 2026-12-20 | 对话流 Slice 0/1 评审加固：`patchMessage` 收窄为 `MessageAnnotationPatch` 白名单且运行时整包拒绝越界键；订阅通知逐 listener 隔离；`useGoalDialogueTurn` 先 `beginTurn` 再写 refs、`onBegin` 纳入 `try` 收尾；`goal-guidance` 的 `total` 支持 getter、`useDialogueFlow` 在插件身份变化时重建 runtime、AI 页插件数组改稳定引用；页面同时校验 flow 对齐与 coverage 账本对齐；同步对应设计文档 v1.2 | AI |
 | v1.71 | 2026-12-20 | 落地对话流内核与引导卡贡献（Slice 0/1，AI 对话页已接入）：① 新增 L0 `chat/flow/`（类型、注册表、状态机运行时、`goal-turn-data`）与 `coverage` / `goal-guidance` 插件，消息+轮次+业务切片单次 `commitTurn` 发布、`undoFromTurn` 原子截断、单插件错误隔离与晚到 `turnId+epoch` 拒绝；② 新增 L1 `useDialogueFlow` / `useGoalDialogueTurn`，AI 页不再直接用 `createMessageSessionStore` 或 `useCoverageLedger` 作为真源；③ 新增 L3 `flow-contributions` 与 `ChatSurface` 稳定内容包装/`observeRef`、`MessageList` 透传；④ 新增 L2 引导卡、常驻 live region 与页面贡献常量，卡片只在流尾、生成中保留上一张、完成不出卡；⑤ 补内核/派生/贡献/transport/auto-scroll 单测，`DialogueSummary` 继续走 `footerSlot`、`open-practice` 零改动；⑥ 更新 `ChatSurface` / `MessageList` / `useAutoScroll` 签名与接入事实 | AI |
 | v1.70 | 2026-12-20 | 逐句精学页按用户选定的 B 方向落地每句听读工具条与单主按钮底栏：① 新增 `PracticeControls`（无底色喇叭 icon 40×40 + 「麦克风 icon + 跟读」文字按钮，`data-practice-trigger`），主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全部接入；② 撤掉句尾 44px 圆喇叭、v1.68 的 `SpeakingPracticeTrigger` 胶囊、`PassedBanner` 与页面 `passedResults`，跟读结果不保存、不落库，每次点都重挂面板从零开录评分；③ 底栏固定「48px 圆形返回 + 蓝色主按钮（下一句 / 完成本节）」，不再按通过态分叉；④ 进度条改按游标计；⑤ 新增 `learning-stage-render.test.ts` 钉住逐句入口数量、无通过态回显、固定底栏与初始不预挂面板；与全局 80px `BottomNav` 分层共存；同步本节契约表、反例与变更日志 | AI |

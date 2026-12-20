@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.50
+> 版本: v3.51
 > 最后更新: 2026-12-20  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -106,7 +106,7 @@ kouyu/
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
-| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：带头像的左右气泡（对方左侧浅灰、你右侧蓝紫渐变），整段台词进入页面即以未播淡化态可见、播放中句高亮发光，顶部 `StudyFlowBar` 流程条与分段进度；回退弹窗确认 | Server + Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：整段台词全量可见，气泡复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳，无头像，标签「对方」/「我」，左白底 / 右蓝紫渐变），不再淡化或发光，仅当前句气泡内显示「播放中」；顶部 `StudyFlowBar` 流程条与分段进度；回退弹窗确认 | Server + Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；外壳传 `variant="v10"`，顶部流程条 / 句进度由页面自画 | Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；重练跳回 `learn` 并带 `retry` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
@@ -582,6 +582,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v3.51 | 2026-12-20 | 示范对话气泡改为复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳）：`DialogueClient` 移除自写气泡样式、圆形头像「对」/「你」、非对称圆角与发光/淡化态，改为标签「对方」/「我」+ 左白底细边 / 右蓝紫渐变、统一 20px 间距；对应 `ui-shared-components` v1.73 | AI |
 | v3.50 | 2026-12-20 | 对话流 Slice 0/1 评审加固同步：`useCoverageLedger.ts` 标注为旧覆盖账本 React 接入口（AI 页已改用 flow 内核，文件暂留待 Slice 2 评估）；对应设计文档 v1.2、`ui-shared-components` v1.72 | AI |
 | v3.49 | 2026-12-20 | 新增对话流内核与引导卡贡献目录/文件（Slice 0/1 已实施）：① `src/lib/chat/flow/`（`types` / `registry` / `runtime` / `goal-turn-data` + `plugins/coverage` / `plugins/goal-guidance`）负责回合事务、原子撤销、插件顺序与隔离；② `chat/useDialogueFlow.ts` / `useGoalDialogueTurn.ts` 为 L1 绑定与一轮异步驱动，AI 对话页不再直接持 `createMessageSessionStore` 或 `useCoverageLedger`；③ `components/chat/stage/flow-contributions.ts` 与 `ChatSurface` 稳定内容包装/`observeRef`、`MessageList` 透传；④ 学习页新增 `GoalGuidanceCard` / `GoalGuidanceLiveRegion` / `GoalGuidanceContribution`；关键文件索引与组件表同步，对应 `ui-shared-components` v1.71 | AI |
 | v3.48 | 2026-12-20 | 逐句精学页按选定 B 方向落地每句跟读入口与新底栏：`LearningStage` 新增句内 `PracticeControls`（无底色喇叭 icon + 麦克风「跟读」文字按钮）覆盖主句 / 对方说 / 对方可能这样答 / 换一种说法，撤掉句尾圆喇叭、`SpeakingPracticeTrigger`、`PassedBanner` 与 `passedResults`；底栏固定 48px 圆形返回 + 蓝色主按钮（下一句 / 完成本节），跟读结果不保存、每次重开面板；与全局 80px `BottomNav` 分层共存；关键文件索引同步，对应 `ui-shared-components` v1.70 | AI |

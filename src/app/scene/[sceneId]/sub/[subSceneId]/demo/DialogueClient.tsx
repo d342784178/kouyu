@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import BackButton from '@/components/ui/BackButton'
+import { BubbleShell } from '@/components/chat/ChatBubble'
 import { getAudioUrl } from '@/lib/audioUrl'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import { FlowSteps, SegmentProgress, type StudySegmentState } from '../learn/components/StudyFlowBar'
@@ -18,9 +19,6 @@ const SILENT_READ_MS = 1300
 const OWNER = 'demo-dialogue'
 const CARD_SHADOW = '0 1px 2px rgba(22,35,58,.03), 0 10px 28px rgba(22,35,58,.06)'
 const PRIMARY_SHADOW = '0 8px 18px rgba(79,124,240,.24)'
-const GRADIENT_ME = 'linear-gradient(135deg, #4F7CF0 0%, #6366F1 100%)'
-const GLOW_ME = '0 0 0 2px rgba(79,124,240,.16), 0 0 0 7px rgba(79,124,240,.07), 0 12px 26px rgba(79,124,240,.32)'
-const GLOW_THEM = '0 0 0 2px rgba(79,124,240,.16), 0 0 0 7px rgba(79,124,240,.07), 0 12px 26px rgba(79,124,240,.18)'
 
 type Phase = 'idle' | 'playing' | 'paused' | 'done'
 
@@ -92,22 +90,11 @@ function DemoArrowRightIcon() {
   )
 }
 
-/** 对话头像：对方「对」、你「你」。播放中的「你」头像切到浅蓝底 + 柔环，与气泡外发光呼应。 */
-function DemoAvatar({ speaker, active = false }: { speaker: DemoDialogueAudioLine['speaker']; active?: boolean }) {
-  const me = speaker === 'learner'
-  const tone = me
-    ? active
-      ? 'bg-[#EEF2FF] text-[#3563E9] shadow-[0_0_0_3px_rgba(79,124,240,0.12)]'
-      : 'bg-[#F3F0FF] text-[#7B5FE8]'
-    : 'bg-[#EEF2FF] text-[#3563E9]' + (active ? ' shadow-[0_0_0_3px_rgba(79,124,240,0.12)]' : '')
-  return (
-    <span aria-hidden="true" className={`grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full text-[12px] font-bold leading-none transition-[background-color,color,box-shadow] duration-200 ${tone}`}>
-      {me ? '你' : '对'}
-    </span>
-  )
-}
-
-function PlayingBadge() {
+/**
+ * 播放中的状态条：只在当前句气泡内部出现，不改变气泡外壳、圆角、阴影与配色。
+ * 气泡外壳由公共 `BubbleShell` 负责（与 AI 对话页的 `ChatBubble` 同一份实现）。
+ */
+function PlayingBadge({ onUser = false }: { onUser?: boolean }) {
   const bars = [
     { height: 5, delay: -200 },
     { height: 9, delay: -600 },
@@ -115,9 +102,12 @@ function PlayingBadge() {
     { height: 11, delay: -400 },
   ]
   return (
-    <div className="mb-[5px] flex h-5 items-center">
+    <div className="mb-1.5 flex h-5 items-center">
       <span
-        className="inline-flex h-5 items-center gap-[5px] whitespace-nowrap rounded-full bg-[#E9EEFF] px-2 text-[11px] font-bold leading-none tracking-[0.04em] text-[#3563E9]"
+        className={
+          'inline-flex h-5 items-center gap-[5px] whitespace-nowrap rounded-full px-2 text-[11px] font-bold leading-none tracking-[0.04em] ' +
+          (onUser ? 'bg-white/20 text-white' : 'bg-[#E9EEFF] text-[#3563E9]')
+        }
         data-playing-badge
       >
         <span className="inline-flex h-[11px] items-end gap-[2px]" aria-hidden="true">
@@ -145,8 +135,9 @@ function PlayingBadge() {
  * 音频是后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
  * 经 getAudioUrl 解析后交给 speech-player 播放；本页不做任何实时 TTS 合成。
  *
- * 呈现层把整段台词铺在滚动区里（未播 .86 / 已播 .68），蓝色外发光与「播放中」
- * 只跟着游标指向的那一句走；播放、暂停、继续、重播、退出确认的机制保持原样。
+ * 呈现层把整段台词铺在滚动区里；气泡外壳复用 AI 对话页的公共 `BubbleShell`，
+ * 已播 / 未播不再淡化或改变气泡样式，只有游标指向的那一句在气泡内显示「播放中」。
+ * 播放、暂停、继续、重播、退出确认的机制保持原样。
  */
 export default function DialogueClient({
   sceneId,
@@ -437,96 +428,71 @@ export default function DialogueClient({
                     <p className="text-[13px] leading-relaxed text-[#7A8699]">这段示范对话暂无台词</p>
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-[14px]">
-                    {rounds.map((round, roundIndex) => (
-                      <div key={roundIndex} className="flex flex-col gap-[9px]" data-round={roundIndex + 1}>
-                        {round.map((lineIndex) => {
-                          const line = lines[lineIndex]
-                          const me = line.speaker === 'learner'
-                          const visual = visualOf(lineIndex)
-                          const isActive = visual === 'playing' || visual === 'typing'
-                          const isDimmed = visual === 'played' ? 'opacity-[0.68]' : visual === 'playing' ? 'opacity-100' : 'opacity-[0.86]'
-                          const bubbleRadius = me ? '18px 6px 18px 18px' : '6px 18px 18px 18px'
-                          return (
-                            <div
-                              key={lineIndex}
-                              ref={isActive ? activeRef : undefined}
-                              data-speaker={line.speaker}
-                              data-state={visual}
-                              data-line-index={lineIndex}
-                              className={`flex w-full items-end gap-2 transition-opacity duration-200 ${me ? 'flex-row-reverse' : ''} ${isDimmed}`}
-                            >
-                              <DemoAvatar speaker={line.speaker} active={visual === 'playing'} />
-                              <div className={`flex min-w-0 flex-col ${me ? 'max-w-[226px] items-end' : 'max-w-[268px] items-start'}`}>
-                                {visual === 'playing' && <PlayingBadge />}
-                                {visual === 'typing' ? (
+                  <div className="flex flex-col gap-5">
+                    {lines.map((line, lineIndex) => {
+                      const me = line.speaker === 'learner'
+                      const visual = visualOf(lineIndex)
+                      const isActive = visual === 'playing' || visual === 'typing'
+                      return (
+                        <div
+                          key={lineIndex}
+                          ref={isActive ? activeRef : undefined}
+                          data-speaker={line.speaker}
+                          data-state={visual}
+                          data-line-index={lineIndex}
+                          data-bubble={me ? 'me' : 'them'}
+                          className="w-full"
+                        >
+                          {/*
+                            气泡外壳直接复用 AI 对话页的公共 `BubbleShell`：
+                            同样的 80% 最大宽度、16px 圆角、阴影、白底细边 / 蓝紫渐变、
+                            说话人标签与 14px 正文。示范页只额外放双语译文与播放中状态条，
+                            不再自写圆角、渐变色、字号或头像。
+                          */}
+                          <BubbleShell
+                            side={me ? 'right' : 'left'}
+                            surface={me ? 'user' : 'tone'}
+                            label={me ? '我' : '对方'}
+                            animateIn={false}
+                          >
+                            {visual === 'typing' ? (
+                              <div
+                                role="status"
+                                aria-label={me ? '你正在说话' : '对方正在说话'}
+                                className="flex items-center gap-1 py-1"
+                              >
+                                {[0, 1, 2].map((dot) => (
+                                  <span
+                                    key={dot}
+                                    aria-hidden="true"
+                                    className={`block h-1.5 w-1.5 animate-bounce rounded-full ${me ? 'bg-white' : 'bg-[#4F7CF0]'}`}
+                                    style={{ animationDelay: `${dot * 120}ms` }}
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              <>
+                                {visual === 'playing' && <PlayingBadge onUser={me} />}
+                                <div data-bubble-en className="leading-relaxed whitespace-pre-wrap">
+                                  {line.en}
+                                </div>
+                                {line.cn && (
                                   <div
-                                    role="status"
-                                    aria-label={me ? '你正在说话' : '对方正在说话'}
-                                    className="px-4 py-3"
-                                    style={{
-                                      borderRadius: bubbleRadius,
-                                      background: me ? GRADIENT_ME : '#F3F5F9',
-                                      boxShadow: me ? '0 3px 10px rgba(79,124,240,.14)' : 'none',
-                                    }}
+                                    data-bubble-zh
+                                    className={
+                                      'mt-2.5 border-t pt-2.5 text-[13px] leading-relaxed ' +
+                                      (me ? 'border-white/25 text-white/80' : 'border-gray-200/70 text-[#6B7280]')
+                                    }
                                   >
-                                    <span className="flex items-center gap-[5px]" aria-hidden="true">
-                                      {[0, 1, 2].map((dot) => (
-                                        <span
-                                          key={dot}
-                                          className={`block h-1.5 w-1.5 animate-bounce rounded-full ${me ? 'bg-white' : 'bg-[#4F7CF0]'}`}
-                                          style={{ animationDelay: `${dot * 120}ms` }}
-                                        />
-                                      ))}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <div
-                                    data-bubble={me ? 'me' : 'them'}
-                                    className="max-w-full break-words px-3.5 pb-[11px] pt-2.5"
-                                    style={{
-                                      borderRadius: bubbleRadius,
-                                      background: me ? GRADIENT_ME : '#F3F5F9',
-                                      boxShadow: me
-                                        ? visual === 'playing'
-                                          ? GLOW_ME
-                                          : visual === 'played'
-                                            ? 'none'
-                                            : '0 3px 10px rgba(79,124,240,.14)'
-                                        : visual === 'playing'
-                                          ? GLOW_THEM
-                                          : 'none',
-                                    }}
-                                  >
-                                    <p
-                                      data-bubble-en
-                                      className={
-                                        me
-                                          ? visual === 'playing'
-                                            ? 'text-[18px] font-semibold leading-[1.4] tracking-[-0.008em] text-white'
-                                            : 'text-[17px] font-medium leading-[1.42] tracking-[-0.006em] text-white'
-                                          : 'text-[17px] font-medium leading-[1.42] tracking-[-0.006em] text-[#1E2C43]'
-                                      }
-                                    >
-                                      {line.en}
-                                    </p>
-                                    {line.cn && (
-                                      <p
-                                        data-bubble-zh
-                                        className={`mt-[3px] text-[13px] font-normal leading-[1.5] ${me ? '' : 'text-[#667085]'}`}
-                                        style={me ? { color: visual === 'playing' ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.88)' } : undefined}
-                                      >
-                                        {line.cn}
-                                      </p>
-                                    )}
+                                    {line.cn}
                                   </div>
                                 )}
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    ))}
+                              </>
+                            )}
+                          </BubbleShell>
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
               </div>
