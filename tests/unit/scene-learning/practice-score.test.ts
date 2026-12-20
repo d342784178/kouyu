@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { derivePracticeScore, MIN_PASS_RATE } from '@/lib/scene-learning/practice-score'
+import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
 
 describe('derivePracticeScore', () => {
   it('分母永远是总题数，不是已答数', () => {
@@ -57,5 +57,20 @@ describe('derivePracticeScore', () => {
     // 10 题答对 7 题 = 恰好 70%
     expect(derivePracticeScore({ total: 10, attempted: 10, passed: 7 }).gateOpen).toBe(MIN_PASS_RATE <= 0.7)
     expect(derivePracticeScore({ total: 10, attempted: 10, passed: 6 }).gateOpen).toBe(false)
+  })
+
+  // 浏览器实测：快速连点「下一题」会让下标越过队列长度，而完成标志仍是 false，
+  // 练习页两个分支都不渲染，整屏空白。完成态由下标派生后，夹紧上限是唯一防线。
+  it('答题推进夹紧在队列长度，连点不会越界', () => {
+    expect(nextQuestionIndex(0, 4)).toBe(1)
+    expect(nextQuestionIndex(3, 4)).toBe(4)
+    // 已走完时再推进仍停在上限——这正是「已完成」的判据
+    expect(nextQuestionIndex(4, 4)).toBe(4)
+    expect(nextQuestionIndex(99, 4)).toBe(4)
+  })
+
+  it('空队列推进后停在 0，不会变成负数', () => {
+    expect(nextQuestionIndex(0, 0)).toBe(0)
+    expect(nextQuestionIndex(-5, 0)).toBe(0)
   })
 })

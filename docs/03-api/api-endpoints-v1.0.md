@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.20
-> 最后更新: 2026-12-19
+> 版本: v2.21
+> 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1405,9 +1405,17 @@ interface GuidedRoleplayEvaluateRequest {
 | 题型 | 判定方式 | `reasoning` |
 |------|----------|-------------|
 | `LISTENING` | 程序按 `intentOptions[].isCorrect` **硬判**，不调 LLM | 命中的解释文案（`content.explanation`） |
-| `CONTROLLED_OUTPUT` / `FREE_OUTPUT` | LLM judge（`src/lib/scene-learning/practice-judge.ts`），`temperature=0` | 模型给出的中文理由 |
+| `CONTROLLED_OUTPUT` / `FREE_OUTPUT` | LLM judge（`src/lib/scene-learning/practice-judge.ts`），`temperature=0` | **程序按证据拼装**，不是模型写的自由文本 |
 
 **不做字符串比对**：口语的多样性是表达的多样性，不是信息的多样性。「two / a couple of nights / 两晚」都算对；语法错误与用词不地道不影响槽位是否传达到。
+
+**`reasoning` 为什么不是模型写的**：判定器的职责只有「信息有没有传到」，它手上没有发音、流利度、语调数据。早期让模型写「依据 + 下一步怎么改」，它为了凑出「怎么改」只能虚构一个对比项，实测产出「虽然回答中使用了 near 而不是 ready」——`ready` 在输入里根本不存在；换一次又写成「near 而不是 window」，而 window 学习者明明说了。词存在性过滤治不了这种假对比（两个词都真实存在），所以改成：
+
+- 模型只输出 `{completed, missingSlots, evidence}`，`evidence` 是「槽位 → 从 `rawAnswer` 里原样截取的一段」；
+- 理由由 `composeReasoning()` 拼装，证据必须通过 `isVerbatimEvidence()`（逐字子串校验，忽略大小写与空白），否则丢弃；
+- 槽位名不直接输出：题库的 `requiredSlots` 由生成模型自由命名（实测 37 种，含 `place` / `cashQuery` / `dish_attribute`），词表收录的用中文名，未收录的只报条数（「还缺两项信息」）。
+
+结构上不可能再编造：理由里出现的每个英文片段都必然是学习者自己说过的。
 
 #### 响应示例（判定成功）
 
@@ -1417,7 +1425,7 @@ interface GuidedRoleplayEvaluateRequest {
   "verdict": "correct",
   "completed": true,
   "missingSlots": [],
-  "reasoning": "数量与座位偏好都说到了，信息完整。",
+  "reasoning": "这一题要说的信息都传达到位了。",
   "correctOptionId": "opt_1"
 }
 ```
@@ -1823,6 +1831,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.21 | 2026-12-20 | 练习判定理由改为程序拼装：① `POST /api/practice/attempt` 的 `reasoning` 不再取模型自由文本，改由 `composeReasoning()` 用 `evidence`（学习者原话的逐字子串）拼装，响应形状不变；② 判定器输出契约由 `{completed, missingSlots, reasoning}` 改为 `{completed, missingSlots, evidence}`，模型不再写理由；③ 补「为什么不让模型写理由」的实测证据（「near 而不是 ready」/「near 而不是 window」两例）与三道防线（逐字子串校验、槽位名不进文案、词表未收录只报条数）；④ 响应示例的 `reasoning` 同步为实际产出文案 | AI |
 | v2.20 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）：① `GET /api/scenes/[id]/sub-scenes` 的子场景计数由 `vocabularyCount` / `patternCount` 改为 `vocabularyCount` / `alternativeCount`（SQL 聚合各 qa 的 jsonb 数组长度，无 qa 为 0），补全 `practice` 字段示例；② `GET /api/sub-scenes/[subSceneId]` 的 `subScene` 不再返回 `vocabulary` / `patterns`，每条 `qaPairs[i]` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`），写明 `user_asks` / `user_responds` 的字段语义与旧数据回退；③ 新增 `GET /api/scenes/[id]/practice-content` 文档：核心表达改为汇总各 `qa.vocabulary` 按词去重、最多 8 条；④ `POST /api/sub-scenes/[subSceneId]/review` 按现行实现校正：全量条目给 `issue` / `polish` 建议，LLM 失败逐条跳过；学习者参考句 `user_responds` 取全部 `alternatives`（空回退 `followUps`），`user_asks` 取 `triggerText`（空回退 `alternatives` → `followUps`） | AI |
 | v2.19 | 2026-12-18 | 同步 `/scene` 移除顶部分类 tab：页面按字典 `sort_order` 分区展示全部主题，不再传 `category` 参数；`GET /api/topics` 的 `category` 参数与校验保持可用，供其他调用方使用 | AI |
 | v2.18 | 2026-12-17 | 评审修复同步：① `GET /api/topics` 与 `GET /api/scenes` 的 `category` 增加白名单校验——非法值（含旧哨兵「全部」）返回 400 `INVALID_CATEGORY` + `details.category`，不再静默返回空数组；`/api/scenes` 的「全部」哨兵改为 `all`；② `/api/scenes` 失败统一返回 500 `SCENES_LOAD_FAILED`；③ `GET /api/dictionaries` 的 `en` 示例改为 `Travel Abroad`；缓存说明补「并发请求共享在途 Promise 去重、`?type=` 复用全量缓存、重试中横幅保留并显示正在重新加载」 | AI |

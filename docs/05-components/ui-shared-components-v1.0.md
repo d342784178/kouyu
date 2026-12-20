@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.65
-> 最后更新: 2026-12-19
+> 版本: v1.66
+> 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1210,6 +1210,16 @@ const audio = useMemo<AudioControls>(() => ({
 2. **切题回顶、反馈滚入**：练习阶段只有一个滚动容器（`page.tsx` 给 `min-h-0`，容器带 `data-practice-scroll`）；`handleDone` 里 `scrollRef.current?.scrollTo({top:0})`，出反馈时由 `revealInScroller` 对容器做 `scrollTo`。页面不得直接调用元素的自动滚动 API。
 3. **操作栏 sticky 吸底**：`sticky bottom-0` 包住「跳过 / 提交 / 下一题」，双列 `justify-between`。按钮被底部导航遮住时，学习者会以为页面卡死。
 4. **文案分层**：槽位名经 `slotLabel` 转中文、判定理由经 `humanizeJudgeText` 去内部词、候选词经 `legalCandidates` 过滤。`slotTruth` / `requiredSlots` / `missingSlots` 这些标识符**永不出现在 UI 上**。
+
+   **`slotLabel` 不是「翻译不了就显示原名」，未收录时必须换说法。** 题库的槽位名由生成模型自由命名，实测 35 种且仍在增长（`count` / `place` / `seating_preference` / `reference_object` / `dish_attribute`…），词表永远追不上。因此 `slotLabel` 的 `?? slot` 回退**只能用于内部逻辑**，任何画到屏幕上的位置都必须走下面三个入口之一：
+
+   | 场景 | 用哪个 | 未收录时显示 |
+   |---|---|---|
+   | 反馈里「还没说到 X」 | `slotLabelForLearner` | `这一项` |
+   | 句型支架的空位名 | `scaffoldSlotLabel(slot, i)` | `第 N 个空` |
+   | 结果页题目标题 | `knownSlotLabels(slots)` | **整条丢弃**，只留题型 |
+
+   反例（浏览器实测抓到）：句型支架标题显示「count · 还没选」、结果页显示「句型练习 · count」「自由表达 · seating_preference / position」、反馈显示「还没说到 dish_attribute」。三处都发生在 `slotLabel` 被直接用在 JSX 里。
 
 `practice-guidance`（L0，`src/lib/scene-learning/practice-guidance.ts`）是这些文案的唯一真源：
 
@@ -2682,6 +2692,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.66 | 2026-12-20 | 浏览器实测抓到的三处「内部槽位名泄漏」+ 一处空白页缺陷：① `practice-guidance` 新增 `scaffoldSlotLabel(slot, i)`（未收录显示「第 N 个空」）与 `knownSlotLabels(slots)`（未收录整条丢弃），`slotLabelForLearner` 保持「这一项」；② `PracticeStage.tsx` 句型支架槽位标题改用 `scaffoldSlotLabel`（原显示「count · 还没选」）、结果页 `questionTitle` 改用 `knownSlotLabels`（原显示「句型练习 · count」「自由表达 · seating_preference / position」）；③ 练习页完成态改为**由 index 派生**（`const finished = !current`），删除独立 `finished` state，推进下标走 L0 新增 `nextQuestionIndex(index, queueLength)` 夹紧上限——修复快速连点「下一题」时 index 越界、两个分支都不渲染导致的整屏空白；④ `AudioInputBar` 三个纯图标按钮补 `aria-label`（发送 / 改用语音 / 改用打字）。验证：pnpm verify 85 files / 852 tests 全绿、boundary 0 FAIL、文档结构 100%，Chromium 实测连点 10 次不再空白且正确落到结果页 | AI |
 | v1.65 | 2026-12-19 | v10 视觉实现补齐：① 新增 L2 纯呈现件 `learn/components/StudyFlowBar.tsx`（`FlowSteps` 三步骤条：当前步蓝色加粗 + 浅蓝胶囊底；`SegmentProgress` 4px 分段条：已过 `#4F7CF0` / 当前柔光 / 未过 `#E4E9F2`），示范对话页与逐句精学页共用；② `SubSceneLearnShell` 新增 `variant?: 'classic' \| 'v10'`（默认 classic），`/learn` 传 v10、`/train` 仍走旧壳；③ `LearningStage` 按视觉稿重排你问卡（22px/700 主句 + 紫色你问 pill + 浅灰蓝「对方可能这样答」+ 两列浅底词表 + 细线分隔「换一种说法」）、你答卡（19px/600 两条同级回复 + 无 followUps 区块）、完成页（薄荷绿徽章 + 4 句迷你清单 + 40%/60% 主次按钮横排）与吸底栏，卡内只留角色 pill + 第 x/N 句；④ `SpeakingPracticeEmpty` 新增可选 `onResult`（上抛既有评测结果供外层换结果卡；阈值 60 与 1500ms 回调节奏不变，录音面板用 ref 调 `scrollTop` 自动滚入父级滚动区）；⑤ 示范对话整段 8 句进入页面即以未播淡化态可见（旧「只渲染 revealed 句」不再成立），idle 用底部「开始播放这段对话」替代中央播放圆钮；⑥ 呈现层单独把 `polite` 显示为「礼貌」（数据层 `levelLabel('polite') = '得体'` 被单测钉住，不改）。验证：pnpm verify 84 files / 809 tests 全绿、boundary 0 FAIL，Chromium 390×844 实测 /demo 与 /learn 全链路无 console error/overflow | AI |
 | v1.64 | 2026-12-19 | 学习页从「整页词表 + 逐句跟读」两屏改为逐句精学并新增逻辑层：① 新增「逐句精学页（v1.64 新增，已接入）」章节，写明每句一卡的字段与交互（`user_asks`：原句 + 对方可能这样答 + 换一种说法 + 这句的词；`user_responds`：对方说 + 你可以这样回（新 `alternatives`，旧数据回退 `followUps`）+ 这句的词，不展示 `followUps`；吸底「跟读这句 / 下一句 → / 跳过」→ 完成态「去练习 →」）；② 登记纯数据层 `learning-stage-model.ts`：`buildLearningCard` / `buildLearningCards` / `collectVocabularyHints` / `advanceSentence` / `buildCompletionView` 与宽松解析器，`train/page.tsx` 词提示改由 `collectVocabularyHints(qaPairs)` 汇总；③ 登记 `SpeakingPracticeEmpty` 新增 `startLabel` / `startSignal` / `hideStartButton` 契约，以及二次失败无声修复（副作用移出 `setState` 更新函数、完成态提交后再播示范音）；④ 同步示范对话页 `user_responds` 台词与音频口径（学习者回应取 `alternatives[0]`、空回退 `followUps[0]`，替代句无预生成音频 `audioUrl=null`）；⑤ §20 已接入清单与四屏视觉语言标题中的学习页改为逐句精学；旧两屏描述由本节取代 | AI |
 | v1.63 | 2026-12-19 | 页面交互/展示优化：逐句学习词表改两行网格（词+等级一行、释义另起一行）并把音频按钮与词块热区扩到 44px；子场景标题「中文 / English」分两行，避免 AI 对话头被右侧进度触发器截断；短语库补返回入口、去重「短语库」标题、每批 20 条 + 加载更多，`/phrase-library` 与 `/phrase-detail` 在底部导航归入复习册；话题页 0 子场景行禁用并标「建设中」，继续学习跳过空节点；`BackButton` 接入页补至 5 个 | AI |

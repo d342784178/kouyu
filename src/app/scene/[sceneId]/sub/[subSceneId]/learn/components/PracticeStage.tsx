@@ -26,9 +26,9 @@ import type {
   FreeOutputQuestion,
 } from '@/types'
 import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/word-hint'
-import { derivePracticeScore, MIN_PASS_RATE } from '@/lib/scene-learning/practice-score'
+import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
-import { humanizeJudgeText, legalCandidates, roleFacts, slotLabel } from '@/lib/scene-learning/practice-guidance'
+import { humanizeJudgeText, knownSlotLabels, legalCandidates, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
 
 const MAX_HINT_LEVELS = 2
 
@@ -587,7 +587,9 @@ function OpenOutputView({
             <span className="text-[11px] text-[#9AA1AF]">你要说清楚</span>
             {facts.map((fact) => (
               <span key={fact.slot} className="inline-flex items-baseline gap-1 rounded-full bg-[#F2F6FF] px-2 py-0.5">
-                <span className="text-[10.5px] text-[#8A93A4]">{fact.label}</span>
+                {/* 词表没收录的槽位不显示名字：题库槽位名是生成模型自由命名的，
+                    直接画出来（seating_preference / dish_attribute）对学习者只是噪声。 */}
+                {fact.label && <span className="text-[10.5px] text-[#8A93A4]">{fact.label}</span>}
                 <b className="text-[12px] font-semibold text-[#3B62D9]">{fact.value}</b>
               </span>
             ))}
@@ -621,13 +623,13 @@ function OpenOutputView({
             )}
           </p>
           <div className="mt-3 space-y-2.5 border-t border-[#F0F2F7] pt-3">
-            {scaffold.slots.map((slot) => {
+            {scaffold.slots.map((slot, slotIndex) => {
               const options = legalCandidates(slot.name, slot.candidates, truth)
               const picked = slotValues[slot.name]
               return (
                 <div key={slot.name}>
                   <p className="text-[11px] text-[#9AA1AF]">
-                    {slotLabel(slot.name)}
+                    {scaffoldSlotLabel(slot.name, slotIndex)}
                     {!picked && <span className="ml-1 text-[#C3CAD6]">· 还没选</span>}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -784,7 +786,7 @@ function OpenOutputView({
               <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>
               {feedback.missingSlots.map((s) => (
                 <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
-                  {slotLabel(s)}
+                  {slotLabelForLearner(s)}
                 </span>
               ))}
             </div>
@@ -874,7 +876,10 @@ function questionAnswerHint(q: PracticeQuestion): { label: string; value: string
  */
 function questionTitle(q: PracticeQuestion): string {
   const slots = 'requiredSlots' in q ? (q.requiredSlots ?? []) : []
-  return slots.length ? `${TYPE_LABEL[q.type]} · ${slots.map(slotLabel).join(' / ')}` : TYPE_LABEL[q.type]
+  // 只把词表认得的槽位画出来：未收录的直接不显示，绝不退回原名。
+  // 实测结果页曾出现「句型练习 · count」「自由表达 · seating_preference / position」。
+  const labels = knownSlotLabels(slots)
+  return labels.length ? `${TYPE_LABEL[q.type]} · ${labels.join(' / ')}` : TYPE_LABEL[q.type]
 }
 
 /** 通过的题只留一句「我当时说了什么」：结果页的注意力应该全部给没通过的那几题。 */
@@ -891,7 +896,15 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
   const [results, setResults] = useState<Record<string, Verdict>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [finished, setFinished] = useState(false)
+  /**
+   * 完成态只有一个真源：index 走完队列。
+   *
+   * 此前 finished 是独立 state，与 index 并列——两者必然能对不上：handleDone
+   * 的闭包里 index 是渲染时快照，快速连点（或跳过与下一题在同一 tick 各触发一次）
+   * 会让多次 setIndex((i) => i + 1) 全部命中同一个旧 index 分支，index 越过
+   * queue.length 而 finished 仍是 false，页面两个分支都不渲染，整屏空白。
+   * 浏览器实测确认过这个空白页。
+   */
   const [answers, setAnswers] = useState<Record<string, QuestionMeta>>({})
   const [showSkipPrompt, setShowSkipPrompt] = useState(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -936,13 +949,11 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       if (!current) return
       setResults((prev) => ({ ...prev, [current.id]: verdict }))
       if (meta.answer.trim()) setAnswers((prev) => ({ ...prev, [current.id]: meta }))
-      if (index < queue.length - 1) {
-        setIndex((i) => i + 1)
-        // 切题必须回顶：上一题若停在中段，下一题会从半截开始，等于先看答案。
-        scrollRef.current?.scrollTo({ top: 0 })
-      } else {
-        setFinished(true)
-      }
+      // 完成态不另设 state：index 走完队列即为完成（finished 由它派生）。
+      // 夹紧上限由 L0 的 nextQuestionIndex 保证，连点也只会停在「已完成」。
+      setIndex((i) => nextQuestionIndex(i, queue.length))
+      // 切题必须回顶：上一题若停在中段，下一题会从半截开始，等于先看答案。
+      scrollRef.current?.scrollTo({ top: 0 })
     },
     [queue, index]
   )
@@ -986,7 +997,6 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     })
     setQueue(failedQuestions)
     setIndex(0)
-    setFinished(false)
     scrollRef.current?.scrollTo({ top: 0 })
   }, [failedQuestions])
 
@@ -1030,6 +1040,9 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
   }
 
   const current = queue[index]
+  // 完成 = 队列走完。派生而不是另设 state：任何让 index 越界的路径都自动落到
+  // 结果页，不会再出现「finished 为 false 且 current 为空」的空白屏。
+  const finished = !current
   const currentHints = current
     ? findVocabularyHints(
         [

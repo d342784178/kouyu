@@ -62,3 +62,20 @@ export function derivePracticeScore({ total, attempted, passed }: PracticeScoreI
     remaining: safeTotal - safePassed,
   }
 }
+
+/**
+ * 答完一题后应该停在哪个下标。完成态由下标派生，不另设状态。
+ *
+ * 第一性原理：「当前在第几题」和「练完了没有」描述的是同一件事——下标走完
+ * 队列就是练完了。把它们拆成两个 state 就必然能对不上：浏览器实测中快速连点
+ * 「下一题」，多次 setIndex((i) => i + 1) 都命中渲染时的旧分支，下标越过队列
+ * 长度而完成标志仍是 false，页面两个分支都不渲染，整屏空白。
+ *
+ * 夹紧到 queueLength 是关键：越界只可能停在上限，永远不会超过，
+ * 于是「下标 === 队列长度」成为完成的唯一判据。
+ */
+export function nextQuestionIndex(index: number, queueLength: number): number {
+  const safeLength = Math.max(0, queueLength)
+  const safeIndex = Math.max(0, index)
+  return Math.min(safeIndex + 1, safeLength)
+}

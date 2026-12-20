@@ -186,6 +186,7 @@ export default function AudioInputBar({
             className="shrink-0 h-12 w-12 bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-full flex items-center justify-center disabled:bg-gray-300 shadow-md hover:shadow-lg"
             onClick={handleSendText}
             disabled={isGeneratingResponse}
+            aria-label="发送"
           >
             <Send className="h-5 w-5" />
           </motion.button>
@@ -194,6 +195,7 @@ export default function AudioInputBar({
             className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 shadow-md border border-gray-200 hover:bg-gray-50"
             onClick={handleToggleVoice}
             disabled={isGeneratingResponse}
+            aria-label="改用语音"
           >
             <Mic className="h-5 w-5 text-gray-600" />
           </motion.button>
@@ -249,6 +251,7 @@ export default function AudioInputBar({
             className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 hover:bg-gray-50 transition-colors shadow-md border border-gray-200"
             onClick={handleToggleText}
             disabled={isGeneratingResponse}
+            aria-label="改用打字"
           >
             <Keyboard className="h-5 w-5 text-gray-600" />
           </motion.button>

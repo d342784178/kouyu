@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { getPracticeQuestionById, recordPracticeAttempt } from '@/lib/db/sub-scenes'
-import { buildJudgeMessages, parseJudgeOutput } from '@/lib/scene-learning/practice-judge'
+import { buildJudgeMessages, composeReasoning, parseJudgeOutput } from '@/lib/scene-learning/practice-judge'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import type { ListeningQuestion, ControlledOutputQuestion } from '@/types'
 
@@ -157,7 +157,17 @@ export async function POST(request: NextRequest) {
       }
 
       verdict = judged.completed ? 'correct' : 'incorrect'
-      reasoning = judged.reasoning
+      // 理由由 evidence 机械拼装，不让模型写自由文本。
+      // 原先让模型写「依据 + 怎么改」，而判定器手上只有槽位与真值、没有发音与流利度数据，
+      // 于是它为了凑出「怎么改」虚构对比项，实测产出「使用了 near 而不是 ready」这类假话。
+      // 现在模型只交证据（学习者原话的逐字子串），措辞由代码拼——结构上不可能编造。
+      reasoning = composeReasoning({
+        completed: judged.completed,
+        requiredSlots: content.requiredSlots ?? [],
+        missingSlots: judged.missingSlots,
+        evidence: judged.evidence,
+        userAnswer: answerText,
+      })
       missingSlots = judged.missingSlots
     }
 
