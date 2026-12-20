@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.13
-> 最后更新: 2026-12-19
+> 版本: v2.15
+> 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -710,7 +710,7 @@ export interface QAAlternative {
 | 模式 | `trigger_text` 是谁说的 | `alternatives` 是什么 | `follow_ups` 是什么 |
 |------|------------------------|------------------------|----------------------|
 | `user_asks` | 学习者主句（学习者先开口） | 1–2 条换一种说法的**完整句**，意思不变、句式/说法不同 | 对方可能的回答（学习页最多展示 3 条「对方可能这样答」） |
-| `user_responds` | 对方台词（对方先开口） | 学习者 1–2 条可回应的**完整句** | 新数据：对方听到学习者回答后的反应（生成脚本产出 3 条）；旧数据：仍存学习者应答，`alternatives` 为空时消费方回退 `follow_ups` |
+| `user_responds` | 对方台词（对方先开口） | 学习者 1–2 条可回应的**完整句** | 新数据：对方听到学习者回答后的反应（生成脚本产出 2–3 条，条数由真实走向决定）；旧数据：仍存学习者应答，`alternatives` 为空时消费方回退 `follow_ups` |
 
 约束与兼容口径：
 
@@ -1424,6 +1424,8 @@ CREATE INDEX practice_attempts_sub_scene_idx
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v2.15 | 2026-12-20 | 同步 V5 生成脚本的校验边界（不改表结构）：① 脚本只保留机械可判定规则（条数/字数/枚举/逐字包含/词形还原后连续匹配/模板逐字还原/qaId 独占/编号引用），删除「换说法同骨架」「回答口吻」「换了目的地」「互斥意图」「槽位名与真值语义对齐」「填空真值可替换」等启发式判定；② 这些语义判断改由 GLM-4-flash 语义复核层承担（same_intent / right_speech_act / vocab_is_chunk / slot_class / slot_concrete / scaffold_from_alt 六项），结论只写入 `subScenes[].semanticWarnings` 作提示、默认不阻断，`V5_SEMANTIC_STRICT=1` 才据此重生成一轮；③ vocabulary 的台词校验由「内容词交集」改为「词形还原后连续匹配」（`containsWordLoose`），取材范围明确为「本 qa 的对话台词」——学习者台词与对方台词都算（对方/提问者说的词同样要学），被替换掉的旧学习者应答不算 | AI |
+| v2.14 | 2026-12-20 | 同步 V5 生成脚本 followUps 数量口径（不改表结构）：由「恰好 3 条」改为 `QA_FOLLOWUP_RANGE = { min: 2, max: 3 }`——三条反应不是每段对话都天然存在（有些环节只有「顺利办成 / 办不成」两种真实走向），硬凑第三条必然产出语气差异或荒诞分支；下限 2 保住「不止一种走向」的教学价值。同步更新 `user_responds` 行的 followUps 条数说明与 `prepare/scene-v4/README.md` | AI |
 | v2.13 | 2026-12-19 | 同步 V5 生成脚本依据 Claude 三轮独立评审新增的质量校验（不改表结构）：① alternatives 加互斥意图检测（两条各有目标实体却无交集＝互斥分支，如一条找餐厅一条买电话卡）与 user_asks 回答口吻检测（不能把对方回答当学习者的另一种问法）；② 填空题槽位名禁泛化占位（thing/landmark＝复述）、地点类槽位真值必须是地点词（禁 place=phone card 语义错配）。同步 practice/resource 两段 prompt | AI |
 | v2.12 | 2026-12-19 | 同步 V5 生成脚本质量校验的 4 条根因改造（不改表结构）：① alternatives 加语义锚，同一 qa 的替代说法必须保留原句有区分度的实体词（train/city），换说法不换目的地，也拦 alternatives 彼此换目的地；② vocabulary 匹配从逐字改为词形还原后的内容词交集，user_asks 的学习者台词含 trigger + alternatives，新增不规则动词/单复数/时态/冠词归一，纯礼貌用语回退连续匹配；③ 词汇粒度划线：词条≤4 词、禁句子片段、同 qa 词条不得共享词；④ 练习题 slotTruth 限定场景可替换实参，CONTROLLED_OUTPUT 与 FREE_OUTPUT 都禁形容词/副词/出题术语真值 | AI |
 | v2.10 | 2026-12-19 | 语言资源主真源从 `sub_scenes` 下沉到 `qa_pairs`（迁移 0007 / 0008，journal idx 7/8）：① `qa_pairs` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`）两列，均为 `jsonb NOT NULL DEFAULT '[]'`；写明没有 `answer` 字段，以及 `user_asks` / `user_responds` 下 `trigger`、`alternatives`、`followUps` 的语义、禁止原句挖槽换地名与旧数据回退口径；② 重写 `sub_scenes` 节：删除 `vocabulary` / `patterns` 两列、`SubSceneVocabulary` / `SubScenePattern*` 旧结构与示例，改为迁移与回填说明（`.temp/backfill-qa-resources.cjs` 不入库；现状 53 条 qa 中 52 条有词汇、53 条有替代，旧替代为 patterns 占位、`text_cn` 为空）；③ 表结构概览、数据量（sub_scenes 16 / qa_pairs 53 / practice_questions 64）、ER 图与关系要点同步；④ 更新 `follow_ups` 字段说明与两份完整示例为逐句资源新语义 | AI |

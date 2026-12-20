@@ -1,0 +1,1034 @@
+{
+  "sceneId": "transit.city.1",
+  "sceneName": "向路人问路 / Asking for Directions",
+  "generatedAt": "2026-12-20T02:54:43.126Z",
+  "model": "claude-sonnet-5-5",
+  "subScenes": [
+    {
+      "id": "transit.city.1_sub_1",
+      "sceneId": "transit.city.1",
+      "name": "礼貌拦下路人问去某地怎么走 / Stopping a Passerby to Ask the Way",
+      "description": "礼貌开口拦下路人，清楚说明要去的地点并请求指引",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "transit.city.1_sub_1_qa_1",
+          "subSceneId": "transit.city.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Excuse me, can you tell me the way to the train station?",
+          "triggerTextCn": "打扰一下，请问去火车站怎么走？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在街上礼貌拦下一位路人，开口询问去火车站的路。",
+          "followUps": [
+            {
+              "text": "Sure. Go straight down this street and turn left at the bank.",
+              "text_cn": "当然可以。沿着这条街一直走，在银行那里左转。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, I'm not from here. Maybe ask in that shop over there.",
+              "text_cn": "抱歉，我不是本地人。你可以去那边那家店问问。",
+              "audio_url": null
+            },
+            {
+              "text": "I'm going that way too. You can walk with me.",
+              "text_cn": "我也往那个方向走，你可以跟我一起走。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习礼貌开口求助的固定句型「Excuse me, can you tell me the way to...」，并体会路人的三种真实回应：直接指路、不知道、顺路同行。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "excuse me",
+              "meaning": "打扰一下，用于礼貌地引起陌生人注意",
+              "level": "polite"
+            },
+            {
+              "word": "train station",
+              "meaning": "火车站",
+              "level": "basic"
+            },
+            {
+              "word": "the way to",
+              "meaning": "去……的路，固定搭配，用于问路",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can you help me find the train station?",
+              "text_cn": "你能帮我找到火车站吗？",
+              "level": "basic"
+            },
+            {
+              "text": "How do I get to the train station from here?",
+              "text_cn": "从这里怎么去火车站？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_1_qa_2",
+          "subSceneId": "transit.city.1_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "You look a little lost. Do you need some help?",
+          "triggerTextCn": "你看起来有点迷路了，需要帮忙吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "路人注意到学习者在路口张望犹豫，主动上前询问是否需要帮助。",
+          "followUps": [
+            {
+              "text": "Sure! The city library is just two blocks away. Follow me.",
+              "text_cn": "当然！市图书馆就在两个街区外，跟我来。",
+              "audio_url": null
+            },
+            {
+              "text": "The city library is a bit far. You should take the bus.",
+              "text_cn": "市图书馆有点远，你应该坐公交车去。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, I don't know that area well. Try asking that police officer.",
+              "text_cn": "抱歉，我对那一带不太熟，你可以去问那位警察。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练听力理解路人主动提供帮助的用语「Do you need some help?」，并练习自然回应「Yes, thank you」后再提出具体需求，注意三种应答分别对应问路线、看地图、问距离。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "get to",
+              "meaning": "到达（某地），口语中最常用的表达",
+              "level": "basic"
+            },
+            {
+              "word": "city library",
+              "meaning": "市图书馆",
+              "level": "basic"
+            },
+            {
+              "word": "map",
+              "meaning": "地图，问路时常用的工具词",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, please. Where is the city library?",
+              "text_cn": "是的，麻烦你了。市图书馆在哪里？",
+              "level": "basic"
+            },
+            {
+              "text": "Yes, thank you. Can you show me how to get to the city library on this map?",
+              "text_cn": "是的，谢谢。你能在地图上告诉我怎么去市图书馆吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_1_qa_3",
+          "subSceneId": "transit.city.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "So, I go straight and then turn right at the lights?",
+          "triggerTextCn": "所以，我一直走，然后在红绿灯那里右转，对吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者听完指路后，向路人复述路线以确认自己理解正确。",
+          "followUps": [
+            {
+              "text": "That's right. It's about five minutes on foot.",
+              "text_cn": "对的。走路大约五分钟。",
+              "audio_url": null
+            },
+            {
+              "text": "Almost. Turn left at the lights, not right.",
+              "text_cn": "差不多对了。在红绿灯那里左转，不是右转。",
+              "audio_url": null
+            },
+            {
+              "text": "Yes, but the first street is closed today. Take the second one.",
+              "text_cn": "对的，但今天第一条街封路了，走第二条。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「So, I ... ?」复述指路内容进行确认，是问路环节中降低走错路风险的关键交际策略，注意三种回应分别是确认、纠错和改路线。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "go straight",
+              "meaning": "一直往前走，指路时最基本的方向表达",
+              "level": "basic"
+            },
+            {
+              "word": "turn right",
+              "meaning": "右转，问路和指路时的核心动作短语",
+              "level": "basic"
+            },
+            {
+              "word": "lights",
+              "meaning": "红绿灯，指路时常用的参照物",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Let me check: straight ahead, then right at the lights?",
+              "text_cn": "我确认一下：一直走，然后在红绿灯右转？",
+              "level": "natural"
+            },
+            {
+              "text": "Do I go straight first and then turn right at the traffic lights?",
+              "text_cn": "我先一直走，然后在交通灯那里右转，是吗？",
+              "level": "basic"
+            }
+          ]
+        }
+      ],
+      "semanticWarnings": [
+        "Q1A same_intent：The first alternative is asking for help, while the second is asking for directions, indicating different purposes."
+      ]
+    },
+    {
+      "id": "transit.city.1_sub_2",
+      "sceneId": "transit.city.1",
+      "name": "听完指引后复述路线并确认距离 / Repeating the Route Back and Checking the Distance",
+      "description": "复述听到的路线确认理解无误，并问清距离或步行时长",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "transit.city.1_sub_2_qa_1",
+          "subSceneId": "transit.city.1_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Go straight, turn left at the lights, and it's on the right.",
+          "triggerTextCn": "直走，在红绿灯处左转，就在右边。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "路人给出了方向指引，学习者需要复述路线以确认理解无误。",
+          "followUps": [
+            {
+              "text": "Yes, that is correct. You will find it easily.",
+              "text_cn": "对，就是这样。你很容易就能找到。",
+              "audio_url": null
+            },
+            {
+              "text": "Not quite. Turn right at the lights, not left.",
+              "text_cn": "不太对。在红绿灯处右转，不是左转。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练学习者用 So I go straight, then turn left... 句型复述指引；注意路人可能纠正，要听清方向词 left / right。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "go straight",
+              "meaning": "直走，沿直线前行",
+              "level": "basic"
+            },
+            {
+              "word": "on the right",
+              "meaning": "在右边，表示目的地位置",
+              "level": "basic"
+            },
+            {
+              "word": "turn left",
+              "meaning": "向左转，指路时的基本方向指令",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "So I go straight, turn left at the lights, and it is on the right?",
+              "text_cn": "所以我直走，在红绿灯处左转，然后就在右边？",
+              "level": "basic"
+            },
+            {
+              "text": "Let me check: straight ahead, then left at the traffic lights, right side.",
+              "text_cn": "我确认一下：直走，然后在红绿灯处左转，右边那侧。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_2_qa_2",
+          "subSceneId": "transit.city.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "How far is it? Can I walk there?",
+          "triggerTextCn": "有多远？我可以走过去吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "路线确认后，学习者询问距离和是否适合步行。",
+          "followUps": [
+            {
+              "text": "It's about a ten-minute walk. Not far at all.",
+              "text_cn": "大概走十分钟。不远的。",
+              "audio_url": null
+            },
+            {
+              "text": "It's quite far, maybe thirty minutes on foot. Take the bus.",
+              "text_cn": "比较远，步行大概三十分钟。坐公交吧。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习问距离和步行可行性；Can I walk there? 是A2常用句型，注意路人可能建议乘车，要听懂 take the bus。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "walk there",
+              "meaning": "走路去那里，询问是否可步行到达",
+              "level": "basic"
+            },
+            {
+              "word": "on foot",
+              "meaning": "步行，徒步前往",
+              "level": "natural"
+            },
+            {
+              "word": "take the bus",
+              "meaning": "坐公交车，提示乘坐交通工具",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Is it far? Can I go there on foot?",
+              "text_cn": "远吗？我可以步行去吗？",
+              "level": "basic"
+            },
+            {
+              "text": "How long does it take to walk there?",
+              "text_cn": "走路去那里要多长时间？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_2_qa_3",
+          "subSceneId": "transit.city.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Sorry, could you say that again, please?",
+          "triggerTextCn": "不好意思，您能再说一遍吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者没有听清路线，礼貌请求路人重复指引。",
+          "followUps": [
+            {
+              "text": "Sure. Go straight, then turn left at the traffic lights.",
+              "text_cn": "当然。直走，然后在红绿灯处左转。",
+              "audio_url": null
+            },
+            {
+              "text": "Of course. Walk straight for two blocks, then turn left.",
+              "text_cn": "当然。直走两个街区，然后左转。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "教学重点是礼貌请求重复的表达 Could you say that again?；这是A2学习者听力受阻时最实用的求助句型。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "say that again",
+              "meaning": "再说一遍，请求对方重复",
+              "level": "basic"
+            },
+            {
+              "word": "two blocks",
+              "meaning": "两个街区，描述步行距离的常用单位",
+              "level": "natural"
+            },
+            {
+              "word": "traffic lights",
+              "meaning": "红绿灯，路口的交通信号灯",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Sorry, I did not catch that. Can you repeat it?",
+              "text_cn": "不好意思，我没听清楚。您能重复一遍吗？",
+              "level": "basic"
+            },
+            {
+              "text": "Could you speak more slowly, please?",
+              "text_cn": "您能说慢一点吗？",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transit.city.1_sub_3",
+      "sceneId": "transit.city.1",
+      "name": "问沿途有什么地标好认路 / Asking for Landmarks Along the Way",
+      "description": "询问沿途显眼地标和参照物，确保自己走的时候能认出关键位置",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "transit.city.1_sub_3_qa_1",
+          "subSceneId": "transit.city.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Are there any landmarks I can look for on the way?",
+          "triggerTextCn": "我在路上能找到什么地标来认路吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者已经知道大致方向，向路人询问沿途有哪些明显的参照物",
+          "followUps": [
+            {
+              "text": "Yes, you will pass a big red post office. Turn right after that.",
+              "text_cn": "会的，你会经过一个大红色的邮局，过了那里右转。",
+              "audio_url": null
+            },
+            {
+              "text": "There is a tall church on the left. You can see it from far away.",
+              "text_cn": "左边有一座高高的教堂，从很远的地方就能看到。",
+              "audio_url": null
+            },
+            {
+              "text": "Hmm, I am not sure. I don't walk that way often.",
+              "text_cn": "嗯，我不太确定，我不常走那条路。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习主动询问地标的句式，注意「landmarks」是A2可学词汇，可提示学习者也可用「something I can see」替代表达相同意思。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "landmark",
+              "meaning": "地标，容易辨认的标志性建筑或地点",
+              "level": "basic"
+            },
+            {
+              "word": "look for",
+              "meaning": "寻找、留意，问路时常用来表示「注意找某个参照物」",
+              "level": "natural"
+            },
+            {
+              "word": "on the way",
+              "meaning": "在路上、途中",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can you tell me any landmarks along the way?",
+              "text_cn": "你能告诉我路上有哪些地标吗？",
+              "level": "basic"
+            },
+            {
+              "text": "What should I look for to know I am going the right way?",
+              "text_cn": "我应该注意找什么来确认自己走对了方向？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_3_qa_2",
+          "subSceneId": "transit.city.1_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "You will see a big supermarket on your left. That is halfway there.",
+          "triggerTextCn": "你会在左边看到一个大超市，那里就是走到一半的地方了。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "路人主动告知一个超市是中途的参照点，学习者需要确认自己听懂了",
+          "followUps": [
+            {
+              "text": "Yes, that is right. You will find it very easy to spot.",
+              "text_cn": "是的，没错，你会很容易看到它的。",
+              "audio_url": null
+            },
+            {
+              "text": "No, it is on the right side, sorry for the confusion.",
+              "text_cn": "不，在右边，抱歉说不清楚。",
+              "audio_url": null
+            },
+            {
+              "text": "Actually, I am not sure. You can ask someone near the park.",
+              "text_cn": "其实我不太确定，你可以在公园附近再问问别人。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这是听力理解后的回应练习，三种应答涵盖「听懂复述」「部分听懂追问」「完全没听清请求重复」三种真实情况，帮助学习者掌握不同的确认策略。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "supermarket",
+              "meaning": "超市，本句中作为路上的参照地标",
+              "level": "basic"
+            },
+            {
+              "word": "halfway",
+              "meaning": "走到一半，表示行程中间点",
+              "level": "natural"
+            },
+            {
+              "word": "got it",
+              "meaning": "明白了、知道了，口语中确认已听懂的常用表达",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Got it, the big supermarket on the left is halfway there.",
+              "text_cn": "明白了，左边那个大超市就是走到一半的地方。",
+              "level": "natural"
+            },
+            {
+              "text": "Sorry, did you say the supermarket is on the left?",
+              "text_cn": "抱歉，你说超市在左边是吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_3_qa_3",
+          "subSceneId": "transit.city.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is there anything after the park I should look for?",
+          "triggerTextCn": "过了公园之后，有什么我应该注意找的东西吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者已经记住了公园这个地标，继续询问公园之后还有哪些参照物",
+          "followUps": [
+            {
+              "text": "Yes, there is a small coffee shop. Turn left at the coffee shop.",
+              "text_cn": "有的，有一家小咖啡店，到了咖啡店左转。",
+              "audio_url": null
+            },
+            {
+              "text": "After the park, just go straight. You will see the building on your right.",
+              "text_cn": "过了公园就一直走直，你会在右边看到那栋楼。",
+              "audio_url": null
+            },
+            {
+              "text": "Actually, the park is very close to it. You almost arrive when you see the park.",
+              "text_cn": "其实公园离目的地很近，看到公园的时候你几乎就到了。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在已有地标基础上追问下一个参照物，体现真实问路中「分段确认」的交际策略，注意「Is there anything I should look for」是A2友好的开放式询问句式。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "look for",
+              "meaning": "寻找、留意，此处指过了公园后要注意找的参照物",
+              "level": "natural"
+            },
+            {
+              "word": "after",
+              "meaning": "在……之后，表示经过某地点后的位置关系",
+              "level": "basic"
+            },
+            {
+              "word": "should",
+              "meaning": "应该，表示询问建议时的礼貌用法",
+              "level": "polite"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "What can I see after the park to know I am close?",
+              "text_cn": "过了公园我能看到什么来判断我快到了？",
+              "level": "basic"
+            },
+            {
+              "text": "Are there any signs or buildings after the park to help me find it?",
+              "text_cn": "过了公园有什么标志或建筑能帮我找到目的地吗？",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transit.city.1_sub_4",
+      "sceneId": "transit.city.1",
+      "name": "问怎么坐地铁或公交到目的地 / Asking Which Metro or Bus Gets Me There",
+      "description": "询问可到达目的地的地铁线路或公交线路及换乘方式",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "transit.city.1_sub_4_qa_1",
+          "subSceneId": "transit.city.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Excuse me, how do I get to the city museum by metro?",
+          "triggerTextCn": "打扰一下，请问坐地铁怎么去市立博物馆？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在路边向路人询问乘坐地铁前往目的地的方式",
+          "followUps": [
+            {
+              "text": "Take Line 3 to Central Station. The museum is right there.",
+              "text_cn": "坐3号线到中央站，博物馆就在那附近。",
+              "audio_url": null
+            },
+            {
+              "text": "Take Line 2 to Riverside, then change to Line 5. It's about four stops.",
+              "text_cn": "坐2号线到河滨站，然后换乘5号线，大概四站。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, I don't use the metro. Maybe ask at that bus stop over there.",
+              "text_cn": "不好意思，我不坐地铁。可以去那边的公交站问问。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「How do I get to...by metro?」开口问路，注意「change to」是换乘的常用口语说法。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "get to",
+              "meaning": "到达某地，口语中常用的表达方式",
+              "level": "basic"
+            },
+            {
+              "word": "city museum",
+              "meaning": "市立博物馆，city 在此作定语修饰名词",
+              "level": "basic"
+            },
+            {
+              "word": "by metro",
+              "meaning": "乘坐地铁，by 加交通工具表示出行方式",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can you tell me which metro line goes to the city museum?",
+              "text_cn": "你能告诉我哪条地铁线可以去市立博物馆吗？",
+              "level": "polite"
+            },
+            {
+              "text": "What metro line do I take to reach the city museum?",
+              "text_cn": "我需要坐哪条地铁线才能到市立博物馆？",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_4_qa_2",
+          "subSceneId": "transit.city.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Which bus goes to Central Park, please?",
+          "triggerTextCn": "请问哪路公交车去中央公园？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者向路人询问前往目的地的公交线路编号",
+          "followUps": [
+            {
+              "text": "Bus 12 goes there. The stop is just around the corner.",
+              "text_cn": "12路公交车去那儿。站台就在拐角处。",
+              "audio_url": null
+            },
+            {
+              "text": "You can take Bus 7 or Bus 15. Both stop at Central Park.",
+              "text_cn": "你可以坐7路或15路，两路都在中央公园有站。",
+              "audio_url": null
+            },
+            {
+              "text": "No bus goes directly there. Take the metro, Line 1.",
+              "text_cn": "没有公交车直达。坐地铁1号线吧。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「Which bus goes to...?」询问线路，帮助学习者区分「line」（地铁线）和「bus number」的用法差异。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "which bus",
+              "meaning": "哪路公交车，询问具体路线号的常用问法",
+              "level": "basic"
+            },
+            {
+              "word": "Central Park",
+              "meaning": "中央公园，问路时需要清楚说出目的地名称",
+              "level": "basic"
+            },
+            {
+              "word": "goes to",
+              "meaning": "（公交/地铁）开往某地，描述交通工具路线的固定搭配",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Does any bus go to Central Park from here?",
+              "text_cn": "从这里有公交车去中央公园吗？",
+              "level": "basic"
+            },
+            {
+              "text": "How do I get to Central Park by bus?",
+              "text_cn": "坐公交车怎么去中央公园？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_4_qa_3",
+          "subSceneId": "transit.city.1_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Take Line 2 and get off at North Gate. Then walk five minutes.",
+          "triggerTextCn": "坐2号线，在北门站下车，然后走五分钟。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "路人主动给出乘车和步行的完整指引，学习者需要确认是否听懂",
+          "followUps": [
+            {
+              "text": "You're welcome. The station signs are in English too.",
+              "text_cn": "不客气。车站的标识也有英文的。",
+              "audio_url": null
+            },
+            {
+              "text": "Yes, that's right. North Gate is the fifth stop.",
+              "text_cn": "对，没错。北门是第五站。",
+              "audio_url": null
+            },
+            {
+              "text": "Wait, take Line 2 first, then change to Line 4 at North Gate.",
+              "text_cn": "等等，先坐2号线，到北门站再换乘4号线。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这是听力核心段，训练学习者在听完指引后「复述确认」或「请求重复」，注意「I didn't catch...」是礼貌表达没听清的常用句式。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "get off",
+              "meaning": "下车，这里指到北门站时下地铁",
+              "level": "basic"
+            },
+            {
+              "word": "line",
+              "meaning": "（地铁）线路，如 Line 2 指2号线",
+              "level": "basic"
+            },
+            {
+              "word": "walk",
+              "meaning": "走，步行，指下车后走路五分钟",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Got it. Line 2, and I get off at North Gate. Thank you very much.",
+              "text_cn": "明白了。坐2号线，在北门站下车。非常感谢。",
+              "level": "basic"
+            },
+            {
+              "text": "OK, so I take Line 2, get off at North Gate, and walk about five minutes. Thanks!",
+              "text_cn": "好的，我坐2号线，在北门站下车，然后走大概五分钟。谢谢！",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_4_qa_4",
+          "subSceneId": "transit.city.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is there a metro station near here?",
+          "triggerTextCn": "这附近有地铁站吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在出发前先确认附近是否有地铁站",
+          "followUps": [
+            {
+              "text": "Yes, West Road Station is about two minutes away. Turn left at the lights.",
+              "text_cn": "有的，西路站大概两分钟就到。在红绿灯处向左转。",
+              "audio_url": null
+            },
+            {
+              "text": "The nearest one is quite far, maybe a ten-minute walk.",
+              "text_cn": "最近的那个挺远的，大概要走十分钟。",
+              "audio_url": null
+            },
+            {
+              "text": "No metro here. But Bus 6 stops right there and goes to the city center.",
+              "text_cn": "这里没有地铁。但6路公交就停在那边，能到市中心。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习「Is there a...near here?」这一万能问句，三种回应覆盖「有且近、有但远、无但有替代」三种真实情况，帮助学习者灵活应对。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "metro station",
+              "meaning": "地铁站，询问交通设施位置时的核心名词",
+              "level": "basic"
+            },
+            {
+              "word": "near here",
+              "meaning": "在这附近，问路时定位范围的常用短语",
+              "level": "natural"
+            },
+            {
+              "word": "Is there",
+              "meaning": "有没有……，询问某地是否存在某事物的基础句型",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Where is the nearest metro station?",
+              "text_cn": "最近的地铁站在哪里？",
+              "level": "basic"
+            },
+            {
+              "text": "Can I walk to a metro station from here?",
+              "text_cn": "从这里走路能到地铁站吗？",
+              "level": "natural"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transit.city.1_sub_5",
+      "sceneId": "transit.city.1",
+      "name": "没听懂指引时请对方换一种方式说明并确认 / Asking Them to Rephrase When You Don't Follow the Directions",
+      "description": "听不懂对方指引时，请对方换更简单的方式重新说明并逐句确认理解",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "transit.city.1_sub_5_qa_1",
+          "subSceneId": "transit.city.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Sorry, can you say that again more slowly?",
+          "triggerTextCn": "对不起，你能说慢一点再说一遍吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者没听清对方的指路，礼貌请求对方重复",
+          "followUps": [
+            {
+              "text": "Sure. Turn left at the traffic lights, then go straight.",
+              "text_cn": "当然。在红绿灯处左转，然后一直走。",
+              "audio_url": null
+            },
+            {
+              "text": "OK. The supermarket is on your left, after the bank.",
+              "text_cn": "好的。超市在你左边，就在银行后面。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「say that again」和「more slowly」请求重复，注意语气要礼貌，不要显得不耐烦。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "say that again",
+              "meaning": "再说一遍，请求对方重复刚才说的话",
+              "level": "basic"
+            },
+            {
+              "word": "slowly",
+              "meaning": "慢慢地，要求对方放慢语速",
+              "level": "basic"
+            },
+            {
+              "word": "sorry",
+              "meaning": "对不起，打断别人或提出请求时的礼貌开头",
+              "level": "polite"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Could you please speak more slowly?",
+              "text_cn": "你能说慢一点吗？",
+              "level": "polite"
+            },
+            {
+              "text": "Can you repeat that slowly, please?",
+              "text_cn": "你能慢慢地重复一遍吗？",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_5_qa_2",
+          "subSceneId": "transit.city.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Sorry, I don't understand. Can you use simpler words?",
+          "triggerTextCn": "对不起，我听不懂。你能用更简单的词说吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "对方的指路用词较难，学习者请求对方换一种更简单的说法",
+          "followUps": [
+            {
+              "text": "Of course. Walk that way, then turn right at the big building.",
+              "text_cn": "当然。往那个方向走，然后在那栋大楼处右转。",
+              "audio_url": null
+            },
+            {
+              "text": "Sure. Go straight, and you will see it on your right.",
+              "text_cn": "当然。一直走，你会看到它在你右边。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "「simpler words」是请求降低难度的实用短语，适合A2学习者在听不懂时主动降低交流门槛。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "understand",
+              "meaning": "明白、听懂，表达自己没有理解对方的意思",
+              "level": "basic"
+            },
+            {
+              "word": "simpler",
+              "meaning": "更简单的，要求对方用更容易懂的词语",
+              "level": "natural"
+            },
+            {
+              "word": "words",
+              "meaning": "词语、用词，指对方表达时所用的具体词汇",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I am lost. Can you explain it in a different way?",
+              "text_cn": "我没听懂。你能用另一种方式解释吗？",
+              "level": "natural"
+            },
+            {
+              "text": "Sorry, that is too difficult for me. Please use easy words.",
+              "text_cn": "对不起，那对我太难了。请用简单的词。",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_5_qa_3",
+          "subSceneId": "transit.city.1_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Go straight for two blocks, then turn left. The park is on your right.",
+          "triggerTextCn": "直走两个街区，然后左转。公园在你右边。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "路人重新用简单方式描述路线，学习者需要逐句确认是否理解正确",
+          "followUps": [
+            {
+              "text": "Yes, that's right. You will see the park gate on your right.",
+              "text_cn": "对，就是这样。你会在右边看到公园入口。",
+              "audio_url": null
+            },
+            {
+              "text": "Two blocks. It takes about five minutes on foot.",
+              "text_cn": "两个街区。走路大概五分钟。",
+              "audio_url": null
+            },
+            {
+              "text": "Actually, the park is on your left, not your right. Sorry for the confusion.",
+              "text_cn": "其实公园在你左边，不是右边。抱歉说错了。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这段是核心听力练习：学习者听完指引后要选择正确应答，三种回应分别对应「复述确认」「追问数量」「追问终点」，考查理解层次。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "block",
+              "meaning": "街区，两个路口之间的一段路",
+              "level": "basic"
+            },
+            {
+              "word": "turn left",
+              "meaning": "左转，常见路线指引动作",
+              "level": "basic"
+            },
+            {
+              "word": "on your right",
+              "meaning": "在你右边，描述目的地位置",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Let me check: straight for two blocks, then left, and the park is on my right?",
+              "text_cn": "我确认一下：直走两个街区，然后左转，公园在我右边？",
+              "level": "basic"
+            },
+            {
+              "text": "Sorry, could you tell me again how many blocks I need to walk?",
+              "text_cn": "对不起，你能再告诉我我需要走几个街区吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "transit.city.1_sub_5_qa_4",
+          "subSceneId": "transit.city.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "So I turn left at the lights. Is that right?",
+          "triggerTextCn": "所以我在红绿灯处左转，对吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者复述自己理解的路线，向路人确认是否正确",
+          "followUps": [
+            {
+              "text": "Yes, that's right. Then walk straight and you will see it.",
+              "text_cn": "对，就是这样。然后直走你就能看到了。",
+              "audio_url": null
+            },
+            {
+              "text": "No, turn right, not left. The lights are just ahead.",
+              "text_cn": "不，是右转，不是左转。红绿灯就在前面。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "用「So... Is that right?」复述并确认是重要的沟通策略，学习者应掌握这个句型来避免走错路。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "turn left",
+              "meaning": "左转，确认路线方向时使用",
+              "level": "basic"
+            },
+            {
+              "word": "lights",
+              "meaning": "红绿灯（traffic lights 的口语简称）",
+              "level": "natural"
+            },
+            {
+              "word": "Is that right",
+              "meaning": "是这样吗，用于确认自己的理解是否正确",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Did you say turn left at the traffic lights?",
+              "text_cn": "你说的是在红绿灯处左转吗？",
+              "level": "basic"
+            },
+            {
+              "text": "Just to check, I need to turn left when I reach the lights?",
+              "text_cn": "我确认一下，到红绿灯的时候我需要左转吗？",
+              "level": "natural"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

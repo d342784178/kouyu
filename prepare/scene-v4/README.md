@@ -1,7 +1,7 @@
 # 场景数据 V5 工具（prepare/scene-v4）
 
 > V5 内容模型的离线生成、校验与导入链路，与 [`prepare/scene/`](../scene/README.md)（V9 旧数据）物理隔离：
-> 旧目录的 `scenes_final.json` 与 `sub-scenes/*.json` 只读输入，本目录只写 V5 产物。
+> 生成输入（场景清单 + 子场景大纲）在 `prepare/scene-v4/scenes/`，产物在 `prepare/scene-v4/data/`（与 `import-scene-content.js` 读取的目录、数据库形状一致）；旧 `prepare/scene/` 只读保留，不参与 V5 生成。
 >
 > **2026-12-19 起内容模型变更**：`sub_scenes.vocabulary/patterns` 已废弃并删除；`vocabulary`、`alternatives` 下沉到每条 `qa_pairs` 记录（逐句资源），`user_responds` 的 `follow_ups` 语义改为「对方听到学习者回答后的反应」。
 
@@ -9,7 +9,10 @@
 
 ```
 prepare/scene-v4/
-├── data/
+├── scenes/                        # 生成输入（默认路径，无需环境变量）
+│   ├── scenes.json               # 场景清单：id / name / category / description / difficulty / topicId / priority / type
+│   └── sub-scenes/{sceneId}.json # 子场景大纲：subScenes[{ id, name, description, order, estimatedMinutes }]
+├── data/                          # 生成产物（默认路径），目录与形状和 import-scene-content.js / 数据库一致
 │   ├── language-resources/       # 历史：子场景级 vocabulary / patterns（daily_001 / daily_002，已不参与导入）
 │   ├── sub-scenes/               # regenerate-sub-scene-content-v5.cjs 产物：子场景 + qaPairs（内联逐句资源）
 │   └── practice-questions/       # regenerate-sub-scene-content-v5.cjs 产物：{sceneId}.json（扁平 questions[]）
@@ -31,15 +34,15 @@ prepare/scene-v4/
 ## 数据流
 
 ```
-prepare/scene/data/scenes_final.json（旧，只读）
-prepare/scene/data/sub-scenes/*.json（旧，只读，仅提供子场景名称/描述）
+prepare/scene-v4/scenes/scenes.json（场景清单）
+prepare/scene-v4/scenes/sub-scenes/*.json（子场景大纲，仅提供名称/描述/顺序）
         │
         └─ regenerate-sub-scene-content-v5.cjs（忽略旧 qaPairs，三段式重出）
              ① qa_pairs：对话段数与触发台词、followUps、usageNote
              ② 逐句资源（qa 生成后，一次调用批量返回所有 qa；失败按 qaIndex 定位重试）：
                   qa.vocabulary   VocabularyItem[]  2-3 条 {word, meaning, level}
                   qa.alternatives QAAlternative[]  1-2 条完整句 {text, text_cn, level}
-                  qa.followUps    user_responds 用资源段新产出的 3 条对方反应替换旧 followUps；
+                  qa.followUps    user_responds 用资源段新产出的 2-3 条对方反应替换旧 followUps；
                                   user_asks 保留 qa 段原结果（对方可能回答）
              ③ practice questions：scaffold 从某条 alternative 抽 slot；
                   targets 用 Q<qaIndex>A<n> / Q<qaIndex>V<n> 复合编号指向逐句资源，物化时剥离
@@ -58,27 +61,28 @@ data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qa
 
 - `type LanguageLevel = 'basic' | 'natural' | 'polite'`；`VocabularyItem { word, meaning, level }`；`QAAlternative { text, text_cn, level }`。
 - `user_asks`（学习者先开口）：`trigger` 是学习者主句；`alternatives` 是 1-2 条换一种说法的完整句；`followUps` 是对方可能的回答。
-- `user_responds`（对方先开口）：`trigger` 是对方台词；`alternatives` 是学习者 1-2 条可回应的完整句；新数据 `followUps` 是对方听到回答后的 3 条反应（替换旧的学习者应答）。旧数据暂不迁移语义，消费方需回退（`user_responds` 回退 followUps，`user_asks` 隐藏 alternatives 区块）。
+- `user_responds`（对方先开口）：`trigger` 是对方台词；`alternatives` 是学习者 1-2 条可回应的完整句；新数据 `followUps` 是对方听到回答后的 2-3 条反应（替换旧的学习者应答）。旧数据暂不迁移语义，消费方需回退（`user_responds` 回退 followUps，`user_asks` 隐藏 alternatives 区块）。
 - 学习卡不展示 `user_responds` 的 followUps 区块；`user_asks` 最多展示 3 条「对方可能这样答」。
 
 ### 生成校验规则（regenerate-sub-scene-content-v5.cjs）
 
 | 对象 | 规则 |
 |---|---|
-| qa_pairs（既有） | 2-5 段；followUps 恰好 3 条；trigger ≤14 词、followUp ≤18 词；B1+ 禁词；至少 1 段 user_responds |
-| vocabulary | 每条 qa 2-3 条、同一 qa 内不重复、level ∈ basic/natural/polite、meaning 非空；词必须逐字出现在该 qa 的学习者台词中（user_asks=triggerText；user_responds=alternatives 文本） |
-| alternatives | 每条 qa 1-2 条完整句（大写开头、.?! 结尾、≥3 词、≤18 词）；禁止花括号占位；B1+ 禁词；禁止与原句仅换地名/同骨架的「假替换」（见下方阈值）；同一 qa 内 alternatives 彼此也不得同句 |
-| user_responds followUps | 恰好 3 条、text/text_cn 非空、≤18 词、B1+ 禁词、彼此不重复、不得与 alternatives 重复 |
+| qa_pairs（既有） | 2-5 段；followUps 2-3 条（条数由真实走向决定，不为凑数造第三条）；trigger ≤14 词、followUp ≤18 词；B1+ 禁词；至少 1 段 user_responds |
+| vocabulary | 每条 qa 2-3 条、同一 qa 内不重复、level ∈ basic/natural/polite、meaning 非空；**word 必须出自该 qa 的对话台词——双方都算**：学习者台词（user_asks = triggerText + alternatives；user_responds = alternatives）+ 对方台词（user_asks = followUps；user_responds = triggerText + 本轮新写的 followUps）。提问者/对方说的词同样要学。按「词形还原后连续匹配」判定（`containsWordLoose`：不规则动词/单复数/时态/冠词归一）；被替换掉的旧学习者应答不算台词；词条 ≤4 词；不得是含「情态动词 + 人称代词」的句子片段（≥4 词才判，放行 could you / can I 这类 A2 语块）；同一 qa 内词条不得共享 token（同句碎片） |
+| alternatives | 每条 qa 1-2 条完整句（大写开头、.?! 结尾、≥3 词、≤18 词）；禁止花括号占位；B1+ 禁词；**逐字相同（归一化后相等）才算重复**——「仅换词 / 同骨架 / 换了目的地 / 换了说话人」属语义判断，代码不判（交语义层记录提示） |
+| user_responds followUps | 2-3 条、text/text_cn 非空、≤18 词、B1+ 禁词、彼此不重复、与 alternatives 逐字相同才算重复 |
 | practice（既有） | 4 题 = 1 LISTENING + 2 CONTROLLED_OUTPUT + 1 FREE_OUTPUT；LISTENING 必须用 user_responds 的 qaId；FREE_OUTPUT 不复用听力 qaId；acceptedResponses ≥2 且含全部 slotTruth 真值、≤18 词、B1+ 禁词；题目覆盖至少 min(3, qa 数) 个 qaId |
-| practice.scaffold | `template` 的占位与 `slots[].name`、`requiredSlots` 一致且至少 1 个占位；候选值 ≥2 且包含 slotTruth；**slotTruth 填回 template 后与该 qa 某条 alternative 的内容词 Jaccard ≥ 0.70**（否则视为不是从 alternative 抽出） |
+| practice.scaffold | `template` 的占位与 `slots[].name`、`requiredSlots` 一致且至少 1 个占位；候选值 ≥2 且包含 slotTruth；**slotTruth 填回 template 后归一化必须逐字等于该 qa 某条 alternative**（`norm(fillTemplate(template, truth)) === norm(alternative.text)`，即 prompt 的规格本身；不再用相似度/覆盖率兜底） |
 | practice.targets | 生成阶段用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`；编号必须存在（qaIndex 在 1..qa 数、n 不越界）；每道 CONTROLLED_OUTPUT 至少 1 个本 qa 的 A 编号（且指向其 scaffold 来源的 alternative）+ 至少 1 个本 qa 的 V 编号；FREE_OUTPUT 至少 1 个 A 或 V；全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇；物化时剥掉，validate-only 发现产物残留 targets 会报错 |
 
-**同句/换词判据与阈值依据**（`validateResourceItem` / `isDuplicatePhrasing`）：
+**机械校验与语义判断的分工**：
 
-- 全 token 序列（小写、去标点；含功能词）的 LCS / 较长句长 ≥ **0.80** 判为同骨架：5 词句只换 1 个词时比例为 4/5 = 0.80，更长句换 1 个词比例更高；真正改句式通常低于 0.70。
-- 内容词（去停用词）集合 Jaccard ≥ **0.85** 判为同句换词：内容词几乎完全一致（含仅调语序）；阈值 0.85 放行「只加礼貌框架」的合法改写（如 `How do I get to X?` → `Could you tell me how to get to X?` 内容词 Jaccard = 5/6 ≈ 0.83）。
-- 两个条件取 OR。原句按「整段 + 逐句」分别比较：user_asks 的原句是 `triggerText`；user_responds 的原句是生成阶段看到的旧 `followUps`（学习者原应答）。产物里旧应答已被替换，validate-only 只比较 alternatives 彼此。
-- scaffold 重合度阈值 **0.70**：`slotTruth` 填回 `template` 后与最接近的 alternative 比内容词 Jaccard；同一句仅替换 slot 值接近 1（冠词/缩写差异约 0.8），换句型/语义通常跌破 0.5，0.7 留余量。
+- **机械层（脚本内代码）只做能逐字判定的规则**：计数、字数、枚举、逐字包含（词形还原后连续匹配）、模板逐字还原、qaId 独占、编号引用。这些不会误判，报错即数据真的错了。
+- **语义层（`judgeSemantics`，GLM-4-flash / 智谱开放平台）只做没有可靠形式判据的语义判断**，六个判断项：`same_intent`（同一 qa 的 alternatives 是否同一件事、同一意图）、`right_speech_act`（user_asks 是提问 / user_responds 是回应）、`vocab_is_chunk`（词条是词或固定搭配而非句子片段）、`slot_class`（槽位名与真值是否同类）、`slot_concrete`（真值是否为可替换实参）、`scaffold_from_alt`（template 填回真值后是否就是来源 alternative 的意思）。
+- **为什么不放进代码**：词表必然漏——实测 `location="by the window"`、`place="self-check-in kiosks"` 被地点词表判成「不是地点」；相似度必然误伤——实测逐字相同的 alternatives 被判成「仅换词」、合法改写被判成「同骨架」。小模型也会判错，所以它的错了由「只提示不阻断」承担，而不是由词表承担。
+- **默认只记录不阻断**：结论写入产物 `subScenes[].semanticWarnings`（字符串数组，仅在有提示时出现）；`--validate-only` 以 `△` 行打印、不计入不合格。设 `V5_SEMANTIC_STRICT=1` 才按提示重生成一轮（资源与题目一起重生成，避免 targets 指向已变动的说法）。语义服务失败（网络/额度/解析）或 `content` 为空一律降级跳过并打印「语义校验跳过」，不影响生成结果。
+- 模型用 `glm-4-flash`：实测 `glm-4.5-flash` 正文进 `reasoning_content`、`content` 为空，`glm-4-air` 额度不足。
 
 结构性事实由脚本写死：`speakerText` / `speakerTextCn` 从 qa_pair 逐字抄写，id / order / sceneId 由脚本编号；LLM 只负责语义内容。
 
@@ -86,7 +90,7 @@ data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qa
 
 | 脚本 | 输入 | 输出 | 说明 |
 |------|------|------|------|
-| `regenerate-sub-scene-content-v5.cjs` | 旧 `scenes_final.json` + `sub-scenes/` | `data/sub-scenes/{sceneId}.json` + `data/practice-questions/{sceneId}.json` | 忽略旧 qaPairs，三段式重出（qa → 逐句资源 → practice）；逐句资源一次批量调用，失败按 qaIndex 定位只重试未通过的 qa（最多 3 次）；`--only` 合并写回，`--force` 覆盖已有环节 |
+| `regenerate-sub-scene-content-v5.cjs` | `scenes/scenes.json` + `scenes/sub-scenes/` | `data/sub-scenes/{sceneId}.json` + `data/practice-questions/{sceneId}.json` | 忽略旧 qaPairs，三段式重出（qa → 逐句资源 → practice）；逐句资源一次批量调用，失败按 qaIndex 定位只重试未通过的 qa（最多 3 次）；`--only` 合并写回，`--force` 覆盖已有环节 |
 | `import-scene-content.js` | `data/sub-scenes/{sceneId}.json` + `data/practice-questions/{sceneId}.json` | 数据库 | 按 scene 事务内先删后插：practice_questions → qa_pairs → sub_scenes(scene_id) → 插 sub_scenes（不含 vocabulary/patterns）→ qa_pairs（含 vocabulary/alternatives/follow_ups）→ practice_questions；支持 `--scene` / `--dry-run`；不再读取 `language-resources/` |
 | `validate-practice-questions.js` | 旧 `data/practice-questions/` + 语言资源 | 终端报告 | 历史脚本（旧契约，daily_001/daily_002 旧产物）；不覆盖逐句资源 |
 | `generate-language-resources.js` / `generate-practice-questions.js` | 旧 `sub-scenes/` | `language-resources/` / 旧 `practice-questions/` | 历史脚本（旧契约） |
@@ -94,17 +98,17 @@ data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qa
 ## 快速使用
 
 ```bash
-# 1) V5 子场景重制（先用 --dry-run 看提示词或 --validate-only 检查已有产物）
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --only travel_055_sub_4 --force
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --limit 5
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --validate-only
+# 1) V5 子场景重制（输入默认 scenes/，产物默认 data/；先用 --dry-run 看提示词或 --validate-only 检查已有产物）
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel.airport.1 --only travel.airport.1_sub_4 --force
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel.airport.1 --limit 5
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --validate-only
 
 # 2) 离线验证：指向 mock data 目录（含 sub-scenes/ 与 practice-questions/）
-#    V5_DATA_DIR=.temp/v5-mock-data node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --validate-only --scene travel_055
+#    V5_DATA_DIR=.temp/v5-mock-data V5_SCENES_PATH=.temp/gen-taxonomy/scenes.json V5_SUB_SCENE_DIR=.temp/gen-taxonomy/sub-scenes node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --validate-only
 
 # 3) 幂等导入（先 dry-run；dry-run 不连库、不写库，仍会校验逐句资源是否存在）
-node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055 --dry-run
-node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1 --dry-run
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ```
 
 ## 环境变量
@@ -116,6 +120,11 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
 | `V5_PROVIDER` | `regenerate-sub-scene-content-v5.cjs`：anthropic / openai | `anthropic` |
 | `V5_API_BASE` / `V5_API_TOKEN` / `V5_MODEL` | 全量重制所用模型 | codekey / 必填 / `claude-sonnet-5-5` |
 | `V5_DATA_DIR` | 可选：覆盖 `prepare/scene-v4/data`（validate-only / import 指向 mock 目录时用） | 脚本内 `../data` |
+| `V5_SCENES_PATH` / `V5_SUB_SCENE_DIR` | 可选：覆盖场景清单与子场景大纲输入目录 | `../scenes/scenes.json` / `../scenes/sub-scenes` |
+| `V5_SEMANTIC` | 语义复核层开关；`0` 关闭 | 有 token 时开启 |
+| `V5_SEMANTIC_TOKEN` / `V5_SEMANTIC_MODEL` / `V5_SEMANTIC_BASE` | 语义复核所用模型凭据、模型名、端点 | `GLM_API_KEY` / `glm-4-flash` / `https://open.bigmodel.cn/api/paas/v4` |
+| `V5_SEMANTIC_STRICT` | `1` 时把语义提示当作重生成依据（追加一轮） | 关（只记录 `semanticWarnings`） |
+| `V5_PROMPT_CACHE` / `V5_CACHE_STATS` | 提示词缓存断点（默认开）/ `1` 时打印每次调用的 cache_creation·cache_read | 开 / 关 |
 | `DATABASE_URL` | `import-scene-content.js`（非 dry-run） | 必填 |
 | `NVIDIA_API_KEY` / `LANG_RES_MODEL` / `PRACTICE_MODEL` | 历史脚本 `generate-language-resources.js` / `generate-practice-questions.js` | 必填 / nvidia 模型 |
 
@@ -125,6 +134,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
 
 - 旧契约产物（`data/language-resources/daily_*.json`、旧格式 `data/practice-questions/daily_*.json`）保留为历史文件，不再被新导入脚本消费；
 - 新契约产物（`data/sub-scenes/{sceneId}.json` 携带逐句资源）才可被 `import-scene-content.js` 导入，缺少逐句资源会直接报错（提示先跑 `--validate-only`）；
+- 当前仓库内的新契约产物：`food.restaurant.1`、`transit.city.1`、`travel.airport.1` 三个场景共 16 个环节，默认路径下 `--validate-only` 全量通过；
 - 旧 `travel_055` 产物（子场景级 vocabulary/patterns、qa 无 vocabulary/alternatives）跑 `--validate-only` 会被判为不合格，需要重跑生成脚本。
 
 ## 与文档的关系

@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.43  
-> 最后更新: 2026-12-19  
+> 版本: v3.44  
+> 最后更新: 2026-12-20  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -394,7 +394,10 @@ prepare/
 │   │   └── scene-manager.ts            # 历史归档（reset/verify 等子命令）
 │   └── README.md
 │
-├── scene-v4/                     # V5 内容模型离线链路（旧 scene/ 只读输入）
+├── scene-v4/                     # V5 内容模型离线链路（输入 scenes/，产物 data/；旧 scene/ 只读保留）
+│   ├── scenes/                   # 生成输入：场景清单 + 子场景大纲
+│   │   ├── scenes.json           # 场景：id / name / category / description / difficulty / topicId / priority / type
+│   │   └── sub-scenes/{sceneId}.json  # 子场景大纲：id / name / description / order / estimatedMinutes
 │   ├── data/
 │   │   ├── sub-scenes/           # {sceneId}.json：子场景 + qaPairs（内联 vocabulary/alternatives）
 │   │   ├── practice-questions/   # {sceneId}.json：扁平 questions[]（新契约 + 历史 daily 旧产物）
@@ -485,7 +488,7 @@ npx ts-node prepare/scene/scripts/export-database.ts
 
 ### 场景数据 V5（prepare/scene-v4/）
 
-V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔离：旧目录只读提供 `scenes_final.json` 与 `sub-scenes/*.json`（新链路仅取子场景名称/描述），新脚本与新产物全部在 `prepare/scene-v4/` 内。**运行时只读数据库**；`data/` 是离线产物，未导入前不生效。目录与规则详见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
+V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔离：生成输入在 `prepare/scene-v4/scenes/`（`scenes.json` + `sub-scenes/*.json`），产物在 `prepare/scene-v4/data/`（目录与形状和 `import-scene-content.js` / 数据库一致），脚本在 `prepare/scene-v4/scripts/`；旧 `prepare/scene/` 只读保留，不参与 V5 生成。**运行时只读数据库**；`data/` 是离线产物，未导入前不生效。目录与规则详见 [prepare/scene-v4/README.md](../../prepare/scene-v4/README.md)。
 
 2026-12-19 起内容模型变更：`sub_scenes.vocabulary` / `patterns` 已废弃并删除；`vocabulary`（`VocabularyItem[]`：`{word,meaning,level}`）与 `alternatives`（`QAAlternative[]`：`{text,text_cn,level}`）下沉到每条 `qa_pairs`；`user_responds` 的 `follow_ups` 新语义是对方听到回答后的反应。
 
@@ -500,23 +503,23 @@ V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔�
 
 | 脚本 | 功能 | 使用场景 |
 |------|------|----------|
-| `regenerate-sub-scene-content-v5.cjs` | 三段式重制：qa → 逐句资源（每条 qa 生成 `vocabulary` 2–3 条、`alternatives` 1–2 条完整句；`user_responds` 另生成 3 条对方反应替换旧 `followUps`）→ practice（`scaffold` 从 alternative 抽槽，`targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`，物化时剥离）。`--validate-only` 校验产物内每条 qa 资源；逐句资源失败按 qaIndex 定位重试；单测 `tests/unit/scene-learning/regenerate-content-v5.test.ts`。质量校验 4 条：① alternatives 按全 token LCS/较长句长 ≥ 0.80 或内容词 Jaccard ≥ 0.85 判同句/换地名，并抽实体锚（含区分度的地点词，不含通用后缀）要求保留 + 同一 qa 各 alternatives 共享锚，换说法不换目的地；② vocabulary 按词形还原后的内容词交集匹配（不规则动词/单复数/时态/冠词归一，礼貌用语回退连续匹配），user_asks 看 trigger + alternatives、user_responds 看 alternatives；③ 词条≤4 词、禁句子片段、同 qa 词条不得共享词；④ 练习题 slotTruth 限定场景可替换实参（CONTROLLED_OUTPUT + FREE_OUTPUT 都禁形容词/副词/出题术语）；⑤ 依据 Claude 三轮评审追加：alternatives 禁互斥意图（两条目标实体无交集）/user_asks 禁回答口吻，填空禁泛化槽位名（thing/landmark）、地点类槽位真值必须是地点词（禁 place=phone card）。**Prompt cache**：三段 `*System()` 收全部静态规则与输出格式（跨场景/子场景/重试逐字节一致，`qaSystem`≈2.3k、`resourceSystem`≈2.7k、`practiceSystem`≈3.3k token），作为稳定前缀在 `callLLM` 里打 `cache_control: {type:'ephemeral'}` 断点；`*User()` 只留动态数据（场景/环节/qa 内容/角色/feedback），跟在断点之后不影响命中；`V5_PROMPT_CACHE=0` 可降级为裸 system 字符串（中转不支持时） | V5 学习语料重制 |
+| `regenerate-sub-scene-content-v5.cjs` | 三段式重制：qa → 逐句资源（每条 qa 生成 `vocabulary` 2–3 条、`alternatives` 1–2 条完整句；`user_responds` 另生成 3 条对方反应替换旧 `followUps`）→ practice（`scaffold` 从 alternative 抽槽，`targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`，物化时剥离）。`--validate-only` 校验产物内每条 qa 资源；逐句资源失败按 qaIndex 定位重试；单测 `tests/unit/scene-learning/regenerate-content-v5.test.ts`。质量校验分工：**机械规则**（代码可逐字判定）——条数/字数/level 枚举/完整句/逐字重复（归一化后相等才算）/vocabulary 必须出现在本 qa 双方台词中（词形还原后连续匹配，对方/提问者说的词也算）/词条≤4 词且禁句子片段与同句碎片/scaffold 填回真值后必须逐字等于来源 alternative/qaId 独占与 targets 编号引用；**语义判断**（GLM-4-flash 复核层，`V5_SEMANTIC`）——same_intent / right_speech_act / vocab_is_chunk / slot_class / slot_concrete / scaffold_from_alt，结论只写 `semanticWarnings`、默认不阻断（`V5_SEMANTIC_STRICT=1` 才据此重生成一轮），服务失败降级跳过。**Prompt cache**：三段 `*System()` 收全部静态规则与输出格式（跨场景/子场景/重试逐字节一致，`qaSystem`≈2.3k、`resourceSystem`≈2.7k、`practiceSystem`≈3.3k token），作为稳定前缀在 `callLLM` 里打 `cache_control: {type:'ephemeral'}` 断点；`*User()` 只留动态数据（场景/环节/qa 内容/角色/feedback），跟在断点之后不影响命中；`V5_PROMPT_CACHE=0` 可降级为裸 system 字符串（中转不支持时） | V5 学习语料重制 |
 | `import-scene-content.js` | 单事务按 scene 先删后插（`practice_questions` → `qa_pairs` → `sub_scenes` → 依次插回），写 `qa_pairs.vocabulary` / `alternatives` / `follow_ups`；不再写 `sub_scenes.vocabulary` / `patterns`，不再读取 `language-resources/`；缺逐句资源的旧产物直接报错。支持 `--scene` / `--dry-run`（dry-run 不连库、仍校验资源是否存在） | 导入 |
 | `validate-practice-questions.js` | 历史脚本（旧契约：校验旧 `data/practice-questions/` + 子场景级语言资源的 9 条结构事实）；不覆盖逐句资源 | 追溯旧产物 |
 | `generate-language-resources.js` / `generate-practice-questions.js` | 历史脚本（旧契约：从旧 `sub-scenes/*.json` 生成子场景级 `vocabulary` / `patterns` 与旧练习题） | 追溯旧产物 |
 
 **快速使用**:
 ```bash
-# 1) V5 子场景重制（--dry-run 看提示词 / --validate-only 校验已有产物）
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --limit 5
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel_055 --validate-only
+# 1) V5 子场景重制（输入默认 scenes/，产物默认 data/；--dry-run 看提示词 / --validate-only 校验已有产物）
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel.airport.1 --limit 5
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --validate-only
 
 # 2) 幂等导入（先 --dry-run；单事务先删后插）
-node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055 --dry-run
-node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1 --dry-run
+node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ```
 
-> 数据现状：旧契约产物（`data/language-resources/daily_*.json`、旧格式 `data/practice-questions/daily_*.json`）保留为历史文件，不再被新导入脚本消费；`data/sub-scenes/` 下的新契约产物才可被导入（缺少逐句资源会直接报错）。`validate-practice-questions.js` 与 `--validate-only` 是两条不同口径：前者只认旧语言资源契约，后者校验逐句资源 + 题目结构。
+> 数据现状：旧契约产物（`data/language-resources/daily_*.json`、旧格式 `data/practice-questions/daily_*.json`）保留为历史文件，不再被新导入脚本消费；`data/sub-scenes/` 下的新契约产物才可被导入（缺少逐句资源会直接报错），当前已落 `food.restaurant.1` / `transit.city.1` / `travel.airport.1` 三个场景共 16 个环节，默认路径 `--validate-only` 全量通过。`validate-practice-questions.js` 与 `--validate-only` 是两条不同口径：前者只认旧语言资源契约，后者校验逐句资源 + 题目结构。
 
 ### 音频存储说明
 
@@ -568,6 +571,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v3.44 | 2026-12-20 | V5 生成链路输入/产物归位到 `prepare/scene-v4/`：新增 `scenes/`（`scenes.json` + `sub-scenes/*.json`，作为脚本默认输入，取代对旧 `prepare/scene/data/` 的默认读取），产物默认写 `data/`（与 `import-scene-content.js` / 数据库形状一致）；脚本表行同步校验边界改为「机械规则 + GLM-4-flash 语义复核层」，删除同句/换词相似度、实体锚、槽位名语义对齐等启发式；快速使用示例改用新场景 id | AI |
 |------|------|----------|------|
 | v3.43 | 2026-12-19 | V5 脚本表行同步 Claude 三轮评审追加的两条校验：alternatives 禁互斥意图（GOAL_WORDS 目标实体无交集）与 user_asks 禁回答口吻（ANSWER_OPENERS）；填空禁泛化槽位名（thing/landmark）与地点类槽位真值错配（place=phone card）。单测增至 39 条 | AI |
 | v3.42 | 2026-12-19 | V5 脚本 prompt 缓存优化（脚本表行同步）：三段 `*System()` 收全部静态规则+输出格式（跨调用逐字节一致，2.3k–3.3k token），`*User()` 只留动态数据；`callLLM` 把 system 改为带 `cache_control:{type:'ephemeral'}` 的 block 数组作稳定前缀，`V5_PROMPT_CACHE=0` 可降级；角色值（peer/customer/staff）单一真源只在 user；单测新增 6 条缓存断言（system 跨场景一致、动态不入 system、feedback 只追加 user、规则不丢、JSON 模板合法），共 30 条 | AI |
