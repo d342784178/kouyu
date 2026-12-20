@@ -111,60 +111,95 @@ describe('物化与产物校验', () => {
   })
 })
 
+const qa3 = mkQa(3, 'user_asks', 'Sorry, could you say that again?', [], [{ word: 'repeat', meaning: '重复', level: 'basic' }, { word: 'again', meaning: '再', level: 'basic' }, { word: 'catch', meaning: '听清', level: 'natural' }], [{ text: 'Could you repeat that, please?', text_cn: '能请你再说一遍吗？', level: 'basic' }, { text: 'Sorry, I did not catch that. Could you say it again?', text_cn: '抱歉我没听清，能再说一遍吗？', level: 'polite' }])
+const pqas = [qas[0], qas[1], qa3]
 const subId = SUB
 const listening = (qa: any) => ({ id: `${subId}_LISTENING_1`, subSceneId: subId, type: 'LISTENING', qaId: qa.id, order: 1, level: 'basic', content: { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: null, intentOptions: [{ id: 'opt_1', intentCn: '主动提出帮助', isCorrect: true }, { id: 'opt_2', intentCn: '要求出示地图', isCorrect: false }, { id: 'opt_3', intentCn: '警告道路封闭', isCorrect: false }, { id: 'opt_4', intentCn: '询问附近餐厅', isCorrect: false }], explanation: '对方主动提供帮助。' } })
-const controlled = (qa: any, order: number, scaffold: any, accepted: string[], hint: string, truth: any) => ({ id: `${subId}_CONTROLLED_OUTPUT_${order}`, subSceneId: subId, type: 'CONTROLLED_OUTPUT', qaId: qa.id, order, level: 'basic', content: { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: null, intent: '礼貌问路', situation: '向路人问路。', scaffold, hint, requiredSlots: Object.keys(truth), slotTruth: truth, acceptedResponses: accepted } })
-const free = (qa: any) => ({ id: `${subId}_FREE_OUTPUT_1`, subSceneId: subId, type: 'FREE_OUTPUT', qaId: qa.id, order: 4, level: 'natural', content: { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: null, intent: '确认火车站方向', situation: '你没听清，想再确认一次。', requiredSlots: ['train'], slotTruth: { train: 'train' }, acceptedResponses: ['Could you say that again? I need the train station.', 'Sorry, which way is the train station?'] } })
+const controlled = (qa: any, order: number, scaffold: any, accepted: string[], hint: string, truth: any, intent = '礼貌问路') => ({ id: `${subId}_CONTROLLED_OUTPUT_${order}`, subSceneId: subId, type: 'CONTROLLED_OUTPUT', qaId: qa.id, order, level: 'basic', content: { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: null, intent, situation: '向路人问路。', scaffold, hint, requiredSlots: Object.keys(truth), slotTruth: truth, acceptedResponses: accepted } })
+const free = (qa: any) => ({ id: `${subId}_FREE_OUTPUT_1`, subSceneId: subId, type: 'FREE_OUTPUT', qaId: qa.id, order: 4, level: 'natural', content: { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: null, intent: '请对方再说一遍去汽车站的方向', situation: '你没听清，想再确认去汽车站怎么走。', requiredSlots: ['destination'], slotTruth: { destination: 'bus station' }, acceptedResponses: ['Could you say that again? I need the bus station.', 'Sorry, which way is the bus station?'] } })
+// 3 个交际动作 → 1 听力 + 2 句型 + 1 自由：听力与 qa2 的句型题配对，FO 挂在 qa3，CO 分别挂 qa2 / qa1。
 const rawQuestions = () => [
   listening(qas[1]),
-  controlled(qas[0], 2, { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, ['Could you tell me how to get to the train station?', 'Could you show me the way to the train station?'], '用 Could you tell me how to get to...? 礼貌问路', { place: 'train station' }),
-  controlled(qas[0], 3, { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, ['Could you tell me how to get to the train station?', 'Do you know where the train station is?'], '同样问火车站', { place: 'train station' }),
-  free(qas[0]),
+  controlled(qas[1], 2, { template: 'Yes, please. Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['city museum', 'train station', 'airport'] }] }, ['Yes, please. Could you tell me how to get to the city museum?', 'Yes, please. How do I get to the city museum?'], '先答应，再问去市博物馆怎么走', { place: 'city museum' }, '回应对方并问去市博物馆怎么走'),
+  controlled(qas[0], 3, { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, ['Could you tell me how to get to the train station?', 'Could you show me the way to the train station?'], '用 Could you tell me how to get to...? 礼貌问路', { place: 'train station' }),
+  free(qa3),
 ]
-const withTargets = () => { const qs = rawQuestions(); qs[1].targets = ['Q1A1', 'Q1V2']; qs[2].targets = ['Q1A1', 'Q1V1']; qs[3].targets = ['Q1A2']; return qs }
+const withTargets = () => { const qs = rawQuestions(); qs[1].targets = ['Q2A1', 'Q2V1']; qs[2].targets = ['Q1A1', 'Q1V2']; qs[3].targets = ['Q3A1']; return qs }
 
 describe('practice 段校验', () => {
   it('生成阶段必须带复合编号 targets，物化时剥离', () => {
-    const missing = M.validatePractice({ questions: rawQuestions() }, qas).join('|')
+    const missing = M.validatePractice({ questions: rawQuestions() }, pqas).join('|')
     expect(missing).toMatch(/缺 targets/)
     const qs = withTargets()
-    expect(M.validatePractice({ questions: qs }, qas)).toEqual([])
-    const materialized = M.materializePractice({ id: subId }, { questions: qs }, qas)
+    expect(M.validatePractice({ questions: qs }, pqas)).toEqual([])
+    const materialized = M.materializePractice({ id: subId }, { questions: qs }, pqas)
     materialized.forEach((q: any) => expect(q).not.toHaveProperty('targets'))
-    expect(M.validatePractice({ questions: materialized }, qas, { requireTargets: false })).toEqual([])
+    expect(M.validatePractice({ questions: materialized }, pqas, { requireTargets: false })).toEqual([])
     // 产物残留 targets 会被 validate-only 拒绝
-    const residual = clone(materialized); residual[1].targets = ['Q1A1']
-    expect(M.validatePractice({ questions: residual }, qas, { requireTargets: false }).join('|')).toMatch(/不应保留 targets/)
+    const residual = clone(materialized); residual[1].targets = ['Q2A1']
+    expect(M.validatePractice({ questions: residual }, pqas, { requireTargets: false }).join('|')).toMatch(/不应保留 targets/)
   })
 
   it('targets 编号必须存在：越界 qaIndex / n、旧式 V1/P1 均报错', () => {
     for (const bad of [['Q1A9', 'Q1V2'], ['Q1A1', 'Q1V0'], ['Q9A1', 'Q1V2'], ['A1', 'V1'], ['P1']]) {
       const qs = withTargets(); qs[1].targets = bad
-      expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/编号无效/)
+      expect(M.validatePractice({ questions: qs }, pqas).join('|')).toMatch(/编号无效/)
     }
   })
 
   it('覆盖矩阵：至少 2 条 alternatives 与 2 个词被 targets 覆盖', () => {
     const qs = rawQuestions()
-    // 全部题目只指向 Q1A1 / Q1V2 → 仅覆盖 1 条 alternative、1 个词
     qs[1].targets = ['Q1A1', 'Q1V2']; qs[2].targets = ['Q1A1', 'Q1V2']; qs[3].targets = ['Q1A1', 'Q1V2']
-    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/alternatives 至少 2 条/)
-    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/词汇至少 2 个/)
-    // 两条 alternatives（Q1A1 与 Q1A2）与两个词（Q1V1、Q1V2）均被覆盖即可通过
-    expect(M.validatePractice({ questions: withTargets() }, qas)).toEqual([])
+    expect(M.validatePractice({ questions: qs }, pqas).join('|')).toMatch(/alternatives 至少 2 条/)
+    expect(M.validatePractice({ questions: qs }, pqas).join('|')).toMatch(/词汇至少 2 个/)
+    expect(M.validatePractice({ questions: withTargets() }, pqas)).toEqual([])
   })
 
   it('CONTROLLED_OUTPUT targets 必须指向本 qa 的 A（且是 scaffold 来源那条）与本 qa 的 V', () => {
-    const wrongA = withTargets(); wrongA[1].targets = ['Q1A2', 'Q1V2']; wrongA[2].targets = ['Q1A1', 'Q1V1']
-    expect(M.validatePractice({ questions: wrongA }, qas).join('|')).toMatch(/未指向 scaffold 来源/)
-    const noV = withTargets(); noV[1].targets = ['Q1A1']; noV[2].targets = ['Q1A1']
-    expect(M.validatePractice({ questions: noV }, qas).join('|')).toMatch(/至少含 1 个本 qa 的 V 编号/)
+    const wrongA = withTargets(); wrongA[1].targets = ['Q2A2', 'Q2V1']
+    expect(M.validatePractice({ questions: wrongA }, pqas).join('|')).toMatch(/未指向 scaffold 来源/)
+    const noV = withTargets(); noV[1].targets = ['Q2A1']
+    expect(M.validatePractice({ questions: noV }, pqas).join('|')).toMatch(/至少含 1 个本 qa 的 V 编号/)
   })
 
   it('scaffold 必须由该 qa 的某条 alternative 抽出：slotTruth 填回后逐字一致', () => {
     const qs = withTargets(); qs[1].content.scaffold.template = 'How can I get to the {place} today?'
-    expect(M.validatePractice({ questions: qs }, qas).join('|')).toMatch(/不是由该 qa 的 alternative 抽出/)
+    expect(M.validatePractice({ questions: qs }, pqas).join('|')).toMatch(/不是由该 qa 的 alternative 抽出/)
     expect(M.fillTemplate('Could you tell me how to get to the {place}?', { place: 'train station' })).toBe(qas[0].alternatives[0].text)
+  })
+
+  it('按交际动作出题：每个 qa 一道产出题；听力与同 qa 的句型题配对；动作不足 4 个才补听力', () => {
+    expect(M.practiceBlueprint(pqas)).toMatchObject({ n: 3, productionCount: 3, listeningCount: 1, coCount: 2, foCount: 1, listeningCandidates: [2] })
+    const four = [...pqas, clone(qa3)]
+    expect(M.practiceBlueprint(four)).toMatchObject({ n: 4, productionCount: 4, listeningCount: 0, coCount: 3, foCount: 1 })
+    // 两题共用 qa1，qa2 没有产出题
+    const dup = withTargets(); dup[1].qaId = qas[0].id; dup[1].targets = ['Q1A1', 'Q1V1']
+    const errs = M.validatePractice({ questions: dup }, pqas).join('|')
+    expect(errs).toMatch(/没有对应的产出题/)
+    expect(errs).toMatch(/必须与同一 qa 的 CONTROLLED_OUTPUT 配对/)
+    // 听力挂到学习者先开口的 qa1 上 → 既不是 user_responds，也没有配对句型题
+    const badL = withTargets(); badL[0].qaId = qas[0].id
+    const e2 = M.validatePractice({ questions: badL }, pqas).join('|')
+    expect(e2).toMatch(/听力题必须用对方先开口/)
+  })
+
+  it('物化带 dialogueMode：只有对方先开口的题才携带 speakerText', () => {
+    const materialized = M.materializePractice({ id: subId }, { questions: withTargets() }, pqas)
+    expect(materialized[0].dialogueMode).toBe('user_responds')
+    expect(materialized[0].content.speakerText).toBe(qas[1].triggerText)
+    expect(materialized[1].content.speakerText).toBe(qas[1].triggerText)
+    expect(materialized[2].dialogueMode).toBe('user_asks')
+    expect(materialized[2].content).not.toHaveProperty('speakerText')
+    expect(materialized[3].content).not.toHaveProperty('speakerText')
+  })
+
+  it('题面不得直接给出答案句；FREE 必须换新事实、槽位不得是说法标签', () => {
+    const leak = withTargets(); leak[1].content.hint = '直接说 Yes, please. Could you tell me how to get to the city museum?'
+    expect(M.validatePractice({ questions: leak }, pqas).join('|')).toMatch(/直接给出了答案句/)
+    const sameFact = withTargets(); sameFact[3].content.slotTruth = { destination: 'train station' }; sameFact[3].content.acceptedResponses = ['Could you say that again? I need the train station.', 'Sorry, which way is the train station?']
+    expect(M.validatePractice({ questions: sameFact }, pqas).join('|')).toMatch(/需换新事实/)
+    const label = withTargets(); label[3].content.requiredSlots = ['focus']; label[3].content.slotTruth = { focus: 'again' }; label[3].content.acceptedResponses = ['Could you say that again?', 'Sorry, can you say it again?']
+    expect(M.validatePractice({ questions: label }, pqas).join('|')).toMatch(/不是具体事实/)
   })
 })
 
@@ -418,7 +453,7 @@ describe('语义复核层（GLM-4-flash）', () => {
     expect(payload.qa[0].learnerLine).toBeUndefined()
     expect(payload.practice[0].type).toBe('LISTENING')
     expect(payload.practice[1].scaffoldTemplate).toMatch(/\{place\}/)
-    expect(payload.practice[1].slotTruth.place).toBe('train station')
+    expect(payload.practice[1].slotTruth.place).toBe('city museum')
   })
 
   it('只把 ok=false 的项转成可读告警，ok=true 与空 reason 一律丢弃', async () => {

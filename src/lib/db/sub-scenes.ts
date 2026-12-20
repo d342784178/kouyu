@@ -177,6 +177,7 @@ async function loadPracticeQuestionsWithQaBySubSceneId(subSceneId: string) {
         question: practiceQuestions,
         triggerText: qaPairs.triggerText,
         triggerTextCn: qaPairs.triggerTextCn,
+        dialogueMode: qaPairs.dialogueMode,
       })
       .from(practiceQuestions)
       .innerJoin(qaPairs, eq(qaPairs.id, practiceQuestions.qaId))

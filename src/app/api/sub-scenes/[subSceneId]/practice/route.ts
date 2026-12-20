@@ -27,18 +27,28 @@ export async function GET(
 
   try {
     const rows = await getPracticeQuestionsWithQaBySubSceneId(subSceneId)
-    const questions = rows.map(({ question: q, triggerText, triggerTextCn }) => ({
-      ...(q.content as object),
-      // qa_pair 的值优先；content 里的同名字段只作兜底
-      speakerText: triggerText,
-      speakerTextCn: triggerTextCn,
-      id: q.id,
-      subSceneId: q.subSceneId,
-      qaId: q.qaId,
-      type: q.type,
-      order: q.order,
-      level: q.level,
-    })) as PracticeQuestion[]
+    const questions = rows.map(({ question: q, triggerText, triggerTextCn, dialogueMode }) => {
+      const content = { ...(q.content as object) } as Record<string, unknown>
+      // 只有「对方先开口」才有对方台词可显示；user_asks 的 triggerText 是学习者自己的话，
+      // 不能下发成 speakerText，否则前端会把它当「对方说」摆出来。
+      if (dialogueMode === 'user_responds') {
+        content.speakerText = triggerText
+        content.speakerTextCn = triggerTextCn
+      } else {
+        delete content.speakerText
+        delete content.speakerTextCn
+      }
+      return {
+        ...content,
+        id: q.id,
+        subSceneId: q.subSceneId,
+        qaId: q.qaId,
+        dialogueMode,
+        type: q.type,
+        order: q.order,
+        level: q.level,
+      }
+    }) as PracticeQuestion[]
 
     return NextResponse.json(
       { questions },

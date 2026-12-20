@@ -1,139 +1,36 @@
 {
   "sceneId": "food.restaurant.1",
   "sceneName": "餐厅点餐 / Ordering at a Restaurant",
-  "generatedAt": "2026-12-20T02:39:23.494Z",
+  "generatedAt": "2026-12-20T16:18:22.843Z",
   "model": "claude-sonnet-5-5",
   "audioPending": true,
   "questions": [
-    {
-      "id": "food.restaurant.1_sub_1_LISTENING_1",
-      "subSceneId": "food.restaurant.1_sub_1",
-      "type": "LISTENING",
-      "qaId": "food.restaurant.1_sub_1_qa_3",
-      "order": 1,
-      "level": "basic",
-      "content": {
-        "speakerText": "Here is your table. Can I get you the menu?",
-        "speakerTextCn": "这是您的桌子。要给您拿菜单吗？",
-        "audioUrl": null,
-        "intentOptions": [
-          {
-            "id": "opt_1",
-            "intentCn": "他带你到座位，并询问你要不要菜单",
-            "isCorrect": true
-          },
-          {
-            "id": "opt_2",
-            "intentCn": "他在询问你们一共有几位用餐",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_3",
-            "intentCn": "他在问你更想坐靠窗的位置还是里面的位置",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_4",
-            "intentCn": "他告诉你现在没有空桌，需要等大约十分钟",
-            "isCorrect": false
-          }
-        ],
-        "explanation": "对方说 Here is your table. Can I get you the menu?，意思是桌位已安排好，并在主动提出可以拿菜单给你。"
-      }
-    },
     {
       "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_1",
       "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_1_qa_1",
-      "order": 2,
-      "level": "natural",
+      "dialogueMode": "user_asks",
+      "order": 1,
+      "level": "polite",
       "content": {
-        "speakerText": "Hi, a table for two, please.",
-        "speakerTextCn": "你好，请给我们两个人的桌子。",
         "audioUrl": null,
-        "intent": "向餐厅询问是否有对应人数的空桌",
-        "situation": "你和一位朋友走进餐厅，你是先开口的一方，想问店里还有没有空着的两人桌。",
+        "intent": "告知用餐人数并要一个座位",
+        "situation": "你和朋友两个人走进一家餐厅，门口的服务员迎了上来。你主动开口，先打招呼，再告诉对方你们一共有几位，想先安排一张桌子。",
         "scaffold": {
-          "template": "Hi, do you have a free table for {count}?",
+          "template": "Hello, we would like a table for {count}, please.",
           "slots": [
             {
               "name": "count",
               "candidates": [
-                "two",
                 "four",
-                "six"
+                "six",
+                "two"
               ]
             }
           ]
         },
-        "hint": "把句型里的用餐人数换成你们真实的人数，比如两个人就说 two。",
-        "requiredSlots": [
-          "count"
-        ],
-        "slotTruth": {
-          "count": "two"
-        },
-        "acceptedResponses": [
-          "Hi, do you have a free table for two?",
-          "Do you have a free table for two?",
-          "Is there a free table for two right now?"
-        ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_2",
-      "subSceneId": "food.restaurant.1_sub_1",
-      "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_1_qa_2",
-      "order": 3,
-      "level": "polite",
-      "content": {
-        "speakerText": "Can we sit by the window?",
-        "speakerTextCn": "我们可以坐靠窗的位置吗？",
-        "audioUrl": null,
-        "intent": "礼貌地请求给一个靠窗的桌位",
-        "situation": "你已到桌位前，想礼貌地请求换到靠窗的座位。",
-        "scaffold": {
-          "template": "Could we have a table by the {place}?",
-          "slots": [
-            {
-              "name": "place",
-              "candidates": [
-                "window",
-                "door",
-                "terrace"
-              ]
-            }
-          ]
-        },
-        "hint": "用这个句型说出你们想坐的具体位置，靠窗就填 window。",
-        "requiredSlots": [
-          "place"
-        ],
-        "slotTruth": {
-          "place": "window"
-        },
-        "acceptedResponses": [
-          "Could we have a table by the window?",
-          "Can we have a table by the window?",
-          "May we have a table by the window, please?"
-        ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_1_FREE_OUTPUT_1",
-      "subSceneId": "food.restaurant.1_sub_1",
-      "type": "FREE_OUTPUT",
-      "qaId": "food.restaurant.1_sub_1_qa_1",
-      "order": 4,
-      "level": "natural",
-      "content": {
-        "speakerText": "Hi, a table for two, please.",
-        "speakerTextCn": "你好，请给我们两个人的桌子。",
-        "audioUrl": null,
-        "intent": "向餐厅告知人数并要一张两人桌",
-        "situation": "你和朋友两人走进餐厅，你是先开口的一方，要直接告诉接待的人你们想要一张两人桌。",
+        "hint": "先打招呼，然后直接把你们的人数说清楚，最后客气地收尾。",
         "requiredSlots": [
           "count"
         ],
@@ -148,39 +45,108 @@
       }
     },
     {
-      "id": "food.restaurant.1_sub_2_LISTENING_1",
-      "subSceneId": "food.restaurant.1_sub_2",
+      "id": "food.restaurant.1_sub_1_FREE_OUTPUT_1",
+      "subSceneId": "food.restaurant.1_sub_1",
+      "type": "FREE_OUTPUT",
+      "qaId": "food.restaurant.1_sub_1_qa_2",
+      "dialogueMode": "user_asks",
+      "order": 2,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "表达座位偏好并告知人数",
+        "situation": "你和朋友两个人到了餐厅，服务员正准备带你们入座。你们都想一边吃饭一边看窗外的街景，所以你主动开口，请服务员把你们安排到靠窗的位置，同时把人数也说清楚。",
+        "requiredSlots": [
+          "count",
+          "seat_area"
+        ],
+        "slotTruth": {
+          "count": "two",
+          "seat_area": "by the window"
+        },
+        "acceptedResponses": [
+          "Hi, could we have a table for two by the window, please?",
+          "We would like to sit by the window. We are two.",
+          "Can we sit by the window? There are two of us."
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_2",
+      "subSceneId": "food.restaurant.1_sub_1",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "food.restaurant.1_sub_1_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "polite",
+      "content": {
+        "speakerText": "Here is your table. Can I get you the menu?",
+        "speakerTextCn": "这是您的桌子。要给您拿菜单吗？",
+        "audioUrl": null,
+        "intent": "索取指定语言的菜单",
+        "situation": "服务员把你们带到座位，问需不需要菜单。你担心看不懂当地文字写成的菜名，想要英文的那一种，于是先礼貌地回应，再说明你想要哪种语言的菜单。",
+        "scaffold": {
+          "template": "Yes, please. Can I see the menu in {language}?",
+          "slots": [
+            {
+              "name": "language",
+              "candidates": [
+                "French",
+                "Chinese",
+                "English"
+              ]
+            }
+          ]
+        },
+        "hint": "先礼貌地回应对方，再说明你想用哪种语言看菜单。",
+        "requiredSlots": [
+          "language"
+        ],
+        "slotTruth": {
+          "language": "English"
+        },
+        "acceptedResponses": [
+          "Yes, please. Can I see the menu in English?",
+          "Yes, please. Could we have the menu in English?",
+          "Yes, please. We would like the menu in English."
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_1_LISTENING_1",
+      "subSceneId": "food.restaurant.1_sub_1",
       "type": "LISTENING",
-      "qaId": "food.restaurant.1_sub_2_qa_3",
-      "order": 1,
+      "qaId": "food.restaurant.1_sub_1_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 4,
       "level": "basic",
       "content": {
-        "speakerText": "How would you like your steak cooked?",
-        "speakerTextCn": "您的牛排要几分熟？",
+        "speakerText": "Here is your table. Can I get you the menu?",
+        "speakerTextCn": "这是您的桌子。要给您拿菜单吗？",
         "audioUrl": null,
         "intentOptions": [
           {
             "id": "opt_1",
-            "intentCn": "他在问你的牛排要几分熟",
-            "isCorrect": true
+            "intentCn": "对方请你把桌上的菜单递给他",
+            "isCorrect": false
           },
           {
             "id": "opt_2",
-            "intentCn": "他在告诉你牛排大概多久上桌",
+            "intentCn": "对方说这张桌子已有人，请你换一张",
             "isCorrect": false
           },
           {
             "id": "opt_3",
-            "intentCn": "他在向你推荐今天最热门的菜",
-            "isCorrect": false
+            "intentCn": "对方带你到桌边，问你要不要菜单",
+            "isCorrect": true
           },
           {
             "id": "opt_4",
-            "intentCn": "他在提醒你今晚某些菜品已经卖完",
+            "intentCn": "对方问你们今天一共几位用餐",
             "isCorrect": false
           }
         ],
-        "explanation": "对方说 How would you like your steak cooked，是在询问你希望牛排做成几分熟，而不是报时间或推销菜品。"
+        "explanation": "「Here is your table」说明对方已经把你带到座位，「Can I get you the menu」是对方主动提出帮你拿菜单，所以他是在问你要不要菜单。"
       }
     },
     {
@@ -188,38 +154,37 @@
       "subSceneId": "food.restaurant.1_sub_2",
       "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_2_qa_1",
-      "order": 2,
+      "dialogueMode": "user_asks",
+      "order": 1,
       "level": "basic",
       "content": {
-        "speakerText": "What comes with the grilled salmon?",
-        "speakerTextCn": "烤三文鱼配什么？",
         "audioUrl": null,
-        "intent": "询问某道菜有什么配菜",
-        "situation": "你在餐厅看菜单，想知道烤三文鱼这道菜配了哪些配菜。",
+        "intent": "询问烤三文鱼搭配哪些配菜",
+        "situation": "你在一家西餐厅，服务员刚递上菜单。你想点烤三文鱼，但不清楚这道菜包含什么配菜，想先问清楚再决定。",
         "scaffold": {
-          "template": "What side dishes does the {dish} have?",
+          "template": "What side dishes does the {main_dish} have?",
           "slots": [
             {
-              "name": "dish",
+              "name": "main_dish",
               "candidates": [
-                "grilled salmon",
-                "roast chicken",
-                "vegetable curry"
+                "grilled chicken",
+                "baked cod",
+                "grilled salmon"
               ]
             }
           ]
         },
-        "hint": "把菜名换成括号里你点的菜，套用句型问配菜。",
+        "hint": "说出你在问哪道具体菜，用句型直接问它有什么配菜。",
         "requiredSlots": [
-          "dish"
+          "main_dish"
         ],
         "slotTruth": {
-          "dish": "grilled salmon"
+          "main_dish": "grilled salmon"
         },
         "acceptedResponses": [
           "What side dishes does the grilled salmon have?",
-          "Could you tell me what side dishes the grilled salmon has?",
-          "What side dishes come with the grilled salmon?"
+          "What sides come with the grilled salmon?",
+          "Does the grilled salmon come with any side dishes?"
         ]
       }
     },
@@ -228,36 +193,35 @@
       "subSceneId": "food.restaurant.1_sub_2",
       "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_2_qa_2",
-      "order": 3,
+      "dialogueMode": "user_asks",
+      "order": 2,
       "level": "polite",
       "content": {
-        "speakerText": "Can I have the pasta without onions?",
-        "speakerTextCn": "意大利面可以不放洋葱吗？",
         "audioUrl": null,
-        "intent": "礼貌地请求某道菜不要放某种配料",
-        "situation": "你想点意大利面，但希望里面不要放洋葱。",
+        "intent": "请求意大利面里不放洋葱",
+        "situation": "你在餐厅准备点意大利面，但你不吃洋葱。你想请服务员帮你把洋葱去掉。",
         "scaffold": {
           "template": "Is it possible to leave out the {ingredient} in the {dish}?",
           "slots": [
             {
               "name": "ingredient",
               "candidates": [
-                "onions",
+                "mushrooms",
                 "garlic",
-                "mushrooms"
+                "onions"
               ]
             },
             {
               "name": "dish",
               "candidates": [
-                "pasta",
                 "soup",
-                "risotto"
+                "salad",
+                "pasta"
               ]
             }
           ]
         },
-        "hint": "先说要去掉的配料，再说菜名，礼貌地请厨房不要放它。",
+        "hint": "说清楚你要去掉哪种食材、是哪道菜里的。",
         "requiredSlots": [
           "ingredient",
           "dish"
@@ -268,8 +232,49 @@
         },
         "acceptedResponses": [
           "Is it possible to leave out the onions in the pasta?",
-          "Could you leave the onions out of the pasta?",
-          "Is it possible to have the pasta without onions?"
+          "Can you leave out the onions in my pasta?",
+          "Can I have the pasta without any onions?"
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_2_CONTROLLED_OUTPUT_3",
+      "subSceneId": "food.restaurant.1_sub_2",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "food.restaurant.1_sub_2_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "basic",
+      "content": {
+        "speakerText": "How would you like your steak cooked?",
+        "speakerTextCn": "您的牛排要几分熟？",
+        "audioUrl": null,
+        "intent": "告诉服务员你想要五分熟的牛排",
+        "situation": "服务员问你牛排要几分熟。你喜欢中间有一点粉红色，也就是五分熟。",
+        "scaffold": {
+          "template": "{doneness}, please. I like a little pink in the middle.",
+          "slots": [
+            {
+              "name": "doneness",
+              "candidates": [
+                "Well done",
+                "Medium",
+                "Medium well"
+              ]
+            }
+          ]
+        },
+        "hint": "先说熟度，再说明你喜欢牛排中间的状态。",
+        "requiredSlots": [
+          "doneness"
+        ],
+        "slotTruth": {
+          "doneness": "Medium"
+        },
+        "acceptedResponses": [
+          "Medium, please. I like a little pink in the middle.",
+          "Medium please. I want it a little pink inside.",
+          "I'd like it medium. I like a bit of pink in the middle."
         ]
       }
     },
@@ -278,63 +283,26 @@
       "subSceneId": "food.restaurant.1_sub_2",
       "type": "FREE_OUTPUT",
       "qaId": "food.restaurant.1_sub_2_qa_4",
+      "dialogueMode": "user_asks",
       "order": 4,
       "level": "natural",
       "content": {
-        "speakerText": "Can you make the soup less spicy?",
-        "speakerTextCn": "汤可以做得不那么辣吗？",
         "audioUrl": null,
-        "intent": "请求把汤做得没那么辣",
-        "situation": "你点了一份汤，但你吃不了太辣的东西，想请餐厅把这份汤做得不那么辣。",
+        "intent": "请求把汤的辣度调低",
+        "situation": "你在餐厅点了一道汤，但你肠胃不太好，吃不了太辣的东西。你想让服务员帮你把汤做得辣味轻一些。用自己的话告诉服务员你的需求。",
         "requiredSlots": [
-          "dish",
-          "spice_level"
+          "food_item",
+          "spice_preference"
         ],
         "slotTruth": {
-          "dish": "soup",
-          "spice_level": "less spicy"
+          "food_item": "soup",
+          "spice_preference": "less spicy"
         },
         "acceptedResponses": [
-          "Can you make the soup less spicy?",
-          "Could you make the soup less spicy, please?",
-          "I can't eat very spicy food. Can you make the soup less spicy?"
+          "I can't eat very spicy food. Can the soup be less spicy?",
+          "Can you make the soup less spicy for me?",
+          "The soup — can you make it not so spicy? I don't eat spicy food."
         ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_3_LISTENING_1",
-      "subSceneId": "food.restaurant.1_sub_3",
-      "type": "LISTENING",
-      "qaId": "food.restaurant.1_sub_3_qa_2",
-      "order": 1,
-      "level": "basic",
-      "content": {
-        "speakerText": "Before you order, do you have any allergies?",
-        "speakerTextCn": "在您点餐之前，您有什么过敏吗？",
-        "audioUrl": null,
-        "intentOptions": [
-          {
-            "id": "opt_1",
-            "intentCn": "询问顾客点餐前是否有食物过敏",
-            "isCorrect": true
-          },
-          {
-            "id": "opt_2",
-            "intentCn": "推荐今日特色菜给顾客",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_3",
-            "intentCn": "告知顾客厨房目前无法接受特殊要求",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_4",
-            "intentCn": "提醒顾客菜单上标注了过敏原信息",
-            "isCorrect": false
-          }
-        ],
-        "explanation": "服务员说 'Before you order, do you have any allergies?' 是在点餐前主动询问顾客有无食物过敏情况。"
       }
     },
     {
@@ -342,38 +310,47 @@
       "subSceneId": "food.restaurant.1_sub_3",
       "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_3_qa_1",
-      "order": 2,
+      "dialogueMode": "user_asks",
+      "order": 1,
       "level": "basic",
       "content": {
-        "speakerText": "I am allergic to peanuts. Is this noodle dish safe for me?",
-        "speakerTextCn": "我对花生过敏。这道面条菜对我来说安全吗？",
         "audioUrl": null,
-        "intent": "确认这道面条里是否含有花生",
-        "situation": "你想点一道面条，但担心里面有花生，需要向服务员确认。",
+        "intent": "询问菜品是否含有过敏原",
+        "situation": "你在一家餐厅吃午饭，菜单上有一道面条看起来很不错，想点它。但你对花生过敏，吃到了会很危险。你要叫住服务员，先说明自己对花生过敏，再问一问这道面条菜里有没有花生。",
         "scaffold": {
-          "template": "Does this {dish} have any peanuts in it?",
+          "template": "Does this {dish} have any {allergen} in it?",
           "slots": [
             {
               "name": "dish",
               "candidates": [
-                "noodle dish",
-                "fried rice",
-                "beef soup"
+                "beef noodles",
+                "tomato rice",
+                "noodle dish"
+              ]
+            },
+            {
+              "name": "allergen",
+              "candidates": [
+                "seafood",
+                "peanuts",
+                "eggs"
               ]
             }
           ]
         },
-        "hint": "用「Does this ... have any peanuts in it?」询问菜品是否含花生。",
+        "hint": "先说出你过敏的东西，再直接问这道菜里有没有它。菜名和过敏原都要点清楚。",
         "requiredSlots": [
-          "dish"
+          "dish",
+          "allergen"
         ],
         "slotTruth": {
-          "dish": "noodle dish"
+          "dish": "noodle dish",
+          "allergen": "peanuts"
         },
         "acceptedResponses": [
+          "I am allergic to peanuts. Is this noodle dish safe for me?",
           "Does this noodle dish have any peanuts in it?",
-          "Does this noodle dish have peanuts in it?",
-          "Are there any peanuts in this noodle dish?"
+          "I have a peanut allergy. Can you check if this noodle dish is okay for me?"
         ]
       }
     },
@@ -381,49 +358,89 @@
       "id": "food.restaurant.1_sub_3_CONTROLLED_OUTPUT_2",
       "subSceneId": "food.restaurant.1_sub_3",
       "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_3_qa_3",
-      "order": 3,
-      "level": "polite",
+      "qaId": "food.restaurant.1_sub_3_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 2,
+      "level": "basic",
       "content": {
-        "speakerText": "Can you make the fried rice without eggs?",
-        "speakerTextCn": "你们能把这份炒饭做成不加鸡蛋的吗？",
+        "speakerText": "Before you order, do you have any allergies?",
+        "speakerTextCn": "在您点餐之前，您有什么过敏吗？",
         "audioUrl": null,
-        "intent": "礼貌询问炒饭能否不放鸡蛋",
-        "situation": "你想点炒饭，但不吃鸡蛋，礼貌地询问服务员能否不加蛋。",
+        "intent": "告知服务员自己的过敏原并请求避开",
+        "situation": "服务员在你点菜前先问你有没有过敏。你确实对海鲜过敏，吃了会不舒服。你要如实回答，说明自己对海鲜过敏，并请厨房不要把海鲜放进你的菜里。",
         "scaffold": {
-          "template": "Is it possible to get the {dish} with no {ingredient}?",
+          "template": "I am allergic to {allergen}, so please keep it out of my dish.",
           "slots": [
             {
-              "name": "dish",
+              "name": "allergen",
               "candidates": [
-                "fried rice",
-                "noodle dish",
-                "beef stir-fry"
-              ]
-            },
-            {
-              "name": "ingredient",
-              "candidates": [
-                "eggs",
                 "peanuts",
-                "cheese"
+                "eggs",
+                "seafood"
               ]
             }
           ]
         },
-        "hint": "用「Is it possible to get the ... with no ...?」礼貌请求去掉某种食材。",
+        "hint": "先直接说出你对什么过敏，再请对方别把它放进你的菜里。",
+        "requiredSlots": [
+          "allergen"
+        ],
+        "slotTruth": {
+          "allergen": "seafood"
+        },
+        "acceptedResponses": [
+          "I am allergic to seafood, so please keep it out of my dish.",
+          "I cannot eat seafood. Please do not put it in my dish.",
+          "I am allergic to seafood, so please keep it away from my food."
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_3_CONTROLLED_OUTPUT_3",
+      "subSceneId": "food.restaurant.1_sub_3",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "food.restaurant.1_sub_3_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 3,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "请求菜品去掉某种食材",
+        "situation": "你在一家中餐厅，想吃炒饭，但你完全不吃鸡蛋，不想让鸡蛋出现在你的菜里。你要向服务员提出请求：这份炒饭能不能不做鸡蛋。",
+        "scaffold": {
+          "template": "Is it possible to get the {dish} with no {allergen}?",
+          "slots": [
+            {
+              "name": "dish",
+              "candidates": [
+                "beef noodles",
+                "tomato rice",
+                "fried rice"
+              ]
+            },
+            {
+              "name": "allergen",
+              "candidates": [
+                "peanuts",
+                "seafood",
+                "eggs"
+              ]
+            }
+          ]
+        },
+        "hint": "先说出你不吃的东西，再请求这道菜里不放它。礼貌地提出这个请求。",
         "requiredSlots": [
           "dish",
-          "ingredient"
+          "allergen"
         ],
         "slotTruth": {
           "dish": "fried rice",
-          "ingredient": "eggs"
+          "allergen": "eggs"
         },
         "acceptedResponses": [
-          "Is it possible to get the fried rice with no eggs?",
-          "Would it be possible to get the fried rice with no eggs?",
-          "Is it possible to have the fried rice with no eggs?"
+          "I do not eat eggs. Can you leave them out of the fried rice?",
+          "Can you make the fried rice without eggs?",
+          "Is it possible to get the fried rice with no eggs?"
         ]
       }
     },
@@ -432,102 +449,62 @@
       "subSceneId": "food.restaurant.1_sub_3",
       "type": "FREE_OUTPUT",
       "qaId": "food.restaurant.1_sub_3_qa_4",
+      "dialogueMode": "user_asks",
       "order": 4,
-      "level": "natural",
+      "level": "polite",
       "content": {
-        "speakerText": "Excuse me, this is the dish without cheese, right?",
-        "speakerTextCn": "打扰一下，这就是不含奶酪的那道菜，对吗？",
         "audioUrl": null,
-        "intent": "向服务员确认这道菜不含奶酪",
-        "situation": "菜端上来了，你想礼貌地向服务员确认这道菜里没有奶酪。",
+        "intent": "确认上桌的菜品不含自己忌口的食材",
+        "situation": "你之前点菜时特别说过不要奶酪，因为奶酪会让你不舒服。现在服务员端上来一份菜，你看着不太确定。你要开口向服务员确认：这端上来的就是那份没有奶酪的菜吗？",
         "requiredSlots": [
-          "confirmation_phrase",
           "ingredient"
         ],
         "slotTruth": {
-          "confirmation_phrase": "I just want to confirm",
           "ingredient": "cheese"
         },
         "acceptedResponses": [
-          "Sorry, I just want to confirm this dish has no cheese in it.",
-          "Excuse me, I just want to confirm there is no cheese in this dish.",
-          "Hi, I just want to confirm this dish does not have any cheese in it."
+          "Is this the dish without cheese that I ordered?",
+          "Excuse me, this is the dish without cheese, right?",
+          "Sorry, I just want to confirm this dish has no cheese in it."
         ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_4_LISTENING_1",
-      "subSceneId": "food.restaurant.1_sub_4",
-      "type": "LISTENING",
-      "qaId": "food.restaurant.1_sub_4_qa_2",
-      "order": 1,
-      "level": "basic",
-      "content": {
-        "speakerText": "Are you ready to order, or do you need more time?",
-        "speakerTextCn": "您可以点餐了吗，还是需要再等等？",
-        "audioUrl": null,
-        "intentOptions": [
-          {
-            "id": "opt_1",
-            "intentCn": "他在问你现在是准备好点餐了，还是还需要再等等",
-            "isCorrect": true
-          },
-          {
-            "id": "opt_2",
-            "intentCn": "他在向你推荐今天的特餐烤鱼",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_3",
-            "intentCn": "他在问你要不要配一杯饮料",
-            "isCorrect": false
-          },
-          {
-            "id": "opt_4",
-            "intentCn": "他在告诉你你的餐大约十分钟就好",
-            "isCorrect": false
-          }
-        ],
-        "explanation": "对方说的是「Are you ready to order, or do you need more time?」，是在确认你能否现在点单。提到特餐、饮料、上菜时间都是对话后续可能出现的内容，不是这句话的意图。"
       }
     },
     {
       "id": "food.restaurant.1_sub_4_CONTROLLED_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_4",
       "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_4_qa_3",
-      "order": 2,
-      "level": "basic",
+      "qaId": "food.restaurant.1_sub_4_qa_1",
+      "dialogueMode": "user_asks",
+      "order": 1,
+      "level": "polite",
       "content": {
-        "speakerText": "Is the grilled fish spicy? I can't eat spicy food.",
-        "speakerTextCn": "烤鱼辣吗？我不能吃辣。",
         "audioUrl": null,
-        "intent": "询问某道菜是否含辣并说明自己不能吃辣",
-        "situation": "你看了菜单，担心烤鱼太辣，向服务员询问这道菜里有没有辣椒或胡椒，并说明自己不能吃辣。",
+        "intent": "请服务员推荐这家店最棒的一道菜",
+        "situation": "你走进一家中餐厅，第一次来这里，不知道点什么好。你想让服务员帮你推荐一下，问问他们店里最棒的菜是什么。",
         "scaffold": {
-          "template": "Does the {dish} have chili or pepper in it? I can't eat spicy food.",
+          "template": "Could you tell me your {superlative} dish here?",
           "slots": [
             {
-              "name": "dish",
+              "name": "superlative",
               "candidates": [
-                "grilled fish",
-                "grilled chicken",
-                "beef noodles"
+                "newest",
+                "cheapest",
+                "best"
               ]
             }
           ]
         },
-        "hint": "把 {dish} 换成你真正想问的那道菜的名字，再照着句型问辣不辣。",
+        "hint": "用「could you tell me」开头，说明你想了解哪种程度的菜。",
         "requiredSlots": [
-          "dish"
+          "superlative"
         ],
         "slotTruth": {
-          "dish": "grilled fish"
+          "superlative": "best"
         },
         "acceptedResponses": [
-          "Does the grilled fish have chili or pepper in it? I can't eat spicy food.",
-          "Excuse me, is the grilled fish spicy? I can't eat spicy food.",
-          "Is the grilled fish spicy? Spicy food is a problem for me."
+          "Could you tell me your best dish here?",
+          "Can you tell me what your best dish is?",
+          "What's the best dish here?"
         ]
       }
     },
@@ -535,29 +512,98 @@
       "id": "food.restaurant.1_sub_4_CONTROLLED_OUTPUT_2",
       "subSceneId": "food.restaurant.1_sub_4",
       "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_4_qa_4",
+      "qaId": "food.restaurant.1_sub_4_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "speakerText": "Are you ready to order, or do you need more time?",
+        "speakerTextCn": "您可以点餐了吗，还是需要再等等？",
+        "audioUrl": null,
+        "intent": "告诉服务员已经准备好点餐，并点一份牛肉面",
+        "situation": "服务员走过来问你准备好点餐了吗，还是需要再看看菜单。你已经想好了，要点牛肉面。",
+        "scaffold": {
+          "template": "Yes, I'm ready. I'll have the {dish}, please.",
+          "slots": [
+            {
+              "name": "dish",
+              "candidates": [
+                "grilled fish",
+                "chicken soup",
+                "beef noodles"
+              ]
+            }
+          ]
+        },
+        "hint": "先告诉对方你准备好了，再说你要点哪道菜。",
+        "requiredSlots": [
+          "dish"
+        ],
+        "slotTruth": {
+          "dish": "beef noodles"
+        },
+        "acceptedResponses": [
+          "Yes, I'm ready. I'll have the beef noodles, please.",
+          "I'm ready. I'd like the beef noodles.",
+          "Yes, I'll have the beef noodles, please."
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_4_FREE_OUTPUT_1",
+      "subSceneId": "food.restaurant.1_sub_4",
+      "type": "FREE_OUTPUT",
+      "qaId": "food.restaurant.1_sub_4_qa_3",
+      "dialogueMode": "user_asks",
       "order": 3,
       "level": "polite",
       "content": {
-        "speakerText": "OK, I'll have the grilled fish, please.",
-        "speakerTextCn": "好的，我要一份烤鱼，谢谢。",
         "audioUrl": null,
-        "intent": "礼貌点单并结束点餐",
-        "situation": "你已经听完服务员的介绍，决定点烤鱼，于是礼貌地请服务员上这道菜，并说明今天就点这些。",
+        "intent": "询问烤鱼里是否含有辣椒，说明自己不能吃辣椒",
+        "situation": "你在餐厅看菜单，对烤鱼很感兴趣，但你对辣椒过敏，完全不能吃任何含辣椒的食物。在点餐前，你需要问清楚烤鱼里面有没有辣椒。",
+        "requiredSlots": [
+          "dish",
+          "allergen",
+          "restriction"
+        ],
+        "slotTruth": {
+          "dish": "grilled fish",
+          "allergen": "chili",
+          "restriction": "can't eat spicy food"
+        },
+        "acceptedResponses": [
+          "Does the grilled fish have chili in it? I can't eat spicy food.",
+          "Excuse me, does the grilled fish have any chili? I can't eat spicy food.",
+          "Is there chili in the grilled fish? I can't eat spicy food."
+        ]
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_4_CONTROLLED_OUTPUT_3",
+      "subSceneId": "food.restaurant.1_sub_4",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "food.restaurant.1_sub_4_qa_4",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "点一份烤鱼并告知服务员不再加点",
+        "situation": "服务员告诉你烤鱼不辣。你决定就点烤鱼，不再点其他菜了。",
         "scaffold": {
           "template": "Could I have the {dish}, please? That will be all.",
           "slots": [
             {
               "name": "dish",
               "candidates": [
-                "grilled fish",
                 "beef noodles",
-                "chicken soup"
+                "chicken soup",
+                "grilled fish"
               ]
             }
           ]
         },
-        "hint": "把 {dish} 换成你要点的那道菜，用这个句型礼貌地下单，最后补一句「就这些」。",
+        "hint": "说出你要点的那道菜，并告诉服务员你不再点其他东西了。",
         "requiredSlots": [
           "dish"
         ],
@@ -566,36 +612,8 @@
         },
         "acceptedResponses": [
           "Could I have the grilled fish, please? That will be all.",
-          "I'd like to order the grilled fish, please. That will be all.",
-          "I'll have the grilled fish, please. That will be all."
-        ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_4_FREE_OUTPUT_1",
-      "subSceneId": "food.restaurant.1_sub_4",
-      "type": "FREE_OUTPUT",
-      "qaId": "food.restaurant.1_sub_4_qa_4",
-      "order": 4,
-      "level": "natural",
-      "content": {
-        "speakerText": "OK, I'll have the grilled fish, please.",
-        "speakerTextCn": "好的，我要一份烤鱼，谢谢。",
-        "audioUrl": null,
-        "intent": "自然地说出完整点餐并收尾",
-        "situation": "你选定了烤鱼，现在不依赖句型，用自己的话向服务员完整下单：点一份烤鱼，并说明没有别的要点的了。",
-        "requiredSlots": [
-          "dish",
-          "count"
-        ],
-        "slotTruth": {
-          "dish": "grilled fish",
-          "count": "one"
-        },
-        "acceptedResponses": [
-          "I'd like to order one grilled fish, please. That will be all.",
-          "Could I have one grilled fish, please? That will be all.",
-          "I'll have one grilled fish, please. Nothing else for me today."
+          "I'd like the grilled fish, please. That's everything.",
+          "Can I have the grilled fish? That will be all."
         ]
       }
     },
@@ -604,6 +622,7 @@
       "subSceneId": "food.restaurant.1_sub_5",
       "type": "LISTENING",
       "qaId": "food.restaurant.1_sub_5_qa_2",
+      "dialogueMode": "user_responds",
       "order": 1,
       "level": "basic",
       "content": {
@@ -613,75 +632,66 @@
         "intentOptions": [
           {
             "id": "opt_1",
-            "intentCn": "询问顾客是否要点一杯饮料",
-            "isCorrect": true
+            "intentCn": "店员说饮料会和你的主菜一起端上来",
+            "isCorrect": false
           },
           {
             "id": "opt_2",
-            "intentCn": "告知顾客今日饮料已售罄",
+            "intentCn": "店员在问你的主菜想吃哪一种",
             "isCorrect": false
           },
           {
             "id": "opt_3",
-            "intentCn": "询问顾客主菜是否已经选好",
-            "isCorrect": false
+            "intentCn": "店员在问你随餐想不想来点喝的",
+            "isCorrect": true
           },
           {
             "id": "opt_4",
-            "intentCn": "推荐顾客尝试今日特调饮品",
+            "intentCn": "店员说这杯饮料需要另外付费",
             "isCorrect": false
           }
         ],
-        "explanation": "服务员说「Would you like a drink with your meal?」是在询问顾客用餐时是否需要搭配饮料。"
+        "explanation": "Would you like 是在问你要不要，with your meal 指随餐一起，所以这句是问你随餐要不要饮料；第二个选项把疑问句听成了陈述句，第三个只抓住了 meal 这个词，最后一个选项里的收费是原句没有提到的。"
       }
     },
     {
       "id": "food.restaurant.1_sub_5_CONTROLLED_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_5",
       "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_5_qa_1",
+      "qaId": "food.restaurant.1_sub_5_qa_2",
+      "dialogueMode": "user_responds",
       "order": 2,
-      "level": "polite",
+      "level": "basic",
       "content": {
-        "speakerText": "Can I get a Coke and some fries, please?",
-        "speakerTextCn": "我可以要一杯可乐和薯条吗？",
+        "speakerText": "Would you like a drink with your meal?",
+        "speakerTextCn": "您用餐时需要饮料吗？",
         "audioUrl": null,
-        "intent": "礼貌地向服务员点一杯饮料和一份配菜",
-        "situation": "你在餐厅点餐，想要一杯可乐和薯条。",
+        "intent": "回应服务员并要看饮料单",
+        "situation": "你在一家餐厅吃饭，服务员走过来问你要不要随餐来点喝的。你确实想点一杯饮料，但想先看看有哪些选择再决定。",
         "scaffold": {
-          "template": "I would like a {drink} and some {side}, please.",
+          "template": "Yes, can I see the {menu_type} menu?",
           "slots": [
             {
-              "name": "drink",
+              "name": "menu_type",
               "candidates": [
-                "Coke",
-                "Pepsi",
-                "orange juice"
-              ]
-            },
-            {
-              "name": "side",
-              "candidates": [
-                "fries",
-                "salad",
-                "bread"
+                "food",
+                "drink",
+                "dessert"
               ]
             }
           ]
         },
-        "hint": "用「I would like...」礼貌地说出你想点的饮料和配菜。",
+        "hint": "先礼貌地回应一句，再请对方把那类单子拿给你看。",
         "requiredSlots": [
-          "drink",
-          "side"
+          "menu_type"
         ],
         "slotTruth": {
-          "drink": "Coke",
-          "side": "fries"
+          "menu_type": "drink"
         },
         "acceptedResponses": [
-          "I would like a Coke and some fries, please.",
-          "I would like a Coke and fries, please.",
-          "I would like a Coke and some fries, thank you."
+          "Yes, can I see the drink menu?",
+          "Yes, please. Can I see the drink menu?",
+          "Sure. Can I look at the drink menu, please?"
         ]
       }
     },
@@ -690,48 +700,37 @@
       "subSceneId": "food.restaurant.1_sub_5",
       "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_5_qa_3",
+      "dialogueMode": "user_asks",
       "order": 3,
-      "level": "polite",
+      "level": "natural",
       "content": {
-        "speakerText": "Can you bring the soup before the main dish?",
-        "speakerTextCn": "可以在主菜上来之前先上汤吗？",
         "audioUrl": null,
-        "intent": "礼貌地请服务员先上汤，再上主菜",
-        "situation": "你在餐厅用餐，希望服务员先把汤端上来，之后再上主菜。",
+        "intent": "请求汤在主菜之前先上",
+        "situation": "你在一家西餐厅，主菜点了一盘烤鸡，但现在有点饿，想先吃点热乎的垫垫肚子。你叫住服务员，问这道热的开胃菜能不能比主菜先上，因为汤就是你点的那道。",
         "scaffold": {
-          "template": "Please serve the {first_course} first, before the {second_course}.",
+          "template": "Can the {dish} come out before my main dish?",
           "slots": [
             {
-              "name": "first_course",
+              "name": "dish",
               "candidates": [
+                "bread",
                 "soup",
-                "salad",
-                "appetizer"
-              ]
-            },
-            {
-              "name": "second_course",
-              "candidates": [
-                "main dish",
-                "steak",
-                "pasta"
+                "salad"
               ]
             }
           ]
         },
-        "hint": "用「Please serve... first, before...」说明你希望的上菜顺序。",
+        "hint": "先说出这道菜的名字，再问它能不能在主菜之前上桌。",
         "requiredSlots": [
-          "first_course",
-          "second_course"
+          "dish"
         ],
         "slotTruth": {
-          "first_course": "soup",
-          "second_course": "main dish"
+          "dish": "soup"
         },
         "acceptedResponses": [
-          "Please serve the soup first, before the main dish.",
-          "Please serve the soup first, before the main dish, thank you.",
-          "Please serve the soup before the main dish."
+          "Can the soup come out before my main dish?",
+          "Can you bring the soup before my main dish?",
+          "Could the soup come out before the main dish?"
         ]
       }
     },
@@ -739,27 +738,26 @@
       "id": "food.restaurant.1_sub_5_FREE_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_5",
       "type": "FREE_OUTPUT",
-      "qaId": "food.restaurant.1_sub_5_qa_3",
+      "qaId": "food.restaurant.1_sub_5_qa_1",
+      "dialogueMode": "user_asks",
       "order": 4,
-      "level": "natural",
+      "level": "polite",
       "content": {
-        "speakerText": "Can you bring the soup before the main dish?",
-        "speakerTextCn": "可以在主菜上来之前先上汤吗？",
         "audioUrl": null,
-        "intent": "自然地询问汤能否在主菜之前上",
-        "situation": "服务员询问上菜顺序，你自然地表达希望汤在主菜之前上桌。",
+        "intent": "主动向店员加点一杯饮料和一份配菜",
+        "situation": "你和朋友在一家美式餐厅坐下，主菜已经点了一份汉堡。你还想加点喝的和配菜：一杯柠檬水、一份洋葱圈。店员走过来，你主动开口，把这两样都点了。",
         "requiredSlots": [
-          "first_course",
-          "second_course"
+          "drink",
+          "side"
         ],
         "slotTruth": {
-          "first_course": "soup",
-          "second_course": "main dish"
+          "drink": "lemonade",
+          "side": "onion rings"
         },
         "acceptedResponses": [
-          "Can the soup come out before my main dish?",
-          "Could I have the soup before my main dish?",
-          "Can you bring the soup before the main dish?"
+          "Can I get a lemonade and some onion rings, please?",
+          "I would like a lemonade and onion rings, please.",
+          "A lemonade and onion rings for me, please."
         ]
       }
     }

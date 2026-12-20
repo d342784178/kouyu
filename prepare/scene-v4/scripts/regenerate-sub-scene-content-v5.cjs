@@ -103,6 +103,7 @@ const concurrency = parseInt(argOf('--concurrency', '2'), 10) || 2;
 const force = argv.includes('--force');
 const dryRun = argv.includes('--dry-run');
 const validateOnly = argv.includes('--validate-only');
+const practiceOnly = argv.includes('--practice-only');
 
 const LEVELS = ['basic', 'natural', 'polite'];
 const TYPES = ['LISTENING', 'CONTROLLED_OUTPUT', 'FREE_OUTPUT'];
@@ -561,49 +562,90 @@ function resourceUser(scene, sub, qaPairs, onlyIndexes, feedback, locked) {
 }
 
 // ---------------------------------------------------------------- 第三段：练习题
+// 出题单位是「交际动作」而不是「题型配额」：
+//   每个 qa 是学习者要完成的一个动作，先保证每个动作各出一道产出题；
+//   qa 少于 4 段时，空位补一道与该动作配对的 LISTENING（先听懂，再回应）。
+// 这样 4 道题就能覆盖本环节的全部动作，结果页也能指出「哪一句还说不出」。
+function practiceBlueprint(qaPairs) {
+  const n = qaPairs.length;
+  const productionCount = Math.min(n, 4);
+  const listeningCount = Math.max(0, 4 - productionCount);
+  const listeningCandidates = qaPairs
+    .map((q, i) => ({ index: i + 1, q }))
+    .filter((x) => x.q.dialogueMode === 'user_responds')
+    .map((x) => x.index);
+  return {
+    n,
+    productionCount,
+    listeningCount,
+    coCount: Math.max(0, productionCount - 1),
+    foCount: productionCount >= 2 ? 1 : 0,
+    listeningCandidates,
+  };
+}
+
 function practiceSystem() {
-  // 全部静态规则集中在 system（cache 稳定前缀）：动态的场景/qa 内容留 user。
+  // 全部静态规则集中在 system（cache 稳定前缀）；动态场景/qa 内容留 user。
+  // 写法原则：说清「为什么这样出题、好题长什么样」，而不是堆禁令；硬边界才用硬规则。
   return [
-    '你是英语口语练习题目设计专家。只输出 JSON，不输出任何解释。',
+    '你是一位资深英语口语教研老师，为 CEFR A2 的中国学习者设计练习题。只输出 JSON，不输出任何解释。',
     '',
-    '为一个学习环节设计 4 道题，覆盖「听懂」和「说出」两种能力。',
+    '【你要做的事】',
+    '每个学习环节有 3-4 段对话（qa），每段是学习者在真实场景里要完成的一个交际动作：user_asks 是学习者主动开口，user_responds 是回应对方。',
+    '请为这个环节出 4 道题：每个动作各 1 道产出题（一题对应一个 qa，不共用），让学习者把每个动作都亲口说出来；空余名额用听力题补足，听力必须配在一个「对方先开口」的动作上——先听懂这句，再用自己的话回应它。',
     '',
-    '【4 道题的构成】',
-    '1) 1 道 LISTENING：考「听懂对方在说什么」。选项写意图（他在问什么、要求什么），不是回应。4 个选项恰好 1 个正确，其余 3 个必须是不同的意图，不能是正确答案的同义改写。',
-    '2) 2 道 CONTROLLED_OUTPUT：考「用给定句型说出来」。scaffold.template 必须从该题 qaId 对应的某条 alternatives 原文抽出 1-2 个 {slot} 占位得到：除占位外与那条 alternative 逐字一致，slotTruth 填回后应还原成那条 alternative；禁止使用 alternatives 之外的句子或自造模板。hint 给一句中文提示。requiredSlots 必须与 template 占位完全一致。slotTruth 是场景真值（姓名、房型、时间、数量等）。acceptedResponses 给 2-3 个符合真值的不同说法，且每个说法都要包含全部真值。scaffold.slots[].candidates 必须包含 slotTruth 对应的值，且不能放入与该真值冲突的选项。',
-    '3) 1 道 FREE_OUTPUT：考「自由表达」。没有 scaffold 和 hint，只给 situation（中文情境）、intent（中文交际意图）、requiredSlots（2-3 个）、slotTruth、acceptedResponses（2-3 个，必须包含全部真值）。',
-    '3b. FREE_OUTPUT 必须锚定在那个 qa 的学习者台词上：脚本会把该 qa 的 triggerText 抄成 speakerText 给学习者看，所以 situation / intent / slotTruth / acceptedResponses 必须描述同一句话，不能另起一个新情境或新地点。',
+    '【每道题只考一件事，且不把答案提前给出去】',
+    '- 题面只提供：中文情境（你是谁、在哪、要做什么）、学习者必须传达的事实、以及（句型题）一个可套用的句型骨架。',
+    '- 要说的英文句子、参考说法、提示里的逐词口播，都不能出现在题面上；学习者要自己组织语言。',
+    '- 中文情境要像真实发生的一幕，给足背景与事实，但不要把目标句的结构逐项列成清单，也不要替学习者想好措辞。',
     '',
-    '【硬性要求】',
-    '- 4 道题分布在可用的 qaId 上：每段对话最多出 2 道，尽量覆盖更多对话，但不强求用满全部对话。',
-    '- LISTENING 必须使用标注为「对方先开口」（user_responds）的 qaId，因为要播放对方说的话。该 qaId 由听力题独占：CONTROLLED_OUTPUT 与 FREE_OUTPUT 都不得再复用，否则两题对应同一段对话，时间线重复。',
-    '- 每个 slot 的 candidates 必须给 2-3 个符合情境的候选值，不能只给 1 个。',
-    '- template 的占位只能写成 {place} 这种小写字母或下划线的名字，不能出现空格、大写或中文，例如不能写 {destination A}。',
-    '- 槽位名必须是具体的语义角色：place / destination / time / name / count / direction / room / price 等，让学员练「用这个句型填任意实参」。禁止用 thing / landmark / something / object 这类泛化占位——填回上下文刚出现的那个词只是复述，没有练习价值。例如不要写 "turn left at the {landmark}" 填 bank，要写 "where is the {place}" 填 train station。',
-    '- scaffold.template 至少要包含 1 个占位；同一占位可在句中出现多次，但 slots 里只声明一次。',
-    '- level 只能是 basic / natural / polite，四题至少覆盖两档。',
-    '- 不要写 speakerText / speakerTextCn / audioUrl，这些由脚本从 qa_pair 抄写。',
-    '- targets 用复合编号：Q<qaIndex>A<n> 指向该 qa 的第 n 条 alternative，Q<qaIndex>V<n> 指向该 qa 的第 n 个词汇（见任务输入 Q1/Q2… 与各条 A1/V1…），1-3 个。这是脚本覆盖校验的锚点，不进最终产物。',
-    '  每道 CONTROLLED_OUTPUT 的 targets 必须至少含 1 个 A 编号且指向它 scaffold 来源的那条 alternative（例如 Q2A1），并至少含 1 个本 qa 的 V 编号；FREE_OUTPUT 至少含 1 个 A 或 V 编号。',
-    '  全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇。',
-    '- slotTruth 的值必须是场景里可替换的具体实参：地点（"train station"）、时间（"3 pm"）、数量（"5"）、人名（"Chen"）、房型等，并且要逐字出现在该题每条 acceptedResponses 里。',
-    '- 槽位名必须与真值的语义类别一致：place/destination/location/landmark 只能填地点词（train station / corner / bank），不能填物品（phone card / ticket）。{place}=phone card 这类错配会系统误导学员。',
-    '- 禁止把形容词/副词当真值：kind / helpful / nice / great 这类填回原词等于没练，不合格。如果一条 alternative 里只有形容词可挖，就换一条有具体实参的 alternative 来出题。也不要用 interruption / action / request 这类抽象标签当真值。',
-    '- JSON 字符串内部不要出现未转义的英文双引号；中文里需要引号时用「」，例如 用「turn left at the bank」确认。',
-    '- 只输出 JSON。',
+    '【CONTROLLED_OUTPUT：给情境、事实和句型，练习「用给定句式把事说清楚」】',
+    '- 句型从该 qa 的一条 alternatives 原文里挖 1-2 个空得到：除了空位，其余与那条说法逐字一致，真值填回后还原成原句。优先挖有实际信息量的实参（地点、时间、数量、餐品、证件等）；不要为了凑空位去替换 by then / again 这类固定说法，也不要把对方台词里的信息塞进学习者的句子。',
+    '- 占位符在 template 里必须写成英文花括号包住的名字，例如 "Does this {dish} have any {allergen} in it?"：用半角 { }，不要用方括号 [dish]、尖括号或下划线。占位名用小写英文，说明它填的是什么（destination / time / count / dish ...）；如果真值本身是「座位号」「登机口」这类信息类别，空位名就用 info_type 之类的角色名，别叫 seat_number 却填 seat number。',
+    '- 同一道题里 slots 数组只列 template 里出现的占位名，requiredSlots 与它们完全一致，slotTruth 的键也一致；例如 template 用了 {dish} 和 {allergen}，slots 就要有 dish 和 allergen 两项，slotTruth 写 {"dish":"noodle dish","allergen":"peanuts"}。',
+    '- candidates 给 2-3 个合理的候选：真值必须在内，干扰项要像这个场景里会出现的其他选择，不能明显荒谬或让人困惑。',
+    '- 真值是要传达的具体事实：一个地点、一个时间、一个数量、一道菜、一个证件、一种方式……不要用 kind / helpful 这种空泛评价词，也不要用整句或「确认一下」这类动作名。',
+    '- hint 是一句中文的点拨：只提醒「要交代哪几件事、句子的语气或顺序」，不要念出整句英文，也不要逐项复述句型里的固定部分。',
+    '- acceptedResponses 给 2-3 个真值正确、说法自然的 A2 句子：至少一条逐字包含全部真值，其余可以是同义表达；每一条都要和题目的交际功能一致（问有没有车就问有没有车，不要写成问哪路车），且不要和题面显示的对方台词相同。',
+    '',
+    '【FREE_OUTPUT：不给句型，练习「自己把这件事说出来」】',
+    '- 只有中文情境与事实，没有句型、没有提示、没有范例。',
+    '- 它应该比句型题更开放：同一个交际动作，换一个角度或换一条新事实来验证学习者是否真的会迁移，而不是把某道句型题撤掉支架再考一遍。真值至少有一个不在本环节任何句型题的真值里。',
+    '- FO 要落在这个子场景的核心交际目标上（看环节名与说明），优先选最能体现该目标的那条 qa，而不是顺手拿最后一条 qa 凑数。挑那条学习者台词里有具体事实（地点、时间、数量、物品、原因等）的 qa 来做 FO；如果某条 qa 的学习者台词全是请对方重复/放慢这类修复用语（say that again / speak more slowly），就把它留给句型题，别硬给 FO。',
+    '- requiredSlots 给 1-3 个学习者回答里必须真正说出的内容。要选学习者在这个 qa 里学过的、自己说得出的事实（来自学习者台词或情境明确给出的事实），不要要求他主动说出只出现在对方回应里的生词；也不要把 first / next 这类顺序词单独当真值。',
+    '- 事实要有分量：尽量让判定器能区分「真的会表达」和「碰巧说对」，避免只有一个过于简单、可随口猜到的词。真值必须是具体内容（名词、名词短语、数量、时间等），不能以 this / that / it / here 这类指代词开头（this dish、that will be all 都不行），也不能把槽位名原样填进真值（如 dish=this dish、cheese=cheese）。',
+    '- acceptedResponses 给 2-3 个自然、符合真值、A2 学习者说得出的话，至少一条逐字含全部真值。',
+    '- 口径一致：情境里要求学习者交代的每个信息点，都必须出现在 requiredSlots/slotTruth 里（情境要求「说今天不再点别的」，真值就要有这个信息；不要求的话，情境里也别写）；反过来，slotTruth 里的每个槽位都必须是每条 acceptedResponses 都实际传达的必答信息——不要放「可以提一下」的可选信息，也不要把考核点锁死成某个特定英文短语（例如要求说 repeat it 时，Can you repeat that? 也算对）。',
+    '- 不要把固定收尾语（That will be all / That is everything）、礼貌套话（please / thank you / sorry / excuse me）、顺序词（first / next）或 this / that 这类指代词当作要传达的事实——它们是句式本身的一部分，不是学习者要交代的信息；也不要写 repeat_request / politeness_marker 这类「说法名」槽位。',
+    '',
+    '【LISTENING：听懂对方这句话】',
+    '- 只用于补足 4 题，必须与同一 qa 的句型题配对。',
+    '- 考对方这句话本身的意思：意图，或其中的关键细节（时间、地点、数量、条件）。',
+    '- 4 个选项恰好 1 个正确。干扰项要像是「听岔了或理解偏了」会得出的结论：从这句话里某个词或某个细节的误听、否定、角色颠倒、数字/地点错位衍生出来，而不是凭空编一个原句完全没提到的无关情节，也不是对方下一轮会说的话，更不能是正确项的同义改写。',
+    '- 四个选项句式一致、信息量和长度尽量接近（最长与最短相差不超过 6 个汉字），正确项不要写成明显最长的那一个。',
+    '- explanation 用中文点出关键英文词为什么指向正确答案，一两句即可。',
+    '',
+    '【中英口径】',
+    '- 情境里出现熟度、辣度、楼层、时间等说法时，中文必须与英文真值一致（五分熟 = medium，七分熟 = medium well）。',
+    '- 英文要自然、口语化，符合 A2；避免 i was wondering / i would appreciate / if that is possible 这类偏书面或 B1+ 的表达。',
+    '',
+    '【targets 与字段】',
+    '- 每道句型题 targets 含本 qa 的 A（scaffold 来源那条）与 V；每道自由表达题含至少 1 个 A 或 V；全部题目合计至少覆盖 2 条 alternatives 与 2 个词汇。',
+    '- 不要输出 speakerText / speakerTextCn / audioUrl / dialogueMode；level 按你判断的难度给 basic / natural / polite 即可，脚本会按来源句式对齐。',
+    '- 只输出 JSON；字符串里不要出现未转义的英文双引号，中文引号用「」。',
     '',
     '【输出格式】',
     '{"questions":[{"type":"LISTENING","qaId":"","level":"basic","targets":[],"content":{"intentOptions":[{"intentCn":"","isCorrect":true},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false},{"intentCn":"","isCorrect":false}],"explanation":""}},{"type":"CONTROLLED_OUTPUT","qaId":"","level":"basic","targets":["Q1A1","Q1V1"],"content":{"situation":"","scaffold":{"template":"","slots":[{"name":"","candidates":[""]}]},"hint":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}},{"type":"FREE_OUTPUT","qaId":"","level":"natural","targets":["Q1A1"],"content":{"situation":"","intent":"","requiredSlots":[""],"slotTruth":{},"acceptedResponses":[""]}}]}',
   ].join('\n');
 }
-
 function practiceUser(scene, sub, qaPairs) {
+  const plan = practiceBlueprint(qaPairs);
   const qa = qaPairs.map((q, i) => {
     const n = i + 1;
     const alts = (q.alternatives || []).map((a, j) => '     A' + (j + 1) + ' [' + a.level + '] ' + a.text + ' / ' + a.text_cn).join('\n');
     const vocab = (q.vocabulary || []).map((v, j) => 'V' + (j + 1) + ' ' + v.word).join(', ');
     const ups = q.followUps.map((f) => f.text + ' / ' + f.text_cn).join(' | ');
-    return '- Q' + n + ' qaId=' + q.id + '（' + (q.dialogueMode === 'user_asks' ? '学习者先开口' : '对方先开口') + '）\n  先开口: ' + q.triggerText + '\n  学习者替代表达（alternatives，出题与 scaffold 的原料）:\n' + alts + '\n  核心词（属于本条 qa）: ' + vocab + '\n  ' + (q.dialogueMode === 'user_asks' ? '对方可能回答' : '对方听到回答后的反应') + ': ' + ups;
+    return '- Q' + n + ' qaId=' + q.id + '（' + (q.dialogueMode === 'user_asks' ? '学习者先开口：这句是学习者要主动说的话，不会展示给学习者' : '对方先开口：这句是对方台词，题面会播放') + '）\n  台词: ' + q.triggerText + '\n  学习者替代表达（alternatives，出题与 scaffold 的原料）:\n' + alts + '\n  核心词（属于本条 qa）: ' + vocab + '\n  ' + (q.dialogueMode === 'user_asks' ? '对方可能回答' : '对方听到回答后的反应') + ': ' + ups;
   }).join('\n');
   const lines = [];
   lines.push('【场景】' + scene.name);
@@ -611,9 +653,19 @@ function practiceUser(scene, sub, qaPairs) {
   lines.push('');
   lines.push('【本环节的 ' + qaPairs.length + ' 段对话与逐句资源】（题目必须用 qaId 关联其中之一）');
   lines.push(qa);
+  lines.push('');
+  lines.push('【本环节的出题骨架（已按 qa 数算好，照此执行）】');
+  lines.push('- qa 数 N = ' + plan.n + '；产出题 ' + plan.productionCount + ' 道（CONTROLLED_OUTPUT ' + plan.coCount + ' 道 + FREE_OUTPUT ' + plan.foCount + ' 道）；LISTENING ' + plan.listeningCount + ' 道。');
+  lines.push('【做题提醒】CONTROLLED_OUTPUT 的 scaffold 必须逐字来自上面列出的某条 alternative：只把其中真实出现的名词/数量挖成占位；by then / at that time / again 等固定说法原样保留，不要替换成对方台词里的具体时间或数字。填回后必须与那条 alternative 逐字一致。targets 里的 A 编号必须指向 scaffold 来源的那条 alternative（模板来自 A2 就写 Q3A2，不能写 Q3A1）；V 编号必须指向本 qa 的词汇。');
+  if (plan.n <= 4) lines.push('- ' + plan.productionCount + ' 道产出题必须分别挂在 Q1…Q' + plan.n + ' 上，一题一个 qa。');
+  if (plan.listeningCount > 0) {
+    lines.push('- LISTENING 必须挂在 ' + (plan.listeningCandidates.length === 1 ? 'Q' + plan.listeningCandidates[0] : (plan.listeningCandidates.map((i) => 'Q' + i).join(' / ') || '（无）') + ' 之一') + ' 上，并且该 qa 的产出题必须是 CONTROLLED_OUTPUT（同一句对方台词，先听懂，再用自己的话回应）。');
+    lines.push('- FREE_OUTPUT 不能挂在听力题所在的那条 qa 上。');
+  } else {
+    lines.push('- 本环节不出 LISTENING；对方先开口的 qa，产出题的题面会播放对方台词。');
+  }
   return lines.join('\n');
 }
-
 // ---------------------------------------------------------------- 校验
 function validateQa(scene, sub, obj, requireSituation) {
   const errs = [];
@@ -779,12 +831,25 @@ function validateStoredResources(rec) {
 
 // opts.requireTargets：生成阶段（原始 LLM 输出）为 true，校验 targets 存在性/覆盖/scaffold 来源；
 // 产物已物化剥离 targets，validate-only 传 false，只校验结构事实（scaffold 仍必须能由该 qa 的 alternative 抽出）。
+// 具体事实类槽位名：不得是「说法 / 状态 / 动作」类标签（它们是出题术语，不是学员要传达的事实）。
+const NON_FACT_SLOTS = new Set([
+  'confirmation_phrase', 'focus', 'action', 'phrase', 'opener', 'apology', 'greeting', 'closing',
+  'state', 'feeling', 'emotion', 'register', 'politeness', 'request_style',
+  'intent', 'purpose', 'speech_act', 'response_type', 'situation', 'topic', 'comment',
+  'slot', 'item', 'thing', 'something', 'object', 'detail', 'info', 'value', 'field',
+  'request_type', 'rephrasing_method', 'clarification_request', 'clarification', 'method', 'strategy', 'category', 'type', 'goal', 'communication_goal',
+  'repeat_request', 'politeness_marker', 'polite_word', 'politeness', 'filler', 'opener_word', 'closing_phrase', 'sequence', 'sequence_word', 'next_step', 'step_word',
+  'speed_request', 'seat_number_request', 'no_additional_order', 'order_complete', 'query_focus', 'request_type', 'confirmation_action', 'next_action', 'seat_number_request',
+]);
+const SLOT_NAME_RE = /^[a-z][a-z0-9_]*$/;
+
 function validatePractice(obj, qaPairs, opts) {
   const requireTargets = !opts || opts.requireTargets !== false;
   const errs = [];
   const list = Array.isArray(obj && obj.questions) ? obj.questions : [];
   const qaById = new Map(qaPairs.map((q) => [q.id, q]));
   const qaIndexById = new Map(qaPairs.map((q, i) => [q.id, i + 1]));
+  const plan = practiceBlueprint(qaPairs);
   // targets 用 Q<qaIndex>A<n> / Q<qaIndex>V<n> 复合编号指向该 qa 的 alternatives / vocabulary 下标；
   // 不让 LLM 回显长句子（回显易幻觉），物化时剥掉。
   const resolveTarget = (code) => {
@@ -796,12 +861,15 @@ function validatePractice(obj, qaPairs, opts) {
     if (t.n > arr.length) return null;
     return { qaIndex: t.qaIndex, qaId: qa.id, kind: t.kind, n: t.n, value: t.kind === 'A' ? arr[t.n - 1].text : arr[t.n - 1].word };
   };
+  if (qaPairs.length < 3) errs.push('本环节 qa 少于 3 段（' + qaPairs.length + '），无法按交际动作出 4 道题');
   if (list.length !== 4) errs.push('题目必须恰好 4 道，实际 ' + list.length);
   const counts = { LISTENING: 0, CONTROLLED_OUTPUT: 0, FREE_OUTPUT: 0 };
-  const usedQa = new Set();
   const coveredA = new Set();
   const coveredV = new Set();
-  let listeningQa = null;
+  const productionQaIds = new Set();
+  const listeningQaIds = new Set();
+  const coTruthValues = new Set();
+  const foFacts = [];
   for (let i = 0; i < list.length; i++) {
     const r = list[i] || {};
     const tag = '题目' + (i + 1);
@@ -811,100 +879,168 @@ function validatePractice(obj, qaPairs, opts) {
     const qa = qaById.get(r.qaId);
     if (!qa) { errs.push(tag + ' qaId 不在本环节：' + r.qaId); continue; }
     const qaIndex = qaIndexById.get(r.qaId);
-    usedQa.add(r.qaId);
     const c = r.content || {};
+    // 只有「对方先开口」的 qa，题面才会出现对方台词；user_asks 的 triggerText 是学习者自己的话。
+    const showsCounterpartLine = qa.dialogueMode === 'user_responds';
+    const displayed = showsCounterpartLine ? String(qa.triggerText || '') : '';
     if (r.type === 'LISTENING') {
-      listeningQa = r.qaId;
+      if (listeningQaIds.has(r.qaId)) errs.push(tag + ' 同一 qa 只能有一道听力题');
+      listeningQaIds.add(r.qaId);
       if (qa.dialogueMode !== 'user_responds') errs.push(tag + ' 听力题必须用对方先开口（user_responds）的 qaId，当前是 ' + qa.dialogueMode);
-      const opts = Array.isArray(c.intentOptions) ? c.intentOptions : [];
-      if (opts.length !== 4) errs.push(tag + ' 选项需 4 个，实际 ' + opts.length);
-      if (opts.filter((o) => o && o.isCorrect).length !== 1) errs.push(tag + ' 正确选项需恰好 1 个');
-      const texts = opts.map((o) => String((o && o.intentCn) || '').trim());
+      const optsList = Array.isArray(c.intentOptions) ? c.intentOptions : [];
+      if (optsList.length !== 4) errs.push(tag + ' 选项需 4 个，实际 ' + optsList.length);
+      if (optsList.filter((o) => o && o.isCorrect).length !== 1) errs.push(tag + ' 正确选项需恰好 1 个');
+      const texts = optsList.map((o) => String((o && o.intentCn) || '').trim());
       if (texts.some((t) => !t)) errs.push(tag + ' 选项文案为空');
       if (new Set(texts).size !== texts.length) errs.push(tag + ' 选项文案重复');
       if (!String(c.explanation || '').trim()) errs.push(tag + ' 缺 explanation');
-    } else {
-      if (!String(c.situation || '').trim()) errs.push(tag + ' 缺 situation');
-      if (!String(c.intent || '').trim()) errs.push(tag + ' 缺 intent');
-      const required = Array.isArray(c.requiredSlots) ? c.requiredSlots : [];
-      const truth = c.slotTruth || {};
-      if (!required.length) errs.push(tag + ' requiredSlots 为空');
-      if (required.some((s) => !(s in truth))) errs.push(tag + ' requiredSlots 未覆盖于 slotTruth');
-      // 真值必须是场景可替换实参，FREE_OUTPUT 也要查（此前只查了 CONTROLLED 的 scaffold slots，
-      // 导致 FREE_OUTPUT 用 apology_or_opener 这类抽象标签时，要靠 acceptedResponse 校验间接暴露）。
-      // 真值只做「非空 + 不是占位」这类可判定检查；是否「可替换的实参」是语义判断，交给模型。
-      for (const s of required) {
-        const tv = String(truth[s] == null ? '' : truth[s]).trim();
-        if (!tv) errs.push(tag + ' slotTruth 缺真值：' + s);
+      if (texts.every(Boolean)) {
+        const lens = texts.map((t) => [...t].length);
+        const maxLen = Math.max(...lens);
+        const minLen = Math.min(...lens);
+        if (maxLen - minLen > 8) errs.push(tag + ' 选项长度相差过大（' + minLen + '–' + maxLen + ' 字，应 ≤6 字左右）');
+        const correctIdx = optsList.findIndex((o) => o && o.isCorrect);
+        const second = lens.slice().sort((x, y) => y - x)[1] ?? 0;
+        if (correctIdx >= 0 && lens[correctIdx] === maxLen && lens.filter((l) => l === maxLen).length === 1 && maxLen - second >= 7) errs.push(tag + ' 正确选项明显最长（比最长干扰项多 ' + (maxLen - second) + ' 字），会形成应试线索');
       }
-      const accepted = Array.isArray(c.acceptedResponses) ? c.acceptedResponses.map(String).filter(Boolean) : [];
-      if (accepted.length < 2) errs.push(tag + ' acceptedResponses 至少 2 条');
+      continue;
+    }
+    productionQaIds.add(r.qaId);
+    if (!String(c.situation || '').trim()) errs.push(tag + ' 缺 situation');
+    if (!String(c.intent || '').trim()) errs.push(tag + ' 缺 intent');
+    else if (!/[\u4e00-\u9fa5]/.test(String(c.intent))) errs.push(tag + ' intent 需用中文写学习者的交际目的');
+    const required = Array.isArray(c.requiredSlots) ? c.requiredSlots : [];
+    const truth = c.slotTruth || {};
+    if (!required.length) errs.push(tag + ' requiredSlots 为空');
+    if (r.type === 'FREE_OUTPUT' && required.length > 3) errs.push(tag + ' FREE_OUTPUT requiredSlots 需 1-3 个，实际 ' + required.length);
+    if (required.some((s) => !(s in truth))) errs.push(tag + ' requiredSlots 未覆盖于 slotTruth');
+    for (const s of required) {
+      const tv = String(truth[s] == null ? '' : truth[s]).trim();
+      if (!tv) { errs.push(tag + ' slotTruth 缺真值：' + s); continue; }
+      if (!SLOT_NAME_RE.test(s)) errs.push(tag + ' 槽位名需为小写英文/下划线：' + s);
+      if (NON_FACT_SLOTS.has(s)) errs.push(tag + ' 槽位名是说法/状态标签，不是具体事实：' + s);
+      // 槽位名与真值语义对齐（机械可判的一类）：seat_number 不能填 seat number 这类信息类别。
+      if (/_(?:number|no|id)$/.test(s) && /^(?:seat|gate|flight|room|train|bus|flight)\s+(?:number|no\.?|id)$/i.test(tv)) errs.push(tag + ' 槽位名与真值语义不一致：' + s + '=' + tv + '（应改槽位名为 info_type 或填入具体编号）');
+      if (s === 'charge_type' && /^(charge|fee|cost)$/i.test(tv)) errs.push(tag + ' charge_type 的近义候选（charge/fee/cost）没有区分度：' + tv);
+      if (wc(tv) > 4) errs.push(tag + ' 槽位真值不是具体事实（过长）：' + s + '=' + tv);
+    }
+    const accepted = Array.isArray(c.acceptedResponses) ? c.acceptedResponses.map(String).filter(Boolean) : [];
+    if (accepted.length < 2) errs.push(tag + ' acceptedResponses 至少 2 条');
+    for (const a of accepted) {
+      if (wc(a) > WORD_LIMIT.response) errs.push(tag + ' acceptedResponse 超过 ' + WORD_LIMIT.response + ' 词：' + a);
+      if (hasBan(a)) errs.push(tag + ' acceptedResponse 含 B1+ 结构：' + a);
+    }
+    // 正例只需「至少一条」逐字包含真值：其余可以是同义说法，判定的语义多样性要保留。
+    for (const s of required) {
+      const tv = String(truth[s] || '');
+      if (!accepted.some((a) => containsWord(a, tv) || containsWordLoose(a, tv))) errs.push(tag + ' acceptedResponses 至少 1 条需包含真值 ' + s + '（其余可以是同义说法）');
+    }
+    // 对方先开口时，回应里复述对方刚说的信息是真实的交际行为（如确认路线），所以真值可以来自题面台词；
+    // 只拦「整句参考说法就是题面那句」的退化情况。
+    if (displayed) {
       for (const a of accepted) {
-        if (wc(a) > WORD_LIMIT.response) errs.push(tag + ' acceptedResponse 超过 ' + WORD_LIMIT.response + ' 词：' + a);
-        if (hasBan(a)) errs.push(tag + ' acceptedResponse 含 B1+ 结构：' + a);
-        for (const s of required) {
-          if (!String(a).toLowerCase().includes(String(truth[s] || '').toLowerCase())) errs.push(tag + ' acceptedResponse 未包含真值 ' + s + '：' + a);
-        }
+        if (norm(a) && norm(a) === norm(displayed)) errs.push(tag + ' 参考说法与题面显示的对方台词相同：' + a);
       }
-      // targets：复合编号必须存在（qaIndex / n 不越界）。产物已剥离，不参与 validate-only。
-      const codes = Array.isArray(r.targets) ? r.targets.map(String) : [];
-      const resolved = [];
-      if (!requireTargets) {
-        if (codes.length) errs.push(tag + ' 产物不应保留 targets（物化时应剥离）');
-      } else {
-        if (!codes.length) errs.push(tag + ' ' + r.type + ' 缺 targets');
-        for (const code of codes) {
-          const hit = resolveTarget(code);
-          if (!hit) { errs.push(tag + ' targets 编号无效：' + code); continue; }
-          resolved.push(hit);
-          const key = 'Q' + hit.qaIndex + hit.kind + hit.n;
-          if (hit.kind === 'A') coveredA.add(key); else coveredV.add(key);
-        }
+    }
+    // targets：复合编号必须存在（qaIndex / n 不越界）。产物已剥离，不参与 validate-only。
+    const codes = Array.isArray(r.targets) ? r.targets.map(String) : [];
+    const resolved = [];
+    if (!requireTargets) {
+      if (codes.length) errs.push(tag + ' 产物不应保留 targets（物化时应剥离）');
+    } else {
+      if (!codes.length) errs.push(tag + ' ' + r.type + ' 缺 targets');
+      for (const code of codes) {
+        const hit = resolveTarget(code);
+        if (!hit) { errs.push(tag + ' targets 编号无效：' + code); continue; }
+        resolved.push(hit);
+        const key = 'Q' + hit.qaIndex + hit.kind + hit.n;
+        if (hit.kind === 'A') coveredA.add(key); else coveredV.add(key);
       }
-      if (r.type === 'CONTROLLED_OUTPUT') {
-        const sc = c.scaffold || {};
-        const names = [...new Set(templateSlots(sc.template))];
-        if (!names.length) errs.push(tag + ' scaffold.template 缺占位');
-        const declared = [...new Set((sc.slots || []).map((s) => s && s.name))];
-        if (names.sort().join(',') !== declared.sort().join(',')) errs.push(tag + ' scaffold 占位与 slots 不一致');
-        if (names.length && required.slice().sort().join(',') !== names.slice().sort().join(',')) errs.push(tag + ' requiredSlots 与 scaffold 占位不一致');
+    }
+    if (r.type === 'CONTROLLED_OUTPUT') {
+      const sc = c.scaffold || {};
+      const names = [...new Set(templateSlots(sc.template))];
+      if (!names.length) errs.push(tag + ' scaffold.template 缺占位');
+      const declared = [...new Set((sc.slots || []).map((s) => s && s.name))];
+      if (names.sort().join(',') !== declared.sort().join(',')) errs.push(tag + ' scaffold 占位与 slots 不一致');
+      if (names.length && required.slice().sort().join(',') !== names.slice().sort().join(',')) errs.push(tag + ' requiredSlots 与 scaffold 占位不一致');
       if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
       for (const s of sc.slots || []) {
         if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));
         const tv = truth[s && s.name];
         if (tv !== undefined && !s.candidates.map(String).includes(String(tv))) errs.push(tag + ' 候选值未包含真值：' + (s && s.name));
       }
-      // scaffold 必须由该 qa 的某条 alternative 抽出 slot 得到——prompt 的规格就是「除占位外逐字一致」，
-      // 所以这里只做精确还原判定：slotTruth 填回、归一化后必须等于某条 alternative。
-      // 不再用相似度阈值兜底：覆盖率/相似度是语义猜测，会把「另起炉灶」判成同源、
-      // 也会把冠词/缩写差异判成不同源，两头都不准。差在哪，错误信息直接给出填回后的整句。
-        let bestIdx = -1;
-        let exactIdx = -1;
-        const filledNorm = norm(fillTemplate(sc.template, truth));
-        (qa.alternatives || []).forEach((a, ai) => {
-          if (exactIdx < 0 && a.text && norm(a.text) === filledNorm) exactIdx = ai;
-        });
-        if (exactIdx >= 0) {
-          bestIdx = exactIdx;
-        } else {
-          errs.push(tag + ' scaffold 不是由该 qa 的 alternative 抽出：slotTruth 填回后为「' + fillTemplate(sc.template, truth) + '」，与该 qa 各条 alternative 都不逐字一致。除占位外应与来源 alternative 完全一致');
-        }
-        if (requireTargets) {
-          const ownA = resolved.filter((h) => h.qaIndex === qaIndex && h.kind === 'A');
-          if (!ownA.length) errs.push(tag + ' CONTROLLED_OUTPUT 的 targets 至少含 1 个本 qa 的 A 编号（Q' + qaIndex + 'A<n>）');
-          else if (bestIdx >= 0 && !ownA.some((h) => h.n === bestIdx + 1)) errs.push(tag + ' targets 未指向 scaffold 来源的 alternative：应为 Q' + qaIndex + 'A' + (bestIdx + 1));
-          if (!resolved.some((h) => h.qaIndex === qaIndex && h.kind === 'V')) errs.push(tag + ' CONTROLLED_OUTPUT 的 targets 至少含 1 个本 qa 的 V 编号（Q' + qaIndex + 'V<n>）');
-        }
-      } else if (r.type === 'FREE_OUTPUT') {
-        if (requireTargets && !resolved.some((h) => h.kind === 'A' || h.kind === 'V')) errs.push(tag + ' FREE_OUTPUT 的 targets 至少含 1 个 A 或 V 编号');
+      // scaffold 必须由该 qa 的某条 alternative 抽出 slot 得到——精确还原判定。
+      let bestIdx = -1;
+      let exactIdx = -1;
+      const filled = fillTemplate(sc.template, truth);
+      const filledNorm = norm(filled);
+      (qa.alternatives || []).forEach((a, ai) => {
+        if (exactIdx < 0 && a.text && norm(a.text) === filledNorm) exactIdx = ai;
+      });
+      if (exactIdx >= 0) {
+        bestIdx = exactIdx;
+        const srcAlt = (qa.alternatives || [])[exactIdx];
+      } else {
+        errs.push(tag + ' scaffold 不是由该 qa 的 alternative 抽出：slotTruth 填回后为「' + filled + '」，与该 qa 各条 alternative 都不逐字一致。除占位外应与来源 alternative 完全一致；可选来源：' + (qa.alternatives || []).map((a, ai) => 'A' + (ai + 1) + ' ' + a.text).join(' / '));
       }
+      // 题面不得直接给出答案句（situation / hint 里不能出现填回后的整句）。
+      if (filledNorm && (norm(c.situation).includes(filledNorm) || norm(c.hint).includes(filledNorm))) errs.push(tag + ' situation/hint 直接给出了答案句：' + filled);
+      if (displayed && norm(filled) === norm(displayed)) errs.push(tag + ' 答案句与题面显示的对方台词相同：' + filled);
+      for (const s of required) coTruthValues.add(norm(truth[s]));
+      if (requireTargets) {
+        const ownA = resolved.filter((h) => h.qaIndex === qaIndex && h.kind === 'A');
+        if (!ownA.length) errs.push(tag + ' CONTROLLED_OUTPUT 的 targets 至少含 1 个本 qa 的 A 编号（Q' + qaIndex + 'A<n>）');
+        else if (bestIdx >= 0 && !ownA.some((h) => h.n === bestIdx + 1)) errs.push(tag + ' targets 未指向 scaffold 来源的 alternative：应为 Q' + qaIndex + 'A' + (bestIdx + 1));
+        if (!resolved.some((h) => h.qaIndex === qaIndex && h.kind === 'V')) errs.push(tag + ' CONTROLLED_OUTPUT 的 targets 至少含 1 个本 qa 的 V 编号（Q' + qaIndex + 'V<n>）');
+      }
+    } else {
+      // FREE_OUTPUT
+      if (requireTargets && !resolved.some((h) => h.kind === 'A' || h.kind === 'V')) errs.push(tag + ' FREE_OUTPUT 的 targets 至少含 1 个 A 或 V 编号');
+      const a0 = (qa.alternatives || [])[0];
+      if (norm(c.situation) && accepted.some((a) => norm(a) && norm(c.situation).includes(norm(a)))) errs.push(tag + ' situation 直接给出了参考说法，自由表达被提前剧透');
+      // FO 真值必须是学习者说得出的事实：不能只出现在对方 followUps 里（学习者没学过怎么说），也不能是 first/next 这类顺序词。
+      for (const s of required) {
+        const tv = String(truth[s] || '').trim();
+        if (!tv) continue;
+        if (/^(first|next|then|second|last|finally|one more|again)$/i.test(tv)) errs.push(tag + ' 顺序词不是具体事实：' + s + '=' + tv);
+        // 学习者台词按整个子场景算：同环节别的 qa 学过的词（如 window seat）也算学过。
+        const learnerLines = qaPairs.flatMap((q) => [q.triggerText, ...(q.alternatives || []).map((a) => a.text)]);
+        const inLearner = learnerLines.some((l) => containsWord(l, tv) || containsWordLoose(l, tv));
+        const inFollowUps = (qa.followUps || []).some((u) => containsWord(u.text, tv) || containsWordLoose(u.text, tv));
+        // 只拦「只出现在对方 followUps 里、且不是 A2 基础词」的真值（如 shuttle train / recheck / layover）：
+        // rice、left 这类基础词虽只在 followUps 出现，但学习者会说，情境也常已给出，不应误杀。
+        const tvTokens = norm(tv).split(' ').filter(Boolean);
+        const hardWord = tvTokens.length >= 2 || tvTokens.some((w) => w.length >= 7);
+        if (hardWord && !inLearner && inFollowUps) errs.push(tag + ' FO 真值只出现在对方 followUps 里，学习者没学过怎么说：' + s + '=' + tv);
+        // 真值不能是指代词，也不能把槽位名原样当真值（dish=this dish、cheese=cheese）。
+        if (/^(this|that|these|those|it|them|here|there|one|ones)\b/i.test(tv)) errs.push(tag + ' FO 真值以指代词开头，判定器无法核验：' + s + '=' + tv);
+        if (norm(tv) && norm(tv) === norm(s)) errs.push(tag + ' FO 真值与槽位名相同，等于没考：' + s + '=' + tv);
+        if (/^(sorry|please|thank you|thanks|excuse me|hello|hi|pardon|first|next|then)$/i.test(tv)) errs.push(tag + ' 礼貌语/顺序词不是要传达的事实：' + s + '=' + tv);
+      }
+      foFacts.push({ tag, values: required.map((s) => norm(truth[s])) });
     }
   }
-  for (const [t, n] of Object.entries(QUOTAS)) {
-    if (counts[t] < n) errs.push(t + ' 需 ' + n + ' 道，实际 ' + counts[t]);
+  // 题型配额由 qa 数推导：N>=4 → 3 CO + 1 FO，0 听力；N=3 → 2 CO + 1 FO + 1 听力。
+  if (counts.LISTENING !== plan.listeningCount) errs.push('LISTENING 需 ' + plan.listeningCount + ' 道，实际 ' + counts.LISTENING);
+  if (counts.CONTROLLED_OUTPUT !== plan.coCount) errs.push('CONTROLLED_OUTPUT 需 ' + plan.coCount + ' 道，实际 ' + counts.CONTROLLED_OUTPUT);
+  if (counts.FREE_OUTPUT !== plan.foCount) errs.push('FREE_OUTPUT 需 ' + plan.foCount + ' 道，实际 ' + counts.FREE_OUTPUT);
+  // 每个交际动作一道产出题：qa 数 ≤ 4 时全部 qa 都必须有产出题；产出题不得共用 qa。
+  if (qaPairs.length <= 4) {
+    for (const q of qaPairs) if (!productionQaIds.has(q.id)) errs.push('交际动作 ' + q.id + ' 没有对应的产出题（每个 qa 各需 1 道产出题）');
   }
-  const minQa = Math.min(3, qaPairs.length);
-  if (usedQa.size < minQa) errs.push('题目需覆盖至少 ' + minQa + ' 个 qaId，实际用到 ' + usedQa.size + ' 个');
+  if (productionQaIds.size !== plan.productionCount) errs.push('产出题需分别挂在 ' + plan.productionCount + ' 个不同的 qa 上，实际覆盖 ' + productionQaIds.size + ' 个');
+  // 听力必须与同一 qa 的句型题配对（先听懂，再用自己的话回应）。
+  for (const r of list) {
+    if (r && r.type === 'LISTENING') {
+      const paired = list.some((x) => x && x.type === 'CONTROLLED_OUTPUT' && x.qaId === r.qaId);
+      if (!paired) errs.push('LISTENING（' + r.qaId + '）必须与同一 qa 的 CONTROLLED_OUTPUT 配对');
+    }
+  }
+  // FREE 必须换事实：至少一个真值不在任何 CO 的真值里出现，否则只是把同一句话再说一遍。
+  for (const fo of foFacts) {
+    if (fo.values.length && !fo.values.some((v) => v && !coTruthValues.has(v))) errs.push(fo.tag + ' FREE_OUTPUT 的事实与 CONTROLLED_OUTPUT 完全相同，需换新事实（验证迁移）');
+  }
   // 覆盖矩阵：全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇。
   const totalA = qaPairs.reduce((n, q) => n + ((q.alternatives || []).length), 0);
   const totalV = qaPairs.reduce((n, q) => n + ((q.vocabulary || []).length), 0);
@@ -914,19 +1050,8 @@ function validatePractice(obj, qaPairs, opts) {
     if (coveredA.size < needA) errs.push('alternatives 至少 ' + needA + ' 条需被题目 targets 覆盖，实际 ' + coveredA.size);
     if (coveredV.size < needV) errs.push('词汇至少 ' + needV + ' 个需被题目 targets 覆盖，实际 ' + coveredV.size);
   }
-  // 听力题必须独占它的 qaId。
-  // 此前只拦了 FREE_OUTPUT，是因为当时以为「时间线倒退」只发生在自由表达上；
-  // 但 prompt 第 2 条对 LISTENING 的约束是「该 qaId 不要再被其他题复用」——不带类型限定。
-  // 用 Set 统计 usedQa 只能说明「覆盖了几个 qaId」，复用同一个不会让它变小，
-  // 所以这条规则一直没有任何代码在查，实测产物里 5 道听力有 2 道的 qaId 被句型题复用。
-  for (const r of list) {
-    if (r && r.qaId === listeningQa && r.type !== 'LISTENING') {
-      errs.push(r.type + ' 复用了听力题的 qaId：' + r.qaId + '（听力题需独占该 qaId，否则两题对应同一段对话，时间线重复）');
-    }
-  }
   return [...new Set(errs)];
 }
-
 // ---------------------------------------------------------------- 物化
 function materializeQa(sub, raw) {
   return raw.qaPairs.map((q, i) => ({
@@ -968,19 +1093,50 @@ function applyResources(qaPairs, resourceRaw) {
 function materializePractice(sub, raw, qaPairs) {
   const qaById = new Map(qaPairs.map((q) => [q.id, q]));
   const counters = { LISTENING: 0, CONTROLLED_OUTPUT: 0, FREE_OUTPUT: 0 };
+  // 稳定哈希（FNV-1a）：同一子场景每次物化得到同样的选项顺序（可复现），且正确项位置在各子场景间分布均匀。
+  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; };
   return raw.questions.map((r, qi) => {
     counters[r.type]++;
     const qa = qaById.get(r.qaId);
     const c = r.content || {};
-    // intent 只属于 CONTROLLED_OUTPUT / FREE_OUTPUT；LISTENING 的库结构没有 intent，别塞空串进去。
-    const content = { speakerText: qa.triggerText, speakerTextCn: qa.triggerTextCn, audioUrl: qa.audioUrl || null };
+    const asks = qa.dialogueMode === 'user_asks';
+    // speakerText 只在对方先开口时有意义；学习者先开口的题不携带台词，前端也不会显示「对方说」。
+    const content = {};
+    if (!asks) {
+      content.speakerText = qa.triggerText;
+      content.speakerTextCn = qa.triggerTextCn;
+    }
+    content.audioUrl = !asks ? (qa.audioUrl || null) : null;
     if (r.type === 'LISTENING') {
-      content.intentOptions = (c.intentOptions || []).map((o, i) => ({ id: 'opt_' + (i + 1), intentCn: String(o.intentCn).trim(), isCorrect: !!o.isCorrect }));
+      // 正确项位置按「子场景 + qa」稳定轮换，避免永远落在 opt_1；其余选项保持原有相对顺序。
+      const orig = (c.intentOptions || []).map((o) => ({ intentCn: String(o.intentCn).trim(), isCorrect: !!o.isCorrect }));
+      const target = (hash(sub.id) + counters.LISTENING - 1) % Math.max(1, orig.length);
+      const correct = orig.filter((o) => o.isCorrect);
+      const others = orig.filter((o) => !o.isCorrect);
+      const ordered = [];
+      let oi = 0;
+      for (let pos = 0; pos < orig.length; pos++) {
+        if (pos === target && correct.length) ordered.push(correct[0]);
+        else if (oi < others.length) ordered.push(others[oi++]);
+      }
+      content.intentOptions = ordered.map((o, i) => ({ id: 'opt_' + (i + 1), intentCn: o.intentCn, isCorrect: o.isCorrect }));
       content.explanation = String(c.explanation || '').trim();
     } else if (r.type === 'CONTROLLED_OUTPUT') {
       content.intent = String(c.intent || '').trim();
       content.situation = String(c.situation || '').trim();
-      content.scaffold = { template: String(c.scaffold.template).trim(), slots: c.scaffold.slots.map((s) => ({ name: s.name, candidates: s.candidates.map(String) })) };
+      // 候选词顺序稳定打乱（FNV-1a 哈希）：模型总把真值写在第一位，直接展示等于泄露答案；
+      // 同一子场景/槽位每次物化得到同样的顺序（可复现），同时真值位置在各槽位间散开。
+      const truthMap = c.slotTruth || {};
+      content.scaffold = { template: String(c.scaffold.template).trim(), slots: c.scaffold.slots.map((sl) => {
+        const cands = sl.candidates.map(String);
+        if (cands.length < 2) return { name: sl.name, candidates: cands };
+        const tv = truthMap[sl.name];
+        const seed = hash(sub.id + '|' + r.qaId + '|' + sl.name);
+        const rotated = cands.map((_, i) => cands[(i + seed) % cands.length]);
+        // 若真值恰好还在第一位，整体再转一位，保证不恒居首位。
+        if (tv !== undefined && rotated[0] === String(tv)) rotated.push(rotated.shift());
+        return { name: sl.name, candidates: rotated };
+      }) };
       content.hint = String(c.hint || '').trim();
       content.requiredSlots = c.requiredSlots;
       content.slotTruth = c.slotTruth;
@@ -992,18 +1148,30 @@ function materializePractice(sub, raw, qaPairs) {
       content.slotTruth = c.slotTruth || {};
       content.acceptedResponses = (c.acceptedResponses || []).map(String);
     }
+    // level 定义为「目标句难度」，由脚本按来源句式派生，不交给模型自由填：
+    //   听力 basic；句型题 = scaffold 来源 alternative 的 level；自由表达题 = 该 qa 首条 alternative 的 level。
+    let level = r.level;
+    if (r.type === 'LISTENING') level = 'basic';
+    else if (r.type === 'CONTROLLED_OUTPUT') {
+      const tn = norm(fillTemplate(content.scaffold.template, content.slotTruth));
+      const hit = (qa.alternatives || []).find((a) => a.text && norm(a.text) === tn);
+      if (hit && LEVELS.includes(hit.level)) level = hit.level;
+    } else {
+      const a0 = (qa.alternatives || [])[0];
+      if (a0 && LEVELS.includes(a0.level)) level = a0.level;
+    }
     return {
       id: sub.id + '_' + r.type + '_' + counters[r.type],
       subSceneId: sub.id,
       type: r.type,
       qaId: r.qaId,
+      dialogueMode: qa.dialogueMode,
       order: qi + 1,
-      level: r.level,
+      level,
       content,
     };
   });
 }
-
 // ---------------------------------------------------------------- 单环节生成
 async function withRetry(label, buildMessages, validate, maxTokens) {
   let feedback = null;
@@ -1110,6 +1278,25 @@ async function generateResources(scene, sub, qaPairs, seedFeedback) {
   }
   if (pending.length) throw new Error(sub.id + ' 逐句资源连续 3 次未通过：Q' + pending.join(',Q'));
   return { resources: qaPairs.map((_, i) => ({ qaIndex: i + 1, ...collected.get(i + 1) })) };
+}
+
+// 只重出练习题：复用已有的子场景 qa / alternatives / vocabulary，不重跑前三段的 LLM 调用。
+// 用法：--practice-only --scene <id> [--only <subId>] [--force]（practice-only 不需要 force）。
+async function generatePracticeOnly(scene, sub, qaPairs) {
+  const practiceRaw = await withRetry(
+    sub.id + ' practice',
+    (fb) => {
+      const msgs = [{ role: 'system', content: practiceSystem() }, { role: 'user', content: practiceUser(scene, sub, qaPairs) }];
+      if (fb) msgs.push({ role: 'user', content: '【上一版未通过质检，逐条修正】\n- ' + fb.join('\n- ') });
+      return msgs;
+    },
+    (obj) => validatePractice(obj, qaPairs),
+    8000
+  );
+  const questions = materializePractice(sub, practiceRaw, qaPairs);
+  const semanticWarnings = await judgeSemantics(scene, sub, qaPairs, questions);
+  if (semanticWarnings.length) console.error('  ' + sub.id + ' 语义复核提示 ' + semanticWarnings.length + ' 条：' + semanticWarnings.slice(0, 4).join('；'));
+  return questions;
 }
 
 async function generateSubScene(scene, sub) {
@@ -1287,6 +1474,25 @@ async function main() {
       const item = tasks[idx++];
       const bucket = buckets.get(item.scene.id);
       const existingIdx = bucket.subScenes.findIndex((r) => r.id === item.sub.id);
+      if (practiceOnly) {
+        if (existingIdx < 0) {
+          failures.push({ subSceneId: item.sub.id, name: item.sub.name, error: 'practice-only 需要已有子场景产物' });
+          console.error('✗ ' + item.sub.id + ' practice-only 需要已有子场景产物');
+          continue;
+        }
+        const t1 = Date.now();
+        try {
+          const questions = await generatePracticeOnly(item.scene, item.sub, bucket.subScenes[existingIdx].qaPairs);
+          bucket.questions = bucket.questions.filter((q) => q.subSceneId !== item.sub.id);
+          bucket.questions.push(...questions);
+          ok++;
+          console.log('✓ ' + item.sub.id + ' ' + item.sub.name + '  [仅题目] ' + Math.round((Date.now() - t1) / 1000) + 's  (' + ok + '/' + total + ')');
+        } catch (e) {
+          failures.push({ subSceneId: item.sub.id, name: item.sub.name, error: String(e.message) });
+          console.error('✗ ' + item.sub.id + ' ' + item.sub.name + ' :: ' + e.message);
+        }
+        continue;
+      }
       if (!force && existingIdx >= 0) continue;
       const t0 = Date.now();
       try {
@@ -1312,13 +1518,16 @@ async function main() {
     if (!b.subScenes.length) continue;
     const order = readJSON(path.join(SUB_SCENE_DIR, sceneId + '.json')).subScenes.map((s) => s.id);
     b.subScenes.sort((a, c) => order.indexOf(a.id) - order.indexOf(c.id));
-    fs.writeFileSync(path.join(OUT_DIR, sceneId + '.json'), JSON.stringify({
-      sceneId,
-      sceneName: b.scene.name,
-      generatedAt: new Date().toISOString(),
-      model: MODEL,
-      subScenes: b.subScenes,
-    }, null, 2), 'utf-8');
+    // practice-only 只重出题目：子场景内容与 qa/alternatives 都不动，也不重写子场景产物文件。
+    if (!practiceOnly) {
+      fs.writeFileSync(path.join(OUT_DIR, sceneId + '.json'), JSON.stringify({
+        sceneId,
+        sceneName: b.scene.name,
+        generatedAt: new Date().toISOString(),
+        model: MODEL,
+        subScenes: b.subScenes,
+      }, null, 2), 'utf-8');
+    }
     if (b.questions.length) {
       b.questions.sort((a, c) => order.indexOf(a.subSceneId) - order.indexOf(c.subSceneId) || a.order - c.order);
       fs.writeFileSync(path.join(PRACTICE_OUT_DIR, sceneId + '.json'), JSON.stringify({
@@ -1349,6 +1558,7 @@ module.exports = {
   applyResources,
   materializeQa,
   materializePractice,
+  practiceBlueprint,
   onlyVocabErrors,
   fillTemplate,
   parseTargetCode,
@@ -1365,4 +1575,5 @@ module.exports = {
   resourceUser,
   practiceSystem,
   practiceUser,
+  practiceBlueprint,
 };

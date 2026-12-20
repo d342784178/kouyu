@@ -264,11 +264,17 @@ interface PracticeQuestionBase {
   subSceneId: string
   /** 这一题考的是哪个 qa_pair（服务端保证非空） */
   qaId: string
+  /**
+   * 这道题对应对话回合的说话人顺序，由服务端从 qa_pair 带出：
+   * - user_responds：对方先开口 → 题面显示/播放对方台词（speakerText）；
+   * - user_asks：学习者先开口 → 题面没有「对方说」，speakerText 不下发。
+   */
+  dialogueMode: DialogueMode
   order: number
   level: PracticeLevel
-  /** 对方的话；服务端从 qa_pair 抄写，与 triggerText 逐字一致 */
-  speakerText: string
-  speakerTextCn: string
+  /** 对方的话（仅 user_responds 有）；服务端从 qa_pair 抄写，与 triggerText 逐字一致 */
+  speakerText?: string
+  speakerTextCn?: string
 }
 
 /** 听理解：封闭答案空间，前端按 isCorrect 索引硬判，不调 LLM */

@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.15
-> 最后更新: 2026-12-20
+> 版本: v2.16
+> 最后更新: 2026-12-21
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -871,9 +871,12 @@ export const practiceQuestions = pgTable('practice_questions', {
 ```typescript
 // 三类共有的基座字段
 interface PracticeQuestionBase {
-  speakerText: string        // 对方的话；服务端从 qa_pair 抄写，与 triggerText 逐字一致
-  speakerTextCn: string
+  dialogueMode: 'user_asks' | 'user_responds'  // 该题对应 qa 的说话顺序；由服务端从 qa_pair 带出，不下发旧数据不存在的值
+  speakerText?: string       // 仅 user_responds（对方先开口）有：对方的话，服务端从 qa_pair 抄写，与 triggerText 逐字一致
+  speakerTextCn?: string
 }
+// 说明：user_asks 的 triggerText 是学习者自己的台词，不能作为 speakerText 下发/展示（否则卡片会把学习者台词标成「对方说」）。
+// 物化产物另带 dialogueMode；level 由脚本按来源 alternative 的 level 派生（LISTENING 恒为 basic），不再由模型自由填。
 
 // LISTENING：封闭答案空间
 interface ListeningContent extends PracticeQuestionBase {
@@ -1424,6 +1427,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v2.16 | 2026-12-21 | 练习题按「交际动作」出题与呈现（不改表结构）：① 练习题物化带 `dialogueMode`，`speakerText` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」；② 出题骨架按 qa 数推导：每个 qa 各 1 道产出题（禁共用），N=3 → 2 CO + 1 FO + 1 LISTENING（听力必须与同一 user_responds qa 的 CO 配对），N=4 → 3 CO + 1 FO 不设听力；③ `validatePractice` 重写为机械校验：动作覆盖、听力配对、FREE 换新事实、situation/hint 不得含答案整句、FO 真值不得只出现在对方 followUps（仅拦非基础词）、不得是指代词/礼貌语/顺序词/等于槽位名、槽位名黑名单、acceptedResponses 至少一条含真值；④ 候选词与听力选项顺序由脚本 FNV-1a 稳定打乱（真值不再恒居首位）；⑤ 生成脚本新增 `--practice-only --scene <id> [--only <subId>]` 只重出题目、不改子场景文件 | AI |
 | v2.15 | 2026-12-20 | 同步 V5 生成脚本的校验边界（不改表结构）：① 脚本只保留机械可判定规则（条数/字数/枚举/逐字包含/词形还原后连续匹配/模板逐字还原/qaId 独占/编号引用），删除「换说法同骨架」「回答口吻」「换了目的地」「互斥意图」「槽位名与真值语义对齐」「填空真值可替换」等启发式判定；② 这些语义判断改由 GLM-4-flash 语义复核层承担（same_intent / right_speech_act / vocab_is_chunk / slot_class / slot_concrete / scaffold_from_alt 六项），结论只写入 `subScenes[].semanticWarnings` 作提示、默认不阻断，`V5_SEMANTIC_STRICT=1` 才据此重生成一轮；③ vocabulary 的台词校验由「内容词交集」改为「词形还原后连续匹配」（`containsWordLoose`），取材范围明确为「本 qa 的对话台词」——学习者台词与对方台词都算（对方/提问者说的词同样要学），被替换掉的旧学习者应答不算 | AI |
 | v2.14 | 2026-12-20 | 同步 V5 生成脚本 followUps 数量口径（不改表结构）：由「恰好 3 条」改为 `QA_FOLLOWUP_RANGE = { min: 2, max: 3 }`——三条反应不是每段对话都天然存在（有些环节只有「顺利办成 / 办不成」两种真实走向），硬凑第三条必然产出语气差异或荒诞分支；下限 2 保住「不止一种走向」的教学价值。同步更新 `user_responds` 行的 followUps 条数说明与 `prepare/scene-v4/README.md` | AI |
 | v2.13 | 2026-12-19 | 同步 V5 生成脚本依据 Claude 三轮独立评审新增的质量校验（不改表结构）：① alternatives 加互斥意图检测（两条各有目标实体却无交集＝互斥分支，如一条找餐厅一条买电话卡）与 user_asks 回答口吻检测（不能把对方回答当学习者的另一种问法）；② 填空题槽位名禁泛化占位（thing/landmark＝复述）、地点类槽位真值必须是地点词（禁 place=phone card 语义错配）。同步 practice/resource 两段 prompt | AI |

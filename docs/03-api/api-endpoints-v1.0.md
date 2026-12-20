@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.22
-> 最后更新: 2026-12-20
+> 版本: v2.23
+> 最后更新: 2026-12-21
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1831,6 +1831,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.23 | 2026-12-21 | 练习题 GET 契约补充（不改表结构）：① 响应顶层新增 `dialogueMode`（由 `qa_pairs.dialogue_mode` 带出）；② `speakerText` / `speakerTextCn` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」返回；③ 同步数据库设计 v2.16 的练习题按交际动作出题与呈现规则 | AI |
 | v2.22 | 2026-12-20 | 目标驱动对话 `done` 增量终态字段：① 新增 `goalAchieved` / `exhausted`（始终下发）与 `finishReason`（仅 `isComplete === true`，`achieved` 优先于 `exhausted`）；② `nextFocus` 明确无下一目标时下发 `null`，旧服务端可缺省，客户端不得回退旧目标；③ 说明客户端不再用 rubric / 轮次数自行重算终态，`isComplete` 仅供旧客户端兼容；done 字段表与终态语义同步 | AI |
 | v2.21 | 2026-12-20 | 练习判定理由改为程序拼装：① `POST /api/practice/attempt` 的 `reasoning` 不再取模型自由文本，改由 `composeReasoning()` 用 `evidence`（学习者原话的逐字子串）拼装，响应形状不变；② 判定器输出契约由 `{completed, missingSlots, reasoning}` 改为 `{completed, missingSlots, evidence}`，模型不再写理由；③ 补「为什么不让模型写理由」的实测证据（「near 而不是 ready」/「near 而不是 window」两例）与三道防线（逐字子串校验、槽位名不进文案、词表未收录只报条数）；④ 响应示例的 `reasoning` 同步为实际产出文案 | AI |
 | v2.20 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）：① `GET /api/scenes/[id]/sub-scenes` 的子场景计数由 `vocabularyCount` / `patternCount` 改为 `vocabularyCount` / `alternativeCount`（SQL 聚合各 qa 的 jsonb 数组长度，无 qa 为 0），补全 `practice` 字段示例；② `GET /api/sub-scenes/[subSceneId]` 的 `subScene` 不再返回 `vocabulary` / `patterns`，每条 `qaPairs[i]` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`），写明 `user_asks` / `user_responds` 的字段语义与旧数据回退；③ 新增 `GET /api/scenes/[id]/practice-content` 文档：核心表达改为汇总各 `qa.vocabulary` 按词去重、最多 8 条；④ `POST /api/sub-scenes/[subSceneId]/review` 按现行实现校正：全量条目给 `issue` / `polish` 建议，LLM 失败逐条跳过；学习者参考句 `user_responds` 取全部 `alternatives`（空回退 `followUps`），`user_asks` 取 `triggerText`（空回退 `alternatives` → `followUps`） | AI |
@@ -2060,7 +2061,9 @@ interface GuidedRoleplayEvaluateRequest {
 
 #### 字段契约
 
-- 每道题的 `content`（jsonb）被**展开到顶层**，再补上 `id` / `subSceneId` / `qaId` / `type` / `order` / `level` 六个列上的字段——所以响应里既能看到 `type`，也能直接看到 `intentOptions` / `scaffold` 等题型专属载荷。
+- 每道题的 `content`（jsonb）被**展开到顶层**，再补上 `id` / `subSceneId` / `qaId` / `dialogueMode` / `type` / `order` / `level` 七个字段——所以响应里既能看到 `type`，也能直接看到 `intentOptions` / `scaffold` 等题型专属载荷。
+- `dialogueMode` 由服务端从 `qa_pairs.dialogue_mode` 带出（`user_asks`=学习者先开口；`user_responds`=对方先开口）。`speakerText` / `speakerTextCn` **仅 `user_responds` 下发**（来自 qa_pair 的 triggerText）；`user_asks` 不下发这两个字段——其 triggerText 是学习者自己的台词，不是「对方说」。前端据此决定是否渲染「对方说」与播放对方音频。
+- `user_asks` 的产出题（CO/FO）题面只有中文情境、事实、句型支架（CO）；答案句、参考说法不在题面展示。
 - 题型只有三值：`LISTENING` / `CONTROLLED_OUTPUT` / `FREE_OUTPUT`（库级 CHECK 约束）。载荷形状由 `type` 唯一决定，见 [数据库设计](../01-architecture/arch-database-schema-v1.0.md#practice_questions-表v5新增)。
 - 排序即 `order`，同一子场景内唯一。
 
