@@ -1,8 +1,8 @@
 /**
- * 子场景学习外壳页头开关的渲染契约。
+ * 子场景学习外壳只负责加载/错误/内容三态与高度口径。
  *
- * 练习答题阶段不需要再展示一遍子场景标题（顶部步骤条 + 题卡题号已说明位置），
- * AI 对话阶段仍保留页头承载右侧「本次目标」触发槽位。
+ * 页头已经归各阶段共享的 StudyFlowHeader 所有（面包屑 + 四阶段轨 + 只读点阵），
+ * 外壳不再持有步骤条、场景标题或目标槽位，避免练习阶段再出现一套旧页头。
  */
 import React, { createElement } from 'react'
 import { readFileSync } from 'node:fs'
@@ -19,44 +19,65 @@ const data = {
   totalSubScenes: 6,
 } as never
 
-const renderShell = (extra: { showHeader?: boolean; currentStage?: 2 | 3 } = {}) =>
+const renderShell = (extra: { isLoading?: boolean; error?: string | null } = {}) =>
   renderToStaticMarkup(
-    createElement(
-      SubSceneLearnShell,
-      {
-        data,
-        isLoading: false,
-        error: null,
-        onRetry: () => {},
-        currentStage: extra.currentStage ?? 2,
-        showHeader: extra.showHeader,
-        children: createElement('div', { 'data-test-card': true }, '题卡'),
-      },
-    ),
+    createElement(SubSceneLearnShell, {
+      data,
+      isLoading: extra.isLoading ?? false,
+      error: extra.error ?? null,
+      onRetry: () => {},
+      children: createElement('div', { 'data-test-card': true }, '题卡'),
+    }),
   )
 
-describe('SubSceneLearnShell 页头开关', () => {
-  it('默认渲染子场景页头与目标槽位', () => {
+const readStage = (relative: string) =>
+  readFileSync(path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]', relative), 'utf8')
+
+describe('SubSceneLearnShell 只负责内容状态与高度', () => {
+  it('加载完成时渲染 children，不自行渲染页头', () => {
     const html = renderShell()
-    expect(html).toContain('场景 1 / 6')
-    expect(html).toContain('sub-scene-header-slot')
     expect(html).toContain('data-test-card')
-  })
-
-  it('showHeader=false 时只保留顶部步骤条与内容，不渲染场景标题', () => {
-    const html = renderShell({ showHeader: false })
-    expect(html).not.toContain('场景 1 / 6')
+    expect(html).not.toContain('data-study-flow-header')
     expect(html).not.toContain('sub-scene-header-slot')
-    expect(html).not.toContain('在值机柜台出示证件并确认航班')
-    expect(html).toContain('练习')
-    expect(html).toContain('data-test-card')
+    expect(html).not.toContain('场景 ')
   })
 
-  it('练习页只在练习阶段隐藏页头，进入 AI 对话阶段恢复', () => {
-    const source = readFileSync(
-      path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]/train/page.tsx'),
-      'utf8',
-    )
-    expect(source).toContain('showHeader={stage !== 2}')
+  it('加载中与错误态不渲染业务内容，错误态可重试', () => {
+    const loading = renderShell({ isLoading: true })
+    expect(loading).not.toContain('data-test-card')
+    expect(loading).toContain('animate-pulse')
+
+    const failed = renderShell({ error: '加载失败，请重试' })
+    expect(failed).not.toContain('data-test-card')
+    expect(failed).toContain('加载失败，请重试')
+    expect(failed).toContain('重试')
+  })
+
+  it('四个学习阶段与复盘页统一渲染 StudyFlowHeader', () => {
+    expect(readStage('demo/DialogueClient.tsx')).toContain('<StudyFlowHeader')
+    expect(readStage('learn/components/LearningStage.tsx')).toContain('<StudyFlowHeader')
+    expect(readStage('learn/components/PracticeStage.tsx')).toContain('<StudyFlowHeader')
+    expect(readStage('learn/components/AIDialogueStage.tsx')).toContain('<StudyFlowHeader')
+    expect(readStage('train/page.tsx')).toContain('<StudyFlowHeader')
+  })
+
+  it('旧的步骤条、页头壳与旧导出不再被页面引用', () => {
+    const legacyFiles = [
+      'demo/DialogueClient.tsx',
+      'learn/components/LearningStage.tsx',
+      'learn/components/PracticeStage.tsx',
+      'learn/components/AIDialogueStage.tsx',
+      'learn/components/SubSceneLearnShell.tsx',
+      'train/page.tsx',
+      'learn/page.tsx',
+    ]
+    for (const file of legacyFiles) {
+      const source = readStage(file)
+      expect(source, file).not.toContain('FlowSteps')
+      expect(source, file).not.toContain('SegmentProgress')
+      expect(source, file).not.toContain('StageProgressBar')
+      expect(source, file).not.toContain('showHeader=')
+      expect(source, file).not.toContain('currentStage=')
+    }
   })
 })

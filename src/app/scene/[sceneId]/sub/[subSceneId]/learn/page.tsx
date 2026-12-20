@@ -24,8 +24,6 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
       isLoading={isLoading}
       error={error}
       onRetry={retry}
-      currentStage={1}
-      variant="v10"
     >
       {data && (
         <motion.div
@@ -43,6 +41,9 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
             onProceed={() => router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/train`)}
             sceneName={data.subScene.name}
             sceneId={data.subScene.sceneId}
+            subSceneIndex={data.currentIndex}
+            totalSubScenes={data.totalSubScenes}
+            onBack={() => router.push(`/scene/${data.subScene.sceneId}/overview`)}
           />
         </motion.div>
       )}

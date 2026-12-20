@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import BackButton from '@/components/ui/BackButton'
 import { BubbleShell } from '@/components/chat/ChatBubble'
 import { getAudioUrl } from '@/lib/audioUrl'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
-import { FlowSteps, SegmentProgress, type StudySegmentState } from '../learn/components/StudyFlowBar'
+import { StudyFlowHeader, type StudySegmentState } from '../learn/components/StudyFlowBar'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
 /** 逐句展开节奏：打字指示 → 气泡出现并播音频 → 音频结束 → 下一句 */
@@ -27,9 +26,10 @@ type LineVisual = 'playing' | 'played' | 'upcoming' | 'typing'
 
 interface DialogueClientProps {
   sceneId: string
-  sceneName: string
   subSceneId: string
   subSceneName: string
+  currentIndex: number
+  totalSubScenes: number
   goal: string
   lines: DemoDialogueAudioLine[]
 }
@@ -141,9 +141,10 @@ function PlayingBadge({ onUser = false }: { onUser?: boolean }) {
  */
 export default function DialogueClient({
   sceneId,
-  sceneName,
   subSceneId,
   subSceneName,
+  currentIndex,
+  totalSubScenes,
   lines,
 }: DialogueClientProps) {
   const router = useRouter()
@@ -343,27 +344,18 @@ export default function DialogueClient({
 
   const focusLine = phase === 'done' || lines.length === 0 ? -1 : Math.min(Math.max(cursorRef.current, 0), lines.length - 1)
   const activeRound = focusLine >= 0 ? rounds.findIndex((round) => round.includes(focusLine)) : -1
-  const segmentStates: StudySegmentState[] = rounds.map((_, index) => {
-    if (phase === 'done') return 'done'
-    if (phase === 'idle' || activeRound < 0) return 'upcoming'
-    if (index < activeRound) return 'done'
-    if (index === activeRound) return 'current'
-    return 'upcoming'
-  })
-  const segmentValueNow = phase === 'idle' ? 0 : phase === 'done' ? rounds.length : Math.max(0, activeRound + 1)
-  const segmentLabel =
-    phase === 'idle'
-      ? `示范回放进度：共 ${rounds.length} 段，尚未开始`
+  // 二级点阵展示「第几轮」：空态先把第一轮标为当前，播完时全部落成已完成。
+  const dotCurrent = phase === 'done' ? -1 : Math.max(0, activeRound)
+  const dotStates: StudySegmentState[] = rounds.map((_, index) =>
+    phase === 'done' || index < dotCurrent ? 'done' : index === dotCurrent ? 'current' : 'upcoming'
+  )
+  const dotValueNow = phase === 'done' ? rounds.length : dotCurrent + 1
+  const dotsLabel =
+    rounds.length === 0
+      ? ''
       : phase === 'done'
-        ? `示范回放进度：${rounds.length} 段已全部播完`
-        : phase === 'paused'
-          ? `示范回放进度：已暂停在第 ${segmentValueNow} 段，共 ${rounds.length} 段`
-          : `示范回放进度：正在播放第 ${segmentValueNow} 段，共 ${rounds.length} 段`
-  // 子场景名形如「机场值机 / Airport Check-in」：中英拼成一个 H1 会折成四行，
-  // 把顶栏顶到 200px。拆成各自单行截断，完整文本仍留在 title 属性里。
-  const [titleZh, ...titleEnParts] = subSceneName.split(' / ')
-  const titleEn = titleEnParts.join(' / ')
-  const fullTitle = [sceneName, subSceneName].filter(Boolean).join(' · ')
+        ? `第 ${rounds.length} / ${rounds.length} 轮`
+        : `第 ${dotValueNow} / ${rounds.length} 轮`
 
   const primaryBtn =
     'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
@@ -373,41 +365,14 @@ export default function DialogueClient({
   return (
     <div className="flex h-[calc(100dvh-var(--bottom-reserve))] flex-col bg-[#F2F4F8]" data-dialogue-page>
       <div className="mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
-        <header className="flex-none px-5 pt-2.5">
-          <FlowSteps current="demo" />
-          <div className="mt-2 flex items-center gap-3">
-            <BackButton
-              onClick={requestExit}
-              className="!h-11 !w-11 !rounded-[14px] !border !border-[#E3E9F2] !bg-white !text-[#3A475B] !shadow-[0_2px_6px_rgba(22,35,58,0.04)] hover:!bg-[#FAFBFD]"
-            />
-            <div className="min-w-0 flex-1">
-              <h1
-                className="truncate text-[19px] font-bold leading-[1.3] tracking-[-0.015em] text-[#16233A]"
-                data-demo-title
-                title={fullTitle}
-              >
-                {titleZh}
-              </h1>
-              {titleEn && (
-                <p className="truncate text-[11px] font-normal leading-[1.4] text-[#8A93A4]" title={titleEn}>
-                  {titleEn}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="shrink-0 whitespace-nowrap text-[12px] font-medium leading-none text-[#667085]" data-demo-meta>
-              {rounds.length} 段 · {lines.length} 句
-            </span>
-            <SegmentProgress
-              className="min-w-0 flex-1"
-              states={segmentStates}
-              label={segmentLabel}
-              valueNow={segmentValueNow}
-              valueMax={rounds.length}
-            />
-          </div>
-        </header>
+        <StudyFlowHeader
+          current="demo"
+          name={subSceneName}
+          currentIndex={currentIndex}
+          totalSubScenes={totalSubScenes}
+          onBack={requestExit}
+          dots={{ states: dotStates, label: dotsLabel }}
+        />
 
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
           <section

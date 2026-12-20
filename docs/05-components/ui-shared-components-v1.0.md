@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.74
+> 版本: v1.76
 > 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -502,7 +502,7 @@ export interface ConversationStageProps {
 
 **为什么不放在消息区上方**：这张卡回答的是「还差什么」，而这个答案在多数轮次里并没有变。按块级元素排在消息区上方，等于用约 64px 屏幕高度反复陈述同一句不变的话，把消息区挤成一条缝——而页头右栏那一大片本来就是空的。位置该由「这块信息与谁并列」决定，而不是由「谁先渲染」决定。
 
-**为什么用 portal**：页头（`SubSceneHeader`）是学习流程共用的框架，覆盖账本属于 AI 对话阶段。为了把触发器画进页头而把账本提升到页面层，等于让框架反过来依赖某个阶段的数据。portal 表达的是「内容归我、位置归你」，两边都不必知道对方存在。
+**为什么用 portal**：页头（`StudyFlowHeader`）是学习流程共用的框架，覆盖账本属于 AI 对话阶段。为了把触发器画进页头而把账本提升到页面层，等于让框架反过来依赖某个阶段的数据。portal 表达的是「内容归我、位置归你」，两边都不必知道对方存在。
 
 **为什么展开不内联**：内联展开会把页头撑高，消息区整体下移，用户刚读到的位置跳动——「看一眼还差什么」不该改变阅读位置。所以展开态是 `absolute` 浮层，覆盖在消息区之上。
 
@@ -2482,7 +2482,7 @@ export interface WordCardProps {
 
 ## 示范对话页（v1.59 新增，已接入）
 
-页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。气泡复用 AI 对话页的公共外壳 `BubbleShell`（与 `ChatBubble` 同一实现）：无头像，说话人标签「对方」/「我」在气泡上方，左右对齐、16px 圆角、白底细边 / 蓝紫渐变、阴影、内边距与 14px 正文完全沿用公共件，页面不再自写圆角、渐变色、字号或发光。顶部流程条与分段进度由 `StudyFlowBar` 提供，与逐句精学页共用同一套样式。
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。气泡复用 AI 对话页的公共外壳 `BubbleShell`（与 `ChatBubble` 同一实现）：无头像，说话人标签「对方」/「我」在气泡上方，左右对齐、16px 圆角、白底细边 / 蓝紫渐变、阴影、内边距与 14px 正文完全沿用公共件，页面不再自写圆角、渐变色、字号或发光。顶部由统一页头 `StudyFlowHeader` 提供：中文两级面包屑（`场景 x/y / qapair 中文`）+ 四阶段轨 + 轮次点阵；英文标题只留在 `title` 属性，不再进入可见导航。
 
 | 契约 | 说明 |
 |------|------|
@@ -2493,7 +2493,7 @@ export interface WordCardProps {
 | 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
 | 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
 | 完成态 | 全部播完时底栏并排「重播」与「听完了，去学这 N 句」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
-| 顶部流程条 | `FlowSteps current="demo"` + `SegmentProgress`（段数 = qa 数，`label` 按 phase 给「示范回放进度：正在播放第 i 段 / 已暂停在第 i 段」）；与逐句精学页共用 `StudyFlowBar` |
+| 顶部流程条 | `StudyFlowHeader current="demo"`：`FlowSteps` 四点主流程 + `StageDots` 轮次点阵（段数 = qa 数，`label` 为「第 i / N 轮」；idle 把第一轮标当前，done 全部完成）；与逐句精学、练习、AI 对话共用同一份页头 |
 | 底栏按钮 | `idle` 为主按钮「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
 
 **反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
@@ -2523,7 +2523,7 @@ export interface WordCardProps {
 | 跟读结果（v1.70 暂不保存） | 页面**不持有** `passedResults`，不渲染 `PassedBanner`，不显示「✓ 已通过 N 分 / 再练一次」，也不因结果改变卡片或底栏。`SpeakingPracticeSheet` 不传 `onPassed`；面板关闭/切句时条件卸载即丢弃本轮评分。再点同一句：组件重新挂载（`key={practiceSentence.key}` 只是稳定标识，卸载后重挂即新实例），从头开录、从零评分。模型输出中 `sentences` 被页面读取用于逐句渲染（角色、文本、示范音），`studySentenceKey` 生成各句稳定 key；`practiceKey` 与 `practice` 仅为兼容/将来持久化保留，v1.70 页面不读 |
 | 卡片滚动与圆角（v1.68） | 卡片 `section` 用 `scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5`：隐藏滚动条避免占位挤压右侧圆角，`overflow-x-hidden` 防止横向溢出破坏圆角裁切 |
 | 完成态 | `advanceSentence(index, total)` 在最后一句再点下一句时返回 `{ index: total-1, finished: true }`；`buildCompletionView(total)` 给出 `count`、全 `true` 的 `dots`、标题「N 句都学完了」与副标题「接下来用 3 道题巩固这些说法」；完成卡「去练习 →」走 `onProceed` 进同子场景 `train`，「再跟读一遍」重置索引 / 完成态 / 当前跟读句 |
-| 顶部进度 | `FlowSteps current="learn"`（三段流程条）+ 可选场景名 `sceneName` + `SegmentProgress` 分段进度条（`role="progressbar"`，按当前游标计：`safeIndex + 1`，完成态取满）；v1.70 顶部不再渲染「回看示范对话」链接 |
+| 顶部进度 | `StudyFlowHeader current="learn"`：`FlowSteps` 四点主流程 + `StageDots` 句点阵（按当前游标计：`safeIndex + 1`，完成态全部 done，`label` 为「第 i / N 句」）；v1.70 顶部不再渲染「回看示范对话」链接，v1.75 不再单独渲染场景名与旧 `SegmentProgress` |
 
 ### 逻辑层导出（`learning-stage-model.ts`）
 
@@ -2569,43 +2569,62 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 ---
 
-## 学习页 v10 视觉（v1.65 新增，已接入）
+## 学习流程统一页头（v1.75，方向 D3，已接入）
 
-2026-12-19 逐句精学与示范对话按视觉稿重排。呈现层的统一入口是 L2 纯呈现件 `StudyFlowBar`；`/learn` 走新外壳 variant，示范对话页与逐句精学页共用同一份流程条 / 句进度样式；`/train` 仍走旧外壳，不受影响。数据层口径（含单测钉住的 `levelLabel('polite') = '得体'`）不改，只在呈现层把档位显示为「礼貌」。
+2026-12-20 按用户选定的 D3，把示范对话、逐句精学、练习、AI 对话四个页面的导航收成一套。改造前同一流程有三种画法：demo 是「三步骤条 + 中英文标题 + 段进度」，learn 是「三步骤条 + 场景名 + 句进度」，train 是「三段外壳进度条 + 场景页头（练习阶段 `showHeader=false` 隐藏）」，AI 又依赖页头右槽承载目标触发器。结果不是「哪一页更漂亮」的问题，而是同一条流程在四个页面上给出四套位置与刻度：切换阶段时页头高度跳、标题顺序跳、进度含义跳，用户每次都要重新学一遍「我现在在哪」。
 
-### 共享流程条 `StudyFlowBar`（`learn/components/StudyFlowBar.tsx`，L2 纯呈现）
+### 第一性原理
+
+学习页头只回答两个问题，而且必须同屏、同位置、同一套视觉：
+
+1. **主流程在哪一步**——固定四段：示范对话 → 逐句精学 → 练习 → AI 对话。这是线性流程，没有分支，也没有「跳段」的合法操作。
+2. **本步内部走到哪**——一个点阵，一个点代表一个可数单位：示范对话是轮，逐句精学是句，练习是题。点阵只读，因为子场景流程线性、不允许点击跳段；它不需要放大成按钮，也不该占掉正文高度。AI 对话与复盘没有固定可数单位，不画二级点阵，但仍保留二级行高度（只放右侧「本次目标」触发器）。
+
+页头是四个阶段共用的框架，因此它**只呈现、不持有进度**：每个页面/阶段自己知道真实游标，算好 `states` 与 `label` 传进来。页头不 import 业务模型、不发请求、不反向依赖某一阶段的状态。
+
+### 组件 `learn/components/StudyFlowBar.tsx`（L2 纯呈现）
 
 | 导出 | 契约 |
 |------|------|
-| `FlowSteps({ current, className? })` | 三步骤条「示范对话 → 逐句精学 → 练习」，`current: 'demo' \| 'learn' \| 'practice'`。当前步蓝色加粗（`font-bold text-[#3563E9]`）+ 浅蓝胶囊底（`bg-[#E9EEFF] rounded-full`）、`aria-current="step"`；已过步 `font-semibold text-[#5A6474]`、未过步 `font-medium text-[#98A3B4]`，步间 1px 连线。不持有进度状态 |
-| `SegmentProgress({ states, label, valueNow, valueMax, className? })` | 4px（`h-1`）分段进度条，`states: ('done' \| 'current' \| 'upcoming')[]`；已过 `#4F7CF0`、当前 `#4F7CF0` + 柔光阴影、未过 `#E4E9F2`。`role="progressbar"` + `aria-valuenow/max`，`label` 由页面按真实语义传（「本节逐句精学进度…」/「示范回放进度…」） |
+| `StudyFlowHeader({ current, name, currentIndex, totalSubScenes, dots?, onBack?, className? })` | 一套完整页头：① 顶行 `BackButton`（传 `onBack` 才渲染）+ 面包屑；② 四阶段轨；③ 点阵与计数；④ `#sub-scene-header-slot`。`name` 传子场景全名（`中文 / English`），可见面包屑只取 `split(' / ')[0]` 的中文，英文只进 `title` 属性供悬停/读屏；`dots` 为 `{ states, label }`，不传时保留 22px 空占位，避免各页高度跳动 |
+| `FlowSteps({ current, className? })` | 四步骤条「示范对话 → 逐句精学 → 练习 → AI 对话」，`current: 'demo' \| 'learn' \| 'practice' \| 'dialogue'`。当前步 `bg-[#E9EEFF] px-2 font-bold text-[#3563E9]`、`aria-current="step"`；已完成步带圆形勾、`text-[#4A5B74]`；未完成步 `text-[#98A3B4]`。步间 1.5px 连线，已走过的连线 `#A9C0F5`，未走 `#D9E2EF`。不持有进度状态 |
+| `StageDots({ states, label, className? })` | 只读点阵：当前点 16px 蓝条 `bg-[#3563E9]` + 柔和外环，已完成点 6px `#A9BDF0`，未开始点 6px `#D7E0EE`；下方 10.5px 计数文案 `text-[#8B97AA]`。**不渲染 button、不带 tabindex、无点击态**；`aria-label` 由 `label` 提供 |
+| `StudyFlowStep` / `StudySegmentState` | 主流程与点阵状态的联合类型；页面与测试共用，不另写字符串字面量 |
 
-**不变量**：两个件都是纯呈现，进度由页面按真实游标算好传入；示范对话与逐句精学共用同一份字号 / 配色 / 4px 样式，避免两页各写一套而漂移。
+**布局**：`header` 固定 `px-5 pt-2.5`；顶行返回键 + `场景 x/y` + `/` + 中文 qapair 标题（13.5px / 600，单行 truncate）；第二行四阶段轨；第三行 22px 二级区，点阵居中、`#sub-scene-header-slot` 绝对定位在最右。AI 对话与复盘不画点阵，这一行只保留右侧触发器与左侧空位，因此页头高度不跳。390px 宽下页头约 118px 高（返回 40 + 轨 36 + 点阵 22 + 间距）。目标触发器放在二级区右侧而不是面包屑右上：AI 阶段触发器约 76px 宽，放进顶行会把 qapair 中文挤到只剩半句，而二级区右侧本来就有空位。
 
-### `SubSceneLearnShell` 的 `variant`
+**面包屑只保留两级中文**：`场景 1/6 / 在值机柜台出示证件并确认航班`。`场景 x/y` 是子场景在场景中的位置（1-based，来自 `currentIndex / totalSubScenes`），第二级是 qapair 的中文标题。不再显示「关于旅行 › 出行 › 机场」这类主题路径，因为用户此刻要确认的是「这一句在哪个子场景」，不是「这个场景属于哪个主题」；也不再显示英文副标题，英文只保留在 `title` 里。
 
-`variant?: 'classic' | 'v10'`（默认 `classic`）。`classic` 保留旧三段外壳（`StageProgressBar` + `SubSceneHeader` + 渐变画布）供练习 / AI 对话页；`v10` 只给纯色画布（`bg-[#F2F4F8]`）与视口高度约束（`h-[calc(100dvh-var(--bottom-reserve))]`），顶部流程条 / 句进度由页面自己画。`/learn` 页传 `variant="v10"`，`/train` 不传（走 `classic`），因此练习页不受影响。
+**返回行为由页面决定**：demo 传现有 `requestExit`（暂停 + 退出确认弹窗，确认后回大纲）；learn/train 传 `router.push('/scene/[sceneId]/overview')`。页头不写死路由。
 
-`showHeader?: boolean`（默认 `true`）控制 `classic` 外壳是否渲染子场景页头（场景序号 + 中英文标题 + 右侧 `#sub-scene-header-slot`）。`/train` 传 `showHeader={stage !== 2}`：练习答题阶段顶部步骤条已说明当前在「练习」，题卡自带题号与题型，再叠一遍场景标题只会挤占答题区；AI 对话阶段恢复页头，因为「本次目标」触发器 portal 到右侧槽位。结果页同属练习阶段，也不再重复场景标题。
+### 四个阶段的进度来源
 
-### `LearningStage` 的 v10 排版
+| 阶段 | `current` | 点阵单位 / 数量 | 计数文案 |
+|------|-----------|------------------|----------|
+| 示范对话 `DialogueClient` | `demo` | 轮次 = `rounds.length`；`idle` 把第一轮标当前，播放中按 `activeRound`，`done` 全部完成 | `第 i / N 轮` |
+| 逐句精学 `LearningStage` | `learn` | 句数 = `cards.length`；按 `safeIndex`，完成态全部 done | `第 i / N 句` |
+| 练习 `PracticeStage` | `practice` | 题数 = `queue.length`；按内部 `index`，结果页全部 done | `第 i / N 题` |
+| AI 对话 `AIDialogueStage` | `dialogue` | 不画点阵；目标进度由右侧「本次目标」触发器与抽屉表达 | 无 |
+| 复盘 `ReviewStage`（train 页） | `dialogue` | 不画点阵；目标结果由复盘卡表达 | 无 |
 
-- 卡内顶部只留角色 pill + 「第 x / N 句」，进度不重复；顶部由 `FlowSteps current="learn"` + `SegmentProgress` 承担。
-- 你问卡（`user_asks`，v1.70）：蓝色小标「我该怎么说」+ 24px / 700 主句（下方跟该句的听读工具条 `PracticeControls`）；浅灰蓝卡「对方可能这样答」（`followUps`，只留英文 + 中文 + 每句自己的听读工具条，右上角「先听清，再回应」）；细线分隔的「换一种说法」（`alternatives`，每条英文 + 中文 + 听读工具条）；末尾词胶囊列表。
-- 你答卡（`user_responds`，v1.70）：「对方说」白底细边卡（紫色角色标 + 「先听清问题」+ 中文下方听读工具条）先立起来；「我可以怎么答」下首选回应做成浅蓝 `PrimaryReply`（右档位标签，下方 21px 英文 + 中文 + 听读工具条），其余在「也可以这样说」行式列出（每条带听读工具条）；新数据的 `followUps` 不展示；末尾词胶囊列表。
-- 词区（v1.67）：一行可换行的胶囊（只展示词 + 独立喇叭键），点词才弹 `WordSheet` 看完整释义——词区从「占半屏的两列释义卡」降为「一句的 N 个词」的轻量索引。
-- 完成页：薄荷绿徽章 + 4 句迷你清单（`learnedSentences`：你问取目标句、你答取第一条可回应句）+ 主次按钮横排（40% / 60%），主按钮「去练习」进 `train`、次按钮「再跟读一遍」重置。
-- 听读工具条（v1.70）：每句英文下方固定一行 `PracticeControls`——无底色喇叭 icon（只播该句示范音）+ 「麦克风 icon + 跟读」文字按钮；点「跟读」先停全局示范音，再以该句文本与示范音打开公共面板（自动开录、评分）；结果不保存，关闭面板即丢弃本轮，再点同一句从零重开。
-- 底栏（v1.70）：只有「48px 圆形返回 + 蓝色主按钮」一种形态——非末句「下一句」、末句「完成本节」；不再按跟读通过与否分流，也不再有吸底大按钮或文字次按钮。页面底色 `#F2F4F8`，底栏下方紧接全局 80px `BottomNav`（白底 + 上投影）。
+### 页头归属：页面/阶段画，不放进外壳
 
-### `DialogueClient`（示范对话）的呈现
+`SubSceneLearnShell` 只负责数据加载/重试、错误与加载态、`h-[calc(100dvh-var(--bottom-reserve))]` 高度约束与 `max-w-[430px]` 画布，不再画 `StageProgressBar`、`SubSceneHeader` 或任何页头，也没有 `variant` / `showHeader` / `currentStage` 三个旧开关。原因是页头现在需要每个阶段自己的真实游标：练习的题号只有 `PracticeStage` 知道，AI 的目标覆盖只有 `AIDialogueStage` 知道。为了画页头把这些状态提升到页面，等于让共用框架反向依赖每个阶段的业务状态；让阶段自己画共享组件，既保持页头视觉只有一份，也不需要额外状态提升。
 
-- 顶部：眉题 / 标题 / 段句数 + `FlowSteps current="demo"` + `SegmentProgress`（段数 = qa 数）。
-- 台词：整段（示例 8 句）进入页面即全量铺在滚动区，**不再只渲染 revealed 句**；所有气泡保持与 AI 对话页一致的外观，不按已播/未播淡化，也不加外发光。`revealed` 游标只驱动当前句的 `PlayingBadge`「播放中」/ 打字指示 / 音频推进，不自持消息数组。
-- 气泡：直接组合公共 `BubbleShell`（与 `ChatBubble` 同一外壳）——左气泡「对方」白底 `border-gray-100`、右气泡「我」`surface="user"` 蓝紫渐变；标签在气泡上方，无圆形头像；公共件统一给出 16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文与 20px 气泡间距。
-- 底栏主按钮：`idle` 为「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变。
+- demo：页头在 `DialogueClient` 顶部。
+- learn：页头在 `LearningStage` 顶部。
+- train 练习：页头在 `PracticeStage` 顶部（loading / error / empty / 答题 / 结果五个分支都在同一位置）。
+- train AI 对话：页头通过 `ConversationStage.headerSlot` 进入 `AIDialogueStage` 顶部；`CoverageMenu` 继续 portal 到 `#sub-scene-header-slot`，两边仍互不知道对方实现。
+- train 复盘：`AIDialogueStage` 已卸载，页头由 `train/page.tsx` 自带，固定在上方，内容区独立滚动。
 
-**反例**：不要在页面里另写一份流程条 / 句进度样式（走 `StudyFlowBar`）；不要在呈现层改数据层 `levelLabel` 的「得体」（单测钉住），档位文案差异只在 `LearningStage` 的 `displayLevelLabel` 里处理；不要把跟读做成吸底大按钮，也不要恢复已废弃的 `SpeakingPracticeTrigger` 胶囊或按通过态分流的底栏——v1.70 统一用页面内 `PracticeControls` 逐句入口 + 公共面板，底栏固定为圆形返回 + 蓝色主按钮；也不要用 `scrollIntoView` 顶替 `scrollTop` 对齐。
+### 验证
+
+- 单测：`tests/unit/scene-learning/study-flow-header.test.ts` 钉住中文两级面包屑、四阶段状态、唯一 `aria-current`、点阵只读与计数、返回键/右侧槽位、空点阵占位；`tests/unit/scene-learning/sub-scene-learn-shell.test.ts` 钉住外壳只负责加载/高度，不再出现旧 `FlowSteps` / `SegmentProgress` / `StageProgressBar` / `showHeader` / `currentStage`。
+- 浏览器：390×844 Chromium 实测 `/demo`、`/learn`、`/train` 练习与 AI 四屏，页头 `top=0 / height≈118`、`scrollWidth=390` 无横向溢出，每屏恰好一个 `h1` 与一个 `#sub-scene-header-slot`；learn 点「下一句」后点阵从「首句当前」变「首句完成、次句当前」；learn 返回键落到 `.../overview`；AI 页不画点阵，二级行只保留目标触发器且可展开 `#coverage-drawer`，不遮住面包屑。
+
+**反例**：不要在页面里另写流程条 / 点阵 / 面包屑；不要把 `StudyFlowHeader` 同时放进外壳和阶段，造成一屏两个页头；不要把点阵做成可点击的分段按钮（子场景流程线性、不支持跳段）；不要把 `#sub-scene-header-slot` 放回面包屑右上，AI 阶段会压掉中文 qapair；不要恢复 `SegmentProgress` / `StageProgressBar` / `variant` / `showHeader` 这套旧分叉；不要在可见导航里加英文副标题或主题路径；不要为了画页头把练习索引、AI 覆盖账本提升成页面状态。
+
+---
 
 ---
 ## 枚举字典层（v1.60 新增，已接入）
@@ -2855,6 +2874,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.76 | 2026-12-20 | 目标页去掉二级导航（用户反馈）：`AIDialogueStage` 与复盘页不再向 `StudyFlowHeader` 传 `dots`，二级行只保留右侧「本次目标」触发器并保留 22px 高度；点阵只用于有固定可数单位的示范（轮）/精学（句）/练习（题）。更新 `study-flow-header` 测试注释与文档进度来源表；对应 `arch-project-structure` v3.54 | AI |
+| v1.75 | 2026-12-20 | 学习流程导航统一为 D3：新增 L2 `StudyFlowHeader`（中文两级面包屑「场景 x/y / qapair 中文」+ 四阶段轨「示范对话 → 逐句精学 → 练习 → AI 对话」+ 只读点阵），删除旧 `SegmentProgress` / `StageProgressBar` / `SubSceneHeader` 与 `SubSceneLearnShell` 的 `variant` / `showHeader` / `currentStage` 开关；页头由各阶段自画（demo 在 `DialogueClient`、learn 在 `LearningStage`、practice 在 `PracticeStage`、AI 在 `AIDialogueStage` 的 `headerSlot`、复盘在 `train/page.tsx`），点阵单位依次为轮/句/题/目标；`#sub-scene-header-slot` 移到点阵行右侧，避免 AI 目标触发器挤掉中文 qapair；新增 `study-flow-header.test.ts`，重写 shell 测试。验证：12 个单测通过、src `tsc` 无新错误、390×844 四屏真实浏览器无溢出/无 console error，learn 下一句点阵推进、返回落 overview、AI 目标抽屉可开合 | AI |
 | v1.74 | 2026-12-20 | 练习答题阶段去掉重复的场景标题页头（用户反馈）：`SubSceneLearnShell` 新增 `showHeader?: boolean`（默认 true），`/train` 传 `showHeader={stage !== 2}`——练习阶段顶部三段步骤条已说明位置、题卡自带题号与题型，不再重复「场景 1/6 + 中英文标题」；AI 对话阶段恢复页头以保留 `#sub-scene-header-slot` 的目标触发器；结果页同属练习阶段也不再重复标题；新增 `sub-scene-learn-shell.test.ts` 钉住默认显示 / 关闭时不含标题和槽位 / 仅练习阶段关闭 | AI |
 | v1.73 | 2026-12-20 | 示范对话气泡样式与 AI 对话页完全对齐（用户反馈）：`DialogueClient` 删除自写气泡/头像「对」/「你」/非对称圆角/自定义渐变与发光，改用公共 `BubbleShell`（与 `ChatBubble` 同一实现）渲染每一句——左白底细边 + 标签「对方」、右 `surface="user"` 蓝紫渐变 + 标签「我」、16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文、20px 气泡间距；译文改走与 AI 页译文相同的上边框区块；整段可见但不再按已播/未播淡化或发光，只在当前句气泡内显示「播放中」；打字指示复用同一外壳；新增 `demo-dialogue-render.test.ts` 源码守卫禁止退回自写样式/头像；390×844 浏览器实测无溢出、0 page error | AI |
 | v1.72 | 2026-12-20 | 对话流 Slice 0/1 评审加固：`patchMessage` 收窄为 `MessageAnnotationPatch` 白名单且运行时整包拒绝越界键；订阅通知逐 listener 隔离；`useGoalDialogueTurn` 先 `beginTurn` 再写 refs、`onBegin` 纳入 `try` 收尾；`goal-guidance` 的 `total` 支持 getter、`useDialogueFlow` 在插件身份变化时重建 runtime、AI 页插件数组改稳定引用；页面同时校验 flow 对齐与 coverage 账本对齐；同步对应设计文档 v1.2 | AI |

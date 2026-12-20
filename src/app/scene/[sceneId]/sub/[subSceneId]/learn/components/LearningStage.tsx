@@ -6,7 +6,7 @@ import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hoo
 import { buildYoudaoAudioUrl } from '@/lib/audioUrl'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import { SpeakingPracticeSheet } from '@/components/practice/SpeakingPracticeSheet'
-import { FlowSteps, SegmentProgress, type StudySegmentState } from './StudyFlowBar'
+import { StudyFlowHeader, type StudySegmentState } from './StudyFlowBar'
 import type { QAPair } from '@/types'
 import {
   advanceSentence,
@@ -704,6 +704,11 @@ interface LearningStageProps {
   sceneName?: string
   /** 来源场景 id，透传给点词（复习册按场景筛选用） */
   sceneId?: string
+  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
+  subSceneIndex: number
+  totalSubScenes: number
+  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  onBack?: () => void
 }
 
 interface NotificationProps {
@@ -741,6 +746,9 @@ export default function LearningStage({
   onProceed,
   sceneName,
   sceneId,
+  subSceneIndex,
+  totalSubScenes,
+  onBack,
 }: LearningStageProps) {
   const filterKey = failedQaIds.join(',')
   const cards = useMemo(
@@ -821,8 +829,17 @@ export default function LearningStage({
 
   if (cards.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-        <p className="text-sm text-gray-400">暂无问答对内容</p>
+      <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
+        <StudyFlowHeader
+          current="learn"
+          name={sceneName ?? ''}
+          currentIndex={subSceneIndex}
+          totalSubScenes={totalSubScenes}
+          onBack={onBack}
+        />
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+          <p className="text-sm text-gray-400">暂无问答对内容</p>
+        </div>
       </div>
     )
   }
@@ -834,10 +851,9 @@ export default function LearningStage({
   const segments: StudySegmentState[] = cards.map((_, index) =>
     finished || index < safeIndex ? 'done' : index === safeIndex ? 'current' : 'upcoming'
   )
-  const progressNow = finished ? cards.length : safeIndex + 1
-  const progressLabel = finished
-    ? `本节逐句精学进度：${cards.length} 句已全部学完`
-    : `本节逐句精学进度：${cards.length} 句中的第 ${safeIndex + 1} 句`
+  const dotsLabel = finished
+    ? `第 ${cards.length} / ${cards.length} 句`
+    : `第 ${safeIndex + 1} / ${cards.length} 句`
 
   /** 完成页迷你清单：你问取目标句；你答取第一条可回应句（旧数据回退 followUps[0]）。 */
   const learnedSentences = cards
@@ -853,21 +869,14 @@ export default function LearningStage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
-      <header className="flex-none px-5 pt-2.5">
-        <FlowSteps current="learn" />
-        {sceneName && (
-          <p className="mt-1 truncate text-[13px] font-medium leading-[1.4] text-[#5A6474]" title={sceneName} data-learn-scene-name>
-            {sceneName}
-          </p>
-        )}
-        <SegmentProgress
-          className="mt-2"
-          states={segments}
-          label={progressLabel}
-          valueNow={progressNow}
-          valueMax={cards.length}
-        />
-      </header>
+      <StudyFlowHeader
+        current="learn"
+        name={sceneName ?? ''}
+        currentIndex={subSceneIndex}
+        totalSubScenes={totalSubScenes}
+        onBack={onBack}
+        dots={{ states: segments, label: dotsLabel }}
+      />
 
       {failedQaIds.length > 0 && (
         <div className="mx-4 mt-2 flex flex-none items-center gap-2 rounded-[14px] bg-[#FFF3EA] px-3.5 py-2.5">

@@ -45,6 +45,7 @@ import GoalGuidanceLiveRegion, {
   buildGoalGuidanceAnnouncement,
 } from './GoalGuidanceLiveRegion'
 import { goalGuidanceContributions } from './GoalGuidanceContribution'
+import { StudyFlowHeader } from './StudyFlowBar'
 
 /**
  * AI 对话阶段（L4 编排 + L3 装配）。
@@ -69,6 +70,11 @@ interface AIDialogueStageProps {
   sceneId?: string
   qaPairs: QAPair[]
   onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
+  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
+  subSceneIndex: number
+  totalSubScenes: number
+  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  onBack?: () => void
 }
 
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
@@ -116,7 +122,7 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
   )
 }
 
-export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed }: AIDialogueStageProps) {
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, subSceneIndex, totalSubScenes, onBack }: AIDialogueStageProps) {
   const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
   const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
   /**
@@ -601,10 +607,18 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   const guidanceAnnouncement = guidanceHealthy
     ? buildGoalGuidanceAnnouncement(guidance)
     : ''
-
   return (
     <ConversationStage
       className="flex-1 bg-[#F9FAFB] relative"
+      headerSlot={
+        <StudyFlowHeader
+          current="dialogue"
+          name={sceneName}
+          currentIndex={subSceneIndex}
+          totalSubScenes={totalSubScenes}
+          onBack={onBack}
+        />
+      }
       // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。
       // 页头是四个阶段共用的框架，账本属于第三阶段——用 portal 让两边互不知情，
       // 好过为了画一个触发器把业务状态提升到页面层。

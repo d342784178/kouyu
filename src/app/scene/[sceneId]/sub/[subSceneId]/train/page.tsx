@@ -7,6 +7,7 @@ import PracticeStage from '../learn/components/PracticeStage'
 import AIDialogueStage from '../learn/components/AIDialogueStage'
 import ReviewStage from '../learn/components/ReviewStage'
 import SubSceneLearnShell, { useSubSceneDetail } from '../learn/components/SubSceneLearnShell'
+import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
 import { collectVocabularyHints } from '../learn/learning-stage-model'
 import type { UtteranceAnalysis } from '@/types'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
@@ -39,14 +40,15 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
   const [dialogueHistory, setDialogueHistory] = useState<{ qaId: string; userText: string; passed: boolean }[]>([])
   const [utteranceAnalyses, setUtteranceAnalyses] = useState<UtteranceAnalysis[]>([])
 
+  // 复盘页保留顶部页头（不再由外壳统一画）：对话已结束，仍停在「AI 对话」阶段；
+  // 目标页与复盘页不画二级点阵——目标进度已在「本次目标」抽屉与复盘卡里表达。
+
   return (
     <SubSceneLearnShell
       data={data}
       isLoading={isLoading}
       error={error}
       onRetry={retry}
-      currentStage={stage}
-      showHeader={stage !== 2}
     >
       {data && (
         <AnimatePresence mode="wait">
@@ -65,6 +67,9 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 sceneName={data.subScene.name}
                 sceneId={data.subScene.sceneId}
                 vocabulary={vocabularyHints}
+                subSceneIndex={data.currentIndex}
+                totalSubScenes={data.totalSubScenes}
+                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
               />
             </motion.div>
           ) : reviewVisible ? (
@@ -74,24 +79,33 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
               transition={{ duration: 0.25 }}
-              className="flex-1 min-h-0 overflow-y-auto"
+              className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
-              <ReviewStage
-                subSceneId={subSceneId}
-                sceneId={data.subScene.sceneId}
-                sceneName={data.subScene.name}
-                qaPairs={data.qaPairs}
-                outcome={learningOutcome}
-                sceneGoal={sceneGoal}
-                failedQaIds={failedQaIds}
-                dialogueHistory={dialogueHistory}
-                utteranceAnalyses={utteranceAnalyses}
-                onComplete={() => { router.push('/scene/' + data.subScene.sceneId + '/overview') }}
-                onRetry={(ids) => {
-                  const query = encodeURIComponent(ids.join(','))
-                  router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/learn?retry=${query}`)
-                }}
+              <StudyFlowHeader
+                current="dialogue"
+                name={data.subScene.name}
+                currentIndex={data.currentIndex}
+                totalSubScenes={data.totalSubScenes}
+                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
               />
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <ReviewStage
+                  subSceneId={subSceneId}
+                  sceneId={data.subScene.sceneId}
+                  sceneName={data.subScene.name}
+                  qaPairs={data.qaPairs}
+                  outcome={learningOutcome}
+                  sceneGoal={sceneGoal}
+                  failedQaIds={failedQaIds}
+                  dialogueHistory={dialogueHistory}
+                  utteranceAnalyses={utteranceAnalyses}
+                  onComplete={() => { router.push('/scene/' + data.subScene.sceneId + '/overview') }}
+                  onRetry={(ids) => {
+                    const query = encodeURIComponent(ids.join(','))
+                    router.push(`/scene/${data.subScene.sceneId}/sub/${subSceneId}/learn?retry=${query}`)
+                  }}
+                />
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -107,6 +121,9 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
                 sceneName={data.subScene.name}
                 sceneId={data.subScene.sceneId}
                 qaPairs={data.qaPairs}
+                subSceneIndex={data.currentIndex}
+                totalSubScenes={data.totalSubScenes}
+                onBack={() => router.push('/scene/' + data.subScene.sceneId + '/overview')}
                 onProceed={(outcome, history, analyses, goal) => {
                   setLearningOutcome(outcome)
                   setFailedQaIds(outcome.results.filter((r) => r.status === 'failed').map((r) => r.qaId))

@@ -29,8 +29,10 @@ import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/w
 import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
 import { humanizeJudgeText, knownSlotLabels, legalCandidates, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
+import { StudyFlowHeader, type StudyFlowDots } from './StudyFlowBar'
 
-const MAX_HINT_LEVELS = 2
+// 提示只给一句思路（hint）；原第 2 档直接展示 acceptedResponses[0] 等于把整句答案递出去。
+const MAX_HINT_LEVELS = 1
 
 type Verdict = 'correct' | 'incorrect' | 'skipped'
 
@@ -41,6 +43,11 @@ interface PracticeStageProps {
   sceneId?: string
   /** 本节词表：用于在题面上标「本题会用到」，把学过的词拉回练习 */
   vocabulary?: VocabularyHint[]
+  /** 本子场景在场景中的序号（1-based），用于统一页头面包屑 */
+  subSceneIndex: number
+  totalSubScenes: number
+  /** 返回场景大纲；页头返回键的行为由页面决定 */
+  onBack?: () => void
 }
 
 interface JudgeResponse {
@@ -201,7 +208,7 @@ function ListeningView({
   const [errorMsg, setErrorMsg] = useState('')
   const feedbackRef = useRef<HTMLDivElement | null>(null)
 
-  const audioState = audio.stateOf(question.audioUrl, question.speakerText)
+  const audioState = audio.stateOf(question.audioUrl, question.speakerText ?? '')
   const correctOption = question.intentOptions.find((o) => o.isCorrect || o.id === feedback?.correctOptionId)
   const picked = question.intentOptions.find((o) => o.id === selected)
 
@@ -291,8 +298,8 @@ function ListeningView({
         <p className="mt-2.5 text-[15px] font-medium leading-[1.55] text-[#1F2A3D]">听对方说的话，选出这句话的目的是什么。</p>
 
         <PartnerLine
-          text={question.speakerText}
-          textCn={question.speakerTextCn}
+          text={question.speakerText ?? ''}
+          textCn={question.speakerTextCn ?? ''}
           audioUrl={question.audioUrl}
           audio={audio}
           sceneName={sceneName}
@@ -470,6 +477,12 @@ function OpenOutputView({
   const [typing, setTyping] = useState(false)
   const feedbackRef = useRef<HTMLDivElement | null>(null)
 
+  // 只用于显示句型里的空槽与已选词；不再提供「把整句填进回答框」——学习者要自己把整句说出来。
+  const composed = useMemo(() => {
+    if (!scaffold) return ''
+    return scaffold.template.replace(/\{(\w+)\}/g, (_m, name: string) => slotValues[name] || '___')
+  }, [scaffold, slotValues])
+
   const { isSupported, isRecording, startRecording, stopRecording, browserCompatibility } = useSpeechRecognition({
     onResult: (text: string) => {
       if (!text.trim()) return
@@ -483,13 +496,6 @@ function OpenOutputView({
   useEffect(() => {
     if (!isSupported && browserCompatibility.unsupportedReason) setTyping(true)
   }, [isSupported, browserCompatibility])
-
-  const composed = useMemo(() => {
-    if (!scaffold) return ''
-    return scaffold.template.replace(/\{(\w+)\}/g, (_m, name: string) => slotValues[name] || '___')
-  }, [scaffold, slotValues])
-
-  const slotsReady = scaffold ? scaffold.slots.every((slot) => !!slotValues[slot.name]) : false
 
   useEffect(() => {
     if (feedback) revealInScroller(feedbackRef.current)
@@ -580,7 +586,6 @@ function OpenOutputView({
             语法正确也可能因为猜错事实被判错。 */}
         <p className="mt-2.5 text-[12.5px] leading-[1.65] text-[#4A5468]">
           {question.situation}
-          {question.intent && <span className="text-[#8A93A4]">（对方想确认：{question.intent}）</span>}
         </p>
         {facts.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -596,15 +601,19 @@ function OpenOutputView({
           </div>
         )}
 
-      <PartnerLine
-        text={question.speakerText}
-        textCn={question.speakerTextCn}
-        audioUrl={question.audioUrl ?? null}
-        audio={audio}
-        sceneName={sceneName}
-        sceneId={sceneId}
-        reveal
-      />
+      {/* 只有对方先开口的回合才有「对方说」。学习者先开口时，他必须先自己说出
+          开场白；把学习者台词当对方台词摆出来，整道题会读成「对方说了我要说的话」。 */}
+      {question.dialogueMode === 'user_responds' && question.speakerText && (
+        <PartnerLine
+          text={question.speakerText}
+          textCn={question.speakerTextCn ?? ''}
+          audioUrl={question.audioUrl ?? null}
+          audio={audio}
+          sceneName={sceneName}
+          sceneId={sceneId}
+          reveal
+        />
+      )}
 
       {/* 句型支架：空槽用虚线占位而不是「___」。占位符是给程序看的记号，
           学习者看到的是「这里还缺一个词」，虚线块比下划线更能表达这个意思。 */}
@@ -654,15 +663,7 @@ function OpenOutputView({
               )
             })}
           </div>
-          {slotsReady && (
-            <button
-              type="button"
-              onClick={() => setAnswer(composed.replace(/\s+/g, ' ').trim())}
-              className="mt-3 h-9 w-full rounded-[12px] bg-[#EEF3FF] text-[12.5px] font-semibold text-[#3B62D9] transition-colors active:bg-[#E3EBFF]"
-            >
-              用这句话填进回答框
-            </button>
-          )}
+          <p className="mt-3 text-[11.5px] leading-relaxed text-[#8A93A4]">选好词后，自己把整句说出来。参考说法在提交后出现。</p>
         </div>
       )}
 
@@ -673,14 +674,6 @@ function OpenOutputView({
           {hintLevel >= 1 && hintText && (
             <div className="mt-2 rounded-r-[10px] border-l-2 border-[#F0C98A] bg-[#FFFBF3] px-3 py-2.5">
               <p className="text-[12px] leading-relaxed text-[#8A6A2E]">{hintText}</p>
-            </div>
-          )}
-          {hintLevel >= 2 && sample && (
-            <div className="mt-2 rounded-r-[10px] border-l-2 border-[#C3D0EE] bg-[#F7F9FE] px-3 py-2.5">
-              <p className="text-[12px] leading-relaxed text-[#4A5468]">
-                <span className="text-[#9AA1AF]">可以这么说 </span>
-                {sample}
-              </p>
             </div>
           )}
         </div>
@@ -889,7 +882,7 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [] }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], subSceneIndex, totalSubScenes, onBack }: PracticeStageProps) {
   const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
   const [queue, setQueue] = useState<PracticeQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -1000,41 +993,70 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     scrollRef.current?.scrollTo({ top: 0 })
   }, [failedQuestions])
 
+  // 二级点阵跟随真实答题队列：已答题变完成，当前题拉长，未答题保持浅灰；
+  // 结果页队列已全部答完，点阵全落成已完成。
+  const flowDots: StudyFlowDots | undefined =
+    queue.length > 0
+      ? {
+          states: queue.map((_, i) => (i < index ? 'done' : i === index ? 'current' : 'upcoming')),
+          label: `第 ${Math.min(index + 1, queue.length)} / ${queue.length} 题`,
+        }
+      : undefined
+  const flowHeader = (
+    <StudyFlowHeader
+      current="practice"
+      name={sceneName ?? ''}
+      currentIndex={subSceneIndex}
+      totalSubScenes={totalSubScenes}
+      onBack={onBack}
+      dots={flowDots}
+    />
+  )
+
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 px-6">
-        <div className="w-10 h-10 border-2 border-[#4F7CF0] border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-sm text-gray-400">加载练习题中…</p>
+      <div className="flex flex-col h-full min-h-0">
+        {flowHeader}
+        <div className="flex flex-1 flex-col items-center justify-center py-20 px-6">
+          <div className="w-10 h-10 border-2 border-[#4F7CF0] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm text-gray-400">加载练习题中…</p>
+        </div>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
-        <p className="text-sm text-red-500 mb-4">{error}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="px-5 py-2.5 rounded-full bg-[#4F7CF0] text-white text-sm font-medium"
-        >
-          重新加载
-        </button>
+      <div className="flex flex-col h-full min-h-0">
+        {flowHeader}
+        <div className="flex flex-1 flex-col items-center justify-center py-20 px-6 text-center">
+          <p className="text-sm text-red-500 mb-4">{error}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 rounded-full bg-[#4F7CF0] text-white text-sm font-medium"
+          >
+            重新加载
+          </button>
+        </div>
       </div>
     )
   }
 
   if (allQuestions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
-        <p className="text-sm text-gray-400 mb-6">这个子场景还没有练习题，可以直接进入 AI 对话</p>
-        <button
-          type="button"
-          onClick={onProceed}
-          className="px-6 py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md"
-        >
-          开始 AI 对话
-        </button>
+      <div className="flex flex-col h-full min-h-0">
+        {flowHeader}
+        <div className="flex flex-1 flex-col items-center justify-center py-20 px-6 text-center">
+          <p className="text-sm text-gray-400 mb-6">这个子场景还没有练习题，可以直接进入 AI 对话</p>
+          <button
+            type="button"
+            onClick={onProceed}
+            className="px-6 py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md"
+          >
+            开始 AI 对话
+          </button>
+        </div>
       </div>
     )
   }
@@ -1046,7 +1068,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
   const currentHints = current
     ? findVocabularyHints(
         [
-          current.speakerText,
+          current.speakerText ?? '',
           'situation' in current ? current.situation : null,
           'scaffold' in current ? (current as ControlledOutputQuestion).scaffold?.template : null,
         ],
@@ -1058,6 +1080,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     // min-h-0 必须有：flex 子项默认 min-height:auto，内容一长就撑开容器，
     // 下面的 overflow-y-auto 永远不会真的滚动，长题面直接被裁掉。
     <div className="flex flex-col h-full min-h-0">
+      {flowHeader}
       {/* 顶部进度。完成态换成结果页自己的标题栏：题号、进度条、「跳过练习」
           都是答题过程中的控件，摆在结果页上既没用又抢注意力。 */}
       {/* 完成态不画答题进度头：顶部步骤条仍保留，结果卡自己带结论与分数。 */}
