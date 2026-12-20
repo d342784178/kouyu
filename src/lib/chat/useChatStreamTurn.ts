@@ -135,13 +135,20 @@ export function createTextOnlyNarration(onText: (fullText: string) => void): Nar
  * 而不是 Hook 事后去收集——并发合成下完成顺序 ≠ 播放顺序，事后收集会串语序。
  */
 export function resolveNarration<TDone>(
-  options: Pick<ChatStreamTurnOptions<TDone>, 'narration' | 'createNarration' | 'onText' | 'onSegments'>,
+  options: Pick<
+    ChatStreamTurnOptions<TDone>,
+    'narration' | 'createNarration' | 'onText' | 'onSegments' | 'narrationOwnerId'
+  >,
 ): { narration: Narration; created: boolean } {
   const { narration, createNarration, onText, onSegments } = options
   if (narration) return { narration, created: false }
   if (createNarration) {
     return {
-      narration: createNarration(onText, (urls) => onSegments?.(urls)),
+      narration: createNarration(
+        onText,
+        (urls) => onSegments?.(urls),
+        options.narrationOwnerId,
+      ),
       created: true,
     }
   }
@@ -166,7 +173,10 @@ export interface ChatStreamTurnOptions<TDone> {
   createNarration?: (
     onText: (fullText: string) => void,
     onSegments: (urls: readonly string[]) => void,
+    ownerId?: string,
   ) => Narration
+  /** 透传给 createNarration 的消息归属 id（如本轮 assistant 占位 id）。 */
+  narrationOwnerId?: string
   /** 每个 delta 到达时回调累积全文；也是打字机唯一的驱动口。 */
   onText: (fullText: string) => void
   /** 分段音频透传（按播放顺序）。需配合 createNarration 使用。 */
@@ -225,7 +235,7 @@ export function useChatStreamTurn<TDone>(
   }, [])
 
   const run = useCallback(async (): Promise<TurnResult | null> => {
-    const { request, narration, createNarration, onText, onSegments, parseDone } =
+    const { request, narration, createNarration, onText, onSegments, parseDone, narrationOwnerId } =
       optionsRef.current
     // 同一轮只允许一条流：并发两条会让打字机互相覆盖，且 done 归属无法确定。
     abortRef.current?.abort()
@@ -239,6 +249,7 @@ export function useChatStreamTurn<TDone>(
       createNarration,
       onText,
       onSegments,
+      narrationOwnerId,
     })
     if (created) narrationRef.current = activeNarration
 

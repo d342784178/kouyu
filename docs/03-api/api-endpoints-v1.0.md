@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.21
+> 版本: v2.22
 > 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1831,6 +1831,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.22 | 2026-12-20 | 目标驱动对话 `done` 增量终态字段：① 新增 `goalAchieved` / `exhausted`（始终下发）与 `finishReason`（仅 `isComplete === true`，`achieved` 优先于 `exhausted`）；② `nextFocus` 明确无下一目标时下发 `null`，旧服务端可缺省，客户端不得回退旧目标；③ 说明客户端不再用 rubric / 轮次数自行重算终态，`isComplete` 仅供旧客户端兼容；done 字段表与终态语义同步 | AI |
 | v2.21 | 2026-12-20 | 练习判定理由改为程序拼装：① `POST /api/practice/attempt` 的 `reasoning` 不再取模型自由文本，改由 `composeReasoning()` 用 `evidence`（学习者原话的逐字子串）拼装，响应形状不变；② 判定器输出契约由 `{completed, missingSlots, reasoning}` 改为 `{completed, missingSlots, evidence}`，模型不再写理由；③ 补「为什么不让模型写理由」的实测证据（「near 而不是 ready」/「near 而不是 window」两例）与三道防线（逐字子串校验、槽位名不进文案、词表未收录只报条数）；④ 响应示例的 `reasoning` 同步为实际产出文案 | AI |
 | v2.20 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）：① `GET /api/scenes/[id]/sub-scenes` 的子场景计数由 `vocabularyCount` / `patternCount` 改为 `vocabularyCount` / `alternativeCount`（SQL 聚合各 qa 的 jsonb 数组长度，无 qa 为 0），补全 `practice` 字段示例；② `GET /api/sub-scenes/[subSceneId]` 的 `subScene` 不再返回 `vocabulary` / `patterns`，每条 `qaPairs[i]` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`），写明 `user_asks` / `user_responds` 的字段语义与旧数据回退；③ 新增 `GET /api/scenes/[id]/practice-content` 文档：核心表达改为汇总各 `qa.vocabulary` 按词去重、最多 8 条；④ `POST /api/sub-scenes/[subSceneId]/review` 按现行实现校正：全量条目给 `issue` / `polish` 建议，LLM 失败逐条跳过；学习者参考句 `user_responds` 取全部 `alternatives`（空回退 `followUps`），`user_asks` 取 `triggerText`（空回退 `alternatives` → `followUps`） | AI |
 | v2.19 | 2026-12-18 | 同步 `/scene` 移除顶部分类 tab：页面按字典 `sort_order` 分区展示全部主题，不再传 `category` 参数；`GET /api/topics` 的 `category` 参数与校验保持可用，供其他调用方使用 | AI |
@@ -2126,11 +2127,13 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 > `delta` 的 data 是原始文本；`done` 的 data 是 JSON。覆盖判定只采信证据能在学习者原话中逐字找到的项；`isComplete = 目标达成 || 轮次用尽`，由服务端判定，不接受 LLM 自报。
 >
 > `evaluation` 的结构见「统一评估结果」一节：本接口只会填出 `passed` / `feedback` 中的「是否达成目的」部分，`detail.grammarCorrect` / `natural` 与 `feedback.betterExpression` 恒为空——它们属于单句分析。
+>
+> **终态字段（v2.22 增量）**：`goalAchieved` / `exhausted` 始终下发，分别表示「目标达成」与「轮次用尽」；`finishReason` 只在 `isComplete === true` 时出现，取值 `achieved` / `exhausted`，两者同时为真时 `achieved` 优先。`nextFocus` 在成功回合中：有下一目标为 `{id,hint}`，没有下一目标为 `null`，旧服务端可能缺省；客户端不把缺省解释成「沿用上一张卡」。`isComplete` 保留给旧客户端兼容，新客户端不得用 rubric / 轮次数自行重算终态。
 
 | 事件 | data 格式 | 说明 |
 |------|-----------|------|
 | delta | 原始文本 | AI 下一句台词增量 |
-| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus?, aiMessage, isComplete, evaluation }` |
+| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus: {id,hint} \| null, aiMessage, isComplete, evaluation, goalAchieved, exhausted, finishReason? }` |
 | error | JSON | `{ message }` |
 
 #### 错误码
@@ -2223,4 +2226,3 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 |--------|--------|------|
 | 404 | `{ "error": "Sub-scene not found" }` | 子场景不存在 |
 | 200 | `{ "highlights": [] }` | `dialogueHistory` 为空、全部条目被跳过（qaId 不匹配或 LLM 单条失败）或外层异常降级；HTTP 仍为 200，不影响复盘页展示 |
-

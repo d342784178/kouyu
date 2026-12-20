@@ -371,7 +371,13 @@ export interface AIDialogueResponse {
   /** 本轮通过证据核实的覆盖记录 */
   newCoverage?: { qaId: string; evidence: string; turn: number }[]
   /** 下一个建议聚焦的功能点及提示（中文） */
-  nextFocus?: { id: string; hint: string }
+  nextFocus: { id: string; hint: string } | null
+  /** 是否已覆盖全部目标功能点（优先于轮次用尽）。 */
+  goalAchieved: boolean
+  /** 是否达到最大轮次。 */
+  exhausted: boolean
+  /** 仅 isComplete===true 时下发：achieved 优先于 exhausted。 */
+  finishReason?: 'achieved' | 'exhausted'
   /** AI 的下一句回应 */
   aiMessage: string
   /** 目标是否已达成或轮次是否已用尽 */

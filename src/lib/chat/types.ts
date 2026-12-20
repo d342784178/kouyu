@@ -19,6 +19,7 @@ import type {
   UtteranceAnalysis,
 } from '@/types'
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
+import type { CoverageTerminalReason } from './flow/goal-turn-data'
 import type { ConversationMessage } from '@/lib/scene-learning/conversation/conversation-store'
 
 /** 重听按钮的三态：loading 是「正在现合成」（还没有声音），playing 是「正在播」。 */
@@ -106,7 +107,9 @@ export interface TurnResult {
   /** 已覆盖的功能点 id（仅目标驱动协议有）。 */
   coverage?: string[]
   /** 下一轮建议聚焦的功能点（仅目标驱动协议有）。 */
-  nextFocus?: { id: string; hint: string }
+  nextFocus?: { id: string; hint: string } | null
+  /** 目标驱动协议：仅 isComplete===true 时有值（achieved 优先于 exhausted）。 */
+  finishReason?: CoverageTerminalReason
   /** 本轮统一评估结果；是否据此判分由编排层决定。 */
   evaluation?: EvaluationResult
 }

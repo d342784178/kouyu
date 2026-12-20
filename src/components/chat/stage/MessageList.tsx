@@ -6,6 +6,7 @@ import type { MessageActionsApi } from '@/lib/chat/useMessageActions'
 import { resolveReplayState } from '@/lib/chat/useMessageReplay'
 import { AiMessage, UserMessage } from '@/components/chat/message'
 import ChatSurface from './ChatSurface'
+import type { DialogueFlowContribution } from './flow-contributions'
 
 /**
  * 消息列表（L3）：把「一条 UiMessage 怎么接到气泡上」收成一份。
@@ -21,7 +22,7 @@ import ChatSurface from './ChatSurface'
  * 边界：不持状态、不发请求、不认识业务；只做 L2 组件与 L1 状态的装配。
  */
 export interface MessageListProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 消息动作控制器（翻译 / 💡 / 分析 / 录音），两页同一份接口。 */
   actions: MessageActionsApi
   isStreaming?: boolean
@@ -55,11 +56,14 @@ export interface MessageListProps {
   isCapturing?: boolean
   emptyHint?: string
   footerSlot?: ReactNode
+  flowSnapshot?: unknown
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 
 /** 渲染器入参：只描述装配，不描述布局。 */
-export type MessageRenderersOptions = Omit<MessageListProps, 'messages' | 'interimTranscript' | 'interimConfirmedChars' | 'isCapturing' | 'emptyHint' | 'footerSlot' | 'className'>
+export type MessageRenderersOptions = Omit<MessageListProps, 'messages' | 'interimTranscript' | 'interimConfirmedChars' | 'isCapturing' | 'emptyHint' | 'footerSlot' | 'flowSnapshot' | 'flowContributions' | 'className'>
 
 export interface MessageRenderers {
   assistant: (message: UiMessage) => ReactNode
@@ -122,6 +126,8 @@ export default function MessageList({
   isCapturing,
   emptyHint,
   footerSlot,
+  flowSnapshot,
+  flowContributions,
   className,
 }: MessageListProps) {
   const renderers = buildMessageRenderers({
@@ -146,6 +152,8 @@ export default function MessageList({
       isCapturing={isCapturing}
       emptyHint={emptyHint}
       footerSlot={footerSlot}
+      flowSnapshot={flowSnapshot}
+      flowContributions={flowContributions}
       renderMessage={(message: UiMessage) =>
         message.role === 'assistant' ? renderers.assistant(message) : renderers.user(message)
       }

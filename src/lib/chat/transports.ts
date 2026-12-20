@@ -10,6 +10,7 @@
  */
 import type { DialogueRubricItem } from '@/types'
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
+import { normalizeGoalDone, type CoverageTerminalReason } from './flow/goal-turn-data'
 import type { TurnResult } from './types'
 
 /** open-test 继续对话协议。 */
@@ -60,8 +61,12 @@ export interface GoalDialogueDone {
   isComplete: boolean
   coveredQaIds: string[]
   newCoverage?: Array<{ qaId: string; evidence: string; turn: number }>
-  nextFocus?: { id: string; hint: string }
+  /** 新服务端没有下一目标时明确给 null；旧服务端可能缺省。 */
+  nextFocus?: { id: string; hint: string } | null
   evaluation?: EvaluationResult
+  goalAchieved?: boolean
+  exhausted?: boolean
+  finishReason?: CoverageTerminalReason
 }
 
 /**
@@ -162,12 +167,18 @@ export function goalDialogueTransport(
         body: JSON.stringify(body),
         signal,
       }),
-    parseDone: (data) => ({
-      text: data.aiMessage,
-      complete: data.isComplete === true,
-      coverage: Array.isArray(data.coveredQaIds) ? [...data.coveredQaIds] : [],
-      nextFocus: data.nextFocus,
-      evaluation: data.evaluation,
-    }),
+    parseDone: (data) => {
+      // 旧 done 缺新字段仍合法；归一化只在 isComplete===true 时给终结原因，
+      // nextFocus 的 null / 缺失 / 畸形原样表达为「没有下一目标」，不猜旧值。
+      const normalized = normalizeGoalDone(data)
+      return {
+        text: normalized.text,
+        complete: normalized.complete,
+        coverage: [...normalized.coveredQaIds],
+        ...(normalized.nextFocus !== undefined ? { nextFocus: normalized.nextFocus } : {}),
+        ...(normalized.finishReason !== undefined ? { finishReason: normalized.finishReason } : {}),
+        ...(normalized.evaluation !== undefined ? { evaluation: normalized.evaluation } : {}),
+      }
+    },
   }
 }

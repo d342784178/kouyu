@@ -5,7 +5,11 @@
  * 所以在 node 环境直接验纯函数，比挂载组件去量像素可靠得多。
  */
 import { describe, it, expect } from 'vitest'
-import { shouldFollowBottom, STICK_THRESHOLD_PX } from '@/lib/chat/useAutoScroll'
+import {
+  resolveObserveTarget,
+  shouldFollowBottom,
+  STICK_THRESHOLD_PX,
+} from '@/lib/chat/useAutoScroll'
 
 describe('shouldFollowBottom', () => {
   it('贴底时跟随', () => {
@@ -32,5 +36,53 @@ describe('shouldFollowBottom', () => {
 
   it('内容比视口短时永远跟随：没有可滚的空间就不存在"在看历史"', () => {
     expect(shouldFollowBottom({ scrollHeight: 300, scrollTop: 0, clientHeight: 400 })).toBe(true)
+  })
+})
+
+describe('resolveObserveTarget', () => {
+  const fake = (name: string) => ({ name }) as unknown as Element
+
+  it('非容器滚动（窗口滚动）观测 body：窗口 resize 不触发，文档高度变化才触发', () => {
+    const body = fake('body')
+    const container = fake('window')
+    expect(resolveObserveTarget({
+      container: false,
+      containerElement: container,
+      documentBody: body,
+    })).toBe(body)
+  })
+
+  it('容器内部滚动优先观测稳定包装元素 observeRef，而不是随消息数量变高的滚动容器', () => {
+    const observe = fake('content-wrapper')
+    expect(resolveObserveTarget({
+      container: true,
+      observeElement: observe,
+      containerElement: fake('scroll-container'),
+      documentBody: fake('body'),
+    })).toBe(observe)
+  })
+
+  it('没有 observeRef 时保持旧行为：首个子元素，否则滚动容器本身；不回退到 body', () => {
+    const firstChild = fake('first-child')
+    const container = {
+      name: 'scroll-container',
+      firstElementChild: firstChild,
+    } as unknown as Element
+    expect(resolveObserveTarget({
+      container: true,
+      observeElement: null,
+      containerElement: container,
+      documentBody: fake('body'),
+    })).toBe(firstChild)
+    const emptyContainer = {
+      name: 'empty-container',
+      firstElementChild: null,
+    } as unknown as Element
+    expect(resolveObserveTarget({
+      container: true,
+      observeElement: null,
+      containerElement: emptyContainer,
+      documentBody: fake('body'),
+    })).toBe(emptyContainer)
   })
 })

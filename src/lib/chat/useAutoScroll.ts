@@ -49,6 +49,28 @@ export interface UseAutoScrollOptions {
   enabled?: boolean
   /** 滚动行为；'auto' 用于首帧（无动画），'smooth' 用于新消息。 */
   behavior?: ScrollBehavior
+  /**
+   * 内容观察目标（仅 container 宿主）：消息、贡献卡、footer 的共同包裹层。
+   * 缺省仍观察容器的 firstElementChild，再退回容器本身。
+   */
+  observeRef?: RefObject<HTMLElement | null>
+}
+
+/**
+ * ResizeObserver 应该观察谁：优先显式内容包裹层，其次旧启发式（容器首子元素），
+ * window 宿主观察 document.body。抽成纯函数，node 单测无需 DOM。
+ */
+export function resolveObserveTarget(input: {
+  container: boolean
+  observeElement: Element | null
+  containerElement: Element | null
+  documentBody: Element | null
+}): Element | null {
+  if (!input.container) return input.documentBody
+  return input.observeElement
+    ?? input.containerElement?.firstElementChild
+    ?? input.containerElement
+    ?? null
 }
 
 /**
@@ -60,7 +82,7 @@ export function useAutoScroll(
   deps: readonly unknown[],
   options: UseAutoScrollOptions = {},
 ): void {
-  const { container = false, enabled = true, behavior = 'smooth' } = options
+  const { container = false, enabled = true, behavior = 'smooth', observeRef } = options
   /** 上一次滚动后的位置判断结果：用户是否还在跟随底部。 */
   const stickRef = useRef(true)
 
@@ -119,7 +141,13 @@ export function useAutoScroll(
     if (!enabled) return
     const el = ref.current
     if (!el) return
-    const content = container ? el.firstElementChild ?? el : document.body
+    const content = resolveObserveTarget({
+      container,
+      observeElement: observeRef?.current ?? null,
+      containerElement: el,
+      documentBody: document.body,
+    })
+    if (!content) return
     const ro = new ResizeObserver(() => {
       if (!stickRef.current) return
       if (container) {
@@ -130,5 +158,5 @@ export function useAutoScroll(
     })
     ro.observe(content)
     return () => ro.disconnect()
-  }, [ref, container, enabled])
+  }, [ref, container, enabled, observeRef])
 }

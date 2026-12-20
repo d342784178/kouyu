@@ -1,9 +1,14 @@
 'use client'
 
-import { useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import type { UiMessage } from '@/lib/chat/types'
 import { useAutoScroll } from '@/lib/chat/useAutoScroll'
 import { TypingBubble, InterimBubble } from '@/components/chat/ChatBubble'
+import {
+  EMPTY_FLOW_CONTRIBUTIONS,
+  resolveFlowContributions,
+  type DialogueFlowContribution,
+} from './flow-contributions'
 
 /**
  * 消息区（L3 组合容器）。
@@ -23,7 +28,7 @@ import { TypingBubble, InterimBubble } from '@/components/chat/ChatBubble'
  * （L2 的 AiMessage/UserMessage），这里只负责列表、顺序、占位与滚动锚点。
  */
 export interface ChatSurfaceProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 单条消息的渲染器：由上层注入 AiMessage / UserMessage */
   renderMessage: (message: UiMessage) => ReactNode
   /** 是否正在生成回复：驱动 data-generating 与打字指示 */
@@ -38,6 +43,11 @@ export interface ChatSurfaceProps {
   emptyHint?: string
   /** 列表末尾的补充内容：完成卡片、总结卡等 */
   footerSlot?: ReactNode
+  /** 会话快照：贡献项据此派生显示/内容，不新增卡片状态。 */
+  flowSnapshot?: unknown
+  /** 消息流末尾的插件贡献；按 order 排序后渲染。 */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 
@@ -50,9 +60,12 @@ export default function ChatSurface({
   isCapturing = false,
   emptyHint = '等待对话开始...',
   footerSlot,
+  flowSnapshot,
+  flowContributions,
   className = '',
 }: ChatSurfaceProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   /**
    * 自动滚到底：由消息区自己驱动，不交给页面。
@@ -62,7 +75,17 @@ export default function ChatSurface({
    * 两页就会各传一次宿主参数——那正是改造前"一个用 scrollTop 一个用 scrollIntoView"
    * 的由来；而 Hook 一旦要求调用方声明宿主，它就不可能再被无脑复用。
    */
-  useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true })
+  useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], {
+    container: true,
+    observeRef: contentRef,
+  })
+
+  const contributions = useMemo(() => {
+    if (!flowContributions || flowContributions.length === 0 || flowSnapshot === undefined) {
+      return EMPTY_FLOW_CONTRIBUTIONS
+    }
+    return resolveFlowContributions(flowContributions, flowSnapshot)
+  }, [flowContributions, flowSnapshot])
 
   /**
    * 占位判定：assistant 消息已插入但还没有任何文字。
@@ -85,33 +108,45 @@ export default function ChatSurface({
       // data-testid：消息区的几何位置本身就是契约——上方若有块级元素挤进来，
       // 消息区会整体下移。E2E 用它证明「目标清单改成浮层后没有推挤消息区」。
       data-testid="chat-surface"
-      className={'flex-1 overflow-y-auto py-6 space-y-5 min-h-0 ' + className}
+      className={'flex-1 overflow-y-auto py-6 min-h-0 ' + className}
     >
-      {messages.length === 0 ? (
-        <div className="flex items-center justify-center h-full text-[#6B7280] text-sm">
-          {emptyHint}
-        </div>
-      ) : (
-        <>
-          {messages.map((message) => {
-            // 流式占位不渲染：真正的"正在输入"由下方 TypingBubble 表达。
-            if (message.role === 'assistant' && message.text.trim() === '') return null
-            return <div key={message.id}>{renderMessage(message)}</div>
-          })}
+      <div ref={contentRef} className="min-h-full space-y-5" data-flow-content>
+        {messages.length === 0 ? (
+          <div className="flex items-center justify-center h-full min-h-[8rem] text-[#6B7280] text-sm">
+            {emptyHint}
+          </div>
+        ) : (
+          <>
+            {messages.map((message) => {
+              // 流式占位不渲染：真正的"正在输入"由下方 TypingBubble 表达。
+              if (message.role === 'assistant' && message.text.trim() === '') return null
+              return <div key={message.id}>{renderMessage(message)}</div>
+            })}
 
-          {/* 草稿气泡：录音中与收尾识别中都显示。
-              收尾那 1.6s 里 recording 已变 false，若只按录音态判断，
-              文字会在"刚说完"的瞬间消失，看起来像这一轮被丢掉。 */}
-          {isCapturing && interimTranscript && (
-            <InterimBubble text={interimTranscript} confirmedChars={interimConfirmedChars} />
-          )}
+            {/* 草稿气泡：录音中与收尾识别中都显示。
+                收尾那 1.6s 里 recording 已变 false，若只按录音态判断，
+                文字会在"刚说完"的瞬间消失，看起来像这一轮被丢掉。 */}
+            {isCapturing && interimTranscript && (
+              <InterimBubble text={interimTranscript} confirmedChars={interimConfirmedChars} />
+            )}
 
-          {footerSlot}
-        </>
-      )}
+            {contributions.map((item) => (
+              <div
+                key={item.id}
+                data-flow-contribution={item.id}
+                data-flow-content-key={item.contentKey}
+              >
+                {item.render()}
+              </div>
+            ))}
 
-      {/* 打字指示只代表「回复还没开始到字」：占位存在且仍为空时显示。 */}
-      {isStreaming && hasEmptyAssistant && <TypingBubble />}
+            {footerSlot}
+          </>
+        )}
+
+        {/* 打字指示只代表「回复还没开始到字」：占位存在且仍为空时显示。 */}
+        {isStreaming && hasEmptyAssistant && <TypingBubble />}
+      </div>
     </div>
   )
 }

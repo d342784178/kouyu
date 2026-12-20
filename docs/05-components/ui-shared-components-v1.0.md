@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.70
+> 版本: v1.72
 > 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -421,7 +421,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 
 ```ts
 export interface ChatSurfaceProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 单条消息的渲染器：由上层注入 AiMessage / UserMessage */
   renderMessage: (message: UiMessage) => ReactNode
   /** 是否正在生成回复：驱动 data-generating 与打字指示 */
@@ -436,6 +436,10 @@ export interface ChatSurfaceProps {
   emptyHint?: string
   /** 列表末尾的补充内容：完成卡片、总结卡等 */
   footerSlot?: ReactNode
+  /** 对话流快照：只透传给界面贡献，ChatSurface 不解释业务字段 */
+  flowSnapshot?: unknown
+  /** 消息流尾部的业务贡献（已按 order/when 解析）；不传则无贡献 */
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 
@@ -474,13 +478,13 @@ export interface ConversationStageProps {
 
 | 容器 | 收进容器的判断 | 为什么不能留给页面 |
 |------|----------------|--------------------|
-| `ChatSurface` | 空列表空态；流式占位气泡不渲染（改由 `TypingBubble` 表达，二者互斥）；草稿气泡与定稿消息同区不同样式；`data-generating` 机器可读信号；**自动滚动**（内部 `useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true })`） | 两页曾各修一次同一个坑：一处漏 `data-generating` 让 E2E 抓到半句话，一处漏互斥让同一条回复出现两个对话框；滚动宿主也只有这里知道（列表挂在 `overflow-y-auto` 容器而非 window），交给页面就会重演「一个用 scrollTop、一个用 scrollIntoView」 |
+| `ChatSurface` | 空列表空态；流式占位气泡不渲染（改由 `TypingBubble` 表达，二者互斥）；草稿气泡与定稿消息同区不同样式；`data-generating` 机器可读信号；**始终存在的内容包装** `data-flow-content`（空态/消息/草稿/贡献/footer/打字指示都在里面）；**自动滚动**（内部 `useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true, observeRef: contentRef })`） | 两页曾各修一次同一个坑：一处漏 `data-generating` 让 E2E 抓到半句话，一处漏互斥让同一条回复出现两个对话框；滚动宿主也只有这里知道（列表挂在 `overflow-y-auto` 容器而非 window），交给页面就会重演「一个用 scrollTop、一个用 scrollIntoView」；贡献卡挂在消息之后时，观察首子元素会漏掉卡高变化，故用稳定包装 |
 | `InputDock` | 状态行有无决定整行是否渲染；`notice` 替换而非叠加输入栏 | 用布尔开关（`isPractice`/`showRound`）表达差异，明天就会多出「要不要显示通话」「要不要显示目标」，组件最后变成两张页面的并集 |
 | `ConversationStage` | `flex-1 min-h-0` 主体（否则内部 `overflow-y-auto` 永不触发，长对话把输入区顶出视口） | 这是移动端聊天最常见的布局事故，属于骨架职责，不该每页复制一遍 |
 
 **何时复用它**：新写任何对话页先用 `MessageList`——它已经装配好「一条消息 → 气泡」（角色分派 / 重听三态 / 动作属性包 / 额外动作 / 流式光标，契约见 `37）。只有需要自定义单条消息渲染（例如第三类角色或完全不同的气泡）才直接用 `ChatSurface`，此时 `renderMessage` 是它的内部入口，不要把它当成新页面的默认起点。`InputDock` 用插槽表达轮次与通话入口。
 
-**滚动不需要页面操心**：`ChatSurface` 自己调用 `useAutoScroll` 并固定 `container: true`（它知道宿主是 `overflow-y-auto` 容器）。页面**不要**再挂第二个 `useAutoScroll`，也不要自己 `scrollIntoView`——那会把「用户正在读历史时不打扰」这条判据拆成两份。
+**滚动不需要页面操心**：`ChatSurface` 自己调用 `useAutoScroll` 并固定 `container: true`，同时把稳定的 `contentRef` 作为 `observeRef`（它知道宿主是 `overflow-y-auto` 容器，也知道贡献卡会让内容变高）。页面**不要**再挂第二个 `useAutoScroll`，也不要自己 `scrollIntoView`——那会把「用户正在读历史时不打扰」这条判据拆成两份。
 
 **反例**
 - 不要给 `ChatSurface` 传「是否要显示打字指示」这类开关：它由 `isStreaming + 是否存在空 assistant 占位` 推导，多一个开关就会多一种互相矛盾的状态。
@@ -749,13 +753,19 @@ export function useTranslation(options: { request?: (text: string) => Promise<st
 export function useAutoScroll(
   ref: RefObject<HTMLElement | null>,
   deps: readonly unknown[],
-  options?: { container?: boolean; enabled?: boolean; behavior?: ScrollBehavior },
+  options?: {
+    container?: boolean
+    enabled?: boolean
+    behavior?: ScrollBehavior
+    /** 容器模式的内容观察目标；缺省仍是 firstElementChild → 容器本身 */
+    observeRef?: RefObject<HTMLElement | null>
+  },
 ): void
 ```
 
 **两种宿主，一份行为**：`container: false`（默认）把 `ref` 当底部哨兵、滚 `window`；`container: true` 把 `ref` 当滚动容器自己滚。**跟随判据是「距底部 ≤ 64px」**（`STICK_THRESHOLD_PX`），不是像素级相等——用户往上翻历史时，新消息不该把他拽回底部。
 
-**两种滚动触发，缺一不可**：`deps` 变化滚一次（新消息、流式 delta）；另外用 `ResizeObserver` 观察内容高度（`container` 时是容器的第一个子元素，window 时是 `document.body`），在草稿逐字长高这类「deps 不变但内容变高」的场景里静默跟随。只靠 deps 会等下一个 chunk 才滚，最新一行先掉出视口再被猛拽回来；`ResizeObserver` 用 `behavior: 'auto'`，每帧 smooth 会互相打断成抖动。
+**两种滚动触发，缺一不可**：`deps` 变化滚一次（新消息、流式 delta）；另外用 `ResizeObserver` 观察内容高度（优先显式 `observeRef`，缺省是容器第一个子元素，window 时是 `document.body`），在草稿逐字长高、贡献卡出现/消失这类「deps 不变但内容变高」的场景里静默跟随。只靠 deps 会等下一个 chunk 才滚，最新一行先掉出视口再被猛拽回来；`ResizeObserver` 用 `behavior: 'auto'`，每帧 smooth 会互相打断成抖动。纯函数 `resolveObserveTarget` 固定「显式观察目标 → 首子元素 → 容器」的优先级，node 单测无需 DOM。
 
 **反例**：不要在页面里裸写 `scrollIntoView`：两页各写一种，于是「到底了吗」没有统一答案，也各自漏掉「用户正在读历史」这个边界。
 
@@ -2024,7 +2034,7 @@ export function createMessageSessionStore<M extends ChatMessageLike>(init?: {
 **定位**：两条对话链路真正共用的不是「消息字段」，而是**写入协议**。字段形状（`content` / `text`、`tone`、`streaming`）各有各的事，用泛型 `M` 表达；消息序列、轮次、原子截断只有一份实现。
 
 - **`conversation-store.ts` 是它的 content 模型特化**：方法签名与行为与改造前一致（错误文案前缀随内核，为 `MessageSessionStore.appendUser`），内部委托给内核；改行为只改内核一处。
-- **AI 对话页直接以 `UiMessage` 为 M**：`useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)`，写入走 `appendUser / appendAssistant / patch`，撤销走 `reset({ messages: remaining })`。页面不再持有 `messagesRef`——store 同步提交，读侧永远是最新快照。
+- **AI 对话页以 `UiMessage` 为 M，但不再直接持 store**（v1.71）：`dialogue-flow` 内核复用这里的纯写入原语（`createChatMessage` / `patchMessageList` / 轮次切分），把消息、轮次与插件切片收进同一个 `commitTurn` / `undoFromTurn` 事务；页面经 `useDialogueFlow` 读快照，不再 `reset({ messages: remaining })` 或持有 `messagesRef`。
 
 **不变量（写在内核里，所有链路共享）**：
 - **round ≡ 用户发言条数**，由 `appendUser` 内部计数，调用方无法漏记或改写（`patch({ role })` 被忽略）。
@@ -2041,7 +2051,7 @@ export function createMessageSessionStore<M extends ChatMessageLike>(init?: {
 
 ```ts
 export interface MessageListProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 消息动作控制器（翻译 / 💡 / 分析 / 录音），两页同一份接口 */
   actions: MessageActionsApi
   isStreaming?: boolean
@@ -2062,6 +2072,9 @@ export interface MessageListProps {
   isCapturing?: boolean
   emptyHint?: string
   footerSlot?: ReactNode
+  /** 透传给 ChatSurface 的对话流快照与尾部贡献；MessageList 不派生、不缓存 */
+  flowSnapshot?: unknown
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 ```
@@ -2074,13 +2087,135 @@ export interface MessageListProps {
 - **动作属性包只展开一次**：气泡的翻译 / 💡 / 分析 / 录音由 `useMessageActions` 算好，页面不再逐项接线。
 - **流式光标只属于正在上屏的那一条**：`streamingId` + `streaming` 两个输入共同决定，历史消息不会挂光标。
 
-**页面差异全部经 props 表达**：撤销入口走 `userActions(message)`；AI 页的 `isProcessing` 早于流开始，用 `streaming={streamTurn.isStreaming}` 单独收窄光标条件（表面状态仍用 `isStreaming` 驱动打字指示）。
+**页面差异全部经 props 表达**：撤销入口走 `userActions(message)`；AI 页的 `isProcessing` 早于流开始，v1.71 起用 `streaming={snapshot.activeTurn !== null}` + `streamingId={activeTurn?.assistantMessageId}` 收窄光标条件（表面状态仍用 `isStreaming` 驱动打字指示）。
 
 **反例**：
 - 不要在页面里再写一遍 `message.role === 'assistant' ? <AiMessage …/> : <UserMessage …/>`——那就是第三份渲染映射。
 - 不要把「撤销要不要给」做成 `MessageList` 的布尔开关：它属于页面编排，用 `userActions` 返回 `undefined` 表达。
 - 不要给 AI 气泡挂 `userActions`：AiMessage 没有 actions 插槽，传了也会被丢弃（类型注释已写明）。
 - 不要让 `MessageList` 发请求或持播放实现：它只装配 L2 组件与 L1 状态。
+
+---
+
+### 37.5 对话流内核、插件与引导卡贡献（v1.71 新增，已接入）
+
+> 这一节记录 Slice 0/1 的真实落地：消息 + 轮次 + 业务切片只有一份真源；引导卡是快照的派生贡献，不是消息。完整设计与迁移切片见 [`arch-dialogue-flow-plugin-design-v1.0.md`](../01-architecture/arch-dialogue-flow-plugin-design-v1.0.md)。
+
+**分层与文件（全部「已接入」）**
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| L0 | `src/lib/chat/flow/types.ts` | `DialogueFlowSnapshot<TSlices>`、`ActiveTurnHandle`、`CommittedTurn`、`DialogueFlowEvent<TData>`、`DialogueFlowPlugin<TSlice,TData>`、`PluginHealth`、`UndoFlowResult` 等纯类型 |
+| L0 | `src/lib/chat/flow/registry.ts` | 校验非空唯一 id、有限 `order`；按 `order` 升序、同序按注册顺序稳定冻结；创建时逐个 `createInitialState()`，抛错即组合失败 |
+| L0 | `src/lib/chat/flow/runtime.ts` | 回合状态机、单次发布提交、原子撤销、插件归并/隔离、`diagnoseFlowAlignment` |
+| L0 | `src/lib/chat/flow/goal-turn-data.ts` | `GoalTurnData`、`GoalFlowSlices`、`normalizeGoalDone`、`normalizeNextFocus` |
+| L0 | `src/lib/chat/flow/plugins/coverage.ts` | 覆盖插件（order 10），复用 `coverage-ledger` 的纯重建/截断 |
+| L0 | `src/lib/chat/flow/plugins/goal-guidance.ts` | 引导插件（order 20）与纯派生 `deriveGoalGuidance` |
+| L1 | `src/lib/chat/useDialogueFlow.ts` | `useSyncExternalStore` 绑定 + 稳定命令；卸载只释放订阅（StrictMode 安全）；插件数组需 memo，身份变化时重建 runtime |
+| L1 | `src/lib/chat/useGoalDialogueTurn.ts` | 一轮异步驱动：组请求 → `beginTurn` → 流式草稿 → `commitTurn`；失败/中止同一收口 |
+| L3 | `src/components/chat/stage/flow-contributions.ts` | 贡献类型、`resolveFlowContributions`、冻结空数组 |
+| L3 | `src/components/chat/stage/ChatSurface.tsx` / `MessageList.tsx` | 稳定内容包装 + 贡献渲染 + `observeRef`；只透传快照，不解释业务 |
+| L2/L4 | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/GoalGuidanceCard.tsx` / `GoalGuidanceLiveRegion.tsx` / `GoalGuidanceContribution.tsx` | 纯卡片、常驻 live region、页面贡献常量 |
+
+**内核契约（L0）**
+
+```ts
+createDialogueFlow<TSlices, TData>(plugins): {
+  getSnapshot(): DialogueFlowSnapshot<TSlices>
+  subscribe(listener: () => void): () => void
+  appendAssistantMessage(input: { text: string; tone?: UiMessage['tone']; timestamp?: number }): UiMessage
+  beginTurn(input: { userText: string }): (ActiveTurnHandle & {
+    userMessageId: string
+    assistantMessageId: string
+  }) | null
+  patchAssistantDraft(handle: ActiveTurnHandle, patch: AssistantDraftPatch): boolean
+  patchMessage(id: string, patch: MessageAnnotationPatch): boolean
+  abortTurn(handle?: ActiveTurnHandle): boolean
+  commitTurn(input: CommitTurnInput<TData>): CommittedTurn | null
+  undoFromTurn(turnIndex: number): UndoFlowResult | null
+  dispose(): void
+}
+```
+
+不变量：
+
+- **同一时刻最多一个活跃回合**；`beginTurn` 在非 `idle` 或已有活跃回合时返回 `null`，不写消息、不发布。返回的 handle 带 `turnId + epoch`，旧 handle 的 delta/abort/commit 一律拒绝。
+- **delta 不通知插件**：`patchAssistantDraft` 只改草稿；首次真实变化把 `requesting` 切到 `streaming`。`patchMessage` 只写 `MessageAnnotationPatch` 白名单注解（`utteranceAnalysis` / `isAnalyzing` / `recordingUrl` / `pronunciationAssessment`），不改 `id/role`、不触发插件；正文、`tone`、`audioUrls`、`streaming` 等事务字段在类型与运行时均被拒绝（混入越界键整包拒绝、不发布）。
+- **`commitTurn` 一次发布**：成功必须带非空 `data`；失败/中止带 `data: null`。消息定稿、`turns +1`、全部插件 reduce、快照替换、订阅通知在同一个同步事务里完成。单插件抛错只隔离该插件（保留旧切片、`health.failed`），其他插件与核心提交继续。
+- **撤销原子截断**：仅 `idle` 且 `turnIndex` 为 `1..turns.length` 的整数；一次 `turns/truncated`、一次发布、`epoch +1`。插件抛错时该插件重置为 `createInitialState()` 并标记失败，核心截断不回滚。
+- **`dispose` 只清订阅**，不把内核标记为永久销毁；React StrictMode 的 effect cleanup → setup 不会让热更新后的页面失去响应。
+
+**插件协议**
+
+```ts
+type DialogueFlowEvent<TData> =
+  | { type: 'turn/committed'; turn: CommittedTurn; userMessageText: string; data: TData | null }
+  | { type: 'turns/truncated'; keepThroughSeq: number; removedTurnIds: readonly string[] }
+
+interface DialogueFlowPlugin<TSlice, TData> {
+  readonly id: string
+  readonly order: number
+  readonly createInitialState: () => TSlice
+  readonly reduce: (state: TSlice, event: DialogueFlowEvent<TData>, context: {
+    turnId: string | null
+    turnSeq: number | null
+    flowEpoch: number
+  }) => TSlice
+}
+```
+
+- 只允许同步纯 reducer，只有 `turn/committed` 与 `turns/truncated` 两个事件；v1 不做异步 effect、middleware、动态注册。
+- 插件拿不到完整快照，不能读其他插件切片；需要事实时由事件携带或页面在装配层显式传只读投影。
+- `health[id].status === 'failed'` 的插件在后续事件中被跳过；错误日志只含 `pluginId/eventType/turnId/turnSeq/flowEpoch/error`，不含用户文本。
+
+**两个插件**
+
+| 插件 | 输出 | 关键规则 |
+|---|---|---|
+| `coverage`（order 10） | `CoverageLedger` | success 才计入 `turnCount`；按上一轮 `wasHinted` 标 `fluent/prompted`；证据只取本轮新增；记录可选 `nextFocus/terminal`；撤销按 seq 截断并整体重放 |
+| `goal-guidance`（order 20） | `GoalGuidanceState` | 只认最新 success；覆盖数为所有保留 success 的并集；失败/中止不清掉上一张卡；最新 success 无合法 `nextFocus`（null/缺失/畸形）→ `unavailable`，不回退旧目标；完成 → `complete`，不出卡 |
+
+**L1 `useGoalDialogueTurn`**
+
+```ts
+useGoalDialogueTurn({
+  flow, subSceneId, sceneGoal, rubric, maxTurns,
+  createNarration(onText, onSegments, ownerId?),
+  onBegin?({ turnId, epoch, userMessageId, assistantMessageId }),
+}): {
+  submit(text: string): Promise<GoalTurnSubmitOutcome | null>
+  abort(): void
+  isStreaming: boolean
+}
+```
+
+- `submit` 在 `beginTurn` 前读取最新快照的覆盖投影与历史；`onBegin` 让页面把已采集音频绑定到用户消息 id（语音 I/O 仍留在宿主）。
+- 成功：重新 `normalizeGoalDone` 后提交 `data`（去掉展示文本）；服务端/解析失败：`failure: 'no_result'`；网络/流失败：`failure: 'transport'`；两者都用兜底文案提交 `failed`，不丢轮次。中止：先 `abortTurn` 再提交 `aborted`，页面不再对中止轮做单句分析。
+- 只有 `commitTurn` 成功后才算这一轮落地；晚到 done/回调由 `turnId + epoch` 拒绝。`beginTurn` 成功后才写本轮 transport / 原始 done / handle refs；`onBegin` 在 `try` 内调用，抛错按 `failed` 提交收尾。
+- `useDialogueFlow(plugins)` 要求调用方 memo 插件数组；同一实例重渲染复用 runtime，插件身份变化则重建并释放旧 runtime。`createGoalGuidancePlugin({ total })` 的 `total` 可为 getter，AI 页以稳定插件 + `() => rubricLengthRef.current` 读取最新目标数。
+
+**L3 贡献与引导卡**
+
+```ts
+interface DialogueFlowContribution<TSnapshot> {
+  id: string
+  order: number
+  when?: (snapshot: TSnapshot) => boolean
+  contentKey?: (snapshot: TSnapshot) => string
+  render: (snapshot: TSnapshot) => ReactNode
+}
+
+resolveFlowContributions(contributions, snapshot): readonly ResolvedFlowContribution[]
+```
+
+- 贡献按 `order` 升序、同序按声明顺序；`when` 为 false 时不调用 `contentKey/render`；无可见贡献时返回共享冻结空数组，避免滚动依赖抖动。
+- `ChatSurface` 的 React key 固定用贡献 `id`，内容变化只更新 props；卡片内部动画 key 用 `nextFocus.id`，覆盖数变化不重播入场。
+- 引导卡只在 `guidance.kind === 'next'` 且 `health['goal-guidance']` 正常时出现；位于流尾、仅最新一张；生成中保留上一张已提交卡，done 后原位更新；完成/轮次用尽不出卡只出总结；撤销后回到上一张或消失。
+- 卡片**不进入** `UiMessage`、历史、朗读、单句分析或动作条；它没有 `role=status`。常驻 `GoalGuidanceLiveRegion` 只在 `next` 时播报「下一个目标：…；已完成 x / y」，避免卡片出现才挂载导致读屏漏播。
+- 视觉原型：白底、`rounded-[16px]`、`#DDE7FB` 描边、中性阴影、`#3563E9` 12px 小字「下一个目标」、右侧 `已完成 n / total`、16px `#16233A` 目标文案、辅助文案「下一句试着用英语说出来，说法和顺序都不限」；无 chip、无进度点。
+- `DialogueSummary` 本期仍是 `footerSlot`，不改成贡献；`open-practice` 链路零改动。
+
+**降级与测试**：`coverage` 插件 `health.failed` 时页面 fail-closed——禁用输入并显示「覆盖进度暂不可用，请刷新页面后重试。」，不继续在坏账本上提交。单测见 `tests/unit/chat/dialogue-flow-runtime.test.ts`、`goal-guidance.test.ts`、`flow-contributions.test.ts`，并补充 `transports.test.ts` / `auto-scroll.test.ts`；E2E 用例尚未在本环境执行。
 
 ---
 
@@ -2602,7 +2737,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 > **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
 >
-> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`MessagePanels`（v1.38，app 层装配件，两页面板挂载统一，见下）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
+> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `undo-turn`（v1.19 两页均接入）；`useCoverageLedger` / `coverage-ledger`（v1.71 起 AI 页改由 `coverage` flow 插件持有账本，Hook 暂留供其他消费者/回退，不再由 AI 页引用）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`MessagePanels`（v1.38，app 层装配件，两页面板挂载统一，见下）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`；`dialogue-flow` 内核、`coverage` / `goal-guidance` 插件、`useDialogueFlow` / `useGoalDialogueTurn`、`flow-contributions`、`GoalGuidanceCard` / `GoalGuidanceLiveRegion` / `GoalGuidanceContribution`（v1.71，仅 AI 对话页接入）。
 > - **意图面板（v1.39 合并 v3 线）**：`ReplyIntentSheet` 已带拖拽关闭 / 角度手风琴 / 朗读 / 快速发送 / 双语化；两页不再各自直连，统一经 `MessagePanels` 的 `intentVoice` / `intentSend` 两个对象透传（朗读、停止、发送闸门仍在页面域）。
 > - **待落地**：无。`components/ui/BackButton` 已于 v1.6 落地（4 个页面均改为 import 共享件，页面内局部函数已删）。
 >
@@ -2613,7 +2748,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
 | 自主练习 `src/app/scene/[sceneId]/open-practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
-| AI 对话 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
+| AI 对话 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx` | `ConversationStage` → `MessageList` + `InputDock` + 面板走 `overlaySlot` → `MessagePanels`；消息流尾贡献走 `flowContributions`，常驻 `GoalGuidanceLiveRegion` | `useDialogueFlow` + `coverage` / `goal-guidance` 插件（唯一会话真源）、`useGoalDialogueTurn`（替代页面直接组 transport/写消息/提交账本）、`useTurnAnalysis`、`useVoiceTurn`（`captureKey: 'pending'`）、`useMessageReplay`、`useMessageActions`（统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl` |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
 
@@ -2631,7 +2766,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 `buildReplyIntentRequest` 的 `UiMessage → content` 映射现在只在 `useMessageActions.ts` 内部发生一次（`{ id, role, content: m.text }`）；页面不再自己拼请求，也就不存在两页各写一份映射的漂移。`content` 是协议字段、`text` 是界面字段，这个不一致是刻意的。
 
-**撤销接入事实（v1.19）**：AI 对话用 `useCoverageLedger` 替代六个覆盖真源，runTurn 返回 `TurnRunOutcome`，成功/failed+normal/aborted 由调用方 `commitTurn`，regenerate 失败回滚新轮次；入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与 `DialogueSummary`（summary）。自主练习用 `ConversationStore.peekLastTurn/removeLastTurn` 原子删除，入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与轮次上限 notice（variant=notice，到上限时动作行让位）；延迟播放统一收口到 `schedulePlayback`，撤销先清定时器并提升 `playbackEpoch`；`isSubmittingRef` 同时守 normal 与 regenerate，regenerate 失败不写错误气泡。两页 Toast 都提供「直接重新生成」。
+**撤销接入事实（v1.19，AI 页 v1.71 内核化）**：AI 对话改为调用 `flow.undoFromTurn(turnIndex)` 一次原子截断消息/轮次/插件切片（覆盖与引导一起回退），页面只负责清理消息级缓存、播放态与 pending 音频；不再有 `swapMessagesWithRollback`、账本 `truncateTo` 与消息 `reset` 的两次提交。入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与 `DialogueSummary`（summary）。自主练习仍用 `ConversationStore.peekLastTurn/removeLastTurn` 原子删除，入口同上；延迟播放统一收口到 `schedulePlayback`，撤销先清定时器并提升 `playbackEpoch`；`isSubmittingRef` 同时守 normal 与 regenerate，regenerate 失败不写错误气泡。两页 Toast 都提供「直接重新生成」。
 
 ### 取代关系（按层）
 
@@ -2718,6 +2853,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.72 | 2026-12-20 | 对话流 Slice 0/1 评审加固：`patchMessage` 收窄为 `MessageAnnotationPatch` 白名单且运行时整包拒绝越界键；订阅通知逐 listener 隔离；`useGoalDialogueTurn` 先 `beginTurn` 再写 refs、`onBegin` 纳入 `try` 收尾；`goal-guidance` 的 `total` 支持 getter、`useDialogueFlow` 在插件身份变化时重建 runtime、AI 页插件数组改稳定引用；页面同时校验 flow 对齐与 coverage 账本对齐；同步对应设计文档 v1.2 | AI |
+| v1.71 | 2026-12-20 | 落地对话流内核与引导卡贡献（Slice 0/1，AI 对话页已接入）：① 新增 L0 `chat/flow/`（类型、注册表、状态机运行时、`goal-turn-data`）与 `coverage` / `goal-guidance` 插件，消息+轮次+业务切片单次 `commitTurn` 发布、`undoFromTurn` 原子截断、单插件错误隔离与晚到 `turnId+epoch` 拒绝；② 新增 L1 `useDialogueFlow` / `useGoalDialogueTurn`，AI 页不再直接用 `createMessageSessionStore` 或 `useCoverageLedger` 作为真源；③ 新增 L3 `flow-contributions` 与 `ChatSurface` 稳定内容包装/`observeRef`、`MessageList` 透传；④ 新增 L2 引导卡、常驻 live region 与页面贡献常量，卡片只在流尾、生成中保留上一张、完成不出卡；⑤ 补内核/派生/贡献/transport/auto-scroll 单测，`DialogueSummary` 继续走 `footerSlot`、`open-practice` 零改动；⑥ 更新 `ChatSurface` / `MessageList` / `useAutoScroll` 签名与接入事实 | AI |
 | v1.70 | 2026-12-20 | 逐句精学页按用户选定的 B 方向落地每句听读工具条与单主按钮底栏：① 新增 `PracticeControls`（无底色喇叭 icon 40×40 + 「麦克风 icon + 跟读」文字按钮，`data-practice-trigger`），主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全部接入；② 撤掉句尾 44px 圆喇叭、v1.68 的 `SpeakingPracticeTrigger` 胶囊、`PassedBanner` 与页面 `passedResults`，跟读结果不保存、不落库，每次点都重挂面板从零开录评分；③ 底栏固定「48px 圆形返回 + 蓝色主按钮（下一句 / 完成本节）」，不再按通过态分叉；④ 进度条改按游标计；⑤ 新增 `learning-stage-render.test.ts` 钉住逐句入口数量、无通过态回显、固定底栏与初始不预挂面板；与全局 80px `BottomNav` 分层共存；同步本节契约表、反例与变更日志 | AI |
 | v1.69 | 2026-12-20 | 逐句精学页落句级跟读数据层（三方向共用前置，界面暂未改）：① `learning-stage-model.ts` 新增 `StudySentence` / `StudySentenceRole` / `studySentenceKey(cardId, role, index?)`，`LearningCard` 新增 `sentences`（主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说各一条，只带自己的示范音与中文）与 `practiceKey`（主目标句 key，空则空串），保留 `practice` 兼容现有入口；② `LearningStage` 的 `passedResults` 从 `Record<qaId, result>` 改为 `Record<sentenceKey, result>`，`markPassed` 忽略空 key，卡片完成态与 `PassedBanner` 分数取 `passedResults[currentCard.practiceKey]`，主句跟读入口行为不变；③ `learning-stage-model.test.ts` 追加 5 条句级用例；同步「逐句精学页」契约表、逻辑层导出与反例 | AI |
 | v1.68 | 2026-12-20 | 逐句精学页按反馈调整跟读入口与卡片圆角：① 取消吸底跟读大按钮，`SpeakingPracticeTrigger` 改为句内轻量描边胶囊（`h-9 rounded-full`），`user_asks` 贴在「我该怎么说」标题行右端、`user_responds` 贴在首选回应 `PrimaryReply` 浅蓝卡顶部左端，文案统一「跟读这句」，不再渲染在底部；② 吸底栏只做翻句导航：未通过时可跟读时右侧为轻量文字「下一句」/「跳过」，通过或无跟读内容时才出现蓝色主按钮「下一句」；③ 卡片 `section` 加 `scrollbar-hide` 与 `overflow-x-hidden`，修复右侧上下圆角被滚动条占位/横向溢出裁掉的问题；④ 通过态 `PassedBanner` 位于卡片顶部（`StudyHead` 之下），文案「跟读通过 · N 分 / 再练一次」；同步「逐句精学页」「公共跟读面板」「`LearningStage` 的 v10 排版」各节与反例 | AI |

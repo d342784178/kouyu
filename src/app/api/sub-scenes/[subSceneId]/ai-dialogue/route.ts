@@ -195,6 +195,8 @@ export async function POST(
     const goalAchieved = isGoalAchieved(allCovered, serverRubric)
     const exhausted = isTurnsExhausted(turnCount + 1, effectiveMaxTurns)
     const isComplete = goalAchieved || exhausted
+    // achieved 优先于 exhausted；只有真的完成才给终结原因。
+    const finishReason = goalAchieved ? 'achieved' as const : exhausted ? 'exhausted' as const : undefined
 
     const next = nextUncovered(allCovered, serverRubric)
     const cleanedGenerated = generatedText.trim().replace(/^["']|["']$/g, '')
@@ -209,7 +211,10 @@ export async function POST(
     const response: AIDialogueResponse = {
       coveredQaIds: allCovered,
       newCoverage: coverageResult.added,
-      nextFocus: next ? { id: next.id, hint: next.goal } : undefined,
+      goalAchieved,
+      exhausted,
+      ...(isComplete ? { finishReason } : {}),
+      nextFocus: next ? { id: next.id, hint: next.goal } : null,
       aiMessage,
       isComplete,
       evaluation,
