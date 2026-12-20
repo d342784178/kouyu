@@ -1060,8 +1060,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     <div className="flex flex-col h-full min-h-0">
       {/* 顶部进度。完成态换成结果页自己的标题栏：题号、进度条、「跳过练习」
           都是答题过程中的控件，摆在结果页上既没用又抢注意力。 */}
-      {/* 完成态不画页头：外层 HeaderBar 已经写着「场景 1/5 · 入座问候」，
-          再叠一行同样的字只是重复。结果卡自己带结论。 */}
+      {/* 完成态不画答题进度头：顶部步骤条仍保留，结果卡自己带结论与分数。 */}
       {finished ? null : (
       <div className="px-4 pb-1 pt-0.5">
         <div className="mb-2 flex items-center justify-between">

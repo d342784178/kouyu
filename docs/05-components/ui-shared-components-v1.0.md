@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.73
+> 版本: v1.74
 > 最后更新: 2026-12-20
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2586,6 +2586,8 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 `variant?: 'classic' | 'v10'`（默认 `classic`）。`classic` 保留旧三段外壳（`StageProgressBar` + `SubSceneHeader` + 渐变画布）供练习 / AI 对话页；`v10` 只给纯色画布（`bg-[#F2F4F8]`）与视口高度约束（`h-[calc(100dvh-var(--bottom-reserve))]`），顶部流程条 / 句进度由页面自己画。`/learn` 页传 `variant="v10"`，`/train` 不传（走 `classic`），因此练习页不受影响。
 
+`showHeader?: boolean`（默认 `true`）控制 `classic` 外壳是否渲染子场景页头（场景序号 + 中英文标题 + 右侧 `#sub-scene-header-slot`）。`/train` 传 `showHeader={stage !== 2}`：练习答题阶段顶部步骤条已说明当前在「练习」，题卡自带题号与题型，再叠一遍场景标题只会挤占答题区；AI 对话阶段恢复页头，因为「本次目标」触发器 portal 到右侧槽位。结果页同属练习阶段，也不再重复场景标题。
+
 ### `LearningStage` 的 v10 排版
 
 - 卡内顶部只留角色 pill + 「第 x / N 句」，进度不重复；顶部由 `FlowSteps current="learn"` + `SegmentProgress` 承担。
@@ -2853,6 +2855,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.74 | 2026-12-20 | 练习答题阶段去掉重复的场景标题页头（用户反馈）：`SubSceneLearnShell` 新增 `showHeader?: boolean`（默认 true），`/train` 传 `showHeader={stage !== 2}`——练习阶段顶部三段步骤条已说明位置、题卡自带题号与题型，不再重复「场景 1/6 + 中英文标题」；AI 对话阶段恢复页头以保留 `#sub-scene-header-slot` 的目标触发器；结果页同属练习阶段也不再重复标题；新增 `sub-scene-learn-shell.test.ts` 钉住默认显示 / 关闭时不含标题和槽位 / 仅练习阶段关闭 | AI |
 | v1.73 | 2026-12-20 | 示范对话气泡样式与 AI 对话页完全对齐（用户反馈）：`DialogueClient` 删除自写气泡/头像「对」/「你」/非对称圆角/自定义渐变与发光，改用公共 `BubbleShell`（与 `ChatBubble` 同一实现）渲染每一句——左白底细边 + 标签「对方」、右 `surface="user"` 蓝紫渐变 + 标签「我」、16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文、20px 气泡间距；译文改走与 AI 页译文相同的上边框区块；整段可见但不再按已播/未播淡化或发光，只在当前句气泡内显示「播放中」；打字指示复用同一外壳；新增 `demo-dialogue-render.test.ts` 源码守卫禁止退回自写样式/头像；390×844 浏览器实测无溢出、0 page error | AI |
 | v1.72 | 2026-12-20 | 对话流 Slice 0/1 评审加固：`patchMessage` 收窄为 `MessageAnnotationPatch` 白名单且运行时整包拒绝越界键；订阅通知逐 listener 隔离；`useGoalDialogueTurn` 先 `beginTurn` 再写 refs、`onBegin` 纳入 `try` 收尾；`goal-guidance` 的 `total` 支持 getter、`useDialogueFlow` 在插件身份变化时重建 runtime、AI 页插件数组改稳定引用；页面同时校验 flow 对齐与 coverage 账本对齐；同步对应设计文档 v1.2 | AI |
 | v1.71 | 2026-12-20 | 落地对话流内核与引导卡贡献（Slice 0/1，AI 对话页已接入）：① 新增 L0 `chat/flow/`（类型、注册表、状态机运行时、`goal-turn-data`）与 `coverage` / `goal-guidance` 插件，消息+轮次+业务切片单次 `commitTurn` 发布、`undoFromTurn` 原子截断、单插件错误隔离与晚到 `turnId+epoch` 拒绝；② 新增 L1 `useDialogueFlow` / `useGoalDialogueTurn`，AI 页不再直接用 `createMessageSessionStore` 或 `useCoverageLedger` 作为真源；③ 新增 L3 `flow-contributions` 与 `ChatSurface` 稳定内容包装/`observeRef`、`MessageList` 透传；④ 新增 L2 引导卡、常驻 live region 与页面贡献常量，卡片只在流尾、生成中保留上一张、完成不出卡；⑤ 补内核/派生/贡献/transport/auto-scroll 单测，`DialogueSummary` 继续走 `footerSlot`、`open-practice` 零改动；⑥ 更新 `ChatSurface` / `MessageList` / `useAutoScroll` 签名与接入事实 | AI |

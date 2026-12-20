@@ -46,6 +46,7 @@ export default function PracticeChatPage({ params }: PracticeChatPageProps) {
       error={error}
       onRetry={retry}
       currentStage={stage}
+      showHeader={stage !== 2}
     >
       {data && (
         <AnimatePresence mode="wait">

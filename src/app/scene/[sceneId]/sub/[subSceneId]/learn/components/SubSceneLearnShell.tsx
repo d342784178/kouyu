@@ -100,7 +100,7 @@ export function useSubSceneDetail(subSceneId: string) {
 }
 
 export default function SubSceneLearnShell({
-  data, isLoading, error, onRetry, currentStage, children, variant = 'classic',
+  data, isLoading, error, onRetry, currentStage, children, variant = 'classic', showHeader = true,
 }: {
   data: SubSceneDetailResponse | null
   isLoading: boolean
@@ -113,6 +113,12 @@ export default function SubSceneLearnShell({
    * v10：逐句精学页面自己画顶部流程条与句进度，外壳只提供纯色画布与高度约束。
    */
   variant?: 'classic' | 'v10'
+  /**
+   * 是否渲染子场景页头（场景序号 + 中英文标题 + 右侧目标槽位）。
+   * 练习答题阶段不展示：顶部步骤条已说明当前在「练习」，题卡自带题号与题型，
+   * 再叠一遍场景标题只会挤占答题区。AI 对话阶段仍需页头承载「本次目标」触发器。
+   */
+  showHeader?: boolean
 }) {
   const v10 = variant === 'v10'
   return (
@@ -125,7 +131,7 @@ export default function SubSceneLearnShell({
         {!isLoading && error && <ErrorView message={error} onRetry={onRetry} />}
         {!isLoading && !error && data && (
           <>
-            {!v10 && (
+            {!v10 && showHeader && (
               <SubSceneHeader
                 name={data.subScene.name}
                 currentIndex={data.currentIndex}
