@@ -2,7 +2,7 @@
  * 学习流程统一页头的呈现契约（方向 D3）。
  *
  * 面包屑只展示两级中文；四阶段轨用真实 current 决定完成/当前/未来；
- * 二级点阵只读、不铺满、不出 button；AI 对话 / 复盘不画点阵，但目标槽位始终保留。
+ * 二级点阵只读、不铺满、不出 button；只用于精学/练习；示范、AI 对话与复盘不画点阵，但目标槽位始终保留。
  */
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

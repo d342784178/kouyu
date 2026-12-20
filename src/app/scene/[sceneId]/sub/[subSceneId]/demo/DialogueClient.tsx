@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { BubbleShell } from '@/components/chat/ChatBubble'
 import { getAudioUrl } from '@/lib/audioUrl'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
-import { StudyFlowHeader, type StudySegmentState } from '../learn/components/StudyFlowBar'
+import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
 /** 逐句展开节奏：打字指示 → 气泡出现并播音频 → 音频结束 → 下一句 */
@@ -342,21 +342,6 @@ export default function DialogueClient({
     return 'upcoming'
   }
 
-  const focusLine = phase === 'done' || lines.length === 0 ? -1 : Math.min(Math.max(cursorRef.current, 0), lines.length - 1)
-  const activeRound = focusLine >= 0 ? rounds.findIndex((round) => round.includes(focusLine)) : -1
-  // 二级点阵展示「第几轮」：空态先把第一轮标为当前，播完时全部落成已完成。
-  const dotCurrent = phase === 'done' ? -1 : Math.max(0, activeRound)
-  const dotStates: StudySegmentState[] = rounds.map((_, index) =>
-    phase === 'done' || index < dotCurrent ? 'done' : index === dotCurrent ? 'current' : 'upcoming'
-  )
-  const dotValueNow = phase === 'done' ? rounds.length : dotCurrent + 1
-  const dotsLabel =
-    rounds.length === 0
-      ? ''
-      : phase === 'done'
-        ? `第 ${rounds.length} / ${rounds.length} 轮`
-        : `第 ${dotValueNow} / ${rounds.length} 轮`
-
   const primaryBtn =
     'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
   const secondaryBtn =
@@ -371,7 +356,6 @@ export default function DialogueClient({
           currentIndex={currentIndex}
           totalSubScenes={totalSubScenes}
           onBack={requestExit}
-          dots={{ states: dotStates, label: dotsLabel }}
         />
 
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
