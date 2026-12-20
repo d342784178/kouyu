@@ -1,0 +1,676 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { motion } from 'framer-motion'
+import { sceneAudioSource, useAudioPlayback, type AudioButtonState } from '@/hooks/useAudioPlayback'
+import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
+import {
+  PRACTICE_PASS_THRESHOLD,
+  buildPracticeVerdict,
+  type PracticeVerdict,
+} from '@/lib/scene-learning/practice-result'
+import type { PronunciationAssessmentResult } from '@/types'
+
+export interface SpeakingPracticeSheetProps {
+  subSceneId: string
+  qaId: string
+  answerIndex: number
+  /** 跟读目标句 */
+  sentence: string
+  sentenceCn?: string
+  /** 示范音；为空时由服务器 TTS 合成 */
+  demoAudioUrl?: string | null
+  /** 标题下的位置信息，例如「第 2 / 4 句」 */
+  stepLabel?: string
+  passThreshold?: number
+  /** 某一轮达到通过线时立即回调，用于卡片上的「已通过」状态。 */
+  onPassed?: (result: PronunciationAssessmentResult) => void
+  /** 结果页主按钮：带着本次结果进入下一句。 */
+  onNext?: (result: PronunciationAssessmentResult) => void
+  /** 结果页的「先跳过」；不传则不显示。 */
+  onSkip?: () => void
+  onClose: () => void
+  nextLabel?: string
+  skipLabel?: string
+}
+
+export interface SpeakingPracticeTriggerProps {
+  onClick: () => void
+  label?: string
+  className?: string
+  disabled?: boolean
+}
+
+const PANEL_SHADOW = '0 -18px 60px rgba(16,24,40,.18)'
+const PRIMARY_SHADOW = '0 8px 18px rgba(79,124,240,.24)'
+const PASS_COLOR = '#2E9E6B'
+const FAIL_COLOR = '#D9662E'
+
+function MicIcon({ size = 19 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v3" />
+      <path d="M8.5 21h7" />
+    </svg>
+  )
+}
+
+function SpeakerIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" />
+      <path d="M15.2 8.7a4.7 4.7 0 0 1 0 6.6" />
+      <path d="M18.2 5.8a8.8 8.8 0 0 1 0 12.4" />
+    </svg>
+  )
+}
+
+function CheckIcon({ size = 18, strokeWidth = 2.7 }: { size?: number; strokeWidth?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12.5 4.3 4.3L19 7.7" />
+    </svg>
+  )
+}
+
+function ArrowRightIcon({ size = 19 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </svg>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  )
+}
+
+function StopIcon() {
+  return <span aria-hidden="true" className="block h-3 w-3 rounded-[3px] bg-white" />
+}
+
+function Spinner({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-[18px] w-[18px] animate-spin rounded-full border-2 border-current border-t-transparent ${className}`}
+    />
+  )
+}
+
+function DemoListenButton({
+  state,
+  onClick,
+}: {
+  state: AudioButtonState
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={state === 'playing' ? '停止播放示范' : '听示范发音'}
+      aria-busy={state === 'loading'}
+      data-audio-state={state}
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold leading-none text-[#3563E9] shadow-[0_1px_2px_rgba(22,35,58,.05)] transition-colors hover:bg-[#EEF2FF] active:scale-[.98]"
+    >
+      {state === 'loading' ? (
+        <Spinner />
+      ) : state === 'playing' ? (
+        <span aria-hidden="true" className="flex h-[16px] items-end gap-[2px]">
+          {[0, 1, 2, 3].map((i) => (
+            <span
+              key={i}
+              className="audio-eq-bar block h-full w-[2.5px] rounded-full bg-current"
+              style={{ animationDelay: `${-i * 140}ms` }}
+            />
+          ))}
+        </span>
+      ) : (
+        <SpeakerIcon size={17} />
+      )}
+      {state === 'playing' ? '停止' : '示范'}
+    </button>
+  )
+}
+
+function LiveWaveform({ level }: { level: number }) {
+  const threshold = 5
+  const normalized = level > threshold ? Math.min((level - threshold) / 45, 1) : 0
+  const pattern = [0.42, 0.66, 0.9, 1, 0.74, 0.96, 0.68, 0.88, 0.5]
+  return (
+    <span className="flex h-8 items-center gap-[4px]" aria-hidden="true">
+      {pattern.map((seed, i) => {
+        const height = 6 + 20 * Math.min(1, seed * (0.4 + normalized * 0.75))
+        return (
+          <span
+            key={i}
+            className="audio-eq-bar block w-[4px] rounded-full bg-[#4F7CF0]"
+            style={{
+              height: `${height.toFixed(1)}px`,
+              animationDelay: `${-i * 110}ms`,
+              animationDuration: `${760 + (i % 4) * 90}ms`,
+            }}
+          />
+        )
+      })}
+    </span>
+  )
+}
+
+function ScoreBar({ label, score, color }: { label: string; score: number; color: string }) {
+  const safe = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="w-12 shrink-0 text-[12px] font-medium text-[#7A8699]">{label}</span>
+      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#E4E9F2]">
+        <span className={`block h-full rounded-full ${color}`} style={{ width: `${safe}%` }} />
+      </span>
+      <span className="w-7 shrink-0 text-right text-[12px] font-semibold tabular-nums text-[#34425A]">{safe}</span>
+    </div>
+  )
+}
+
+function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
+  const color = verdict.passed ? PASS_COLOR : FAIL_COLOR
+  const circumference = 2 * Math.PI * 58
+  const offset = circumference * (1 - verdict.score / 100)
+  return (
+    <div className="relative isolate grid h-[148px] w-[148px] flex-none place-items-center" aria-hidden="true">
+      <span
+        className="absolute -inset-4 -z-10 rounded-full"
+        style={{
+          background: verdict.passed
+            ? 'radial-gradient(circle, rgba(46,158,107,.12) 0%, rgba(46,158,107,.04) 48%, rgba(46,158,107,0) 72%)'
+            : 'radial-gradient(circle, rgba(217,102,46,.12) 0%, rgba(217,102,46,.04) 48%, rgba(217,102,46,0) 72%)',
+        }}
+      />
+      <span className="absolute -inset-2 -z-10 rounded-full border border-[#E4E9F2]" />
+      <svg className="absolute inset-0 -rotate-90 overflow-visible" width="148" height="148" viewBox="0 0 148 148" fill="none">
+        <circle cx="74" cy="74" r="58" fill="none" stroke="#E4E9F2" strokeWidth="7" />
+        <circle
+          cx="74"
+          cy="74"
+          r="58"
+          fill="none"
+          stroke={color}
+          strokeWidth="7"
+          strokeLinecap="round"
+          strokeDasharray={circumference.toFixed(2)}
+          strokeDashoffset={offset.toFixed(2)}
+        />
+      </svg>
+      <div className="relative z-[1] flex items-baseline justify-center">
+        <span className="text-[44px] font-extrabold leading-none tracking-[-0.035em] tabular-nums" style={{ color }}>
+          {verdict.score}
+        </span>
+        <span className="ml-[3px] text-[15px] font-bold leading-none" style={{ color }}>
+          分
+        </span>
+      </div>
+      <span
+        className="absolute right-0 top-0 z-[2] grid h-8 w-8 place-items-center rounded-full text-white"
+        style={{ background: color, boxShadow: '0 0 0 4px #fff, 0 6px 14px rgba(22,35,58,.18)' }}
+      >
+        {verdict.passed ? <CheckIcon size={17} strokeWidth={2.8} /> : <span className="text-[17px] font-bold leading-none">!</span>}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * 公共跟读触发按钮（紧凑胶囊）。
+ *
+ * 只负责「把面板叫出来」这一件事；录音、评分、结果全部在 SpeakingPracticeSheet 内闭环。
+ * 页面把它直接贴在需要跟读的目标句后面，不再另占吸底大按钮，也不再自己画录音条。
+ */
+export function SpeakingPracticeTrigger({
+  onClick,
+  label = '跟读练习',
+  className = '',
+  disabled = false,
+}: SpeakingPracticeTriggerProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      data-practice-trigger
+      className={`inline-flex h-9 min-w-0 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#C9DAFF] bg-[#EEF4FF] px-3.5 text-[13px] font-semibold leading-none tracking-[0.005em] text-[#3563E9] transition-colors duration-200 hover:border-[#B5CCFF] hover:bg-[#E1EBFF] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+    >
+      <MicIcon size={14} />
+      {label}
+    </button>
+  )
+}
+
+/**
+ * 公共跟读面板（L2）。
+ *
+ * 闭环只有三步：页面点触发按钮 → 面板打开并自动开始录音 → 录音结束展示评估结果。
+ * 它不依赖任何页面路由，也不自己发请求：识别与评估走 useSpeechRecognition，
+ * 示范音走 useAudioPlayback，结果口径走 L0 buildPracticeVerdict。
+ *
+ * 组件按「打开即挂载」使用（父级用 open 条件渲染），卸载即结束这一轮：
+ * 麦克风与音频都在 hook 的清理里归还，不需要页面再调 stop。
+ */
+export function SpeakingPracticeSheet({
+  subSceneId,
+  qaId,
+  answerIndex,
+  sentence,
+  sentenceCn,
+  demoAudioUrl,
+  stepLabel,
+  passThreshold = PRACTICE_PASS_THRESHOLD,
+  onPassed,
+  onNext,
+  onSkip,
+  onClose,
+  nextLabel = '下一句',
+  skipLabel,
+}: SpeakingPracticeSheetProps) {
+  const [assessment, setAssessment] = useState<PronunciationAssessmentResult | null>(null)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [transcript, setTranscript] = useState('')
+  const aliveRef = useRef(true)
+  const startedRef = useRef(false)
+  const playback = useAudioPlayback()
+
+  const verdict = assessment ? buildPracticeVerdict(assessment, passThreshold) : null
+  const demoSource = sceneAudioSource(demoAudioUrl ?? null, sentence)
+  const demoState = playback.stateOf(demoSource)
+
+  const handleAssessment = useCallback(
+    (result: PronunciationAssessmentResult) => {
+      if (!aliveRef.current) return
+      setAssessment(result)
+      const passed = buildPracticeVerdict(result, passThreshold).passed
+      if (passed) onPassed?.(result)
+    },
+    [onPassed, passThreshold]
+  )
+
+  const handleVoiceInput = useCallback((text: string) => {
+    if (!aliveRef.current) return
+    setTranscript(text)
+  }, [])
+
+  const handleError = useCallback((message: string) => {
+    if (!aliveRef.current) return
+    setErrorMessage(message)
+  }, [])
+
+  const speech = useSpeechRecognition({
+    onResult: handleVoiceInput,
+    onError: handleError,
+    enablePronunciationAssessment: true,
+    referenceText: sentence,
+    onPronunciationResult: handleAssessment,
+  })
+
+  const { startRecording, stopRecording, isRecording, isRecognizing, isAssessing, isSupported, audioLevel, recordingUrl, isPlaying, playRecording, pauseRecording, browserCompatibility } = speech
+
+  const close = useCallback(() => {
+    playback.stop()
+    pauseRecording()
+    onClose()
+  }, [playback, pauseRecording, onClose])
+
+  const start = useCallback(async () => {
+    if (!aliveRef.current) return
+    setAssessment(null)
+    setErrorMessage('')
+    setTranscript('')
+    playback.stop()
+    pauseRecording()
+    await startRecording()
+  }, [pauseRecording, playback, startRecording])
+
+  /**
+   * 能力探测在 hook 的挂载 effect 里才落到 state，首帧的 isSupported 一定是 false。
+   * 自动开始若直接闭包首帧的 isSupported / startRecording，会把「还没探测完」误判成
+   * 「浏览器不支持」。这里用 ref 拿最新一版，等探测落定后再起录。
+   */
+  const supportedRef = useRef(isSupported)
+  const startRef = useRef(start)
+  useEffect(() => {
+    supportedRef.current = isSupported
+    startRef.current = start
+  }, [isSupported, start])
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  // 打开面板就进入录音：触发按钮本身是用户手势，晚一帧起录音既能先完成入场动画，
+  // 也不会被浏览器当成「没有用户手势的自动播放」。
+  useEffect(() => {
+    if (startedRef.current) return
+    const timer = setTimeout(() => {
+      if (!aliveRef.current) return
+      if (startedRef.current) return
+      if (!supportedRef.current) {
+        startedRef.current = true
+        setErrorMessage(browserCompatibility.unsupportedReason || '当前浏览器不支持语音识别，请换一个浏览器再试')
+        return
+      }
+      startedRef.current = true
+      void startRef.current()
+    }, 320)
+    return () => clearTimeout(timer)
+    // 只在挂载时执行一次：这是「打开即开始」的语义，不随后续状态重跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 面板关闭/切页时停止示范音；录音回放由 hook 自己释放。
+  useEffect(() => {
+    return () => {
+      playback.stop()
+      pauseRecording()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!speech.error) return
+    setErrorMessage(speech.error)
+  }, [speech.error])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [close])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [])
+
+  const toggleDemo = useCallback(() => {
+    if (isRecording) stopRecording()
+    pauseRecording()
+    playback.toggle(demoSource)
+  }, [demoSource, isRecording, pauseRecording, playback, stopRecording])
+
+  const retry = useCallback(() => {
+    playback.stop()
+    void start()
+  }, [playback, start])
+
+  const handleNext = useCallback(() => {
+    if (!assessment) return
+    onNext?.(assessment)
+  }, [assessment, onNext])
+
+  const handleSkip = useCallback(() => {
+    if (!onSkip) return
+    playback.stop()
+    pauseRecording()
+    onSkip()
+  }, [onSkip, pauseRecording, playback])
+
+  const busy = isRecognizing || isAssessing
+  const stage: 'starting' | 'recording' | 'processing' | 'result' | 'error' = verdict
+    ? 'result'
+    : errorMessage
+      ? 'error'
+      : isRecording
+        ? 'recording'
+        : busy
+          ? 'processing'
+          : 'starting'
+
+  if (typeof document === 'undefined') return null
+
+  const secondaryClass =
+    'inline-flex h-12 min-w-0 flex-[0_0_40%] items-center justify-center gap-1 whitespace-nowrap rounded-[15px] border border-[#D8DFEA] bg-white px-1 text-[15px] font-semibold leading-none text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,0.03)] transition-colors hover:bg-[#F8FAFD] active:translate-y-px'
+  const primaryClass =
+    'inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[15px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60]" data-practice-sheet>
+      <motion.div
+        aria-hidden="true"
+        className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[2px]"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18 }}
+      />
+      <motion.section
+        role="dialog"
+        aria-modal="true"
+        aria-label="跟读练习"
+        data-practice-stage={stage}
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[24px] bg-white"
+        style={{ boxShadow: PANEL_SHADOW, paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+      >
+        <div className="flex flex-none justify-center pt-2">
+          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[#D8DFEA]" />
+        </div>
+
+        <header className="flex flex-none items-start gap-3 px-5 pb-2 pt-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[#16233A]">跟读练习</h2>
+            <p className="mt-0.5 truncate text-[12px] font-medium leading-[1.4] text-[#7A8699]">
+              {stepLabel || '先听示范，再开口'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="关闭跟读练习"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#F5F7FB] text-[#667085] transition-colors hover:bg-[#EDF0F6] hover:text-[#16233A]"
+          >
+            <CloseIcon />
+          </button>
+        </header>
+
+        <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-5 pb-2">
+          <div className="rounded-[18px] bg-[#F7F9FD] px-4 py-3.5">
+            <div className="flex items-start gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold leading-[1.4] tracking-[0.02em] text-[#7A8699]">跟读这句</p>
+                <p className="mt-1 break-words text-[19px] font-bold leading-[1.38] tracking-[-0.01em] text-[#16233A]" data-practice-target>
+                  {sentence}
+                </p>
+                {sentenceCn && <p className="mt-1 text-[13px] font-normal leading-[1.5] text-[#667085]">{sentenceCn}</p>}
+              </div>
+              <DemoListenButton state={demoState} onClick={toggleDemo} />
+            </div>
+          </div>
+
+          {stage === 'starting' && (
+            <div className="mt-6 flex flex-col items-center px-2 text-center" role="status" aria-live="polite" data-practice-starting>
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#EEF2FF] text-[#4F7CF0]">
+                <Spinner className="h-5 w-5" />
+              </span>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">正在打开麦克风…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">第一次使用需要允许麦克风权限</p>
+            </div>
+          )}
+
+          {stage === 'recording' && (
+            <div className="mt-5 flex flex-col items-center px-2 text-center" role="group" aria-label="正在录音" data-practice-recording>
+              <div className="relative grid h-[104px] w-[104px] place-items-center">
+                <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-[#4F7CF0]/10" />
+                <span className="relative grid h-[84px] w-[84px] place-items-center rounded-full bg-[#EEF2FF] text-[#4F7CF0]">
+                  <MicIcon size={32} />
+                </span>
+              </div>
+              <p className="mt-3 text-[17px] font-bold leading-[1.4] text-[#16233A]">正在听你读…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">读完点下方「说完了」，会自动评分</p>
+              <div className="mt-3">
+                <LiveWaveform level={audioLevel} />
+              </div>
+              {transcript && (
+                <p className="mt-3 max-h-[3.2em] w-full overflow-hidden break-words text-[13px] leading-[1.6] text-[#7A8699]">
+                  {transcript}
+                </p>
+              )}
+            </div>
+          )}
+
+          {stage === 'processing' && (
+            <div className="mt-7 flex flex-col items-center px-2 text-center" role="status" aria-live="polite" data-practice-processing>
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#F5F7FB] text-[#4F7CF0]">
+                <Spinner className="h-5 w-5" />
+              </span>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">正在评分…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">正在分析发音、流利度和完整度</p>
+            </div>
+          )}
+
+          {stage === 'error' && (
+            <div className="mt-6 flex flex-col items-center px-2 text-center" role="alert" data-practice-error>
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#FFF3EA] text-[#D9662E]">
+                <span className="text-[24px] font-bold leading-none">!</span>
+              </span>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">这次没能开始录音</p>
+              <p className="mt-1.5 break-words text-[13px] leading-[1.6] text-[#667085]">{errorMessage || '麦克风不可用，请稍后再试'}</p>
+              {isSupported && (
+                <p className="mt-2 text-[12px] leading-[1.6] text-[#98A3B4]">请在浏览器地址栏允许麦克风权限后重试</p>
+              )}
+            </div>
+          )}
+
+          {stage === 'result' && verdict && assessment && (
+            <div className="mt-3 flex flex-col items-center text-center" role="status" aria-live="polite" data-practice-result={verdict.passed ? 'pass' : 'fail'}>
+              <ScoreRing verdict={verdict} />
+              <h3 className="mt-2.5 text-[21px] font-bold leading-[1.35] tracking-[0.005em]" style={{ color: verdict.passed ? PASS_COLOR : '#16233A' }}>
+                {verdict.title}
+              </h3>
+              <p className="mt-1.5 max-w-[320px] text-[13px] font-normal leading-[1.6] text-[#5A6474]">{verdict.comment}</p>
+
+              <div className="mt-4 w-full space-y-2 rounded-[16px] bg-[#F7F9FD] p-3.5">
+                <ScoreBar label="准确度" score={assessment.accuracyScore} color="bg-[#4F7CF0]" />
+                <ScoreBar label="流畅度" score={assessment.fluencyScore} color="bg-[#2E9E6B]" />
+                <ScoreBar label="完整度" score={assessment.completenessScore} color="bg-[#7B5FE8]" />
+              </div>
+
+              {verdict.weakWords.length > 0 && (
+                <div className="mt-3 w-full text-left">
+                  <p className="text-[12px] font-semibold leading-[1.4] text-[#7A8699]">再练这几个词</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {verdict.weakWords.map((word, index) => (
+                      <span
+                        key={`${word.word}-${index}`}
+                        className="inline-flex h-8 items-center rounded-full border border-[#F3D3BF] bg-[#FFF7F1] px-2.5 text-[13px] font-semibold text-[#C25620]"
+                        title={`得分 ${Math.round(word.accuracyScore)}${word.errorType && word.errorType !== 'None' ? ` · ${word.errorType}` : ''}`}
+                      >
+                        {word.word}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {recordingUrl && (
+                <button
+                  type="button"
+                  onClick={isPlaying ? pauseRecording : playRecording}
+                  aria-label={isPlaying ? '暂停我的录音' : '听我的录音'}
+                  className="mt-3.5 inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-[13px] font-semibold text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,.06)] transition-colors hover:bg-[#F8FAFD]"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {isPlaying ? (
+                      <>
+                        <rect x="6" y="4" width="4" height="16" />
+                        <rect x="14" y="4" width="4" height="16" />
+                      </>
+                    ) : (
+                      <polygon points="5 3 19 12 5 21 5 3" />
+                    )}
+                  </svg>
+                  {isPlaying ? '暂停录音' : '听我的录音'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-none items-stretch gap-2.5 px-5 pt-2.5">
+          {stage === 'recording' ? (
+            <button
+              type="button"
+              onClick={stopRecording}
+              aria-label="结束录音并评分"
+              className={primaryClass}
+              style={{ boxShadow: PRIMARY_SHADOW }}
+            >
+              <StopIcon />
+              说完了，评分
+            </button>
+          ) : stage === 'starting' || stage === 'processing' ? (
+            <button type="button" disabled className={primaryClass + ' opacity-60'}>
+              {stage === 'processing' ? '正在评分…' : '正在准备…'}
+            </button>
+          ) : stage === 'error' ? (
+            <>
+              <button type="button" onClick={close} className={secondaryClass}>
+                关闭
+              </button>
+              {isSupported ? (
+                <button type="button" onClick={retry} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                  重试
+                </button>
+              ) : null}
+            </>
+          ) : stage === 'result' && verdict ? (
+            <>
+              <button type="button" onClick={verdict.passed ? retry : toggleDemo} className={secondaryClass}>
+                {verdict.passed ? '再读一遍' : '听示范'}
+              </button>
+              {verdict.passed ? (
+                <button type="button" onClick={handleNext} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                  {nextLabel}
+                  <ArrowRightIcon />
+                </button>
+              ) : (
+                <button type="button" onClick={retry} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                  再试一次
+                </button>
+              )}
+            </>
+          ) : null}
+        </footer>
+
+        {stage === 'result' && !verdict?.passed && onSkip && (
+          <button
+            type="button"
+            onClick={handleSkip}
+            className="mx-auto mt-1 h-9 shrink-0 px-3 text-[13px] font-semibold text-[#7A8699] transition-colors hover:text-[#16233A]"
+          >
+            {skipLabel || '先跳过'}
+          </button>
+        )}
+      </motion.section>
+    </div>,
+    document.body
+  )
+}
+
+export default SpeakingPracticeSheet

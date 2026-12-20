@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v2.28
-> 最后更新: 2026-12-19
+> 版本: v2.31
+> 最后更新: 2026-12-20
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -106,6 +106,9 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.31 | 2026-12-20 | 同步逐句精学页句级跟读数据层（`ui-shared-components` 升至 v1.70、`arch-project-structure` 升至 v3.48）：v1.69/v3.47 登记 `StudySentence` / `studySentenceKey` / `LearningCard.sentences` / `practiceKey`；v1.70/v3.48 按用户选定 B 方向落地页面内 `PracticeControls`（每句无底色喇叭 icon + 「麦克风 icon + 跟读」文字按钮，覆盖五种句位）、撤掉 `SpeakingPracticeTrigger` / `PassedBanner` / `passedResults`、跟读结果暂不保存且每次重开面板从零开始、底栏固定为圆形返回 + 蓝色主按钮（下一句 / 完成本节）并与全局 80px `BottomNav` 分层共存；校正 `/learn` 路由、组件表、关键文件索引、`PracticeControls` aria/音频降级与重挂口径、删除已不存在的「回看示范对话」链接描述，并修正 v1.68 旧入口/通过态分流的当前态措辞；文档清单不变 | AI |
+| v2.30 | 2026-12-20 | 同步逐句精学页跟读入口调整：`ui-shared-components` 升至 v1.68（`SpeakingPracticeTrigger` 改为句内轻量描边胶囊，`user_asks` 贴「我该怎么说」标题行右端、`user_responds` 贴首选回应浅蓝卡顶部左端；吸底栏只做翻句导航，未通过时右侧为轻量文字「下一句」/「跳过」，通过或无跟读内容时才出现蓝色主按钮；卡片加 `scrollbar-hide` + `overflow-x-hidden` 修复右侧圆角被裁），`arch-project-structure` 升至 v3.46（路由说明、组件表、关键文件索引同步） | AI |
+| v2.29 | 2026-12-20 | 同步逐句精学页内容重排：`arch-project-structure` 升至 v3.45（新增 L2 公共跟读面板 `components/practice/SpeakingPracticeSheet.tsx` 与 L0 结果口径 `lib/scene-learning/practice-result.ts`，删除已被取代的 `SpeakingPracticeEmpty.tsx` 与无引用的 `SpeakingPractice.tsx`；目录树、组件表、关键文件索引与 `/learn` 路由说明同步）、`ui-shared-components` 升至 v1.67（公共跟读面板与结果口径契约、`useSpeechRecognition` 直调点 3 处、逐句精学页 v1.67 重排说明）；文档清单不变 | AI |
 | v2.28 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）与学习页逐句精学：`arch-database-schema` 升至 v2.10（qa_pairs 新增 `vocabulary` / `alternatives`、删除 sub_scenes 旧两列、迁移回填与新示例）、`api-endpoints` 升至 v2.20（子场景计数改 `vocabularyCount` / `alternativeCount`、qa 内联逐句资源、补 practice-content 文档、重写 review 参考句口径）、`arch-project-structure` 升至 v3.39（新增 `learning-stage-model.ts` 与单测、迁移 0007/0008、V5 生成/导入脚本与目录树更新）、`ui-shared-components` 升至 v1.64（新增「逐句精学页」章节、逻辑层与 `SpeakingPracticeEmpty` 新契约、示范对话新口径）、`ops-deployment` 升至 v1.6（补 0007/0008 迁移顺序与回填说明）；文档清单不变，仅修正文档中心里数据库表数 12 → 13 | AI |
 | v2.27 | 2026-12-16 | 大纲页学习路线简化（只显示子场景简介，点击进对话页而非展开），新增示范对话路由；沉淀到 `arch-project-structure` v3.24（路由）与 `05-components` v1.59（音频驱动对话页规格）；不新增文档，文档清单不变 | AI |
 | v2.26 | 2026-12-16 | 同步 V5 产物目录去冗余后缀（-v5 → 无后缀，同目录按 sceneId 区分）；`arch-project-structure` 升至 v3.23；不新增文档，文档清单不变 | AI |

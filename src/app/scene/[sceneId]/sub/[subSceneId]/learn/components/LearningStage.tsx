@@ -5,9 +5,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
 import { buildYoudaoAudioUrl } from '@/lib/audioUrl'
 import { ClickableText } from '@/components/vocab/ClickableText'
-import SpeakingPracticeEmpty from './SpeakingPracticeEmpty'
+import { SpeakingPracticeSheet } from '@/components/practice/SpeakingPracticeSheet'
 import { FlowSteps, SegmentProgress, type StudySegmentState } from './StudyFlowBar'
-import type { QAPair, PronunciationAssessmentResult } from '@/types'
+import type { QAPair } from '@/types'
 import {
   advanceSentence,
   buildCompletionView,
@@ -16,6 +16,7 @@ import {
   type LanguageLevel,
   type LearningCard,
   type LearningReplyView,
+  type StudySentence,
   type VocabularyItem,
 } from '../learning-stage-model'
 
@@ -63,18 +64,21 @@ function SpeakerIcon({ size = 21 }: { size?: number }) {
   )
 }
 
-function ChevronLeftIcon() {
+function MicIcon({ size = 15 }: { size?: number }) {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m14.5 6-6 6 6 6" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v3" />
+      <path d="M8.5 21h7" />
     </svg>
   )
 }
 
-function ChevronRightIcon({ size = 17 }: { size?: number }) {
+function ChevronLeftIcon({ size = 17 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m9.5 6 6 6-6 6" />
+      <path d="m14.5 6-6 6 6 6" />
     </svg>
   )
 }
@@ -84,17 +88,6 @@ function ArrowRightIcon({ size = 19 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 12h14" />
       <path d="m13 6 6 6-6 6" />
-    </svg>
-  )
-}
-
-function MicIcon() {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
-      <path d="M12 18v3" />
-      <path d="M8.5 21h7" />
     </svg>
   )
 }
@@ -124,25 +117,31 @@ function ListenButton({
   state,
   onClick,
   label,
+  variant = 'circle',
   className = '',
 }: {
   state: AudioButtonState
   onClick: () => void
   label: string
+  variant?: 'circle' | 'plain'
   className?: string
 }) {
-  const tone =
-    state === 'error'
+  const plain = variant === 'plain'
+  const tone = plain
+    ? state === 'error'
+      ? 'text-[#EF4444] hover:bg-[#FEF2F2]'
+      : 'text-[#5A6474] hover:bg-[#F5F7FB] hover:text-[#34425A]'
+    : state === 'error'
       ? 'bg-[#FEF2F2] text-[#EF4444] hover:bg-[#FEE2E2]'
       : 'bg-[#EEF2FF] text-[#4F7CF0] hover:bg-[#E1E9FF] hover:text-[#3563E9]'
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
+      aria-label={state === 'playing' ? `${label}（停止）` : label}
       aria-busy={state === 'loading'}
       data-audio-state={state}
-      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[.96] ${tone} ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[.96] ${plain ? 'h-10 w-10' : 'h-11 w-11'} ${tone} ${className}`}
     >
       {state === 'loading' ? (
         <span aria-hidden="true" className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -160,6 +159,44 @@ function ListenButton({
         <SpeakerIcon size={21} />
       )}
     </button>
+  )
+}
+
+/**
+ * 每一句的「听 + 说」：音频只留一个喇叭图标，跟读是「麦 + 跟读」。
+ * 结果不落到页面状态：每次点跟读都会重新挂载面板，从零开始这一轮。
+ */
+function PracticeControls({
+  sentence,
+  audio,
+  onPractice,
+  className = '',
+}: {
+  sentence?: StudySentence
+  audio: AudioControls
+  onPractice: (sentence: StudySentence) => void
+  className?: string
+}) {
+  if (!sentence || !sentence.text) return null
+  return (
+    <div className={`flex items-center gap-0.5 ${className}`}>
+      <ListenButton
+        variant="plain"
+        label={`播放：${sentence.text}`}
+        state={audio.stateOf(sentence.audioUrl, sentence.text)}
+        onClick={() => audio.onToggle(sentence.audioUrl, sentence.text)}
+      />
+      <button
+        type="button"
+        onClick={() => onPractice(sentence)}
+        aria-label={`跟读：${sentence.text}`}
+        data-practice-trigger
+        className="inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[12.5px] font-semibold leading-none tracking-[0.01em] text-[#3563E9] transition-colors duration-200 hover:bg-[#EEF4FF] active:translate-y-px"
+      >
+        <MicIcon size={15} />
+        跟读
+      </button>
+    </div>
   )
 }
 
@@ -210,65 +247,64 @@ function StudyHead({ mode, index, total }: { mode: LearningCard['mode']; index: 
 
 function AskTarget({
   card,
+  sentence,
   audio,
   sceneName,
   sceneId,
+  onPractice,
 }: {
   card: LearningCard
+  sentence?: StudySentence
   audio: AudioControls
   sceneName?: string
   sceneId?: string
+  onPractice: (sentence: StudySentence) => void
 }) {
   return (
-    <div className="flex flex-none items-start gap-2">
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-[22px] font-bold leading-[1.36] tracking-[-0.014em] text-[#16233A]">
-          <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
-        </p>
-        {card.triggerTextCn && (
-          <p className="mt-0.5 text-[13px] font-normal leading-[1.5] text-[#5A6474]">{card.triggerTextCn}</p>
-        )}
-      </div>
-      <ListenButton
-        className="-mt-1"
-        label="播放目标句"
-        state={audio.stateOf(card.triggerAudioUrl, card.triggerText)}
-        onClick={() => audio.onToggle(card.triggerAudioUrl, card.triggerText)}
-      />
+    <div className="flex flex-none flex-col">
+      <p className="text-[12px] font-bold leading-[1.4] tracking-[0.04em] text-[#4F7CF0]">我该怎么说</p>
+      <p className="mt-1.5 break-words text-[24px] font-bold leading-[1.34] tracking-[-0.015em] text-[#16233A]">
+        <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
+      </p>
+      {card.triggerTextCn && (
+        <p className="mt-1 text-[13px] font-normal leading-[1.55] text-[#5A6474]">{card.triggerTextCn}</p>
+      )}
+      <PracticeControls className="-ml-2 mt-1.5" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
 
-/** user_asks · 对方可能这样答：浅灰蓝托盘、无边框，每条各自带喇叭与中文。 */
+/** user_asks · 对方可能这样答：浅灰蓝托盘、无边框，每条各自带听与跟读。 */
 function PossibleReplies({
   replies,
+  sentences,
   audio,
   sceneName,
   sceneId,
+  onPractice,
 }: {
   replies: LearningReplyView[]
+  sentences: StudySentence[]
   audio: AudioControls
   sceneName?: string
   sceneId?: string
+  onPractice: (sentence: StudySentence) => void
 }) {
   if (replies.length === 0) return null
   return (
-    <div className="mt-2 flex-none rounded-[14px] bg-[#F5F7FB] pb-2 pl-3 pr-2 pt-2" aria-label="对方可能这样答">
-      <p className="text-[12px] font-semibold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方可能这样答</p>
+    <div className="mt-3 flex-none rounded-[16px] bg-[#F5F7FB] px-3 py-2.5" aria-label="对方可能这样答">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-bold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方可能这样答</p>
+        <p className="whitespace-nowrap text-[11px] font-medium leading-[1.35] text-[#98A3B4]">先听清，再回应</p>
+      </div>
       <div className="mt-0.5">
         {replies.map((reply, i) => (
-          <div key={`${reply.text}-${i}`} className={`flex items-center gap-1 ${i > 0 ? 'mt-1' : ''}`}>
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-[15px] font-medium leading-[1.42] tracking-[-0.004em] text-[#5A6474]">
-                <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
-              </p>
-              {reply.textCn && <p className="mt-0.5 text-[13px] font-normal leading-[1.45] text-[#7A8699]">{reply.textCn}</p>}
-            </div>
-            <ListenButton
-              label={`播放对方的回答：${reply.text}`}
-              state={audio.stateOf(reply.audioUrl, reply.text)}
-              onClick={() => audio.onToggle(reply.audioUrl, reply.text)}
-            />
+          <div key={`${reply.text}-${i}`} className={`py-1.5 ${i > 0 ? 'border-t border-[#E8EDF6]' : ''}`}>
+            <p className="break-words text-[16px] font-semibold leading-[1.42] tracking-[-0.004em] text-[#34425A]">
+              <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
+            </p>
+            {reply.textCn && <p className="mt-0.5 text-[12.5px] font-normal leading-[1.45] text-[#7A8699]">{reply.textCn}</p>}
+            <PracticeControls className="-ml-2 mt-0.5" sentence={sentences[i]} audio={audio} onPractice={onPractice} />
           </div>
         ))}
       </div>
@@ -276,48 +312,69 @@ function PossibleReplies({
   )
 }
 
-/** 换一种说法（你问 17px/600）与你可以这样回（你答 19px/600）共用的纯列表行。 */
-function PhraseRow({
+/** 首选回应：整块浅蓝底，仍只是「许多可跟读句」里的第一条。 */
+function PrimaryReply({
   reply,
-  index,
+  sentence,
   audio,
   sceneName,
   sceneId,
-  tone,
+  onPractice,
 }: {
   reply: LearningReplyView
-  index: number
+  sentence?: StudySentence
   audio: AudioControls
   sceneName?: string
   sceneId?: string
+  onPractice: (sentence: StudySentence) => void
+}) {
+  return (
+    <div className="rounded-[16px] bg-[#F4F7FF] p-3.5">
+      {reply.level && (
+        <div className="flex items-center justify-end">
+          <LevelTag level={reply.level} />
+        </div>
+      )}
+      <p className="mt-1 break-words text-[21px] font-bold leading-[1.38] tracking-[-0.012em] text-[#16233A]">
+        <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
+      </p>
+      {reply.textCn && <p className="mt-1 text-[13px] font-normal leading-[1.5] text-[#5A6474]">{reply.textCn}</p>}
+      <PracticeControls className="-ml-2 mt-1" sentence={sentence} audio={audio} onPractice={onPractice} />
+    </div>
+  )
+}
+
+/** 换一种说法（你问）与也可以这样说（你答的次选）共用的纯列表行。 */
+function PhraseRow({
+  reply,
+  sentence,
+  index,
+  sceneName,
+  sceneId,
+  tone,
+  audio,
+  onPractice,
+}: {
+  reply: LearningReplyView
+  sentence?: StudySentence
+  index: number
+  sceneName?: string
+  sceneId?: string
   tone: 'ask' | 'respond'
+  audio: AudioControls
+  onPractice: (sentence: StudySentence) => void
 }) {
   const respond = tone === 'respond'
   return (
-    <div
-      className={`flex items-center gap-1 ${respond ? 'pb-2 pt-2' : 'pb-1.5 pt-1.5'} ${
-        index > 0 ? 'border-t border-[#EDF0F6]' : ''
-      }`}
-    >
-      <div className="min-w-0 flex-1">
-        <p
-          className={`break-words font-semibold text-[#16233A] ${
-            respond ? 'text-[19px] leading-[1.4] tracking-[-0.009em]' : 'text-[17px] leading-[1.4] tracking-[-0.006em]'
-          }`}
-        >
-          <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
-        </p>
-        <div className="mt-[3px] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] font-normal leading-[1.45] text-[#667085]">
-          <LevelTag level={reply.level} />
-          {reply.textCn && <span className="min-w-0 break-words">{reply.textCn}</span>}
-        </div>
+    <div className={`${respond ? 'py-2' : 'py-1.5'} ${index > 0 ? 'border-t border-[#EDF0F6]' : ''}`}>
+      <p className="break-words text-[16px] font-semibold leading-[1.4] tracking-[-0.006em] text-[#16233A]">
+        <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
+      </p>
+      <div className="mt-[3px] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] font-normal leading-[1.45] text-[#667085]">
+        <LevelTag level={reply.level} />
+        {reply.textCn && <span className="min-w-0 break-words">{reply.textCn}</span>}
       </div>
-      <ListenButton
-        className="-mr-3"
-        label={respond ? `播放：${reply.text}` : `播放换一种说法：${reply.text}`}
-        state={audio.stateOf(reply.audioUrl, reply.text)}
-        onClick={() => audio.onToggle(reply.audioUrl, reply.text)}
-      />
+      <PracticeControls className="-ml-2 mt-0.5" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -327,62 +384,40 @@ function VocabularySection({
   audio,
   sceneName,
   sceneId,
-  tone,
 }: {
   items: VocabularyItem[]
   audio: AudioControls
   sceneName?: string
   sceneId?: string
-  tone: 'ask' | 'respond'
 }) {
   if (items.length === 0) return null
-  const respond = tone === 'respond'
   return (
     <section className="flex-none" aria-label={`这句的 ${items.length} 个词`}>
-      <SectionHead mark="blue" title={`这句的 ${items.length} 个词`} hint="点喇叭听发音" />
-      <ul className={`grid grid-cols-2 ${respond ? 'mt-1 gap-1.5' : 'mt-1 gap-x-2 gap-y-1'}`}>
+      <SectionHead mark="blue" title={`这句的 ${items.length} 个词`} hint="点词看释义" />
+      <ul className="mt-2 flex flex-wrap gap-1.5">
         {items.map((item) => {
           const wordAudio = buildYoudaoAudioUrl(item.word, 'us')
-          const play = () => audio.onToggle(wordAudio, item.word)
           return (
-            <li key={item.word} className="min-w-0">
-              {/* 整块可点播放发音；词面本身仍是 ClickableText（点词查释义，事件已自行截停）。 */}
-              <div
-                role="button"
-                tabIndex={0}
+            <li
+              key={item.word}
+              className="inline-flex h-10 min-w-0 items-center rounded-full bg-[#F5F7FB] pl-3.5 pr-1"
+              data-word={item.word}
+            >
+              <ClickableText
+                text={item.word}
+                sentence={item.word}
+                sceneName={sceneName}
+                sceneId={sceneId}
+                className="min-w-0 break-words text-[14px] font-semibold leading-[20px] text-[#3563E9]"
+              />
+              <button
+                type="button"
+                onClick={() => audio.onToggle(wordAudio, item.word)}
                 aria-label={`播放 ${item.word} 的发音`}
-                data-word={item.word}
-                onClick={play}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    play()
-                  }
-                }}
-                className={`flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 rounded-[12px] bg-[#F8FAFD] pb-2 pl-3 pr-2.5 pt-[7px] text-left transition-colors duration-200 hover:bg-[#EEF3FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[rgba(79,124,240,.5)] ${
-                  respond ? 'min-h-[54px] pb-1.5 pt-[7px]' : 'min-h-[52px] pb-1.5 pt-[6px]'
-                }`}
+                className="ml-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4F7CF0] transition-colors hover:bg-white hover:text-[#3563E9]"
               >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <ClickableText
-                    text={item.word}
-                    sentence={item.word}
-                    sceneName={sceneName}
-                    sceneId={sceneId}
-                    className="min-w-0 break-words text-[16px] font-bold leading-[22px] tracking-[-0.005em] text-[#3563E9]"
-                  />
-                  <span aria-hidden="true" className="ml-auto inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#4F7CF0]">
-                    <SpeakerIcon size={16} />
-                  </span>
-                </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  {item.meaning && (
-                    <span className="min-w-0 break-words text-[13px] font-normal leading-[1.4] text-[#667085]">{item.meaning}</span>
-                  )}
-                  <LevelTag level={item.level} />
-                </span>
-              </div>
+                <SpeakerIcon size={15} />
+              </button>
             </li>
           )
         })}
@@ -393,31 +428,32 @@ function VocabularySection({
 
 function Utterance({
   card,
+  sentence,
   audio,
   sceneName,
   sceneId,
+  onPractice,
 }: {
   card: LearningCard
+  sentence?: StudySentence
   audio: AudioControls
   sceneName?: string
   sceneId?: string
+  onPractice: (sentence: StudySentence) => void
 }) {
   return (
-    <div className="flex flex-none items-center rounded-[14px] bg-[#F5F7FB] py-2.5 pl-3 pr-1.5" aria-label="对方说">
-      <div className="min-w-0 flex-1">
-        <span className="block text-[12px] font-semibold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方说</span>
-        <p className="mt-0.5 break-words text-[16px] font-medium leading-[1.45] tracking-[-0.004em] text-[#34425A]">
-          <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
-        </p>
-        {card.triggerTextCn && (
-          <p className="mt-0.5 text-[13px] font-normal leading-[1.45] text-[#7A8699]">{card.triggerTextCn}</p>
-        )}
+    <div className="flex flex-none flex-col rounded-[16px] border border-[#E8EDF6] bg-white px-4 py-3" aria-label="对方说">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-bold leading-[1.35] tracking-[0.04em] text-[#7B5FE8]">对方说</span>
+        <span className="whitespace-nowrap text-[11px] font-medium leading-[1.35] text-[#98A3B4]">先听清问题</span>
       </div>
-      <ListenButton
-        label="播放对方的话"
-        state={audio.stateOf(card.triggerAudioUrl, card.triggerText)}
-        onClick={() => audio.onToggle(card.triggerAudioUrl, card.triggerText)}
-      />
+      <p className="mt-1.5 break-words text-[18px] font-semibold leading-[1.42] tracking-[-0.006em] text-[#34425A]">
+        <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
+      </p>
+      {card.triggerTextCn && (
+        <p className="mt-1 text-[13px] font-normal leading-[1.45] text-[#7A8699]">{card.triggerTextCn}</p>
+      )}
+      <PracticeControls className="-ml-2 mt-1" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -426,38 +462,30 @@ function SentenceCard({
   card,
   index,
   total,
-  subSceneId,
   sceneName,
   sceneId,
   audio,
-  completed,
-  onCompleted,
-  onResult,
-  startSignal,
-  epoch,
+  onPractice,
 }: {
   card: LearningCard
   index: number
   total: number
-  subSceneId: string
   sceneName?: string
   sceneId?: string
   audio: AudioControls
-  completed: boolean
-  onCompleted: () => void
-  onResult: (assessment: PronunciationAssessmentResult) => void
-  startSignal: number
-  /** 重置代数：变一次就换 key，让跟读组件回到初始态（含评估结果与失败计数）。 */
-  epoch: number
+  onPractice: (sentence: StudySentence) => void
 }) {
   const asks = card.mode === 'user_asks'
   const hasHint = asks && card.followUps.length > 0
   const hasAlternatives = card.alternatives.length > 0
   const hasVocabulary = card.vocabulary.length > 0
-  const hasPractice = Boolean(card.practice.text)
+  const askSentence = card.sentences.find((sentence) => sentence.role === 'ask')
+  const utteranceSentence = card.sentences.find((sentence) => sentence.role === 'utterance')
+  const replySentences = card.sentences.filter((sentence) => sentence.role === 'reply')
+  const alternativeSentences = card.sentences.filter((sentence) => sentence.role === 'alternative')
   return (
     <section
-      className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] bg-white p-5"
+      className="scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5"
       style={{ boxShadow: CARD_SHADOW }}
       aria-label={`第 ${index + 1} / ${total} 句精学内容`}
       data-mode={card.mode}
@@ -466,17 +494,27 @@ function SentenceCard({
 
       {asks ? (
         <>
-          <AskTarget card={card} audio={audio} sceneName={sceneName} sceneId={sceneId} />
-          {hasHint && <PossibleReplies replies={card.followUps} audio={audio} sceneName={sceneName} sceneId={sceneId} />}
-          {hasVocabulary && (
-            <>
-              <Rule className="my-2.5" />
-              <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} tone="ask" />
-            </>
+          <AskTarget
+            card={card}
+            sentence={askSentence}
+            audio={audio}
+            sceneName={sceneName}
+            sceneId={sceneId}
+            onPractice={onPractice}
+          />
+          {hasHint && (
+            <PossibleReplies
+              replies={card.followUps}
+              sentences={replySentences}
+              audio={audio}
+              sceneName={sceneName}
+              sceneId={sceneId}
+              onPractice={onPractice}
+            />
           )}
           {hasAlternatives && (
             <>
-              <Rule className="my-2.5" />
+              <Rule className="my-3" />
               <section className="flex-none alternatives" aria-label="换一种说法">
                 <div className="mb-0.5">
                   <SectionHead mark="purple" title="换一种说法" hint="换句式，同样意思" />
@@ -486,171 +524,78 @@ function SentenceCard({
                     <PhraseRow
                       key={`${reply.text}-${i}`}
                       reply={reply}
+                      sentence={alternativeSentences[i]}
                       index={i}
                       audio={audio}
                       sceneName={sceneName}
                       sceneId={sceneId}
                       tone="ask"
+                      onPractice={onPractice}
                     />
                   ))}
                 </div>
               </section>
             </>
           )}
+          {hasVocabulary && (
+            <>
+              <Rule className="my-3" />
+              <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} />
+            </>
+          )}
         </>
       ) : (
         <>
-          <Utterance card={card} audio={audio} sceneName={sceneName} sceneId={sceneId} />
+          <Utterance
+            card={card}
+            sentence={utteranceSentence}
+            audio={audio}
+            sceneName={sceneName}
+            sceneId={sceneId}
+            onPractice={onPractice}
+          />
           {hasAlternatives && (
-            <section className="mt-3.5 flex-none reply-section" aria-label="你可以这样回">
-              <div className="mb-1">
-                <SectionHead mark="purple" title="你可以这样回" hint="完整句，挑一句说" />
+            <section className="mt-3.5 flex-none reply-section" aria-label="我可以怎么答">
+              <div className="mb-1.5">
+                <SectionHead mark="purple" title="我可以怎么答" hint="挑一句说" />
               </div>
-              <div>
-                {card.alternatives.map((reply, i) => (
-                  <PhraseRow
-                    key={`${reply.text}-${i}`}
-                    reply={reply}
-                    index={i}
-                    audio={audio}
-                    sceneName={sceneName}
-                    sceneId={sceneId}
-                    tone="respond"
-                  />
-                ))}
-              </div>
+              <PrimaryReply
+                reply={card.alternatives[0]}
+                sentence={alternativeSentences[0]}
+                audio={audio}
+                sceneName={sceneName}
+                sceneId={sceneId}
+                onPractice={onPractice}
+              />
+              {card.alternatives.length > 1 && (
+                <div className="mt-1">
+                  <p className="px-1 pb-0.5 pt-1.5 text-[12px] font-medium leading-[1.4] text-[#98A3B4]">也可以这样说</p>
+                  {card.alternatives.slice(1).map((reply, i) => (
+                    <PhraseRow
+                      key={`${reply.text}-${i}`}
+                      reply={reply}
+                      sentence={alternativeSentences[i + 1]}
+                      index={i}
+                      audio={audio}
+                      sceneName={sceneName}
+                      sceneId={sceneId}
+                      tone="respond"
+                      onPractice={onPractice}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           )}
           {hasVocabulary && (
             <>
               <Rule className="my-3" />
-              <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} tone="respond" />
+              <VocabularySection items={card.vocabulary} audio={audio} sceneName={sceneName} sceneId={sceneId} />
             </>
           )}
         </>
       )}
 
-      {hasPractice && (
-        <div className="mt-auto flex-none pt-2.5">
-          <SpeakingPracticeEmpty
-            key={`${card.id}-${epoch}`}
-            subSceneId={subSceneId}
-            qaId={card.id}
-            answerIndex={asks ? -1 : 0}
-            answerText={card.practice.text}
-            answerTextCn={card.practice.textCn}
-            demoAudioUrl={card.practice.demoAudioUrl ?? undefined}
-            isCompleted={completed}
-            onCompleted={onCompleted}
-            onResult={onResult}
-            startLabel="跟读这句"
-            hideStartButton
-            startSignal={startSignal}
-          />
-        </div>
-      )}
-    </section>
-  )
-}
-
-/** 跟读评测通过后的结果卡（v10 画框④）：目标句退后，分数与评语成为唯一焦点。 */
-function ResultCard({
-  card,
-  index,
-  total,
-  audio,
-  assessment,
-  sceneName,
-  sceneId,
-}: {
-  card: LearningCard
-  index: number
-  total: number
-  audio: AudioControls
-  assessment: PronunciationAssessmentResult
-  sceneName?: string
-  sceneId?: string
-}) {
-  const raw = Number.isFinite(assessment.pronunciationScore) ? assessment.pronunciationScore : 0
-  const score = Math.max(0, Math.min(100, Math.round(raw)))
-  const circumference = 2 * Math.PI * 76
-  const dashOffset = circumference * (1 - score / 100)
-  const comment =
-    score >= 85 ? '发音清楚，节奏也很稳，继续保持这个状态' : '已经顺利通过，再跟读一遍会更流利'
-  return (
-    <section
-      className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] bg-white p-5"
-      style={{ boxShadow: CARD_SHADOW }}
-      aria-label={`第 ${index + 1} / ${total} 句跟读评测结果`}
-      data-result="pass"
-    >
-      <StudyHead mode={card.mode} index={index} total={total} />
-
-      <div className="flex flex-none items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="break-words text-[17px] font-medium leading-[1.45] tracking-[-0.004em] text-[#5A6474]" data-result-target>
-            <ClickableText text={card.practice.text} sentence={card.practice.text} sceneName={sceneName} sceneId={sceneId} />
-          </p>
-          {card.practice.textCn && (
-            <p className="mt-[3px] text-[13px] font-normal leading-[1.45] text-[#7A8699]">{card.practice.textCn}</p>
-          )}
-        </div>
-        <ListenButton
-          className="-mt-1"
-          label="播放目标句"
-          state={audio.stateOf(card.practice.demoAudioUrl ?? null, card.practice.text)}
-          onClick={() => audio.onToggle(card.practice.demoAudioUrl ?? null, card.practice.text)}
-        />
-      </div>
-
-      <section
-        className="mt-3 flex flex-1 flex-col items-center justify-center border-t border-[#EDF0F6] pb-2 pt-3 text-center"
-        aria-label={`跟读评测结果：${score} 分，说得不错`}
-        data-result-zone
-      >
-        <div className="relative z-0 isolate grid h-[172px] w-[172px] flex-none place-items-center" aria-hidden="true">
-          <span
-            className="absolute -inset-5 -z-10 rounded-full"
-            style={{ background: 'radial-gradient(circle, rgba(79,124,240,.10) 0%, rgba(79,124,240,.04) 44%, rgba(79,124,240,0) 72%)' }}
-          />
-          <span className="absolute -inset-[9px] -z-10 rounded-full border border-[#E4E9F2]" />
-          <svg className="absolute inset-0 -rotate-90 overflow-visible" width="172" height="172" viewBox="0 0 172 172" fill="none">
-            <defs>
-              <linearGradient id="learn-score-arc" x1="24" y1="24" x2="148" y2="148" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#8AA9F6" />
-                <stop offset="1" stopColor="#4F7CF0" />
-              </linearGradient>
-            </defs>
-            <circle cx="86" cy="86" r="76" fill="none" stroke="#E4E9F2" strokeWidth="8" />
-            <circle
-              cx="86"
-              cy="86"
-              r="76"
-              fill="none"
-              stroke="url(#learn-score-arc)"
-              strokeWidth="8"
-              strokeLinecap="round"
-              strokeDasharray={circumference.toFixed(2)}
-              strokeDashoffset={dashOffset.toFixed(2)}
-              data-score-ring
-            />
-          </svg>
-          <div className="relative z-[1] flex items-baseline justify-center">
-            <span className="text-[48px] font-extrabold leading-none tracking-[-0.035em] tabular-nums text-[#2E9E6B]" data-score-num>
-              {score}
-            </span>
-            <span className="ml-[3px] text-[16px] font-bold leading-none text-[#1B8057]">分</span>
-          </div>
-          <span
-            className="absolute right-[5px] top-[5px] z-[2] grid h-9 w-9 place-items-center rounded-full bg-[#4F7CF0] text-white"
-            style={{ boxShadow: '0 0 0 4px #fff, 0 6px 14px rgba(79,124,240,.24)' }}
-          >
-            <CheckIcon size={18} strokeWidth={2.8} />
-          </span>
-        </div>
-        <h2 className="mt-3 text-[20px] font-bold leading-[1.35] tracking-[0.005em] text-[#2E9E6B]">说得不错</h2>
-        <p className="mt-2 text-[14px] font-normal leading-[1.6] text-[#5A6474]">{comment}</p>
-      </section>
     </section>
   )
 }
@@ -805,12 +750,12 @@ export default function LearningStage({
   )
 
   const [qaIndex, setQaIndex] = useState(0)
-  const [completed, setCompleted] = useState<Record<string, boolean>>({})
+  /**
+   * 当前正在跟读的那一句。
+   * 跟读结果暂不入库：面板关闭即丢弃，再点「跟读」重新挂载并从零开始。
+   */
+  const [practiceSentence, setPracticeSentence] = useState<StudySentence | null>(null)
   const [finished, setFinished] = useState(false)
-  const [startSignal, setStartSignal] = useState(0)
-  const [epoch, setEpoch] = useState(0)
-  /** 本轮跟读通过后的既有评估结果：只用于把学习卡换成结果卡，不参与评分与通过判定。 */
-  const [result, setResult] = useState<{ cardId: string; assessment: PronunciationAssessmentResult } | null>(null)
   const [notification, setNotification] = useState<NotificationState | null>(null)
   const playback = useAudioPlayback()
 
@@ -829,30 +774,26 @@ export default function LearningStage({
     return () => clearTimeout(timer)
   }, [playback.error])
 
-  const idsKey = cards.map((card) => card.id).join(',')
-  const prevIdsRef = useRef(idsKey)
+  // 子场景或当前卡片集合任一变化都视为新一轮：游标、完成态与正在跟读的句子一起清空。
+  const resetKey = `${subSceneId}|${cards.map((card) => card.id).join(',')}`
+  const prevResetKeyRef = useRef(resetKey)
   useEffect(() => {
-    if (prevIdsRef.current === idsKey) return
-    prevIdsRef.current = idsKey
+    if (prevResetKeyRef.current === resetKey) return
+    prevResetKeyRef.current = resetKey
     setQaIndex(0)
-    setCompleted({})
     setFinished(false)
-    setResult(null)
-  }, [idsKey])
-
-  const markCompleted = useCallback((qaId: string) => {
-    setCompleted((prev) => (prev[qaId] ? prev : { ...prev, [qaId]: true }))
-  }, [])
+    setPracticeSentence(null)
+  }, [resetKey])
 
   const goPrev = useCallback(() => {
     playback.stop()
-    setResult(null)
+    setPracticeSentence(null)
     setQaIndex((index) => Math.max(0, index - 1))
   }, [playback])
 
   const goNext = useCallback(() => {
     playback.stop()
-    setResult(null)
+    setPracticeSentence(null)
     const step = advanceSentence(qaIndex, cards.length)
     if (step.finished) {
       setFinished(true)
@@ -861,19 +802,21 @@ export default function LearningStage({
     setQaIndex(step.index)
   }, [qaIndex, cards.length, playback])
 
-  const handleStartPractice = useCallback(() => {
+  const openPractice = useCallback((sentence: StudySentence) => {
+    if (!sentence.text) return
     playback.stop()
-    setStartSignal((value) => value + 1)
+    setPracticeSentence(sentence)
   }, [playback])
+
+  const closePractice = useCallback(() => {
+    setPracticeSentence(null)
+  }, [])
 
   const restart = useCallback(() => {
     playback.stop()
-    setCompleted({})
     setQaIndex(0)
     setFinished(false)
-    setResult(null)
-    // 代数只增不减：startSignal 是单调信号，倒回 0 会让下一次点击被当成「没变化」。
-    setEpoch((value) => value + 1)
+    setPracticeSentence(null)
   }, [playback])
 
   if (cards.length === 0) {
@@ -886,11 +829,7 @@ export default function LearningStage({
 
   const safeIndex = Math.min(qaIndex, cards.length - 1)
   const currentCard = cards[safeIndex]
-  const currentCompleted = Boolean(completed[currentCard.id])
-  const canPractice = Boolean(currentCard.practice.text)
-  const primaryIsNext = currentCompleted || !canPractice
-  const activeResult = !finished && result && result.cardId === currentCard.id ? result.assessment : null
-  const showResult = activeResult !== null
+  const isLast = safeIndex === cards.length - 1
 
   const segments: StudySegmentState[] = cards.map((_, index) =>
     finished || index < safeIndex ? 'done' : index === safeIndex ? 'current' : 'upcoming'
@@ -898,9 +837,7 @@ export default function LearningStage({
   const progressNow = finished ? cards.length : safeIndex + 1
   const progressLabel = finished
     ? `本节逐句精学进度：${cards.length} 句已全部学完`
-    : showResult
-      ? `本节逐句精学进度：${cards.length} 句中的第 ${safeIndex + 1} 句，正在查看跟读评测结果`
-      : `本节逐句精学进度：${cards.length} 句中的第 ${safeIndex + 1} 句`
+    : `本节逐句精学进度：${cards.length} 句中的第 ${safeIndex + 1} 句`
 
   /** 完成页迷你清单：你问取目标句；你答取第一条可回应句（旧数据回退 followUps[0]）。 */
   const learnedSentences = cards
@@ -913,8 +850,6 @@ export default function LearningStage({
 
   const primaryClass =
     'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:bg-[#3F6BE2] hover:border-[#3F6BE2] active:translate-y-px'
-  const linkClass =
-    'inline-flex h-11 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-[12px] px-2 text-[14px] font-semibold leading-none text-[#667085] transition-colors duration-200 hover:bg-[#F4F6FA] hover:text-[#16233A]'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
@@ -958,114 +893,72 @@ export default function LearningStage({
           <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 pt-2">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={showResult ? `${currentCard.id}-result` : currentCard.id}
+                key={currentCard.id}
                 className="flex h-full flex-col"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -12 }}
                 transition={{ duration: 0.2 }}
               >
-                {showResult ? (
-                  <ResultCard
-                    card={currentCard}
-                    index={safeIndex}
-                    total={cards.length}
-                    audio={audio}
-                    assessment={activeResult}
-                    sceneName={sceneName}
-                    sceneId={sceneId}
-                  />
-                ) : (
-                  <SentenceCard
-                    card={currentCard}
-                    index={safeIndex}
-                    total={cards.length}
-                    subSceneId={subSceneId}
-                    sceneName={sceneName}
-                    sceneId={sceneId}
-                    audio={audio}
-                    completed={currentCompleted}
-                    onCompleted={() => markCompleted(currentCard.id)}
-                    onResult={(assessment) => setResult({ cardId: currentCard.id, assessment })}
-                    startSignal={startSignal}
-                    epoch={epoch}
-                  />
-                )}
+                <SentenceCard
+                  card={currentCard}
+                  index={safeIndex}
+                  total={cards.length}
+                  sceneName={sceneName}
+                  sceneId={sceneId}
+                  audio={audio}
+                  onPractice={openPractice}
+                />
               </motion.div>
             </AnimatePresence>
           </div>
 
-          {/* v10 吸底操作栏：白底毛玻璃，不套第二层边框卡；48px 主按钮 + 44px 纯文字次操作。 */}
+          {/*
+            底部只做翻句导航（方向 B）：左侧圆形返回，右侧永远是同一个蓝色主按钮。
+            跟读结果不落库，所以底栏不再随「通过／未通过」换身份或换成文字按钮。
+          */}
           <footer
-            className="relative z-[5] flex flex-none items-center gap-2 bg-[#F2F4F8]/85 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
+            className="relative z-[5] flex flex-none items-center gap-2.5 bg-[#F2F4F8] px-4 pb-3 pt-2"
             data-learn-dock
           >
-            {showResult ? (
-              <button
-                type="button"
-                onClick={goNext}
-                className={primaryClass}
-                style={{ boxShadow: PRIMARY_SHADOW }}
-              >
-                下一句
-                <ArrowRightIcon />
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={safeIndex === 0}
-                  onClick={goPrev}
-                  className={linkClass + ' disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#667085]'}
-                >
-                  <ChevronLeftIcon />
-                  上一句
-                </button>
-                {primaryIsNext ? (
-                  <button
-                    type="button"
-                    onClick={goNext}
-                    className={primaryClass}
-                    style={{ boxShadow: PRIMARY_SHADOW }}
-                  >
-                    下一句
-                    <ArrowRightIcon />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleStartPractice}
-                    className={primaryClass}
-                    style={{ boxShadow: PRIMARY_SHADOW }}
-                  >
-                    <MicIcon />
-                    跟读这句
-                  </button>
-                )}
-                {!primaryIsNext && (
-                  currentCard.mode === 'user_responds' ? (
-                    <button type="button" onClick={goNext} className={linkClass} aria-label="下一句">
-                      下一句
-                      <ChevronRightIcon />
-                    </button>
-                  ) : (
-                    /*
-                      跟读未完成时仍留一条「跳过」：麦克风不可用或用户暂时说不出口时，
-                      不能把这一节卡死在同一句上。跳过的句子不进已完成集合，进度条如实显示。
-                    */
-                    <button
-                      type="button"
-                      onClick={goNext}
-                      className="inline-flex h-11 min-w-[52px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
-                    >
-                      跳过
-                    </button>
-                  )
-                )}
-              </>
-            )}
+            <button
+              type="button"
+              disabled={safeIndex === 0}
+              onClick={goPrev}
+              aria-label="上一句"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#E2E8F2] bg-white text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,.04)] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px disabled:border-[#E6EBF2] disabled:bg-white/60 disabled:text-[#B7C0CE] disabled:shadow-none"
+            >
+              <ChevronLeftIcon size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              className={primaryClass}
+              style={{ boxShadow: PRIMARY_SHADOW }}
+            >
+              {isLast ? '完成本节' : '下一句'}
+              {isLast ? <CheckIcon size={18} strokeWidth={2.4} /> : <ArrowRightIcon />}
+            </button>
           </footer>
         </>
+      )}
+
+      {practiceSentence && !finished && (
+        <SpeakingPracticeSheet
+          key={practiceSentence.key}
+          subSceneId={subSceneId}
+          qaId={currentCard.id}
+          answerIndex={currentCard.mode === 'user_asks' ? -1 : 0}
+          sentence={practiceSentence.text}
+          sentenceCn={practiceSentence.textCn}
+          demoAudioUrl={practiceSentence.audioUrl}
+          stepLabel={`第 ${safeIndex + 1} / ${cards.length} 句`}
+          nextLabel={isLast ? '完成本节' : '下一句'}
+          skipLabel={isLast ? '完成本节' : currentCard.mode === 'user_responds' ? '下一句' : '先跳过'}
+          onNext={() => goNext()}
+          onSkip={goNext}
+          onClose={closePractice}
+        />
       )}
 
       <AnimatePresence>

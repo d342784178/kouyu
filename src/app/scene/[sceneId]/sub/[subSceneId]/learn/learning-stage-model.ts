@@ -31,6 +31,29 @@ export interface LearningReplyView {
   audioUrl?: string | null
 }
 
+/**
+ * 卡片里每一个「可以跟读的句子」。
+ *
+ * 跟读不再是某一句的特权：主句、对方说、对方可能这样答、换一种说法/也可以这样说
+ * 都各是一条 StudySentence，带自己的稳定 key、中文与示范音。
+ * key 只在「这一张问答对」内唯一，拼上卡片 id 作为跨卡片的键。
+ */
+export type StudySentenceRole = 'ask' | 'utterance' | 'reply' | 'alternative'
+
+export interface StudySentence {
+  key: string
+  role: StudySentenceRole
+  text: string
+  textCn: string
+  audioUrl: string | null
+  level?: LanguageLevel
+}
+
+/** 句级 key 的唯一生成处：只由卡片 id、角色与可选序号组成，同卡唯一、跨卡不冲突。 */
+export function studySentenceKey(cardId: string, role: StudySentenceRole, index?: number): string {
+  return index === undefined ? `${cardId}:${role}` : `${cardId}:${role}:${index}`
+}
+
 export interface LearningCard {
   id: string
   mode: 'user_asks' | 'user_responds'
@@ -44,6 +67,11 @@ export interface LearningCard {
   /** user_asks：换一种说法；user_responds：你可以这样回（为空时回退旧 followUps）。 */
   alternatives: LearningReplyView[]
   vocabulary: VocabularyItem[]
+  /** 这一屏所有可跟读的句子，按展示顺序排列。 */
+  sentences: StudySentence[]
+  /** 主目标句的稳定 key（将来保存结果时可用；v1.70 页面暂不读）；没有可跟读句子时为空串。 */
+  practiceKey: string
+  /** 主目标句本身（兼容旧入口与测试保留；v1.70 LearningStage 已改为读 `sentences`）。 */
   practice: {
     text: string
     textCn: string
@@ -145,6 +173,7 @@ export function buildLearningCard(qa: LearningQAPairInput): LearningCard {
   const alternatives = mode === 'user_responds'
     ? (typedAlternatives.length > 0 ? typedAlternatives : followUps.map((item) => ({ ...item })))
     : typedAlternatives
+  const alternativeViews = alternatives.slice(0, 3)
 
   /**
    * 跟读的主目标句与示范音。
@@ -160,10 +189,48 @@ export function buildLearningCard(qa: LearningQAPairInput): LearningCard {
         demoAudioUrl: audioOf(qa.audioUrl),
       }
     : {
-        text: alternatives[0]?.text ?? '',
-        textCn: alternatives[0]?.textCn ?? '',
-        demoAudioUrl: alternatives[0]?.audioUrl ?? null,
+        text: alternativeViews[0]?.text ?? '',
+        textCn: alternativeViews[0]?.textCn ?? '',
+        demoAudioUrl: alternativeViews[0]?.audioUrl ?? null,
       }
+
+  // 每一句都成为一条跟读目标：句子文本与音频各用各的，不共用主句录音。
+  const sentences: StudySentence[] = []
+  const triggerText = textOf(qa.triggerText)
+  if (triggerText) {
+    sentences.push({
+      key: studySentenceKey(qa.id, mode === 'user_asks' ? 'ask' : 'utterance'),
+      role: mode === 'user_asks' ? 'ask' : 'utterance',
+      text: triggerText,
+      textCn: qa.triggerTextCn ?? '',
+      audioUrl: audioOf(qa.audioUrl),
+    })
+  }
+  if (mode === 'user_asks') {
+    followUps.forEach((reply, i) => {
+      sentences.push({
+        key: studySentenceKey(qa.id, 'reply', i),
+        role: 'reply',
+        text: reply.text,
+        textCn: reply.textCn,
+        audioUrl: reply.audioUrl ?? null,
+      })
+    })
+  }
+  alternativeViews.forEach((reply, i) => {
+    sentences.push({
+      key: studySentenceKey(qa.id, 'alternative', i),
+      role: 'alternative',
+      text: reply.text,
+      textCn: reply.textCn,
+      audioUrl: reply.audioUrl ?? null,
+      ...(reply.level ? { level: reply.level } : {}),
+    })
+  })
+
+  const practiceKey = mode === 'user_asks'
+    ? (triggerText ? studySentenceKey(qa.id, 'ask') : '')
+    : (alternativeViews[0] ? studySentenceKey(qa.id, 'alternative', 0) : '')
 
   return {
     id: qa.id,
@@ -174,8 +241,10 @@ export function buildLearningCard(qa: LearningQAPairInput): LearningCard {
     triggerTextCn: qa.triggerTextCn ?? '',
     triggerAudioUrl: audioOf(qa.audioUrl),
     followUps,
-    alternatives: alternatives.slice(0, 3),
+    alternatives: alternativeViews,
     vocabulary,
+    sentences,
+    practiceKey,
     practice,
   }
 }

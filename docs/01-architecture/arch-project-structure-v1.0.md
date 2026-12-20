@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.44  
+> 版本: v3.48
 > 最后更新: 2026-12-20  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -50,7 +50,7 @@ kouyu/
 │   ├── components/               # 公共组件
 │   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
 │   │   ├── dict/                 # dictionary-context（字典 context + useDict()，未挂载即抛错）
-│   │   ├── practice/             # 语音通话全屏层（CallOverlay）
+│   │   ├── practice/             # 语音能力 UI：CallOverlay（通话全屏层）、SpeakingPracticeSheet（公共跟读面板 L2）
 │   │   └── ui/                   # 无业务语义的原子件（BackButton）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
@@ -107,7 +107,7 @@ kouyu/
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
 | `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：带头像的左右气泡（对方左侧浅灰、你右侧蓝紫渐变），整段台词进入页面即以未播淡化态可见、播放中句高亮发光，顶部 `StudyFlowBar` 流程条与分段进度；回退弹窗确认 | Server + Client Component |
-| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（`user_asks` 原句/换一种说法/对方可能这样答/这句的词；`user_responds` 对方台词/你可以这样回/这句的词，不展示 followUps），吸底「跟读这句 / 下一句」推进，完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`；外壳传 `variant="v10"`，顶部流程条 / 句进度由页面自画 | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；外壳传 `variant="v10"`，顶部流程条 / 句进度由页面自画 | Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景练习与 AI 对话：同页两阶段（`PracticeStage` → `AIDialogueStage`），复盘作为 AI 对话结果态内嵌；重练跳回 `learn` 并带 `retry` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
 | `/scene/[sceneId]/open-practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
@@ -133,6 +133,7 @@ kouyu/
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx |
 | SubSceneLearnShell | 子场景学习流程共用壳：数据加载/重试、三段进度（学习/练习/AI对话）、子场景页头与 `#sub-scene-header-slot`；`variant?: 'classic' \| 'v10'`（默认 classic），v10 只给纯色画布与高度约束、外壳进度条与页头让位给页面自画，`/learn` 传 v10、`/train` 仍走 classic | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
 | StudyFlowBar | L2 纯呈现件：`FlowSteps`（三步骤条，当前步蓝色加粗 + 浅蓝胶囊底）与 `SegmentProgress`（4px 分段进度条，已过 `#4F7CF0` / 当前柔光 / 未过 `#E4E9F2`）；示范对话页与逐句精学页共用 | scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx |
+| SpeakingPracticeSheet | L2 公共跟读面板：`SpeakingPracticeSheet`（portal 底部抽屉，打开即自动录音，结束展示评分 / 逐词反馈 / 下一句；`onPassed` 可选，v1.70 学习页不传、不保存结果），结论口径走 L0 `buildPracticeVerdict`。`SpeakingPracticeTrigger` 为 v1.68 句内胶囊导出，v1.70 起学习页改用 `LearningStage` 内 `PracticeControls`，该导出仅兼容保留、无生产消费者 | `practice/SpeakingPracticeSheet.tsx` |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
@@ -339,9 +340,10 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/llm.ts` | GLM-4 API 调用封装 |
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
 | `src/hooks/useAudioPlayback.ts` | 音频播放逻辑层（全局互斥 + 阶段 + 失败重试） |
-| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model.ts` | 逐句精学纯数据层（无 React/DOM）：`buildLearningCard` / `buildLearningCards`（按 order 排序、按 `failedQaIds` 过滤）、`collectVocabularyHints`（从各 `qa.vocabulary` 汇总按 word 去重，供 `train/page.tsx` 词提示）、`advanceSentence`（末句再点进入完成态并停在末句）、`buildCompletionView`（完成态 N 个勾与下一步文案）；只 `import type` 引 `@/lib/db/schema` 的 `LanguageLevel` / `VocabularyItem`，不把 drizzle 带进客户端包。配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model.ts` | 逐句精学纯数据层（无 React/DOM）：`buildLearningCard` / `buildLearningCards`（按 order 排序、按 `failedQaIds` 过滤；v1.69 起每张卡输出 `sentences: StudySentence[]` 与 `practiceKey`，由 `studySentenceKey(cardId, role, index?)` 生成句级 key；v1.70 页面读取 `sentences` 为每句渲染 `PracticeControls`（喇叭 icon + 麦+跟读），但**不保存跟读结果**，`passedResults` 已从 `LearningStage` 移除；`practiceKey` / `practice` 仅兼容保留，页面当前不读，将来持久化时可用其稳定键）、`collectVocabularyHints`（从各 `qa.vocabulary` 汇总按 word 去重，供 `train/page.tsx` 词提示）、`advanceSentence`（末句再点进入完成态并停在末句）、`buildCompletionView`（完成态 N 个勾与下一步文案）；只 `import type` 引 `@/lib/db/schema` 的 `LanguageLevel` / `VocabularyItem`，不把 drizzle 带进客户端包。配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` |
 | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx` | L2 纯呈现件（无状态、不发请求）：`FlowSteps({ current, className? })` 三步骤条「示范对话 → 逐句精学 → 练习」，当前步蓝色加粗 + 浅蓝胶囊底（`bg-[#E9EEFF]`、`aria-current="step"`）；`SegmentProgress({ states, label, valueNow, valueMax, className? })` 4px 分段条，已过 `#4F7CF0`、当前柔光、未过 `#E4E9F2`，`role="progressbar"` 的无障碍文案由页面按真实游标传入。示范对话与逐句精学共用，避免两页各写一套样式漂移 |
-| `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SpeakingPracticeEmpty.tsx` | v10 新增可选 `onResult?: (result: PronunciationAssessmentResult) => void`，评测结果上抛外层换结果卡；阈值 `PASS_THRESHOLD = 60`、1500ms 后 `onCompleted` 节奏不变；录音面板出现时通过 `rootRef` 找父级滚动区调 `scrollTop`，避免被吸底栏裁掉 |
+| `src/components/practice/SpeakingPracticeSheet.tsx` | L2 公共跟读面板（v1.67，取代已删除的 `learn/components/SpeakingPracticeEmpty.tsx`）：`SpeakingPracticeTrigger` 只负责叫出面板（v1.68 为句内轻量描边胶囊；v1.70 起逐句精学页改用页面内 `PracticeControls`，不再使用该 trigger）；`SpeakingPracticeSheet` portal 到底部抽屉、打开 320ms 后自动录音、结束展示 `ScoreRing` + 三维度 + 弱词，通过回调 `onPassed`、主按钮 `onNext`；卸载即归还麦克风与音频 |
+| `src/lib/scene-learning/practice-result.ts` | L0 结果口径（v1.67）：`PRACTICE_PASS_THRESHOLD` / `WEAK_WORD_THRESHOLD` 与 `buildPracticeVerdict(result, threshold)`，把评估分数翻成 `{score, passed, title, comment, weakWords}`；面板与单测共用，不在组件里写阈值 |
 | `src/lib/scene-learning/practice-guidance.ts` | 练习题的学习者可读文案：槽位中文名 `slotLabel`、按真值过滤候选词 `legalCandidates`、角色卡 `roleFacts`、判定理由去内部词 `humanizeJudgeText` |
 | `src/lib/chat/undo-turn.ts` | 撤销 L0 纯函数（唯一切分原语 splitAtTurn + findTurnAt + buildTurnIndex + countUserTurns，末轮 = turnIndex 取满；预览、可撤销性、提交原子性 swapMessagesWithRollback、TurnRunOutcome） |
 | `src/lib/chat/coverage-ledger.ts` | 覆盖证据逐轮账本（success/failed/aborted 重建，唯一截断原语 truncateCoverageTo） |
@@ -571,6 +573,10 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v3.48 | 2026-12-20 | 逐句精学页按选定 B 方向落地每句跟读入口与新底栏：`LearningStage` 新增句内 `PracticeControls`（无底色喇叭 icon + 麦克风「跟读」文字按钮）覆盖主句 / 对方说 / 对方可能这样答 / 换一种说法，撤掉句尾圆喇叭、`SpeakingPracticeTrigger`、`PassedBanner` 与 `passedResults`；底栏固定 48px 圆形返回 + 蓝色主按钮（下一句 / 完成本节），跟读结果不保存、每次重开面板；与全局 80px `BottomNav` 分层共存；关键文件索引同步，对应 `ui-shared-components` v1.70 | AI |
+| v3.47 | 2026-12-20 | 逐句精学页补句级跟读数据层（三方向共用前置，界面未改）：`learning-stage-model.ts` 新增 `StudySentence` / `studySentenceKey` 与 `LearningCard.sentences` / `practiceKey`（主句、对方说、对方可能这样答、换一种说法/也可以这样说各一条可跟读目标，各带自己的示范音）；`LearningStage.passedResults` 由按 qaId 改为按句子 key 记录、完成态取主目标 `practiceKey`；关键文件索引同步，对应 `ui-shared-components` v1.69 | AI |
+| v3.46 | 2026-12-20 | 逐句精学页跟读入口改为句内触发（用户反馈：不要在底部放跟读大按钮、中间卡片右侧圆角缺失）：① `SpeakingPracticeTrigger` 从吸底主按钮改为句内轻量描边胶囊（`h-9 rounded-full`），`user_asks` 放在「我该怎么说」标题行右端、`user_responds` 放在首选回应 `PrimaryReply` 浅蓝卡顶部左端，文案「跟读这句」；② `LearningStage` 吸底栏只做翻句导航，未通过时可跟读时右侧为轻量文字「下一句」/「跳过」，通过或无跟读内容时才出现蓝色主按钮「下一句」；③ 卡片 `section` 加 `scrollbar-hide` 与 `overflow-x-hidden` 修复右侧上下圆角被裁；路由说明、组件表、关键文件索引同步；对应 `ui-shared-components` v1.68 | AI |
+| v3.45 | 2026-12-20 | 逐句精学页内容重排（用户需求：重点突出、词表降噪、跟读收口）：① 新增 L2 公共跟读面板 `src/components/practice/SpeakingPracticeSheet.tsx`（`SpeakingPracticeTrigger` + `SpeakingPracticeSheet`）与 L0 结果口径 `src/lib/scene-learning/practice-result.ts`（`buildPracticeVerdict`，阈值 60），删除已被取代的 `learn/components/SpeakingPracticeEmpty.tsx` 与无引用的 `learn/components/SpeakingPractice.tsx`；② `LearningStage` 移除卡内录音与 `ResultCard`，`passedResults` 作为完成态与分数单一真源，通过后卡片保留 `PassedBanner`、吸底主按钮转「下一句」，底部条件挂载面板；③ 词表两种题型统一收成圆角胶囊（点词弹 `WordSheet`，独立喇叭按钮），`user_asks` 以「我该怎么说」为主、`user_responds` 先「对方说」再「我可以怎么答」；目录树、组件表、关键文件索引与路由说明同步 | AI |
 | v3.44 | 2026-12-20 | V5 生成链路输入/产物归位到 `prepare/scene-v4/`：新增 `scenes/`（`scenes.json` + `sub-scenes/*.json`，作为脚本默认输入，取代对旧 `prepare/scene/data/` 的默认读取），产物默认写 `data/`（与 `import-scene-content.js` / 数据库形状一致）；脚本表行同步校验边界改为「机械规则 + GLM-4-flash 语义复核层」，删除同句/换词相似度、实体锚、槽位名语义对齐等启发式；快速使用示例改用新场景 id | AI |
 |------|------|----------|------|
 | v3.43 | 2026-12-19 | V5 脚本表行同步 Claude 三轮评审追加的两条校验：alternatives 禁互斥意图（GOAL_WORDS 目标实体无交集）与 user_asks 禁回答口吻（ANSWER_OPENERS）；填空禁泛化槽位名（thing/landmark）与地点类槽位真值错配（place=phone card）。单测增至 39 条 | AI |
