@@ -15,7 +15,7 @@
  *   任何一步失败事务回滚，不会留下半个场景。
  *
  * 用法：
- *   node prepare/scene-v4/scripts/import-scene-content.js --scene travel_055
+ *   node prepare/scene-v4/scripts/import-scene-content.js --scene food.restaurant.1
  *   node prepare/scene-v4/scripts/import-scene-content.js            # 导入 data/sub-scenes/ 下所有产物
  *   node prepare/scene-v4/scripts/import-scene-content.js --dry-run
  *   可用环境变量 V5_DATA_DIR 指向另一份 data 目录。

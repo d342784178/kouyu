@@ -135,7 +135,8 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 - 旧契约产物（`data/language-resources/daily_*.json`、旧格式 `data/practice-questions/daily_*.json`）保留为历史文件，不再被新导入脚本消费；
 - 新契约产物（`data/sub-scenes/{sceneId}.json` 携带逐句资源）才可被 `import-scene-content.js` 导入，缺少逐句资源会直接报错（提示先跑 `--validate-only`）；
 - 当前仓库内的新契约产物：`food.restaurant.1`、`transit.city.1`、`travel.airport.1` 三个场景共 16 个环节，默认路径下 `--validate-only` 全量通过；
-- 旧 `travel_055` 产物（子场景级 vocabulary/patterns、qa 无 vocabulary/alternatives）跑 `--validate-only` 会被判为不合格，需要重跑生成脚本。
+- 旧 `travel_055` 产物（子场景级 vocabulary/patterns、qa 无 vocabulary/alternatives）与当前契约不兼容，已从 `data/sub-scenes/`、`data/practice-questions/` 删除（库中也没有该场景）；需要时用生成脚本重跑新场景，而不是沿用旧产物。
+- `data/regenerate-progress.json` 是生成脚本的运行态（`--validate-only` 只读），已删除，下次生成会自动重建。
 
 ## 与文档的关系
 
