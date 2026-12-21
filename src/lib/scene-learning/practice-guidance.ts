@@ -1,5 +1,5 @@
 /**
- * 练习题的「学习者可读信息」：槽位中文名、合法候选、判定理由清洗。
+ * 练习题的「学习者可读信息」：槽位中文名、情境事实、判定理由清洗。
  *
  * 第一性原理：判断题的内部契约（slot 名、slotTruth、requiredSlots）是给判定器
  * 看的，不是给学习者看的。把 `seat_type` / `number` 直接画到屏幕上，学习者
@@ -47,21 +47,52 @@ export const SLOT_LABEL: Record<string, string> = {
   seating_preference: '座位偏好',
   seat_number: '座位号',
   ingredient: '食材',
+  allergen: '过敏原',
   main: '主菜',
+  main_dish: '主菜',
   side: '配菜',
   first_course: '头盘',
   second_course: '主菜',
+  first_item: '第一道',
+  second_item: '第二道',
+  no_more_items: '是否再点',
+  menu: '菜单',
+  language: '语言',
+  doneness: '熟度',
+  spice_tolerance: '吃辣程度',
+  best_item: '想了解的菜',
   dish_attribute: '菜品特点',
   spice_level: '辣度',
   document: '证件',
   flight_number: '航班号',
+  bag_count: '行李件数',
+  weight: '重量',
+  claim_location: '取行李处',
+  seat_area: '座位区域',
+  info_type: '信息类型',
   speed: '速度',
   transport: '交通方式',
+  travel_mode: '交通方式',
+  manner: '方式',
   service: '服务项目',
   fee: '费用',
   duration: '时长',
   payment_method: '支付方式',
   reference_object: '参照物',
+  landmark: '参照物',
+  sights: '沿途景观',
+  stop: '站点',
+  line_info: '线路',
+  turn_direction: '转向',
+  building: '建筑',
+  machine: '设备',
+  item_description: '物品',
+  task: '事项',
+  request: '请求',
+  repetition_request: '重复请求',
+  word_type: '说法',
+  action_1: '第 1 步',
+  action_2: '第 2 步',
   confirmation_phrase: '确认用语',
   question_type: '问题类型',
   focus: '重点',
@@ -149,28 +180,6 @@ export function knownSlotLabels(slots: string[], truth?: Record<string, string>)
 
 function norm(value: string): string {
   return value.trim().toLowerCase()
-}
-
-/**
- * 只保留「与角色事实一致」的候选词。
- *
- * 句型填空的候选词本意是脚手架，不是陷阱。此前 Q2 的服务员只问「靠窗还是
- * 里面」，候选里却有 booth；Q3 角色是两个人，候选里却有 four——学习者选了
- * App 自己给的词，造出语法正确的句子，再被判「信息不符」。这是把出题失误
- * 转嫁成学习者的错误。
- *
- * 规则：有真值且能在候选中找到匹配项时，只给匹配项；找不到匹配项时保留全部
- * （宁可多给，也不要凭空隐藏题库内容）。
- */
-export function legalCandidates(slot: string, candidates: string[], truth: Record<string, string>): string[] {
-  const expected = truth[slot]
-  if (!expected) return candidates
-  const target = norm(expected)
-  const matched = candidates.filter((c) => {
-    const cand = norm(c)
-    return cand === target || target.includes(cand) || cand.includes(target)
-  })
-  return matched.length > 0 ? matched : candidates
 }
 
 export interface RoleFact {

@@ -52,7 +52,7 @@ prepare/scene-v4/scenes/sub-scenes/*.json（子场景大纲，仅提供名称/�
         ▼
 data/sub-scenes/{sceneId}.json      { subScenes: [{ id, sceneId, name, description, order, estimatedMinutes, qaPairs }] }
 data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qaId, dialogueMode, order, level, content }] }
-  （content.speakerText 仅 user_responds 有；level 由脚本按来源 alternative 派生；候选词与听力选项顺序由脚本 FNV-1a 稳定打乱）
+  （content.speakerText 仅 user_responds 有；level 由脚本按来源 alternative 派生；候选词与听力选项顺序由脚本稳定打乱（候选词：FNV-1a 种子 + splitmix32 Fisher-Yates 全排列，真值位置在 0..n-1 均匀；听力：按子场景哈希轮换正确项位置））
         │
         ├─ --validate-only：离线校验产物（逐 qa 资源 + 子场景/qa 结构 + 题目结构/scaffold 来源）
         │
@@ -75,8 +75,9 @@ data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qa
 | vocabulary | 每条 qa 2-3 条、同一 qa 内不重复、level ∈ basic/natural/polite、meaning 非空；**word 必须出自该 qa 的对话台词——双方都算**：学习者台词（user_asks = triggerText + alternatives；user_responds = alternatives）+ 对方台词（user_asks = followUps；user_responds = triggerText + 本轮新写的 followUps）。提问者/对方说的词同样要学。按「词形还原后连续匹配」判定（`containsWordLoose`：不规则动词/单复数/时态/冠词归一）；被替换掉的旧学习者应答不算台词；词条 ≤4 词；不得是含「情态动词 + 人称代词」的句子片段（≥4 词才判，放行 could you / can I 这类 A2 语块）；同一 qa 内词条不得共享 token（同句碎片） |
 | alternatives | 每条 qa 1-2 条完整句（大写开头、.?! 结尾、≥3 词、≤18 词）；禁止花括号占位；B1+ 禁词；**逐字相同（归一化后相等）才算重复**——「仅换词 / 同骨架 / 换了目的地 / 换了说话人」属语义判断，代码不判（交语义层记录提示） |
 | user_responds followUps | 2-3 条、text/text_cn 非空、≤18 词、B1+ 禁词、彼此不重复、与 alternatives 逐字相同才算重复 |
-| practice（按交际动作） | 4 题，题型配额由 qa 数推导：N≥4 → 3 CO + 1 FO、0 听力；N=3 → 2 CO + 1 FO + 1 LISTENING。每个 qa 各 1 道产出题（一题一 qa，禁共用；N≤4 时全部 qa 必须被覆盖）；产出题按对话顺序；LISTENING 必须用 user_responds 的 qaId，且必须与同一 qa 的 CONTROLLED_OUTPUT 配对；产出题按 `dialogueMode` 物化，`user_asks` 不携带 `speakerText`；FREE_OUTPUT 事实至少 1 个不在本环节任何 CO 真值里（换新事实）；`situation`/`hint` 不得包含填回后的英文答案整句，`situation` 不得包含英文参考说法（中文情境按设计要交代事实，不算泄漏）；acceptedResponses ≥2、≤18 词、B1+ 禁词、每个真值都至少由一条逐字覆盖（允许不同条目各覆盖一部分）；FO 真值不得只出现在对方 followUps（只拦 ≥2 词或含 ≥7 字母的词，避免误杀 rice/left 这类基础词）、不得以指代词开头、不得等于槽位名、不得是礼貌语/顺序词；槽位名小写英文/下划线且不在元标签黑名单（item/action/purpose/reason/request_type/speed_request/seat_number_request/no_additional_order/query_focus 等）；CO 槽位名与真值语义对齐（`seat_number` 不得填 seat number、`charge_type` 近义候选判错）；听力选项长度差 >8 字或正确项比最长干扰项长 ≥7 字判错 |
-| practice.scaffold | `template` 的占位与 `slots[].name`、`requiredSlots` 一致且至少 1 个占位；候选值 ≥2 且包含 slotTruth；**slotTruth 填回 template 后归一化必须逐字等于该 qa 某条 alternative**（`norm(fillTemplate(template, truth)) === norm(alternative.text)`，即 prompt 的规格本身；不再用相似度/覆盖率兜底） |
+| practice（按交际动作） | 4 题，题型配额由 qa 数推导：N≥4 → 3 CO + 1 FO、0 听力；N=3 → 2 CO + 1 FO + 1 LISTENING。每个 qa 各 1 道产出题（一题一 qa，禁共用；N≤4 时全部 qa 必须被覆盖）；产出题按对话顺序；LISTENING 必须用 user_responds 的 qaId，且必须与同一 qa 的 CONTROLLED_OUTPUT 配对；产出题按 `dialogueMode` 物化，`user_asks` 不携带 `speakerText`；FREE_OUTPUT 事实至少 1 个不在本环节任何 CO 真值里（换新事实）；`situation`/`hint` 不得包含填回后的英文答案整句，`situation` 不得包含英文参考说法（中文情境按设计要交代事实，不算泄漏）；acceptedResponses ≥2、≤18 词、B1+ 禁词、**每条都必须说出全部必填真值**（判定用「特征词集合覆盖」：词形还原后顺序无关、虚词不计，所以 near the window 覆盖 by the window；漏掉任一项就判错——acceptedResponses 同时是 judge 正例和答错后给学习者看的「可以这么说」）；FO 真值不得只出现在对方 followUps（只拦 ≥2 词或含 ≥7 字母的词，避免误杀 rice/left 这类基础词）、不得以指代词开头、不得等于槽位名、不得是礼貌语/顺序词；槽位名小写英文/下划线且不在元标签黑名单（item/action/purpose/reason/request_type/speed_request/seat_number_request/no_additional_order/query_focus 等）；CO 槽位名与真值语义对齐（`seat_number` 不得填 seat number、`charge_type` 近义候选判错）；听力选项长度差 >8 字或正确项比最长干扰项长 ≥7 字判错 |
+| practice.scaffold 候选语义 | candidates 现在是学习者要做的「选项」：2-3 个里恰好 1 个符合情境事实，其余是同维度的冲突值（同义或可并存的值不算干扰项）；hint 不得暗示哪个候选正确（含用中文释义暗示：「带上在这家里的意思」= here 判错）；情境事实必须唯一确定，否则该槽位判不出对错；界面会把候选并列成按钮，学习者选错后判定结果里明确指出「你选的 X 不是这里的事实，情境里是 Y」 |
+| practice.scaffold | `template` 的占位与 `slots[].name`、`requiredSlots` 一致且至少 1 个占位；候选值 ≥2 且包含 slotTruth（实现上为 2-3 个：彼此不重复、`two`/`2` 这类同值异写判错、与真值数值相同的候选恰好 1 个）；**slotTruth 填回 template 后归一化必须逐字等于该 qa 某条 alternative**（`norm(fillTemplate(template, truth)) === norm(alternative.text)`，即 prompt 的规格本身；不再用相似度/覆盖率兜底） |
 | practice.targets | 生成阶段用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`；编号必须存在（qaIndex 在 1..qa 数、n 不越界）；每道 CONTROLLED_OUTPUT 至少 1 个本 qa 的 A 编号（且指向其 scaffold 来源的 alternative）+ 至少 1 个本 qa 的 V 编号；FREE_OUTPUT 至少 1 个 A 或 V；全部题目合计至少覆盖 2 条不同的 alternatives 与 2 个不同的词汇；物化时剥掉，validate-only 发现产物残留 targets 会报错 |
 
 **机械校验与语义判断的分工**：
@@ -85,6 +86,7 @@ data/practice-questions/{sceneId}.json  { questions: [{ id, subSceneId, type, qa
 - **语义层（`judgeSemantics`，GLM-4-flash / 智谱开放平台）只做没有可靠形式判据的语义判断**，六个判断项：`same_intent`（同一 qa 的 alternatives 是否同一件事、同一意图）、`right_speech_act`（user_asks 是提问 / user_responds 是回应）、`vocab_is_chunk`（词条是词或固定搭配而非句子片段）、`slot_class`（槽位名与真值是否同类）、`slot_concrete`（真值是否为可替换实参）、`scaffold_from_alt`（template 填回真值后是否就是来源 alternative 的意思）。
 - **为什么不放进代码**：词表必然漏——实测 `location="by the window"`、`place="self-check-in kiosks"` 被地点词表判成「不是地点」；相似度必然误伤——实测逐字相同的 alternatives 被判成「仅换词」、合法改写被判成「同骨架」。小模型也会判错，所以它的错了由「只提示不阻断」承担，而不是由词表承担。
 - **默认只记录不阻断**：结论写入产物 `subScenes[].semanticWarnings`（字符串数组，仅在有提示时出现）；`--validate-only` 以 `△` 行打印、不计入不合格。设 `V5_SEMANTIC_STRICT=1` 才按提示重生成一轮（资源与题目一起重生成，避免 targets 指向已变动的说法）。语义服务失败（网络/额度/解析）或 `content` 为空一律降级跳过并打印「语义校验跳过」，不影响生成结果。
+- **same_intent 的判准校准**：判官对「问位置 vs 问路线」这类同目的不同问法会过细拆分（实测 `Could you tell me how to get to the train station?` 与 `Do you know how to get to the train station from here?` 被判成两种意图）。`semanticSystem()` 的 ok=true 示例已写明「问路：Where is X / How do I get to X / Is there a bank near here / How can I find a bank」同属一件事；仍被拆细的提示先对照这一类，属实则视为判官噪声（只提示不阻断）。
 - 模型用 `glm-4-flash`：实测 `glm-4.5-flash` 正文进 `reasoning_content`、`content` 为空，`glm-4-air` 额度不足。
 
 结构性事实由脚本写死：`speakerText` / `speakerTextCn` 仅对 `user_responds` 从 qa_pair 逐字抄写（`user_asks` 的 triggerText 是学习者自己的话，不能当对方台词下发），`dialogueMode` 从 qa_pair 带出，`level` 按来源 alternative 派生（LISTENING 恒为 basic），听力正确项位置与 CO 候选词顺序由脚本稳定打乱，id / order / sceneId 由脚本编号；LLM 只负责语义内容。

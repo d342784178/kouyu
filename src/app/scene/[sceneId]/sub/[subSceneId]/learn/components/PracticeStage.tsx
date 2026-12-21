@@ -29,7 +29,7 @@ import type {
 import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/word-hint'
 import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
-import { humanizeJudgeText, knownSlotLabels, legalCandidates, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
+import { humanizeJudgeText, knownSlotLabels, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
 import { StudyFlowHeader, type StudyFlowDots } from './StudyFlowBar'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
@@ -487,6 +487,27 @@ function OpenOutputView({
     return scaffold.template.replace(/\{(\w+)\}/g, (_m, name: string) => slotValues[name] || '___')
   }, [scaffold, slotValues])
 
+  /**
+   * 选错词要当场指出来。
+   *
+   * 候选词现在是「选项」：2-3 个里只有一个符合情境，其余是同类冲突值。学习者选了
+   * 错的那个，句子照样语法正确，判定器只会说「还没说到 用餐人数」——他听到的是
+   * 「信息没传达到」，而真实原因是「你挑错了选项」。不点明这一点，学习者会以为
+   * 系统没听懂自己说的话，下一次还会犯同一个错。
+   */
+  const mispicks = useMemo(() => {
+    if (!feedback || !scaffold) return []
+    const labelOf = new Map(facts.map((f) => [f.slot, f.label]))
+    return scaffold.slots
+      .map((slot) => ({
+        name: slot.name,
+        label: labelOf.get(slot.name) ?? null,
+        picked: (slotValues[slot.name] ?? '').trim(),
+        want: String(truth[slot.name] ?? '').trim(),
+      }))
+      .filter((x) => x.picked && x.want && x.picked.toLowerCase() !== x.want.toLowerCase())
+  }, [feedback, scaffold, facts, slotValues, truth])
+
   const { isSupported, isRecording, startRecording, stopRecording, browserCompatibility } = useSpeechRecognition({
     onResult: (text: string) => {
       if (!text.trim()) return
@@ -572,6 +593,11 @@ function OpenOutputView({
           <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
             {TYPE_LABEL[question.type]}
           </span>
+          {/* 这一轮谁先开口决定学习者要不要给开场白。没有「对方说」这一块时（user_asks），
+              不写一句提示，学习者会以为自己漏看了对方的台词。 */}
+          {question.dialogueMode === 'user_asks' && (
+            <span className="text-[11px] text-[#9AA1AF]">这一轮你先开口</span>
+          )}
           {isControlled && (
             <div className="ml-auto flex items-center gap-2">
               <span className="text-[11px] text-[#9AA1AF]">提示 {hintLevel}/{MAX_HINT_LEVELS}</span>
@@ -637,7 +663,9 @@ function OpenOutputView({
           </p>
           <div className="mt-3 space-y-2.5 border-t border-[#F0F2F7] pt-3">
             {scaffold.slots.map((slot, slotIndex) => {
-              const options = legalCandidates(slot.name, slot.candidates, truth)
+              // 候选词是「选哪个实参」的选项，不是自动填好的答案：2-3 个里只有一个是情境事实，
+              // 其余是同类的干扰项。学习者要先读懂「你要说清楚」的事实，再把整句说出来。
+              const options = slot.candidates
               const picked = slotValues[slot.name]
               return (
                 <div key={slot.name}>
@@ -778,6 +806,15 @@ function OpenOutputView({
           </div>
           {/* 缺什么用标签列出来，而不是一句话里顿号连缀：
               学习者要的是「哪几项还没说」，不是一句通顺的抱怨。 */}
+          {mispicks.length > 0 && (
+            <div className="mt-2.5 space-y-1">
+              {mispicks.map((x) => (
+                <p key={x.name} className="text-[12px] leading-relaxed text-[#A85A52]">
+                  你选的「{x.picked}」不是这里的事实{x.label ? `（${x.label}）` : ''}：情境里是「{x.want}」。
+                </p>
+              ))}
+            </div>
+          )}
           {feedback.missingSlots.length > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>

@@ -15,6 +15,22 @@ const INPUT = {
   speakerText: 'Do you have a seating preference?',
 }
 
+
+describe('buildJudgeMessages 的 payload', () => {
+  const base = { purpose: '问路', requiredSlots: ['place'], slotTruth: { place: 'train station' }, acceptedResponses: ['Where is the train station?'], userAnswer: 'Where is the train station?' }
+  const payloadOf = (input: any) => {
+    const content = buildJudgeMessages(input)[1].content as string
+    const json = content.slice(content.indexOf('\n') + 1, content.indexOf('\n\n只输出'))
+    return JSON.parse(json)
+  }
+  it('没有对方台词时不发 speakerText（学习者先开口属正常，不能读成对方没说话）', () => {
+    const p1 = payloadOf({ ...base })
+    expect('speakerText' in p1).toBe(false)
+    expect(p1.purpose).toBe('问路')
+    expect(payloadOf({ ...base, speakerText: '   ' })).not.toHaveProperty('speakerText')
+    expect(payloadOf({ ...base, speakerText: 'You look lost.' }).speakerText).toBe('You look lost.')
+  })
+})
 describe('practice-judge 输出契约', () => {
   it('SYSTEM 禁止自由文本理由，并说明理由由程序拼装', () => {
     const [system, user] = buildJudgeMessages(INPUT)

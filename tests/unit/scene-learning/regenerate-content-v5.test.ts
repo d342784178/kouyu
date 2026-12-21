@@ -213,7 +213,7 @@ describe('候选词打乱（位置均匀且可复现）', () => {
     expect(twoElem.size).toBe(2)
   })
 
-  it('物化时同一输入可复现，且真值不会恒居首位', () => {
+  it('物化时同一输入可复现，且真值位置在不同槽位之间分散', () => {
     const sub = { id: SUB }
     const qa = qas[0]
     const mk = () => ({ questions: [{ type: 'CONTROLLED_OUTPUT', qaId: qa.id, level: 'basic', content: { situation: '问路。', intent: '问路', scaffold: { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, hint: '礼貌问路', requiredSlots: ['place'], slotTruth: { place: 'train station' }, acceptedResponses: ['Could you tell me how to get to the train station?'] } }] })
@@ -221,6 +221,12 @@ describe('候选词打乱（位置均匀且可复现）', () => {
     const second = M.materializePractice(sub, mk(), qas)
     expect(first[0].content.scaffold.slots[0].candidates).toEqual(second[0].content.scaffold.slots[0].candidates)
     expect(first[0].content.scaffold.slots[0].candidates).toContain('train station')
+    // 真值位置不能恒为同一个下标：换子场景 id 后位置应发生变化（否则等于换了个固定位置的泄漏）
+    const positions = new Set([1, 2, 3, 4, 5, 6].map((n) => {
+      const q = M.materializePractice({ id: `${SUB}_probe${n}` }, mk(), qas)[0]
+      return q.content.scaffold.slots[0].candidates.indexOf('train station')
+    }))
+    expect(positions.size).toBeGreaterThan(1)
   })
 })
 

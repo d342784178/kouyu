@@ -144,10 +144,17 @@ const tokens = (s) => norm(s).split(' ').filter(Boolean);
 // 把一种可背诵的规律换成了另一种。这里改成种子化 Fisher-Yates，位置分布才是均匀的。
 function stableShuffle(arr, seed) {
   const a = arr.slice();
+  // splitmix32 混洗：只用 LCG 时最低位周期极短，而全排列对 (i+1) 取模会把低位放大——
+  // 实测 n=2 时位置完全等于 seed 的奇偶、n=4 时分布 1314/660/1026/1000。混洗后再取模才均匀。
   let s = (seed >>> 0) || 1;
+  const next = () => {
+    s = (s + 0x9e3779b9) >>> 0;
+    let z = Math.imul(s ^ (s >>> 16), 0x21f0aaad) >>> 0;
+    z = Math.imul(z ^ (z >>> 15), 0x735a2d97) >>> 0;
+    return (z ^ (z >>> 15)) >>> 0;
+  };
   for (let i = a.length - 1; i > 0; i--) {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    const j = s % (i + 1);
+    const j = next() % (i + 1);
     const t = a[i]; a[i] = a[j]; a[j] = t;
   }
   return a;
@@ -206,6 +213,26 @@ function containsWordLoose(text, word) {
   return false;
 }
 
+// 「信息」而不是「措辞」：feature 词集合覆盖即可，顺序无关、虚词不计。
+// 判定的对象是信息是否传达（judge 的规则也是这条），所以「near the window」覆盖
+// 「by the window」、「Can I get an English menu?」覆盖「in English」都算说出了真值；
+// 而「Can you repeat that?」覆盖不了「say that again」——后者是套话被当成事实，本就该拦。
+const INFO_STOPWORDS = new Set([
+  'a', 'an', 'the', 'by', 'in', 'on', 'at', 'to', 'of', 'for', 'with', 'and', 'or', 'from',
+  'is', 'are', 'am', 'was', 'be', 'been', 'being', 'it', 'its', 'this', 'that', 'these', 'those',
+  'there', 'my', 'your', 'his', 'her', 'our', 'their', 'me', 'you', 'we', 'us', 'i', 'them', 'he', 'she',
+  'please', 'some', 'any', 'do', 'does', 'did', 'can', 'could', 'will', 'would', 'should', 'may', 'might', 'have', 'has', 'had',
+]);
+function infoTokens(text) {
+  return normalizedTokens(text).filter((t) => t && !INFO_STOPWORDS.has(t));
+}
+function conveysInfo(text, truth) {
+  const want = infoTokens(truth);
+  if (!want.length) return true;
+  const have = new Set(normalizedTokens(text));
+  return want.every((w) => have.has(w));
+}
+
 // 4) 词汇粒度：含「情态动词 + 人称代词」的是句子片段（Could you show me），不是词条。
 //    但 2-3 词的「情态 + 主语」本身是 A2 核心功能语块（could you / can I / may I / would you），
 //    它们是学习者必须脱口而出的礼貌框架，不是半句话——按词数区分，4 词以上才判片段。
@@ -235,6 +262,21 @@ function containsWord(text, word) {
   if (!w) return false;
   const re = new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)', 'i');
   return re.test(String(text || ''));
+}
+
+// 「two」与「2」是同一个值：候选里同时出现，等于只给了一个选项。
+// 只覆盖 1-20 与阿拉伯数字——更复杂的数量优先用数字，猜词表只会漏。
+const NUMBER_WORDS = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
+  eighteen: 18, nineteen: 19, twenty: 20,
+};
+function numValue(raw) {
+  const s = String(raw == null ? '' : raw).trim().toLowerCase();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return Number(s);
+  const bare = s.replace(/^(?:a|an)\s+/, '');
+  return Object.prototype.hasOwnProperty.call(NUMBER_WORDS, bare) ? NUMBER_WORDS[bare] : null;
 }
 
 // 把 scaffold 的占位替换成 slotTruth 真值，得到「学员填完后的完整句」。
@@ -380,6 +422,8 @@ function semanticSystem() {
     '    "Could you please speak more slowly?" / "Can you repeat that slowly, please?"（同一请求，两种说法）',
     '    "What do you recommend?" / "Could you tell me your best dish?"（都在请对方推荐，开放问 vs 具体问）',
     '    "Could you tell me my gate number?" / "Do you know which gate my flight leaves from?"（都在问登机口，同一信息）',
+    '    "Where is the train station?" / "How do I get to the train station?"（都在请对方指路：问位置 vs 问路线，同一件事）',
+    '    "Is there a bank near here?" / "How can I find a bank around here?"（都在找银行，同一件事）',
     '  以下才 ok=false：',
     '    "Where is the train station?" / "Where is the bus station?"（换了对象）',
     '    "Where is the bank?" / "I want a coffee."（换了要办的事）',
@@ -584,6 +628,11 @@ function resourceUser(scene, sub, qaPairs, onlyIndexes, feedback, locked) {
 // 这样 4 道题就能覆盖本环节的全部动作，结果页也能指出「哪一句还说不出」。
 function practiceBlueprint(qaPairs) {
   const n = qaPairs.length;
+  // n<3 时凑不出「4 题 + 听力必须挂在 user_responds 产出题上」的骨架：此时不再返回
+  // listeningCount=2 却只有 1 个候选 qa 的矛盾配置，而是明确判为不足（由 validatePractice 的 n<3 报错兜住）。
+  if (n < 3) {
+    return { n, productionCount: n, listeningCount: 0, coCount: Math.max(0, n - 1), foCount: n >= 2 ? 1 : 0, listeningCandidates: [], insufficient: true };
+  }
   const productionCount = Math.min(n, 4);
   const listeningCount = Math.max(0, 4 - productionCount);
   const listeningCandidates = qaPairs
@@ -609,20 +658,29 @@ function practiceSystem() {
     '【你要做的事】',
     '每个学习环节有 3-4 段对话（qa），每段是学习者在真实场景里要完成的一个交际动作：user_asks 是学习者主动开口，user_responds 是回应对方。',
     '请为这个环节出 4 道题：每个动作各 1 道产出题（一题对应一个 qa，不共用），让学习者把每个动作都亲口说出来；空余名额用听力题补足，听力必须配在一个「对方先开口」的动作上——先听懂这句，再用自己的话回应它。',
+    '题量就是 4 道，题型配额与每个 qa 的归属【出题骨架】里已经算好：不要多出一道、不要少出一道，也不要给同一个动作出两道题。骨架里没有 LISTENING 时就不要出听力。',
     '',
     '【每道题只考一件事，且不把答案提前给出去】',
     '- 题面只提供：中文情境（你是谁、在哪、要做什么）、学习者必须传达的事实、以及（句型题）一个可套用的句型骨架。',
     '- 要说的英文句子、参考说法、提示里的逐词口播，都不能出现在题面上；学习者要自己组织语言。',
     '- 中文情境要像真实发生的一幕，给足背景与事实，但不要把目标句的结构逐项列成清单，也不要替学习者想好措辞。',
+    '- 对方先开口的题，题面本来就会显示/播放对方台词，所以中文情境不要重复对方台词的原文，也不要写「请听这句话」这类话术——直接把「你要怎么回应」讲清楚。',
     '',
     '【CONTROLLED_OUTPUT：给情境、事实和句型，练习「用给定句式把事说清楚」】',
     '- 句型从该 qa 的一条 alternatives 原文里挖 1-2 个空得到：除了空位，其余与那条说法逐字一致，真值填回后还原成原句。优先挖有实际信息量的实参（地点、时间、数量、餐品、证件等）；不要为了凑空位去替换 by then / again 这类固定说法，也不要把对方台词里的信息塞进学习者的句子。',
     '- 占位符在 template 里必须写成英文花括号包住的名字，例如 "Does this {dish} have any {allergen} in it?"：用半角 { }，不要用方括号 [dish]、尖括号或下划线。占位名用小写英文，说明它填的是什么（destination / time / count / dish ...）；如果真值本身是「座位号」「登机口」这类信息类别，空位名就用 info_type 之类的角色名，别叫 seat_number 却填 seat number。',
     '- 同一道题里 slots 数组只列 template 里出现的占位名，requiredSlots 与它们完全一致，slotTruth 的键也一致；例如 template 用了 {dish} 和 {allergen}，slots 就要有 dish 和 allergen 两项，slotTruth 写 {"dish":"noodle dish","allergen":"peanuts"}。',
-    '- candidates 给 2-3 个合理的候选：真值必须在内，干扰项要像这个场景里会出现的其他选择，不能明显荒谬或让人困惑。',
+    '- candidates 是学习者要做的「选项」，不是自动填好的答案：给 2-3 个，其中恰好 1 个是情境里的那个事实，其余必须是同类的、跟事实冲突的值（事实是 two 就给 three/four；事实是 window seat 就给 aisle seat / middle seat）。不要用同义词或可并存的说法凑数——那样等于只有一个选项；也不要放荒谬到一眼排除的值。',
+    '- 情境里的事实必须唯一确定：当「你要说清楚」只有一个数字、一个地点、一种偏好时，候选才可能有明确对错；如果情境同时出现两个同类事实（两个数字、两个地点），这道题就判不出对错，要么只保留一个事实，要么明确否定另一个。',
+    '- 事实要「拿来就能说」：情境里直接把学习者要说的数字/时间/名目写清楚，不要让他先做换算或推理。对方台词里给了 28 公斤和 23 公斤，句型又要说超重的公斤数时，情境必须写明「超重 5 公斤」——否则这题实际考的是减法。凡是需要从对方台词或情境里推算的数字（差额、剩余数量、总时长），都要在情境里直接写出来。',
+    '- 候选值必须和被挖空的实参同一维度、同一写法：数量对数量（two / three）、地点对地点（by the window / near the door）、菜品对菜品；不要混入不同维度的值（数字里掺一个地点），也不要写同义词（two / a couple）。',
+    '- 干扰项必须在情境下明确说不通：如果情境里正在发生的事也能支持某个干扰项，它就不是干扰项。学习者说「没听懂」时 loudly 和 slowly 都成立，这种候选等于没有唯一答案——情境要么排除（「对方声音很清楚，只是用了没学过的词」），要么换掉这个干扰项。候选值也不能与槽位名循环（槽位叫 landmark_type，真值就不能是 landmarks）。',
+    '- hint 只讲思路（要交代哪几件事、句子怎么组织），绝不能暗示哪个候选是对的——点名「选 two」「说靠窗」等于把题做完了；用中文释义去暗示那个词的意思也一样（「带上『在这家店里』的意思」就是在说 here）。',
+    '- 槽位名要写清它填的是哪一类具体事实：destination / count / dish / main_dish / ingredient / allergen / drink / menu / language / doneness / time / document / flight_number / seat_area…；不要用 action_1 / request / manner / word_type / task 这类「动作 / 说法」名——它们不是学习者要传达的事实，界面上也翻译不出中文。',
     '- 真值是要传达的具体事实：一个地点、一个时间、一个数量、一道菜、一个证件、一种方式……不要用 kind / helpful 这种空泛评价词，也不要用整句或「确认一下」这类动作名。',
+    '- 真值不能是「说法」本身：收尾语（that will be all / nothing else）、请求句（help me find it / say that again / can you repeat that）、礼貌套话都不是要传达的信息——它们是句式，不是事实。要考「点完了」就考具体点了什么，要考「听不懂」就考具体没听清的那部分信息。',
     '- hint 是一句中文的点拨：只提醒「要交代哪几件事、句子的语气或顺序」，不要念出整句英文，也不要逐项复述句型里的固定部分。',
-    '- acceptedResponses 给 2-3 个真值正确、说法自然的 A2 句子：至少一条逐字包含全部真值，其余可以是同义表达；每一条都要和题目的交际功能一致（问有没有车就问有没有车，不要写成问哪路车），且不要和题面显示的对方台词相同。',
+    '- acceptedResponses 给 2-3 个真值正确、说法自然的 A2 句子：**每一条都要把全部真值说出来**（可以换说法，但不能少说一项）；每一条都要和题目的交际功能一致（问有没有车就问有没有车，不要写成问哪路车），且不要和题面显示的对方台词相同。',
     '',
     '【FREE_OUTPUT：不给句型，练习「自己把这件事说出来」】',
     '- 只有中文情境与事实，没有句型、没有提示、没有范例。',
@@ -630,7 +688,9 @@ function practiceSystem() {
     '- FO 要落在这个子场景的核心交际目标上（看环节名与说明），优先选最能体现该目标的那条 qa，而不是顺手拿最后一条 qa 凑数。挑那条学习者台词里有具体事实（地点、时间、数量、物品、原因等）的 qa 来做 FO；如果某条 qa 的学习者台词全是请对方重复/放慢这类修复用语（say that again / speak more slowly），就把它留给句型题，别硬给 FO。',
     '- requiredSlots 给 1-3 个学习者回答里必须真正说出的内容。要选学习者在这个 qa 里学过的、自己说得出的事实（来自学习者台词或情境明确给出的事实），不要要求他主动说出只出现在对方回应里的生词；也不要把 first / next 这类顺序词单独当真值。',
     '- 事实要有分量：尽量让判定器能区分「真的会表达」和「碰巧说对」，避免只有一个过于简单、可随口猜到的词。真值必须是具体内容（名词、名词短语、数量、时间等），不能以 this / that / it / here 这类指代词开头（this dish、that will be all 都不行），也不能把槽位名原样填进真值（如 dish=this dish、cheese=cheese）。',
-    '- acceptedResponses 给 2-3 个自然、符合真值、A2 学习者说得出的话，至少一条逐字含全部真值。',
+    '- 真值必须是「学习者自己要说出口的既有事实」：情境给了什么，就让他说什么。不要把他准备「问对方」的内容当事实（「问问那段路远不远」不是 distance=far），不要用 yes / ok 这类应答词，也不要把通用常识（baggage claim）当成可核验的具体信息。',
+    '- 情境必须先给出真值的来源：学习者要说出的座位号、时间、金额，情境里得先出现；没给他的信息，他既说不出来也不该被判错。',
+    '- acceptedResponses 给 2-3 个自然、符合真值、A2 学习者说得出的话，**每一条都要把全部真值说出来**（可以换说法，但不能少说一项）。',
     '- 口径一致：情境里要求学习者交代的每个信息点，都必须出现在 requiredSlots/slotTruth 里（情境要求「说今天不再点别的」，真值就要有这个信息；不要求的话，情境里也别写）；反过来，slotTruth 里的每个槽位都必须是每条 acceptedResponses 都实际传达的必答信息——不要放「可以提一下」的可选信息，也不要把考核点锁死成某个特定英文短语（例如要求说 repeat it 时，Can you repeat that? 也算对）。',
     '- 不要把固定收尾语（That will be all / That is everything）、礼貌套话（please / thank you / sorry / excuse me）、顺序词（first / next）或 this / that 这类指代词当作要传达的事实——它们是句式本身的一部分，不是学习者要交代的信息；也不要写 repeat_request / politeness_marker 这类「说法名」槽位。',
     '',
@@ -676,6 +736,7 @@ function practiceUser(scene, sub, qaPairs) {
   if (plan.n <= 4) lines.push('- ' + plan.productionCount + ' 道产出题必须分别挂在 Q1…Q' + plan.n + ' 上，一题一个 qa。');
   if (plan.listeningCount > 0) {
     lines.push('- LISTENING 必须挂在 ' + (plan.listeningCandidates.length === 1 ? 'Q' + plan.listeningCandidates[0] : (plan.listeningCandidates.map((i) => 'Q' + i).join(' / ') || '（无）') + ' 之一') + ' 上，并且该 qa 的产出题必须是 CONTROLLED_OUTPUT（同一句对方台词，先听懂，再用自己的话回应）。');
+    lines.push('- 有听力时，那段 qa 上只有「句型题 + 听力题」两道，其余 qa 各一道产出题（其中一道是 FREE_OUTPUT）；不要把同一段 qa 变成两道产出题，否则会有 qa 一道题都没有。');
     lines.push('- FREE_OUTPUT 不能挂在听力题所在的那条 qa 上。');
   } else {
     lines.push('- 本环节不出 LISTENING；对方先开口的 qa，产出题的题面会播放对方台词。');
@@ -934,7 +995,7 @@ function validatePractice(obj, qaPairs, opts) {
       const tv = String(truth[s] == null ? '' : truth[s]).trim();
       if (!tv) { errs.push(tag + ' slotTruth 缺真值：' + s); continue; }
       if (!SLOT_NAME_RE.test(s)) errs.push(tag + ' 槽位名需为小写英文/下划线：' + s);
-      if (NON_FACT_SLOTS.has(s)) errs.push(tag + ' 槽位名是说法/状态标签，不是具体事实：' + s);
+      if (NON_FACT_SLOTS.has(s)) errs.push(tag + ' 槽位名是说法/状态标签，不是具体事实：' + s + '（换成这个词实际填的事实类别名，如 destination / count / dish / landmark / time / reason）');
       // 槽位名与真值语义对齐（机械可判的一类）：seat_number 不能填 seat number 这类信息类别。
       if (/_(?:number|no|id)$/.test(s) && /^(?:seat|gate|flight|room|train|bus|flight)\s+(?:number|no\.?|id)$/i.test(tv)) errs.push(tag + ' 槽位名与真值语义不一致：' + s + '=' + tv + '（应改槽位名为 info_type 或填入具体编号）');
       if (s === 'charge_type' && /^(charge|fee|cost)$/i.test(tv)) errs.push(tag + ' charge_type 的近义候选（charge/fee/cost）没有区分度：' + tv);
@@ -946,10 +1007,15 @@ function validatePractice(obj, qaPairs, opts) {
       if (wc(a) > WORD_LIMIT.response) errs.push(tag + ' acceptedResponse 超过 ' + WORD_LIMIT.response + ' 词：' + a);
       if (hasBan(a)) errs.push(tag + ' acceptedResponse 含 B1+ 结构：' + a);
     }
-    // 正例只需「至少一条」逐字包含真值：其余可以是同义说法，判定的语义多样性要保留。
+    // 每条正例都必须把全部真值说出来：acceptedResponses 既是 judge 的正例，也是学习者答错后
+    // 看到的「可以这么说」。只要有一条漏掉某个必答槽位，就说明要么真值不是必答项、要么这条
+    // 正例并不合格——两者都会让判定口径漂移（实测 FO 的 repeat 题因此被判错）。换说法可以，
+    // 少说一项不行。
     for (const s of required) {
       const tv = String(truth[s] || '');
-      if (!accepted.some((a) => containsWord(a, tv) || containsWordLoose(a, tv))) errs.push(tag + ' acceptedResponses 至少 1 条需包含真值 ' + s + '（其余可以是同义说法）');
+      accepted.forEach((a, ai) => {
+        if (!conveysInfo(a, tv)) errs.push(tag + ' acceptedResponses 第 ' + (ai + 1) + ' 条没有说出真值 ' + s + '=' + tv + '（每条参考说法都必须把全部必答真值说出来；统一口径：改这条说法，或删掉这个非必答的槽位）');
+      });
     }
     // 对方先开口时，回应里复述对方刚说的信息是真实的交际行为（如确认路线），所以真值可以来自题面台词；
     // 只拦「整句参考说法就是题面那句」的退化情况。
@@ -983,8 +1049,23 @@ function validatePractice(obj, qaPairs, opts) {
       if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
       for (const s of sc.slots || []) {
         if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));
+        else if (s.candidates.length > 3) errs.push(tag + ' slot 候选值多于 3 个：' + (s && s.name) + '（实测 ' + s.candidates.length + ' 个）');
         const tv = truth[s && s.name];
         if (tv !== undefined && !s.candidates.map(String).includes(String(tv))) errs.push(tag + ' 候选值未包含真值：' + (s && s.name));
+        // 候选词是「选项」：重复值、同值异写（two / 2）都等于只有一个选项，选了也不算做选择。
+        const cands = (s.candidates || []).map((v) => String(v).trim());
+        const candKeys = cands.map(norm);
+        if (new Set(candKeys).size !== candKeys.length) errs.push(tag + ' 候选值有重复：' + (s && s.name) + '（' + cands.join(' / ') + '）');
+        const candNums = cands.map(numValue);
+        const truthNum = numValue(tv);
+        if (truthNum !== null && candNums.every((n) => n !== null)) {
+          if (new Set(candNums).size !== candNums.length) errs.push(tag + ' 候选值数值重复（two / 2 算同一个值）：' + (s && s.name));
+          if (candNums.filter((n) => n === truthNum).length !== 1) errs.push(tag + ' 候选里与真值数值相同的选项需恰好 1 个：' + (s && s.name));
+        }
+        // 提示点名候选 = 替学习者做完了选择（「选 two」「说靠窗」）。
+        for (const c of cands) {
+          if (c && containsWord(c.hint, c)) errs.push(tag + ' hint 直接点出了候选值，等于替学习者做选择：' + c);
+        }
       }
       // scaffold 必须由该 qa 的某条 alternative 抽出 slot 得到——精确还原判定。
       let bestIdx = -1;
@@ -1028,7 +1109,8 @@ function validatePractice(obj, qaPairs, opts) {
         const hardWord = tvTokens.length >= 2 || tvTokens.some((w) => w.length >= 7);
         if (hardWord && !inLearner && inFollowUps) errs.push(tag + ' FO 真值只出现在对方 followUps 里，学习者没学过怎么说：' + s + '=' + tv);
         // 真值不能是指代词，也不能把槽位名原样当真值（dish=this dish、cheese=cheese）。
-        if (/^(this|that|these|those|it|them|here|there|one|ones)\b/i.test(tv)) errs.push(tag + ' FO 真值以指代词开头，判定器无法核验：' + s + '=' + tv);
+        // 「one」既是指代词也是数量词：count=one 是合法事实（a table for one），不能按指代词拦。
+        if (numValue(tv) === null && /^(this|that|these|those|it|them|here|there|one|ones)\b/i.test(tv)) errs.push(tag + ' FO 真值以指代词开头，判定器无法核验：' + s + '=' + tv);
         if (norm(tv) && norm(tv) === norm(s)) errs.push(tag + ' FO 真值与槽位名相同，等于没考：' + s + '=' + tv);
         if (/^(sorry|please|thank you|thanks|excuse me|hello|hi|pardon|first|next|then)$/i.test(tv)) errs.push(tag + ' 礼貌语/顺序词不是要传达的事实：' + s + '=' + tv);
       }

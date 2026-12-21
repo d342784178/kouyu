@@ -3,7 +3,6 @@ import {
   SLOT_LABEL,
   humanizeJudgeText,
   knownSlotLabels,
-  legalCandidates,
   roleFacts,
   scaffoldSlotLabel,
   slotLabel,
@@ -16,16 +15,6 @@ describe('practice-guidance', () => {
     expect(slotLabel('number')).toBe('用餐人数')
     expect(slotLabel('unknown_slot')).toBe('unknown_slot')
     expect(Object.keys(SLOT_LABEL)).toContain('name')
-  })
-
-  it('只保留与角色事实一致的候选词', () => {
-    expect(legalCandidates('seat_type', ['window seat', 'booth', 'table inside'], { seat_type: 'window seat' })).toEqual(['window seat'])
-    expect(legalCandidates('number', ['two', 'four', 'three'], { number: 'two' })).toEqual(['two'])
-  })
-
-  it('没有真值或没有匹配项时保留全部候选', () => {
-    expect(legalCandidates('number', ['two', 'four'], {})).toEqual(['two', 'four'])
-    expect(legalCandidates('number', ['two', 'four'], { number: 'five' })).toEqual(['two', 'four'])
   })
 
   it('角色卡只列有真值的事实，并带中文标签', () => {
