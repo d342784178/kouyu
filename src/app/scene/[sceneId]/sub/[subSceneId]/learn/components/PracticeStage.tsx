@@ -33,6 +33,7 @@ import { humanizeJudgeText, knownSlotLabels, legalCandidates, roleFacts, scaffol
 import { StudyFlowHeader, type StudyFlowDots } from './StudyFlowBar'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
+import { useHistoryBack } from '@/hooks/useHistoryBack'
 
 // 提示只给一句思路（hint）；原第 2 档直接展示 acceptedResponses[0] 等于把整句答案递出去。
 const MAX_HINT_LEVELS = 1
@@ -51,8 +52,6 @@ interface PracticeStageProps {
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
-  /** 当前练习视图是否可见（练习页内与 AI 对话 / 复盘互斥，只有活动视图装后退守卫） */
-  active?: boolean
 }
 
 interface JudgeResponse {
@@ -887,7 +886,7 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs, active = true }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs }: PracticeStageProps) {
   const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
   const [queue, setQueue] = useState<PracticeQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -909,15 +908,18 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
 
   // 题面音频：全局播放层，有录音播录音、没有录音合成文本
   const playback = useAudioPlayback()
+  const goBack = useHistoryBack()
 
   /**
    * 后退守卫：练习的二级导航是「题」。停在第一题时后退直接回逐句精学；
    * 已经推进到后面几题（或已到结果页）时先确认，避免误触丢掉本轮成绩。
+   * 练习题页（`/train`）只承载本阶段，数据就绪后守卫始终启用。
    */
   const backGuard = useBackGuard({
-    active: active && !isLoading,
+    active: !isLoading,
     armed: index > 0,
     onLeave: playback.stop,
+    fallback: `/scene/${sceneId}/overview`,
   })
 
   useEffect(() => {
@@ -1028,6 +1030,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       subSceneName={sceneName ?? ''}
       qapairTitle={qapairTitle}
       dots={flowDots}
+      onBack={goBack}
     />
   )
 

@@ -13,9 +13,10 @@ import BackButton from '@/components/ui/BackButton'
  * 页头只保留中文：面包屑为「子场景中文 / qapair 中文」两级，英文名只留在 title
  * 属性里，不进入可见文案；四阶段轨道下方是只读点阵，没有计数副标题。
  *
- * 返回键统一触发浏览器回退（history.back）：一级导航（阶段跳转）本来就压在
- * 浏览器历史里，二级导航（句 / 题 / 轮 / 段）不进历史；当二级导航不在第一页时，
- * 由各阶段挂载的 useBackGuard 拦截浏览器后退并弹确认框，页头不再自行决定去向。
+ * 返回键的去向由调用方注入 `onBack`（各页面 / 阶段统一用 L1 `useHistoryBack()`
+ * 取回浏览器回退）：一级导航（阶段跳转）本来就压在浏览器历史里，二级导航
+ * （句 / 题 / 轮 / 段）不进历史，二级不在第一页时由 `useBackGuard` 拦截并弹确认框。
+ * 本文件是 L2 纯呈现件，不直接触碰 `window.history`。
  */
 
 export type StudyFlowStep = 'demo' | 'learn' | 'practice' | 'dialogue'
@@ -116,6 +117,8 @@ export interface StudyFlowHeaderProps {
   /** 当前问答对的中文标题（`qa_pairs.trigger_text_cn`）；空串时只显示子场景。 */
   qapairTitle: string
   dots?: StudyFlowDots
+  /** 返回键的导航回调；由页面 / 阶段从 L1 `useHistoryBack()` 取回后注入。 */
+  onBack: () => void
   className?: string
 }
 
@@ -124,6 +127,7 @@ export function StudyFlowHeader({
   subSceneName,
   qapairTitle,
   dots,
+  onBack,
   className = '',
 }: StudyFlowHeaderProps) {
   const [subSceneZh] = subSceneName.split(' / ')
@@ -133,7 +137,7 @@ export function StudyFlowHeader({
     <header className={`flex-none px-5 pt-2.5 ${className}`} data-study-flow-header data-flow-current={current}>
       <div className="flex items-center gap-2.5">
         <BackButton
-          onClick={() => window.history.back()}
+          onClick={onBack}
           className="!h-10 !w-10 !rounded-[13px] !border !border-[#E3E9F2] !bg-white !text-[#3A475B] !shadow-[0_2px_6px_rgba(22,35,58,0.04)] hover:!bg-[#FAFBFD]"
         />
         <h1

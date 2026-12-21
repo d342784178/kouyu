@@ -8,6 +8,7 @@ import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
+import { useHistoryBack } from '@/hooks/useHistoryBack'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
 /** 逐句展开节奏：打字指示 → 气泡出现并播音频 → 音频结束 → 下一句 */
@@ -145,6 +146,7 @@ export default function DialogueClient({
   lines,
 }: DialogueClientProps) {
   const router = useRouter()
+  const goBack = useHistoryBack()
   const [phase, setPhase] = useState<Phase>('idle')
   const [revealed, setRevealed] = useState(0)
   const [typing, setTyping] = useState(false)
@@ -284,6 +286,7 @@ export default function DialogueClient({
     active: true,
     armed: revealed > firstRoundLines,
     onLeave: pause,
+    fallback: '/scene/' + sceneId + '/overview',
   })
 
   /**
@@ -323,6 +326,7 @@ export default function DialogueClient({
           current="demo"
           subSceneName={subSceneName}
           qapairTitle={lines[Math.min(cursorRef.current, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
+          onBack={goBack}
         />
 
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">

@@ -7,6 +7,8 @@
  * 只用于精学/练习；示范、AI 对话与复盘不画点阵，但目标槽位始终保留。
  */
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FlowSteps, StageDots, StudyFlowHeader } from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar'
@@ -26,6 +28,7 @@ function renderHeader(extra: Partial<React.ComponentProps<typeof StudyFlowHeader
       subSceneName: SUB_SCENE_NAME,
       qapairTitle: QAPAIR_TITLE,
       dots: { states: ['done', 'done', 'current', 'upcoming'] },
+      onBack: () => {},
       ...extra,
     }),
   )
@@ -104,13 +107,23 @@ describe('StudyFlowHeader 统一学习页头', () => {
     expect(dotsMarkup.replace(/<[^>]+>/g, '').trim()).toBe('')
   })
 
-  it('返回键始终渲染、统一走浏览器回退；目标槽位始终存在', () => {
+  it('返回键始终渲染、去向由调用方注入；目标槽位始终存在', () => {
     const html = renderHeader()
     expect(html).toContain('aria-label="返回"')
     expect(html).toContain('sub-scene-header-slot')
-    // 页头不再接收逐页回调：返回一律交给 useBackGuard 拦截，再由浏览器回退
     expect(renderHeader({ dots: undefined })).toContain('aria-label="返回"')
     expect(renderHeader({ current: 'dialogue' })).toContain('aria-label="返回"')
+    // L2 呈现件不直接触碰浏览器历史：回退策略只由 L1 useHistoryBack 注入
+    const source = readFileSync(
+      path.join(
+        process.cwd(),
+        'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx',
+      ),
+      'utf8',
+    )
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(code).not.toContain('window.history')
+    expect(source).toContain('onBack: () => void')
   })
 
   it('无点阵时仍保留二级行高度，避免加载完成时正文上跳', () => {

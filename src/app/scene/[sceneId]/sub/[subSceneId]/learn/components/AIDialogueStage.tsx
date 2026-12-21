@@ -48,6 +48,7 @@ import { goalGuidanceContributions } from './GoalGuidanceContribution'
 import { StudyFlowHeader } from './StudyFlowBar'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
+import { useHistoryBack } from '@/hooks/useHistoryBack'
 
 /**
  * AI 对话阶段（L4 编排 + L3 装配）。
@@ -75,7 +76,7 @@ interface AIDialogueStageProps {
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
-  /** 当前 AI 对话视图是否可见（练习页内三视图互斥，只有活动视图装后退守卫） */
+  /** 当前 AI 对话视图是否可见（对话 / 复盘视图互斥，只有活动视图装后退守卫） */
   active?: boolean
 }
 
@@ -226,8 +227,15 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   // 能力层：自动朗读 + 发音评估 + 分段播放（与自主练习共用同一实现）
   const { assess: _assess, speak, startStreaming, playSequence, stop: stopSpeech, playingId, loadingId } = useVoicePractice()
 
+  const goBack = useHistoryBack()
+
   // 卸载时停掉朗读队列；在途 SSE 由 useChatStreamTurn 自己 abort（它持有 controller）。
   useEffect(() => () => { stopSpeech() }, [stopSpeech])
+  // 切到复盘视图时本阶段只被隐藏、不卸载：朗读与开场白播报必须随 active=false 停下，
+  // 不能等到卸载才清理。
+  useEffect(() => {
+    if (!active) stopSpeech()
+  }, [active, stopSpeech])
 
   const patchMessage = useCallback(
     (id: string, patch: MessageAnnotationPatch) =>
@@ -434,16 +442,17 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   const userTurnCount = turnIndexOfUserMessage.size
 
   /**
-   * 后退守卫：AI 对话的二级导航是「轮」。还没开过口时后退直接回练习；
-   * 已经有过轮次时先确认，避免误触丢掉本轮对话。
+   * 后退守卫：AI 对话的二级导航是「轮」。还没开过口时后退直接回练习页；
+   * 已经有过轮次时先确认，避免误触丢掉本轮对话与复盘结果。
    *
-   * 对话已达标（isComplete）后不再拦截：此时从复盘视图退回本视图是正常回看，
-   * 弹「进度不会保留」只会让人以为结果被丢弃。
+   * `active` 由对话页按当前视图传入：落在复盘视图时本守卫停用，同页另有一个
+   * 复盘守卫接管（共用同一条同 URL 哨兵），不要让两个监听同时拦截。
    */
   const backGuard = useBackGuard({
     active,
-    armed: userTurnCount > 0 && !isComplete,
+    armed: userTurnCount > 0,
     onLeave: stopSpeech,
+    fallback: `/scene/${sceneId}/overview`,
   })
 
   /**
@@ -599,6 +608,8 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   }, [outcome])
 
   const handleProceed = useCallback(() => {
+    // 进入复盘视图前先停掉朗读：对话面板常驻隐藏、不会卸载。
+    stopSpeech()
     // 报告一旦提交就锁定撤销：入口立即消失，二次校验也会拒绝。
     reportLockedRef.current = true
     const dialogueHistory = outcome.results.map((r) => ({
@@ -612,7 +623,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
       .map((m) => m.utteranceAnalysis)
       .filter(hasUsableAnalysis)
     onProceed(outcome, dialogueHistory, analyses, sceneGoal)
-  }, [outcome, onProceed, sceneGoal])
+  }, [outcome, onProceed, sceneGoal, stopSpeech])
 
   /** 展开中的弹层对象由控制器从消息/缓存派生：消息被撤销后自然为 null。 */
   const { activeAnalysis, activeIntent } = actions
@@ -641,6 +652,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
           current="dialogue"
           subSceneName={sceneName}
           qapairTitle={qapairTitle}
+          onBack={goBack}
         />
       }
       // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。

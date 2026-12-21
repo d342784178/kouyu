@@ -9,6 +9,7 @@ import { SpeakingPracticeSheet } from '@/components/practice/SpeakingPracticeShe
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { StudyFlowHeader, type StudySegmentState } from './StudyFlowBar'
+import { useHistoryBack } from '@/hooks/useHistoryBack'
 import type { QAPair } from '@/types'
 import {
   advanceSentence,
@@ -763,6 +764,7 @@ export default function LearningStage({
   const [finished, setFinished] = useState(false)
   const [notification, setNotification] = useState<NotificationState | null>(null)
   const playback = useAudioPlayback()
+  const goBack = useHistoryBack()
 
   /**
    * 后退守卫：精学的二级导航是「句」。停在第 1 句时后退直接回示范对话；
@@ -772,6 +774,7 @@ export default function LearningStage({
     active: true,
     armed: qaIndex > 0 || finished,
     onLeave: playback.stop,
+    fallback: `/scene/${sceneId}/overview`,
   })
 
   const audio: AudioControls = useMemo(
@@ -841,6 +844,7 @@ export default function LearningStage({
           current="learn"
           subSceneName={sceneName ?? ''}
           qapairTitle=""
+          onBack={goBack}
         />
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
           <p className="text-sm text-gray-400">暂无问答对内容</p>
@@ -875,6 +879,7 @@ export default function LearningStage({
         subSceneName={sceneName ?? ''}
         qapairTitle={finished ? '' : currentCard.triggerTextCn}
         dots={{ states: segments }}
+        onBack={goBack}
       />
 
       {failedQaIds.length > 0 && (

@@ -58,7 +58,11 @@ describe('SubSceneLearnShell 只负责内容状态与高度', () => {
     expect(readStage('learn/components/LearningStage.tsx')).toContain('<StudyFlowHeader')
     expect(readStage('learn/components/PracticeStage.tsx')).toContain('<StudyFlowHeader')
     expect(readStage('learn/components/AIDialogueStage.tsx')).toContain('<StudyFlowHeader')
-    expect(readStage('train/page.tsx')).toContain('<StudyFlowHeader')
+    // 复盘与 AI 对话同页：页头由 dialogue/page.tsx 在复盘视图渲染；练习页只承载练习题。
+    expect(readStage('dialogue/page.tsx')).toContain('<StudyFlowHeader')
+    expect(readStage('train/page.tsx')).not.toContain('<StudyFlowHeader')
+    expect(readStage('train/page.tsx')).not.toContain('AIDialogueStage')
+    expect(readStage('train/page.tsx')).not.toContain('ReviewStage')
   })
 
   it('旧的步骤条、页头壳与旧导出不再被页面引用', () => {
@@ -69,6 +73,7 @@ describe('SubSceneLearnShell 只负责内容状态与高度', () => {
       'learn/components/AIDialogueStage.tsx',
       'learn/components/SubSceneLearnShell.tsx',
       'train/page.tsx',
+      'dialogue/page.tsx',
       'learn/page.tsx',
     ]
     for (const file of legacyFiles) {
