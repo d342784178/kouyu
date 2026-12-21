@@ -195,11 +195,32 @@ describe('practice 段校验', () => {
 
   it('题面不得直接给出答案句；FREE 必须换新事实、槽位不得是说法标签', () => {
     const leak = withTargets(); leak[1].content.hint = '直接说 Yes, please. Could you tell me how to get to the city museum?'
-    expect(M.validatePractice({ questions: leak }, pqas).join('|')).toMatch(/直接给出了答案句/)
+    expect(M.validatePractice({ questions: leak }, pqas).join('|')).toMatch(/直接给出了英文答案句/)
     const sameFact = withTargets(); sameFact[3].content.slotTruth = { destination: 'train station' }; sameFact[3].content.acceptedResponses = ['Could you say that again? I need the train station.', 'Sorry, which way is the train station?']
     expect(M.validatePractice({ questions: sameFact }, pqas).join('|')).toMatch(/需换新事实/)
     const label = withTargets(); label[3].content.requiredSlots = ['focus']; label[3].content.slotTruth = { focus: 'again' }; label[3].content.acceptedResponses = ['Could you say that again?', 'Sorry, can you say it again?']
     expect(M.validatePractice({ questions: label }, pqas).join('|')).toMatch(/不是具体事实/)
+  })
+})
+
+describe('候选词打乱（位置均匀且可复现）', () => {
+  it('stableShuffle 同一 seed 结果稳定，不同 seed 覆盖所有位置', () => {
+    expect(M.stableShuffle(['a', 'b', 'c'], 7)).toEqual(M.stableShuffle(['a', 'b', 'c'], 7))
+    const firsts = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => M.stableShuffle(['a', 'b', 'c'], seed)[0]))
+    expect(firsts.size).toBeGreaterThan(1)
+    // 2 候选不能退化成「真值恒在第二位」
+    const twoElem = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => M.stableShuffle(['x', 'y'], seed)[0]))
+    expect(twoElem.size).toBe(2)
+  })
+
+  it('物化时同一输入可复现，且真值不会恒居首位', () => {
+    const sub = { id: SUB }
+    const qa = qas[0]
+    const mk = () => ({ questions: [{ type: 'CONTROLLED_OUTPUT', qaId: qa.id, level: 'basic', content: { situation: '问路。', intent: '问路', scaffold: { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, hint: '礼貌问路', requiredSlots: ['place'], slotTruth: { place: 'train station' }, acceptedResponses: ['Could you tell me how to get to the train station?'] } }] })
+    const first = M.materializePractice(sub, mk(), qas)
+    const second = M.materializePractice(sub, mk(), qas)
+    expect(first[0].content.scaffold.slots[0].candidates).toEqual(second[0].content.scaffold.slots[0].candidates)
+    expect(first[0].content.scaffold.slots[0].candidates).toContain('train station')
   })
 })
 

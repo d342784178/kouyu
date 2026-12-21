@@ -109,8 +109,10 @@ const LEVELS = ['basic', 'natural', 'polite'];
 const TYPES = ['LISTENING', 'CONTROLLED_OUTPUT', 'FREE_OUTPUT'];
 const QUOTAS = { LISTENING: 1, CONTROLLED_OUTPUT: 2, FREE_OUTPUT: 1 };
 // 数量策略：内容密度交给 LLM 在边界内提案，边界与教学骨架由脚本定死。
-// qa 段数 = 子场景承载的交际功能数（2-5）；每条 qa 的词汇 2-3、替代表达 1-2；followUps 2-3 条；题目 1+2+1。
-const QA_RANGE = { min: 2, max: 5 };
+// qa 段数 = 子场景承载的交际功能数（3-5）；每条 qa 的词汇 2-3、替代表达 1-2；followUps 2-3 条。
+// 下限 3 与练习段的骨架对齐：题目要「每个交际动作各一道产出题 + 空位补听力」，2 段 qa 凑不出
+// 「听力必须与同一 qa 的句型题配对」的 4 题骨架，会连试 3 次后把整个子场景打废（实测链路耦合缺陷）。
+const QA_RANGE = { min: 3, max: 5 };
 const QA_VOCAB_RANGE = { min: 2, max: 3 };
 const QA_ALT_RANGE = { min: 1, max: 2 };
 // followUps 数量取区间而非定值：三条反应不是每段对话都天然存在（有些环节只有「顺利办成 / 办不成」两种
@@ -136,6 +138,20 @@ const isSocialScene = (scene) => /^social_/.test(scene.id) || scene.category ===
 const templateSlots = (t) => [...String(t || '').matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]);
 
 const tokens = (s) => norm(s).split(' ').filter(Boolean);
+
+// 稳定全排列：同一 seed 得到同一顺序（产物可复现），且任何位置都可能落真值。
+// 之前用「循环右移 + 若真值在首位再移一位」：那样真值永远不在首位，2 候选槽位更是 100% 落到第二个——
+// 把一种可背诵的规律换成了另一种。这里改成种子化 Fisher-Yates，位置分布才是均匀的。
+function stableShuffle(arr, seed) {
+  const a = arr.slice();
+  let s = (seed >>> 0) || 1;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
 
 // ---------------------------------------------------------------- 质量约束（4 条根因改造）
 // 1) 词形还原：教学词条多用词典式原形/固定搭配，台词里常是变形。把「逐字出现」
@@ -980,12 +996,11 @@ function validatePractice(obj, qaPairs, opts) {
       });
       if (exactIdx >= 0) {
         bestIdx = exactIdx;
-        const srcAlt = (qa.alternatives || [])[exactIdx];
       } else {
         errs.push(tag + ' scaffold 不是由该 qa 的 alternative 抽出：slotTruth 填回后为「' + filled + '」，与该 qa 各条 alternative 都不逐字一致。除占位外应与来源 alternative 完全一致；可选来源：' + (qa.alternatives || []).map((a, ai) => 'A' + (ai + 1) + ' ' + a.text).join(' / '));
       }
       // 题面不得直接给出答案句（situation / hint 里不能出现填回后的整句）。
-      if (filledNorm && (norm(c.situation).includes(filledNorm) || norm(c.hint).includes(filledNorm))) errs.push(tag + ' situation/hint 直接给出了答案句：' + filled);
+      if (filledNorm && (norm(c.situation).includes(filledNorm) || norm(c.hint).includes(filledNorm))) errs.push(tag + ' situation/hint 直接给出了英文答案句：' + filled);
       if (displayed && norm(filled) === norm(displayed)) errs.push(tag + ' 答案句与题面显示的对方台词相同：' + filled);
       for (const s of required) coTruthValues.add(norm(truth[s]));
       if (requireTargets) {
@@ -997,8 +1012,7 @@ function validatePractice(obj, qaPairs, opts) {
     } else {
       // FREE_OUTPUT
       if (requireTargets && !resolved.some((h) => h.kind === 'A' || h.kind === 'V')) errs.push(tag + ' FREE_OUTPUT 的 targets 至少含 1 个 A 或 V 编号');
-      const a0 = (qa.alternatives || [])[0];
-      if (norm(c.situation) && accepted.some((a) => norm(a) && norm(c.situation).includes(norm(a)))) errs.push(tag + ' situation 直接给出了参考说法，自由表达被提前剧透');
+      if (norm(c.situation) && accepted.some((a) => norm(a) && norm(c.situation).includes(norm(a)))) errs.push(tag + ' situation 直接给出了英文参考说法，自由表达被提前剧透');
       // FO 真值必须是学习者说得出的事实：不能只出现在对方 followUps 里（学习者没学过怎么说），也不能是 first/next 这类顺序词。
       for (const s of required) {
         const tv = String(truth[s] || '').trim();
@@ -1132,10 +1146,8 @@ function materializePractice(sub, raw, qaPairs) {
         if (cands.length < 2) return { name: sl.name, candidates: cands };
         const tv = truthMap[sl.name];
         const seed = hash(sub.id + '|' + r.qaId + '|' + sl.name);
-        const rotated = cands.map((_, i) => cands[(i + seed) % cands.length]);
-        // 若真值恰好还在第一位，整体再转一位，保证不恒居首位。
-        if (tv !== undefined && rotated[0] === String(tv)) rotated.push(rotated.shift());
-        return { name: sl.name, candidates: rotated };
+        // 真值位置交给全排列，不再额外干预：干预会把「恒在首位」变成「永不在首位」。
+        return { name: sl.name, candidates: stableShuffle(cands, seed) };
       }) };
       content.hint = String(c.hint || '').trim();
       content.requiredSlots = c.requiredSlots;
@@ -1559,6 +1571,7 @@ module.exports = {
   materializeQa,
   materializePractice,
   practiceBlueprint,
+  stableShuffle,
   onlyVocabErrors,
   fillTemplate,
   parseTargetCode,

@@ -54,6 +54,7 @@ const SYSTEM = [
   '',
   '判定规则（按顺序执行，不要跳步）：',
   '1. 先看 purpose，明确这一题要学习者传达什么信息。',
+  '   speakerText 是对方的台词，只为说明这一轮谁先开口；为空表示这道题是学习者先开口（正常情况），不要理解成「对方没说话」。',
   '2. 再逐个检查 requiredSlots：每个槽位要的信息，学习者的回答里是否传达了。',
   '   - 判定的是**信息**，不是措辞。"two nights"、"a couple of nights"、"两晚" 都是同一个信息。',
   '   - 语法错误、口音、用词不地道，**不影响**槽位是否传达；这些属于表达质量，由另一个维度评价。',
@@ -77,14 +78,16 @@ const SYSTEM = [
 ].join('\n')
 
 export function buildJudgeMessages(input: JudgeInput): LLMMessage[] {
-  const payload = {
+  // speakerText 只在「对方先开口」时存在；用空串占位会让模型读到「对方说了空话」。
+  // 没有就不发这个字段，语义上等于「这一轮没有对方台词」。
+  const payload: Record<string, unknown> = {
     purpose: input.purpose,
     requiredSlots: input.requiredSlots,
     slotTruth: input.slotTruth,
     acceptedResponses: input.acceptedResponses,
     userAnswer: input.userAnswer,
-    speakerText: input.speakerText ?? '',
   }
+  if (input.speakerText && input.speakerText.trim()) payload.speakerText = input.speakerText
   return [
     { role: 'system', content: SYSTEM },
     {
