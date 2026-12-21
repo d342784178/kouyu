@@ -46,6 +46,8 @@ import GoalGuidanceLiveRegion, {
 } from './GoalGuidanceLiveRegion'
 import { goalGuidanceContributions } from './GoalGuidanceContribution'
 import { StudyFlowHeader } from './StudyFlowBar'
+import BackGuardDialog from '@/components/ui/BackGuardDialog'
+import { useBackGuard } from '@/hooks/useBackGuard'
 
 /**
  * AI 对话阶段（L4 编排 + L3 装配）。
@@ -73,8 +75,8 @@ interface AIDialogueStageProps {
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
-  /** 返回上一步；页头返回键的行为由页面决定 */
-  onBack?: () => void
+  /** 当前 AI 对话视图是否可见（练习页内三视图互斥，只有活动视图装后退守卫） */
+  active?: boolean
 }
 
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
@@ -122,7 +124,7 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
   )
 }
 
-export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, onBack }: AIDialogueStageProps) {
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, active = true }: AIDialogueStageProps) {
   const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
   const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
   /**
@@ -432,6 +434,19 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   const userTurnCount = turnIndexOfUserMessage.size
 
   /**
+   * 后退守卫：AI 对话的二级导航是「轮」。还没开过口时后退直接回练习；
+   * 已经有过轮次时先确认，避免误触丢掉本轮对话。
+   *
+   * 对话已达标（isComplete）后不再拦截：此时从复盘视图退回本视图是正常回看，
+   * 弹「进度不会保留」只会让人以为结果被丢弃。
+   */
+  const backGuard = useBackGuard({
+    active,
+    armed: userTurnCount > 0 && !isComplete,
+    onLeave: stopSpeech,
+  })
+
+  /**
    * 轮次、消息与覆盖账本是否逐条对齐；不一致时 fail-closed。
    *
    * 全量对齐两层：diagnoseFlowAlignment 校验 messages ↔ turns，
@@ -626,7 +641,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
           current="dialogue"
           subSceneName={sceneName}
           qapairTitle={qapairTitle}
-          onBack={onBack}
         />
       }
       // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。
@@ -706,6 +720,12 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
         </div>
       )}
       <GoalGuidanceLiveRegion message={guidanceAnnouncement} />
+      <BackGuardDialog
+        open={backGuard.open}
+        onCancel={backGuard.cancel}
+        onConfirm={backGuard.confirm}
+        description="本轮 AI 对话进度不会保留，确定返回上一阶段吗？"
+      />
       <MessageList
         className="px-4"
         messages={messages}

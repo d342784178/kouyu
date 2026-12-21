@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.78
-> 最后更新: 2026-12-20
+> 版本: v1.79
+> 最后更新: 2026-12-21
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -2491,9 +2491,9 @@ export interface WordCardProps {
 | 整段可见 + 游标状态 | 整段台词（示例 8 句）进入页面即全量铺在滚动区，所有气泡始终保持与 AI 对话页一致的外观（不按已播/未播淡化，也不加蓝色外发光）。`revealed` 游标只驱动当前句：`playing` 在该句气泡内显示 `PlayingBadge`「播放中」，`typing` 使用同一 `BubbleShell` 画三点打字指示；游标是唯一随时间变化的量，不自持消息数组 |
 | 音频 | 后端预生成链接经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue` 全局互斥）；无音频的台词按阅读节奏停留；**不做实时 TTS 合成** |
 | 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（从当前游标续播）/ 重播（游标归零）；代数防止跨轮竞态推进 |
-| 回退拦截 | 进页压哨兵 history；popstate 与返回按钮都弹确认框（AnimatePresence + role=dialog），确认后撤监听、`history.go(-2)` 回大纲页并有 router.replace 兜底；播完态文案改「确定离开/取消」 |
+| 回退拦截 | 进页由 `useBackGuard` 压一条同 URL 哨兵，页头返回键与浏览器后退走同一条 `popstate`。第一轮还没播完时直接回上一阶段；已进入后续轮次时弹 `BackGuardDialog`「退出示范对话？」，取消留在原位，确认后停播并退一条。不再用 `history.go(-2)` + `router.replace` 的硬编码兜底（v1.79） |
 | 完成态 | 全部播完时底栏并排「重播」与「听完了，去学这 N 句」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
-| 顶部流程条 | `StudyFlowHeader current="demo" subSceneName={data.subScene.name} qapairTitle={lines[cursor]?.qaTitleCn ?? ''} onBack={requestExit}`：面包屑随当前播放游标显示所属问答对，`FlowSteps` 四点主流程，不画 `StageDots` 二级点阵；与逐句精学、练习、AI 对话共用同一份页头 |
+| 顶部流程条 | `StudyFlowHeader current="demo" subSceneName={data.subScene.name} qapairTitle={lines[cursor]?.qaTitleCn ?? ''}`：面包屑随当前播放游标显示所属问答对，`FlowSteps` 四点主流程，不画 `StageDots` 二级点阵；与逐句精学、练习、AI 对话共用同一份页头 |
 | 底栏按钮 | `idle` 为主按钮「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
 
 **反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
@@ -2523,7 +2523,7 @@ export interface WordCardProps {
 | 跟读结果（v1.70 暂不保存） | 页面**不持有** `passedResults`，不渲染 `PassedBanner`，不显示「✓ 已通过 N 分 / 再练一次」，也不因结果改变卡片或底栏。`SpeakingPracticeSheet` 不传 `onPassed`；面板关闭/切句时条件卸载即丢弃本轮评分。再点同一句：组件重新挂载（`key={practiceSentence.key}` 只是稳定标识，卸载后重挂即新实例），从头开录、从零评分。模型输出中 `sentences` 被页面读取用于逐句渲染（角色、文本、示范音），`studySentenceKey` 生成各句稳定 key；`practiceKey` 与 `practice` 仅为兼容/将来持久化保留，v1.70 页面不读 |
 | 卡片滚动与圆角（v1.68） | 卡片 `section` 用 `scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5`：隐藏滚动条避免占位挤压右侧圆角，`overflow-x-hidden` 防止横向溢出破坏圆角裁切 |
 | 完成态 | `advanceSentence(index, total)` 在最后一句再点下一句时返回 `{ index: total-1, finished: true }`；`buildCompletionView(total)` 给出 `count`、全 `true` 的 `dots`、标题「N 句都学完了」与副标题「接下来用 3 道题巩固这些说法」；完成卡「去练习 →」走 `onProceed` 进同子场景 `train`，「再跟读一遍」重置索引 / 完成态 / 当前跟读句 |
-| 顶部进度 | `StudyFlowHeader current="learn" subSceneName={sceneName ?? ''} qapairTitle={finished ? '' : currentCard.triggerTextCn} dots={{ states: segments }} onBack={...}`：`FlowSteps` 四点主流程 + `StageDots` 句点阵（按当前游标计：`safeIndex + 1`，完成态全部 done；点阵不再带可见计数副标题），面包屑第二级随当前卡切换为 qapair 中文标题、完成态只留子场景中文；`onBack` 回同子场景 `/demo`；v1.70 顶部不再渲染「回看示范对话」链接，v1.75 不再单独渲染场景名与旧 `SegmentProgress` |
+| 顶部进度 | `StudyFlowHeader current="learn" subSceneName={sceneName ?? ''} qapairTitle={finished ? '' : currentCard.triggerTextCn} dots={{ states: segments }}`：`FlowSteps` 四点主流程 + `StageDots` 句点阵（按当前游标计：`safeIndex + 1`，完成态全部 done；点阵不再带可见计数副标题），面包屑第二级随当前卡切换为 qapair 中文标题、完成态只留子场景中文；返回键走浏览器回退（停在第 1 句时直接回上一阶段，`qaIndex > 0` 或已完成时由 `useBackGuard` 拦截确认）；v1.70 顶部不再渲染「回看示范对话」链接，v1.75 不再单独渲染场景名与旧 `SegmentProgress` |
 
 ### 逻辑层导出（`learning-stage-model.ts`）
 
@@ -2586,7 +2586,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 导出 | 契约 |
 |------|------|
-| `StudyFlowHeader({ current, subSceneName, qapairTitle, dots?, onBack?, className? })` | 一套完整页头：① 顶行 `BackButton`（传 `onBack` 才渲染）+ 面包屑；② 四阶段轨；③ 只读点阵（无计数文案）；④ `#sub-scene-header-slot`。`subSceneName` 传子场景全名（`中文 / English`），可见面包屑只取 `split(' / ')[0]` 的中文（灰小字，最多 45% 宽），英文不进可见文案；`qapairTitle` 传当前问答对的 `triggerTextCn`（深色加粗），为空串时只显示子场景中文、不留悬空斜杠；`dots` 为 `{ states }`，不传或为空时保留 22px 空占位，避免各页高度跳动 |
+| `StudyFlowHeader({ current, subSceneName, qapairTitle, dots?, className? })` | 一套完整页头：① 顶行 `BackButton`（始终渲染，`onClick` 固定为 `window.history.back()`，不再接收逐页回调）+ 面包屑；② 四阶段轨；③ 只读点阵（无计数文案）；④ `#sub-scene-header-slot`。`subSceneName` 传子场景全名（`中文 / English`），可见面包屑只取 `split(' / ')[0]` 的中文（灰小字，最多 45% 宽），英文不进可见文案；`qapairTitle` 传当前问答对的 `triggerTextCn`（深色加粗），为空串时只显示子场景中文、不留悬空斜杠；`dots` 为 `{ states }`，不传或为空时保留 22px 空占位，避免各页高度跳动 |
 | `FlowSteps({ current, className? })` | 四步骤条「示范对话 → 逐句精学 → 练习 → AI 对话」，`current: 'demo' \| 'learn' \| 'practice' \| 'dialogue'`。当前步 `bg-[#E9EEFF] px-2 font-bold text-[#3563E9]`、`aria-current="step"`；已完成步带圆形勾、`text-[#4A5B74]`；未完成步 `text-[#98A3B4]`。步间 1.5px 连线，已走过的连线 `#A9C0F5`，未走 `#D9E2EF`。不持有进度状态 |
 | `StageDots({ states, className? })` | 只读点阵：当前点 16px 蓝条 `bg-[#3563E9]` + 柔和外环，已完成点 6px `#A9BDF0`，未开始点 6px `#D7E0EE`；**不输出任何可见文本/计数副标题**，整体 `aria-hidden="true"`（纯装饰，进度语义由四阶段轨与正文表达）。**不渲染 button、不带 tabindex、无点击态** |
 | `StudyFlowStep` / `StudySegmentState` | 主流程与点阵状态的联合类型；页面与测试共用，不另写字符串字面量 |
@@ -2595,7 +2595,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 **面包屑是「子场景中文 / qapair 中文」**：如 `在值机柜台出示证件并确认航班 / 请问 3 号航站楼怎么走`。第一级是真实子场景名（`sub_scenes.name` 的中文部分），第二级是当前 qapair 的中文标题；**不再显示「场景 1/6」这类序号**（v1.77 及以前按 `currentIndex / totalSubScenes` 显示场景序号，既不是子场景名也对不上用户看到的标题）。不再显示「关于旅行 › 出行 › 机场」这类主题路径，也不再显示英文副标题，英文只保留在 `title` 里。
 
-**返回行为由页面决定**：页头不写死路由。demo 传现有 `requestExit`（暂停 + 退出确认弹窗，确认后回大纲）；learn 传 `router.push('/scene/[sceneId]/sub/[subSceneId]/demo')`（回同子场景的示范对话）；练习 `PracticeStage` 回同子场景 `/learn`；AI 对话（含复盘）回同子场景 `/train`（练习页）。返回链严格沿「示范对话 → 逐句精学 → 练习 → AI 对话」逆序退一步，不再一跳回大纲。
+**返回键 = 浏览器回退（v1.79 起）**：页头不再接收逐页回调，`BackButton` 一律 `window.history.back()`。阶段间跳转是**一级导航**，由各页 `router.push` 写进浏览器历史；阶段内部的句 / 题 / 轮 / 段推进是**二级导航**，不进历史，由 `useBackGuard` 在离开前拦截。因此「返回」的含义与浏览器后退完全一致：用户按浏览器后退键与按页头返回键走同一条路径，回到的也永远是上一个阶段，而不是某个硬编码路由。
 
 ### 四个阶段的进度来源
 
@@ -2615,11 +2615,34 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 - learn：页头在 `LearningStage` 顶部。
 - train 练习：页头在 `PracticeStage` 顶部（loading / error / empty / 答题 / 结果五个分支都在同一位置）。
 - train AI 对话：页头通过 `ConversationStage.headerSlot` 进入 `AIDialogueStage` 顶部；`CoverageMenu` 继续 portal 到 `#sub-scene-header-slot`，两边仍互不知道对方实现。
-- train 复盘：`AIDialogueStage` 已卸载，页头由 `train/page.tsx` 自带，固定在上方，内容区独立滚动。
+- train 复盘：页头由 `train/page.tsx` 自带，固定在上方，内容区独立滚动。练习 / AI 对话 / 复盘三个视图**常驻挂载**、只切显隐（`hidden` + 激活时 `animate-slideIn`），退回上一视图时练习成绩与对话上下文都还在。
+
+### 浏览器历史协议（v1.79，方向：一级导航进历史、二级导航拦截）
+
+页头返回键改为 `history.back()` 后，四个阶段共用一套历史约定，避免每页各写一份 `pushState` / `popstate`：
+
+| 文件 | 层 | 职责 |
+|------|----|------|
+| `src/lib/scene-learning/study-history.ts` | L0 纯函数 | 历史 state 的两个命名空间：`__studyView`（`practice` / `dialogue` / `review`，练习页内三视图）与 `__studyBackGuard`（哨兵标记 `{ at }`）。所有读写都以当前 `history.state` 浅拷贝为底，保留 Next.js 的 `__NA` / `__PRIVATE_NEXTJS_INTERNALS_TREE`；`withoutBackGuard` 只剥哨兵 |
+| `src/hooks/useBackGuard.ts` | L1 | `useBackGuard({ active, armed, onLeave }) → { open, cancel, confirm }`。`active` 时压同 URL 哨兵（已有则不重复压，StrictMode 安全）；`popstate` 且 URL 未变时：`armed` 弹确认框，未 `armed` 直接 `history.back()` 放行；`cancel` 补压哨兵，`confirm` 先 `onLeave` 再退一条 |
+| `src/components/ui/BackGuardDialog.tsx` | L2 | 统一确认框（framer-motion + `role="dialog"`，`data-back-guard-dialog` / `-cancel` / `-confirm`）；默认文案「返回上一阶段？」，各页可换标题与按钮（示范对话用「退出示范对话？」） |
+
+**为什么压同 URL 哨兵**：浏览器的 `popstate` 只在后退发生后才触发，此时页面条目已经被消耗；先压一条同 URL 条目，后退先落到哨兵下的页面条目，守卫才有机会在真正离开前拦截并原地恢复。确认离开时再退一条就是上一阶段，不需要 `history.go(-2)` 这类依赖「进页时恰好压了几条」的硬编码。
+
+**二级导航的 armed 口径**（各阶段自己定义「是否已经离开第一页」）：
+
+| 阶段 | 二级单位 | `armed` |
+|------|----------|---------|
+| 示范对话 `DialogueClient` | 轮 | 已播句数超过第一轮句数（`revealed > rounds[0].length`） |
+| 逐句精学 `LearningStage` | 句 | `qaIndex > 0 || finished` |
+| 练习 `PracticeStage` | 题 | `index > 0`（`active` 还要求 `!isLoading`） |
+| AI 对话 `AIDialogueStage` | 轮 | `userTurnCount > 0 && !isComplete`（已达标后从复盘退回本视图是正常回看，不再拦截） |
+
+**练习页三视图（`train/page.tsx`）**：`practice → dialogue → review` 每次推进用 `withStudyView(withoutBackGuard(history.state), next)` 压一条**不改 URL** 的条目，浏览器后退读 `__studyView` 切回上一视图；刷新时若 state 是 `dialogue` 则原地恢复（对话上下文清空），`review` 依赖内存结果、刷新后回落练习。三个面板常驻挂载，`PracticeStage` / `AIDialogueStage` 各带一个 `active` 开关，只有可见视图装后退守卫。
 
 ### 验证
 
-- 单测：`tests/unit/scene-learning/study-flow-header.test.ts`（v1.78 重写）钉住：面包屑只展示中文两级「子场景中文 / qapair 中文」，不含「场景」序号与英文；无 qapair 时只显示子场景且不留悬空斜杠；面包屑随当前 qapair 切换；四阶段状态与唯一 `aria-current`；点阵只读、无任何可见文本/计数副标题、整体 `aria-hidden="true"`；返回键与右侧槽位；无点阵时保留 `min-h-[22px]`；`StageDots` 独立契约。`tests/unit/scene-learning/sub-scene-learn-shell.test.ts` 钉住外壳只负责加载/高度，不再出现旧 `FlowSteps` / `SegmentProgress` / `StageProgressBar` / `showHeader` / `currentStage`；`tests/unit/scene-learning/demo-dialogue-audio.test.ts` 钉住示范台词派生。
+- 单测：`tests/unit/scene-learning/study-flow-header.test.ts`（v1.78 重写）钉住：面包屑只展示中文两级「子场景中文 / qapair 中文」，不含「场景」序号与英文；无 qapair 时只显示子场景且不留悬空斜杠；面包屑随当前 qapair 切换；四阶段状态与唯一 `aria-current`；点阵只读、无任何可见文本/计数副标题、整体 `aria-hidden="true"`；返回键始终渲染（统一 `history.back()`，不再接收逐页回调）与右侧槽位；无点阵时保留 `min-h-[22px]`；`StageDots` 独立契约。`tests/unit/scene-learning/study-history.test.ts`（v1.79 新增）钉住历史协议：`__studyView` 只认三个视图值、写入保留 Next.js 内部字段且不共享引用、`__studyBackGuard` 按 URL 精确匹配、剥离哨兵保留视图字段。`tests/unit/scene-learning/sub-scene-learn-shell.test.ts` 钉住外壳只负责加载/高度，不再出现旧 `FlowSteps` / `SegmentProgress` / `StageProgressBar` / `showHeader` / `currentStage`；`tests/unit/scene-learning/demo-dialogue-audio.test.ts` 钉住示范台词派生。
 - 浏览器（v1.77 时点）：390×844 Chromium 实测 `/demo`、`/learn`、`/train` 练习与 AI 四屏，页头无横向溢出，每屏恰好一个 `h1` 与一个 `#sub-scene-header-slot`；learn 点「下一句」后点阵从「首句当前」变「首句完成、次句当前」；demo 与 AI 均不画点阵，demo 二级行为空、AI 只保留目标触发器且可展开 `#coverage-drawer`。v1.78 改为各阶段 `onBack` 回上一步后的浏览器复测见变更日志。
 
 **反例**：不要在页面里另写流程条 / 点阵 / 面包屑；不要把 `StudyFlowHeader` 同时放进外壳和阶段，造成一屏两个页头；不要把点阵做成可点击的分段按钮（子场景流程线性、不支持跳段）；不要把 `#sub-scene-header-slot` 放回面包屑右上，AI 阶段会压掉中文 qapair；不要恢复 `SegmentProgress` / `StageProgressBar` / `variant` / `showHeader` 这套旧分叉；不要在可见导航里加英文副标题或主题路径；不要为了画页头把练习索引、AI 覆盖账本提升成页面状态。
@@ -2694,6 +2717,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `src/components/BottomNav.tsx` | 底部四项导航（首页/场景学习/复习册/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀；`/vocab-book`、`/phrase-library`、`/phrase-detail` 归入复习册）改动会影响全局 |
 | `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
 | `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
+| `src/components/ui/BackGuardDialog.tsx` | 二级导航后退确认框（见「浏览器历史协议」） | `open/onCancel/onConfirm/title?/description?/cancelLabel?/confirmLabel?` | 任何需要拦截浏览器后退的阶段，配合 `useBackGuard` | 不要在页面里手写遮罩与确认按钮：文案、按钮层级、Esc/点遮罩取消会各写一套 |
 | `src/app/_shared/audio/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
 
 ---
@@ -2874,6 +2898,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.79 | 2026-12-21 | 返回键改为浏览器回退、二级导航后退拦截（用户 m04694/m05633）：① `StudyFlowHeader` 删除 `onBack`，返回键始终渲染且固定 `window.history.back()`；② 新增 `lib/scene-learning/study-history.ts`（`__studyView` / `__studyBackGuard` 协议）、`hooks/useBackGuard.ts`（同 URL 哨兵 + popstate 拦截 + 原地恢复）、`components/ui/BackGuardDialog.tsx`；③ 示范对话删掉旧哨兵与 `history.go(-2)` 兜底，精学 / 练习 / AI 对话按「句 / 题 / 轮」拦截，第一页直接放行；④ `train/page.tsx` 改为 `practice → dialogue → review` 三视图各压一条历史条目，面板常驻、只切显隐；⑤ 新增 `study-history.test.ts`（7 条）并更新页头测试。验证：`pnpm verify` 94 files / 935 tests 全绿、`pnpm check:boundary` 0 FAIL、文档结构 50/50；对应 `arch-project-structure` v3.57 | AI |
 | v1.78 | 2026-12-20 | 页头面包屑、点阵与返回链修正（用户反馈）：① `StudyFlowHeader` 入参改为 `{ current, subSceneName, qapairTitle, dots?, onBack?, className? }`，面包屑显示真实子场景中文名（`sub_scenes.name` 中文部分）+ 当前 qapair 中文标题（`triggerTextCn`），不再用 `currentIndex / totalSubScenes` 显示「场景 x/y」；② `StageDots` 删除 `label` 与计数副标题，整体 `aria-hidden="true"`，纯只读无可见文本；③ 返回链按流程逆序退一步：逐句精学 → 同子场景 `/demo`，练习 → 同子场景 `/learn`，AI 对话（含复盘）→ 同子场景 `/train`，示范对话保留 `requestExit` 退出确认；④ `DemoDialogueAudioLine` 新增 `qaTitleCn`（所属 qa 的 `triggerTextCn`），`LearningStage` / `PracticeStage` / `AIDialogueStage` / `train/page.tsx` 各自从当前卡/题/目标/最近一条历史回查 qapair 标题传入页头；⑤ 重写 `study-flow-header.test.ts`（10 条）。验证：`pnpm verify` 93 files / 928 tests 全绿、`pnpm check:boundary` 0 FAIL、文档结构测试 50/50；对应 `arch-project-structure` v3.56 | AI |
 | v1.77 | 2026-12-20 | 示范对话页去掉二级导航（用户反馈）：`DialogueClient` 不再计算 `dotStates` / `dotsLabel`，也不再向 `StudyFlowHeader` 传 `dots`，二级行保留 22px 高度占位；点阵只保留在逐句精学（句）与练习（题），AI 对话、复盘与示范对话均不画点阵 | AI |
 | v1.76 | 2026-12-20 | 目标页去掉二级导航（用户反馈）：`AIDialogueStage` 与复盘页不再向 `StudyFlowHeader` 传 `dots`，二级行只保留右侧「本次目标」触发器并保留 22px 高度；点阵只用于有固定可数单位的示范（轮）/精学（句）/练习（题）。更新 `study-flow-header` 测试注释与文档进度来源表；对应 `arch-project-structure` v3.54 | AI |

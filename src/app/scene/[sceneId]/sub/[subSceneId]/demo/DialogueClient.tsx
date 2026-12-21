@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
 import { BubbleShell } from '@/components/chat/ChatBubble'
+import BackGuardDialog from '@/components/ui/BackGuardDialog'
+import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
@@ -147,7 +148,6 @@ export default function DialogueClient({
   const [phase, setPhase] = useState<Phase>('idle')
   const [revealed, setRevealed] = useState(0)
   const [typing, setTyping] = useState(false)
-  const [exitConfirm, setExitConfirm] = useState(false)
 
   const linesRef = useRef(lines)
   linesRef.current = lines
@@ -160,7 +160,6 @@ export default function DialogueClient({
   const aliveRef = useRef(true)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const activeRef = useRef<HTMLDivElement | null>(null)
-  const popHandlerRef = useRef<(() => void) | null>(null)
 
   const rounds = useMemo(() => buildRounds(lines), [lines])
 
@@ -265,7 +264,7 @@ export default function DialogueClient({
     }
   }, [revealed, typing, phase])
 
-  // 卸载即停播、清计时器、撤历史拦截
+  // 卸载即停播、清计时器
   useEffect(() => {
     aliveRef.current = true
     return () => {
@@ -273,45 +272,19 @@ export default function DialogueClient({
       runRef.current += 1
       if (timerRef.current) clearTimeout(timerRef.current)
       stopSpeech()
-      if (popHandlerRef.current) window.removeEventListener('popstate', popHandlerRef.current)
     }
   }, [])
 
-  // 回退拦截：进页面压一条哨兵历史；浏览器后退被拦下时再压回并弹确认框
-  useEffect(() => {
-    const handler = () => {
-      window.history.pushState(null, '', window.location.href)
-      setExitConfirm(true)
-    }
-    popHandlerRef.current = handler
-    window.history.pushState(null, '', window.location.href)
-    window.addEventListener('popstate', handler)
-    return () => {
-      window.removeEventListener('popstate', handler)
-      popHandlerRef.current = null
-    }
-  }, [])
-
-  const requestExit = useCallback(() => {
-    pause()
-    setExitConfirm(true)
-  }, [pause])
-
-  const confirmExit = useCallback(() => {
-    setExitConfirm(false)
-    if (popHandlerRef.current) {
-      window.removeEventListener('popstate', popHandlerRef.current)
-      popHandlerRef.current = null
-    }
-    // 栈顶始终是「哨兵 + 本页原条目」两条，go(-2) 回到进页前的场景大纲
-    window.history.go(-2)
-    // 历史 API 在个别浏览器不触发导航时兜底，避免点「退出」却卡在原页
-    setTimeout(() => {
-      if (aliveRef.current) router.replace('/scene/' + sceneId + '/overview')
-    }, 350)
-  }, [router, sceneId])
-
-  const cancelExit = useCallback(() => setExitConfirm(false), [])
+  /**
+   * 后退守卫：示范对话的二级导航是「段」。还在第 1 段时，浏览器后退就是真的离开
+   * （回到进入本页前的页面）；已经演进到后面几段时先确认，避免误触丢掉播放位置。
+   */
+  const firstRoundLines = rounds[0]?.length ?? 0
+  const backGuard = useBackGuard({
+    active: true,
+    armed: revealed > firstRoundLines,
+    onLeave: pause,
+  })
 
   /**
    * 逐句视觉态：只由 phase / revealed / typing / cursor 决定。
@@ -350,7 +323,6 @@ export default function DialogueClient({
           current="demo"
           subSceneName={subSceneName}
           qapairTitle={lines[Math.min(cursorRef.current, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
-          onBack={requestExit}
         />
 
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
@@ -500,49 +472,15 @@ export default function DialogueClient({
         </footer>
       </div>
 
-      <AnimatePresence>
-        {exitConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-            onClick={cancelExit}
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-[340px] rounded-[20px] bg-white p-5 shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h2 className="text-[17px] font-bold leading-snug text-[#16233A]">退出示范对话？</h2>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#5A6474]">
-                {phase === 'done' ? '确定要离开这一节吗？' : '这段对话还没听完，确定要离开吗？'}
-              </p>
-              <div className="mt-5 flex gap-2.5">
-                <button
-                  type="button"
-                  onClick={cancelExit}
-                  className="h-12 flex-1 rounded-[15px] bg-[#F4F6FA] text-[15px] font-semibold text-[#34425A] transition-colors hover:bg-[#EDF0F6]"
-                >
-                  {phase === 'done' ? '取消' : '继续听'}
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmExit}
-                  className="h-12 flex-1 rounded-[15px] text-[15px] font-semibold text-white transition-opacity hover:opacity-95"
-                  style={{ background: 'linear-gradient(135deg, #4F7CF0, #6366F1)', boxShadow: '0 8px 18px rgba(79,124,240,.22)' }}
-                >
-                  退出
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BackGuardDialog
+        open={backGuard.open}
+        onCancel={backGuard.cancel}
+        onConfirm={backGuard.confirm}
+        title="退出示范对话？"
+        description={phase === 'done' ? '确定要离开这一节吗？' : '这段对话还没听完，确定要离开吗？'}
+        cancelLabel={phase === 'done' ? '取消' : '继续听'}
+        confirmLabel="退出"
+      />
     </div>
   )
 }

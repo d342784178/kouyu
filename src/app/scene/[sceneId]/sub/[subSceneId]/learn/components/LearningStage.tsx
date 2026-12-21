@@ -6,6 +6,8 @@ import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hoo
 import { buildYoudaoAudioUrl } from '@/lib/audioUrl'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import { SpeakingPracticeSheet } from '@/components/practice/SpeakingPracticeSheet'
+import BackGuardDialog from '@/components/ui/BackGuardDialog'
+import { useBackGuard } from '@/hooks/useBackGuard'
 import { StudyFlowHeader, type StudySegmentState } from './StudyFlowBar'
 import type { QAPair } from '@/types'
 import {
@@ -707,8 +709,6 @@ interface LearningStageProps {
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
-  /** 返回上一步；页头返回键的行为由页面决定 */
-  onBack?: () => void
 }
 
 interface NotificationProps {
@@ -746,7 +746,6 @@ export default function LearningStage({
   onProceed,
   sceneName,
   sceneId,
-  onBack,
 }: LearningStageProps) {
   const filterKey = failedQaIds.join(',')
   const cards = useMemo(
@@ -764,6 +763,16 @@ export default function LearningStage({
   const [finished, setFinished] = useState(false)
   const [notification, setNotification] = useState<NotificationState | null>(null)
   const playback = useAudioPlayback()
+
+  /**
+   * 后退守卫：精学的二级导航是「句」。停在第 1 句时后退直接回示范对话；
+   * 已经推进到后面几句时先确认，避免误触丢掉当前句子。
+   */
+  const backGuard = useBackGuard({
+    active: true,
+    armed: qaIndex > 0 || finished,
+    onLeave: playback.stop,
+  })
 
   const audio: AudioControls = useMemo(
     () => ({
@@ -832,7 +841,6 @@ export default function LearningStage({
           current="learn"
           subSceneName={sceneName ?? ''}
           qapairTitle=""
-          onBack={onBack}
         />
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
           <p className="text-sm text-gray-400">暂无问答对内容</p>
@@ -866,7 +874,6 @@ export default function LearningStage({
         current="learn"
         subSceneName={sceneName ?? ''}
         qapairTitle={finished ? '' : currentCard.triggerTextCn}
-        onBack={onBack}
         dots={{ states: segments }}
       />
 
@@ -971,6 +978,13 @@ export default function LearningStage({
           />
         )}
       </AnimatePresence>
+
+      <BackGuardDialog
+        open={backGuard.open}
+        onCancel={backGuard.cancel}
+        onConfirm={backGuard.confirm}
+        description="当前精学进度不会保留，确定返回上一阶段吗？"
+      />
     </div>
   )
 }

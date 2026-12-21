@@ -25,7 +25,6 @@ function renderHeader(extra: Partial<React.ComponentProps<typeof StudyFlowHeader
       current: 'learn',
       subSceneName: SUB_SCENE_NAME,
       qapairTitle: QAPAIR_TITLE,
-      onBack: () => {},
       dots: { states: ['done', 'done', 'current', 'upcoming'] },
       ...extra,
     }),
@@ -105,13 +104,13 @@ describe('StudyFlowHeader 统一学习页头', () => {
     expect(dotsMarkup.replace(/<[^>]+>/g, '').trim()).toBe('')
   })
 
-  it('返回键按页面给的回调渲染；目标槽位始终存在', () => {
-    expect(renderHeader()).toContain('aria-label="返回"')
-    expect(renderHeader()).toContain('sub-scene-header-slot')
-    const noBack = renderHeader({ onBack: undefined })
-    expect(noBack).not.toContain('aria-label="返回"')
-    expect(noBack).not.toContain('<button')
-    expect(noBack).toContain('sub-scene-header-slot')
+  it('返回键始终渲染、统一走浏览器回退；目标槽位始终存在', () => {
+    const html = renderHeader()
+    expect(html).toContain('aria-label="返回"')
+    expect(html).toContain('sub-scene-header-slot')
+    // 页头不再接收逐页回调：返回一律交给 useBackGuard 拦截，再由浏览器回退
+    expect(renderHeader({ dots: undefined })).toContain('aria-label="返回"')
+    expect(renderHeader({ current: 'dialogue' })).toContain('aria-label="返回"')
   })
 
   it('无点阵时仍保留二级行高度，避免加载完成时正文上跳', () => {

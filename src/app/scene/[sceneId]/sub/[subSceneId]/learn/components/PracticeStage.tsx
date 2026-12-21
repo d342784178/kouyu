@@ -31,6 +31,8 @@ import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/sce
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
 import { humanizeJudgeText, knownSlotLabels, legalCandidates, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
 import { StudyFlowHeader, type StudyFlowDots } from './StudyFlowBar'
+import BackGuardDialog from '@/components/ui/BackGuardDialog'
+import { useBackGuard } from '@/hooks/useBackGuard'
 
 // 提示只给一句思路（hint）；原第 2 档直接展示 acceptedResponses[0] 等于把整句答案递出去。
 const MAX_HINT_LEVELS = 1
@@ -49,8 +51,8 @@ interface PracticeStageProps {
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
-  /** 返回上一步；页头返回键的行为由页面决定 */
-  onBack?: () => void
+  /** 当前练习视图是否可见（练习页内与 AI 对话 / 复盘互斥，只有活动视图装后退守卫） */
+  active?: boolean
 }
 
 interface JudgeResponse {
@@ -885,7 +887,7 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs, onBack }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs, active = true }: PracticeStageProps) {
   const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
   const [queue, setQueue] = useState<PracticeQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -907,6 +909,16 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
 
   // 题面音频：全局播放层，有录音播录音、没有录音合成文本
   const playback = useAudioPlayback()
+
+  /**
+   * 后退守卫：练习的二级导航是「题」。停在第一题时后退直接回逐句精学；
+   * 已经推进到后面几题（或已到结果页）时先确认，避免误触丢掉本轮成绩。
+   */
+  const backGuard = useBackGuard({
+    active: active && !isLoading,
+    armed: index > 0,
+    onLeave: playback.stop,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -1015,7 +1027,6 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       current="practice"
       subSceneName={sceneName ?? ''}
       qapairTitle={qapairTitle}
-      onBack={onBack}
       dots={flowDots}
     />
   )
@@ -1304,6 +1315,13 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
           </button>
         </div>
       )}
+
+      <BackGuardDialog
+        open={backGuard.open}
+        onCancel={backGuard.cancel}
+        onConfirm={backGuard.confirm}
+        description="本轮练习进度不会保留，确定返回上一阶段吗？"
+      />
     </div>
   )
 }
