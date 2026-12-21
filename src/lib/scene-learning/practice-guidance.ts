@@ -69,6 +69,28 @@ export const SLOT_LABEL: Record<string, string> = {
   '请求方式': '请求方式',
 }
 
+/**
+ * 同一个槽位名在不同语境里含义不同：`side` 既是「配菜」也是「哪一侧」。
+ * 词表只按 key 查，必然把 transit 题里的 \`side = on the right\` 画成「配菜 on the right」——
+ * 学习者读到的是错的语义，比不显示更糟。
+ *
+ * 所以对这类多义词再做一次「按真值判语境」的覆盖：命中规则就用语境义，
+ * 否则回落到词表。新增多义槽位时补一条规则，而不是把词表改成猜。
+ */
+const CONTEXTUAL_LABEL: Record<string, { test: RegExp; label: string }[]> = {
+  side: [{ test: /^(on\s+|at\s+)?(the\s+)?(left|right|corner|north|south|east|west)\b/i, label: '哪一侧' }],
+  position: [{ test: /^(on\s+|at\s+)?(the\s+)?(left|right|corner)\b/i, label: '哪一侧' }],
+}
+
+function contextualLabel(slot: string, value?: string): string | null {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return null
+  const rules = CONTEXTUAL_LABEL[slot]
+  if (!rules) return null
+  for (const rule of rules) if (rule.test.test(trimmed)) return rule.label
+  return null
+}
+
 export function slotLabel(slot: string): string {
   return SLOT_LABEL[slot] ?? slot
 }
@@ -93,7 +115,9 @@ export function hasSlotLabel(slot: string): boolean {
  * 返回空串会让「还没说到」后面挂一个空胶囊。所以退成「这一项」——
  * 学习者读到的是「还没说到 这一项」，能懂且不误导。
  */
-export function slotLabelForLearner(slot: string): string {
+export function slotLabelForLearner(slot: string, value?: string): string {
+  const contextual = contextualLabel(slot, value)
+  if (contextual) return contextual
   return hasSlotLabel(slot) ? slotLabel(slot) : '这一项'
 }
 
@@ -105,7 +129,9 @@ export function slotLabelForLearner(slot: string): string {
  * 屏幕上。支架的空位在模板里已经用虚线「待填」标出来了，学习者需要的只是
  * 「现在选的是哪一个空」——按位置命名既准确又不泄漏标识符。
  */
-export function scaffoldSlotLabel(slot: string, index: number): string {
+export function scaffoldSlotLabel(slot: string, index: number, value?: string): string {
+  const contextual = contextualLabel(slot, value)
+  if (contextual) return contextual
   return hasSlotLabel(slot) ? slotLabel(slot) : `第 ${index + 1} 个空`
 }
 
@@ -117,8 +143,8 @@ export function scaffoldSlotLabel(slot: string, index: number): string {
  * 「自由表达 · seating_preference / position」。宁可少一个区分标签，也不能
  * 把内部标识符给学习者看。
  */
-export function knownSlotLabels(slots: string[]): string[] {
-  return slots.filter(hasSlotLabel).map(slotLabel)
+export function knownSlotLabels(slots: string[], truth?: Record<string, string>): string[] {
+  return slots.filter(hasSlotLabel).map((slot) => contextualLabel(slot, truth?.[slot]) ?? slotLabel(slot))
 }
 
 function norm(value: string): string {
@@ -160,7 +186,7 @@ export function roleFacts(requiredSlots: string[], truth: Record<string, string>
     .filter((slot) => (truth[slot] ?? '').trim().length > 0)
     .map((slot) => ({
       slot,
-      label: hasSlotLabel(slot) ? slotLabel(slot) : null,
+      label: hasSlotLabel(slot) ? (contextualLabel(slot, truth[slot]) ?? slotLabel(slot)) : null,
       value: truth[slot].trim(),
     }))
 }

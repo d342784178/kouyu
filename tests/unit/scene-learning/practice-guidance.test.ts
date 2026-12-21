@@ -60,6 +60,17 @@ describe('practice-guidance', () => {
     expect(knownSlotLabels(['dish'])).toEqual(['菜品'])
   })
 
+  it('多义槽位按真值判语境：side 是方向时不能说成「配菜」', () => {
+    expect(slotLabelForLearner('side')).toBe('配菜')
+    expect(slotLabelForLearner('side', 'on the right')).toBe('哪一侧')
+    expect(slotLabelForLearner('side', 'right')).toBe('哪一侧')
+    expect(slotLabelForLearner('side', 'onion rings')).toBe('配菜')
+    expect(roleFacts(['side'], { side: 'on the right' })[0].label).toBe('哪一侧')
+    expect(roleFacts(['side'], { side: 'onion rings' })[0].label).toBe('配菜')
+    expect(knownSlotLabels(['side'], { side: 'on the right' })).toEqual(['哪一侧'])
+    expect(scaffoldSlotLabel('side', 1, 'on the right')).toBe('哪一侧')
+  })
+
   it('泄漏回归：任何情况下都不返回原始标识符', () => {
     // 用真正未收录的名字：已收录的槽位当然应该返回中文名
     const raw = ['mystery_slot', 'unknown_thing', 'zzz_placeholder']

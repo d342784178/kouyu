@@ -642,7 +642,7 @@ function OpenOutputView({
               return (
                 <div key={slot.name}>
                   <p className="text-[11px] text-[#9AA1AF]">
-                    {scaffoldSlotLabel(slot.name, slotIndex)}
+                    {scaffoldSlotLabel(slot.name, slotIndex, truth[slot.name])}
                     {!picked && <span className="ml-1 text-[#C3CAD6]">· 还没选</span>}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -783,7 +783,7 @@ function OpenOutputView({
               <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>
               {feedback.missingSlots.map((s) => (
                 <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
-                  {slotLabelForLearner(s)}
+                  {slotLabelForLearner(s, truth[s])}
                 </span>
               ))}
             </div>
@@ -875,7 +875,7 @@ function questionTitle(q: PracticeQuestion): string {
   const slots = 'requiredSlots' in q ? (q.requiredSlots ?? []) : []
   // 只把词表认得的槽位画出来：未收录的直接不显示，绝不退回原名。
   // 实测结果页曾出现「句型练习 · count」「自由表达 · seating_preference / position」。
-  const labels = knownSlotLabels(slots)
+  const labels = knownSlotLabels(slots, 'slotTruth' in q ? (q.slotTruth ?? {}) : undefined)
   return labels.length ? `${TYPE_LABEL[q.type]} · ${labels.join(' / ')}` : TYPE_LABEL[q.type]
 }
 
