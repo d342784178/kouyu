@@ -187,6 +187,28 @@ describe('practice 段校验', () => {
     expect(M.validatePractice({ questions: ok }, pqas)).toEqual([])
   })
 
+  it('模型挖错字面事实/用了说法名时，canonicalize 收敛回来源 alternative，不靠人工改数据', () => {
+    const raw = withTargets(); const c = raw[2].content
+    c.scaffold = {
+      template: 'Could you tell me how to {action} to {place}?',
+      slots: [
+        { name: 'action', candidates: ['get', 'walk', 'go'] },
+        { name: 'place', candidates: ['train station', 'bus station', 'airport'] },
+      ],
+    }
+    c.requiredSlots = ['action', 'place']
+    c.slotTruth = { action: 'get', place: 'train station' }
+    c.acceptedResponses = ['Could you tell me how to get to the train station?', 'Could you show me how to get to the train station?']
+    expect(M.validatePractice({ questions: raw }, pqas).join('|')).toMatch(/空位挖了没有语言点的实参|说法\/状态标签/)
+
+    M.canonicalizePractice({ questions: raw }, pqas)
+    expect(c.scaffold.template).toBe('Could you tell me how to {language_form} to the train station?')
+    expect(c.scaffold.slots.map((s: any) => s.name)).toEqual(['language_form'])
+    expect(c.requiredSlots).toEqual(['language_form', 'place'])
+    expect(c.slotTruth).toEqual({ language_form: 'get', place: 'train station' })
+    expect(M.validatePractice({ questions: raw }, pqas)).toEqual([])
+  })
+
   it('按交际动作出题：每个 qa 一道产出题；听力与同 qa 的句型题配对；动作不足 4 个才补听力', () => {
     expect(M.practiceBlueprint(pqas)).toMatchObject({ n: 3, productionCount: 3, listeningCount: 1, coCount: 2, foCount: 1, listeningCandidates: [2] })
     const four = [...pqas, clone(qa3)]

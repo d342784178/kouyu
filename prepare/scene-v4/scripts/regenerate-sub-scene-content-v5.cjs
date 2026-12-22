@@ -921,6 +921,15 @@ const NON_FACT_SLOTS = new Set([
   'speed_request', 'seat_number_request', 'no_additional_order', 'order_complete', 'query_focus', 'request_type', 'confirmation_action', 'next_action', 'seat_number_request',
 ]);
 const SLOT_NAME_RE = /^[a-z][a-z0-9_]*$/;
+// 事实类槽位：真值即使小写、不是数字（train station / city museum），也不能挖成空位。
+// 语言形式类槽位（check_in / ask_way / from_phrase / off_verb）才允许挖空。
+const FACT_SLOT_NAMES = new Set([
+  'destination', 'place', 'count', 'dish', 'main_dish', 'ingredient', 'allergen', 'drink', 'menu',
+  'language', 'doneness', 'time', 'document', 'flight_code', 'flight_number', 'info_type',
+  'station', 'line_name', 'transit_line', 'departure_time', 'layover', 'address', 'price', 'date',
+  'day', 'name', 'city', 'location', 'seat_code', 'gate', 'fee_name', 'fee_type', 'extra_weight',
+  'progress', 'landmark_type', 'turn', 'direction', 'side', 'distance', 'distance_unit', 'reason',
+]);
 
 /**
  * 「没有语言点的实参」：数字、时长、金额、时刻、编号、专有名词。
@@ -946,6 +955,82 @@ function isRawFactValue(value) {
 function isLanguageChunk(value) {
   const v = String(value == null ? '' : value).trim();
   return !!v && !isRawFactValue(v) && /[A-Za-z]/.test(v);
+}
+
+/**
+ * 把模型给的句型题收敛到「来源 alternative 只挖语言形式」这一条硬事实上。
+ *
+ * 背景：模型偶尔会把 London / CA839 / 3 pm 挖成空位，或者自己改写句子导致填回后
+ * 不是任何一条 alternative。这些错误机械可修，不该靠人工改数据：
+ *   1. 从 targets 找回来源 alternative，以它为唯一模板真源；
+ *   2. 被挖空的实参（isRawFactValue）还原成字面量，不再作为空位；
+ *   3. 剩下的语言形式按真值在 alternative 里的位置重新挖空，保证填回逐字一致。
+ * 修不动的（例如空位真值根本不在 alternative 里）保持原样，交给 validatePractice 报错重试。
+ */
+function canonicalizePractice(obj, qaPairs) {
+  const qaById = new Map(qaPairs.map((q) => [q.id, q]));
+  for (const r of (obj && obj.questions) || []) {
+    if (!r || r.type !== 'CONTROLLED_OUTPUT') continue;
+    const c = r.content;
+    if (!c || !c.scaffold || !c.slotTruth) continue;
+    const qa = qaById.get(r.qaId);
+    if (!qa) continue;
+    let alt = null;
+    for (const code of (Array.isArray(r.targets) ? r.targets.map(String) : [])) {
+      const t = parseTargetCode(code);
+      if (!t || t.kind !== 'A') continue;
+      const owner = qaPairs[t.qaIndex - 1];
+      if (owner && owner.id === r.qaId && owner.alternatives[t.n - 1]) {
+        alt = String(owner.alternatives[t.n - 1].text || '').trim();
+        break;
+      }
+    }
+    if (!alt) continue;
+    const truth = c.slotTruth;
+    const languageSlots = [];
+    const usedNames = new Set();
+    for (const sl of c.scaffold.slots || []) {
+      if (!sl || !sl.name) continue;
+      const v = truth[sl.name];
+      if (!v) continue;
+      // 实参空位：还原成字面量，保留在 requiredSlots/slotTruth 里当作必答事实。
+      // 小写地点/馆名（train station / city museum）靠槽位名识别，不能只靠 isRawFactValue。
+      if (isRawFactValue(v) || FACT_SLOT_NAMES.has(sl.name)) continue;
+      // 「action / request / task」这类出题术语名界面翻不出中文，改成语义中性的语言形式名。
+      let name = sl.name;
+      if (NON_FACT_SLOTS.has(name)) {
+        name = 'language_form';
+        let n = 2;
+        while (usedNames.has(name) || name in truth) name = 'language_form_' + n++;
+      }
+      usedNames.add(name);
+      languageSlots.push({ name, candidates: sl.candidates, value: String(v).trim() });
+    }
+    if (!languageSlots.length) continue;
+    let rebuilt = alt;
+    const kept = [];
+    for (const sl of languageSlots) {
+      const idx = rebuilt.indexOf(sl.value);
+      if (idx < 0) continue;
+      rebuilt = rebuilt.slice(0, idx) + '{' + sl.name + '}' + rebuilt.slice(idx + sl.value.length);
+      kept.push(sl);
+    }
+    if (!kept.length) continue;
+    for (const sl of kept) truth[sl.name] = sl.value;
+    c.scaffold.template = rebuilt;
+    c.scaffold.slots = kept.map((sl) => ({ name: sl.name, candidates: sl.candidates }));
+    // requiredSlots 只保留能在句子里兑现的：语言空位 + 写死在模板里的实参。
+    const req = kept.map((sl) => sl.name);
+    for (const name of (Array.isArray(c.requiredSlots) ? c.requiredSlots : [])) {
+      if (!(name in truth) || req.includes(name)) continue;
+      if (rebuilt.includes(String(truth[name]).trim())) req.push(name);
+    }
+    c.requiredSlots = req;
+    c.slotTruth = Object.fromEntries(req.map((name) => [name, truth[name]]));
+    c.acceptedResponses = [alt].concat(Array.isArray(c.acceptedResponses) ? c.acceptedResponses.map(String) : [])
+      .filter((v, i, arr) => v && arr.indexOf(v) === i);
+  }
+  return obj;
 }
 
 function validatePractice(obj, qaPairs, opts) {
@@ -1424,7 +1509,7 @@ async function generatePracticeOnly(scene, sub, qaPairs) {
       if (fb) msgs.push({ role: 'user', content: '【上一版未通过质检，逐条修正】\n- ' + fb.join('\n- ') });
       return msgs;
     },
-    (obj) => validatePractice(obj, qaPairs),
+    (obj) => validatePractice(canonicalizePractice(obj, qaPairs), qaPairs),
     8000
   );
   const questions = materializePractice(sub, practiceRaw, qaPairs);
@@ -1456,7 +1541,7 @@ async function generateSubScene(scene, sub) {
       if (fb) msgs.push({ role: 'user', content: '【上一版未通过质检，逐条修正】\n- ' + fb.join('\n- ') });
       return msgs;
     },
-    (obj) => validatePractice(obj, qaPairs),
+    (obj) => validatePractice(canonicalizePractice(obj, qaPairs), qaPairs),
     8000
   );
   const questions = materializePractice(sub, practiceRaw, qaPairs);
@@ -1482,7 +1567,7 @@ async function generateSubScene(scene, sub) {
           msgs.push({ role: 'user', content: '【上一版未通过语义复核，逐条修正】\n- ' + semanticWarnings.concat(fb || []).join('\n- ') });
           return msgs;
         },
-        (obj) => validatePractice(obj, qaPairs),
+        (obj) => validatePractice(canonicalizePractice(obj, qaPairs), qaPairs),
         8000
       );
       const retryQuestions = materializePractice(sub, retryPractice, qaPairs);
@@ -1689,6 +1774,7 @@ module.exports = {
   validateResourceItem,
   validateStoredResources,
   validatePractice,
+  canonicalizePractice,
   applyResources,
   materializeQa,
   materializePractice,
