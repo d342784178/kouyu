@@ -1,18 +1,25 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
+import { Pause, Play } from 'lucide-react'
 import { BubbleShell } from '@/components/chat/ChatBubble'
+import MessageAction from '@/components/chat/MessageAction'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
-import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
+import {
+  ensureSpeechUrl,
+  getPlaybackSnapshot,
+  playAudioUrl,
+  stopSpeech,
+  subscribePlayback,
+} from '@/lib/scene-learning/speech-player'
 import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
 import { useHistoryBack } from '@/hooks/useHistoryBack'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
-/** 逐句展开节奏：打字指示 → 气泡出现并播音频 → 音频结束 → 下一句 */
-const TYPING_MS = 420
+/** 音频播完到下一句出现的停顿；气泡不做「打字指示」，下一句直接出现并开播 */
 const GAP_MS = 220
 /** 这一句没有现成音频时，按阅读节奏停留，而不是瞬间跳过 */
 const SILENT_READ_MS = 1300
@@ -23,8 +30,8 @@ const PRIMARY_SHADOW = '0 8px 18px rgba(79,124,240,.24)'
 
 type Phase = 'idle' | 'playing' | 'paused' | 'done'
 
-/** 气泡的视觉态：正在播放 / 已播完 / 未播 / 正在出字。 */
-type LineVisual = 'playing' | 'played' | 'upcoming' | 'typing'
+/** 气泡的视觉态：正在播放 / 已播过 / 未播到。由游标派生，只写进 data-state，不改变气泡外观。 */
+type LineVisual = 'playing' | 'played' | 'upcoming'
 
 interface DialogueClientProps {
   sceneId: string
@@ -33,6 +40,14 @@ interface DialogueClientProps {
   goal: string
   lines: DemoDialogueAudioLine[]
 }
+
+/** 每句音频在播放层里的实例身份：播放按钮据此判断「正在响的是不是这一句」 */
+function audioKeyOf(index: number): string {
+  return 'demo-line-' + index
+}
+
+/** SSR / 首帧没有播放快照；客户端由 useSyncExternalStore 订阅 */
+const getServerSnapshot = () => null
 
 /**
  * 由扁平台词序列还原「段」（一问一答为一段，用于「N 段 · M 句」与分段进度）。
@@ -91,53 +106,22 @@ function DemoArrowRightIcon() {
 }
 
 /**
- * 播放中的状态条：只在当前句气泡内部出现，不改变气泡外壳、圆角、阴影与配色。
- * 气泡外壳由公共 `BubbleShell` 负责（与 AI 对话页的 `ChatBubble` 同一份实现）。
- */
-function PlayingBadge({ onUser = false }: { onUser?: boolean }) {
-  const bars = [
-    { height: 5, delay: -200 },
-    { height: 9, delay: -600 },
-    { height: 7, delay: -100 },
-    { height: 11, delay: -400 },
-  ]
-  return (
-    <div className="mb-1.5 flex h-5 items-center">
-      <span
-        className={
-          'inline-flex h-5 items-center gap-[5px] whitespace-nowrap rounded-full px-2 text-[11px] font-bold leading-none tracking-[0.04em] ' +
-          (onUser ? 'bg-white/20 text-white' : 'bg-[#E9EEFF] text-[#3563E9]')
-        }
-        data-playing-badge
-      >
-        <span className="inline-flex h-[11px] items-end gap-[2px]" aria-hidden="true">
-          {bars.map((bar, i) => (
-            <span
-              key={i}
-              className="audio-eq-bar block w-[2px] rounded-[2px] bg-current"
-              style={{ height: `${bar.height}px`, animationDelay: `${bar.delay}ms` }}
-            />
-          ))}
-        </span>
-        播放中
-      </span>
-    </div>
-  )
-}
-
-/**
- * 示范对话播放页（v10 视觉稿）。
+ * 示范对话播放页。
  *
  * 第一性原理：这里没有「会话」——台词是数据库 qa_pair 的派生视图，整段是只读剧本。
- * 唯一随时间变化的量是「演到哪一句」，所以用 revealed 计数当游标，而不是再自持一份
- * 消息数组。这样既不会和会话内核的消息模型重复，也让暂停/续播/重播都只是游标运算。
+ * 唯一随时间变化的量是「演到哪一句」，所以用单一游标 cursor（以及播放阶段 phase）而不是再自持
+ * 一份消息数组。这样既不会和会话内核的消息模型重复，也让暂停/续播/重播/从某句重听
+ * 都只是游标运算；底栏进度就是「当前第几句 / 总句数」。
  *
- * 音频是后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
- * 经 getAudioUrl 解析后交给 speech-player 播放；本页不做任何实时 TTS 合成。
+ * 音频优先用后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
+ * 经 getAudioUrl 解析后交给 speech-player 播放；没有预生成录音的句子（如
+ * user_responds 的学习者回应）按文本走 `ensureSpeechUrl` 现合成，与 AI 对话页重听同一口径。
  *
  * 呈现层把整段台词铺在滚动区里；气泡外壳复用 AI 对话页的公共 `BubbleShell`，
- * 已播 / 未播不再淡化或改变气泡样式，只有游标指向的那一句在气泡内显示「播放中」。
- * 播放、暂停、继续、重播、退出确认的机制保持原样。
+ * 「正在播」只体现在气泡下方的音频按钮上（与 AI 对话页同一个 `MessageAction tone="audio"`：
+ * 出声时显示暂停图标 + active、加载中显示转圈），**不往气泡里面塞任何会改变高度的东西**——
+ * 否则同一句在播放前后气泡高度会跳，旁边已滚动的台词也会跟着抖。
+ * 气泡出现前也不再画三点打字指示：那是聊天机器人在「想」的隐喻，剧本台词只是依次开播。
  */
 export default function DialogueClient({
   sceneId,
@@ -148,16 +132,17 @@ export default function DialogueClient({
   const router = useRouter()
   const goBack = useHistoryBack()
   const [phase, setPhase] = useState<Phase>('idle')
-  const [revealed, setRevealed] = useState(0)
-  const [typing, setTyping] = useState(false)
+  const [cursor, setCursor] = useState(0)
+  /** 正在按文本现合成（无现成录音）的句子下标；合成完成交给播放层后由快照接管 */
+  const [preparing, setPreparing] = useState<number | null>(null)
+  /** 播放层快照：哪一句的音频真的在响 / 在加载，播放按钮据此呈现播放态 */
+  const playback = useSyncExternalStore(subscribePlayback, getPlaybackSnapshot, getServerSnapshot)
 
   const linesRef = useRef(lines)
   linesRef.current = lines
-  const revealedRef = useRef(0)
-  revealedRef.current = revealed
   const cursorRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /** 代数：暂停/重播/卸载都 +1，让旧的回调自然失效，避免竞态推进 */
+  /** 代数：暂停/重播/从别的句子开播/卸载都 +1，让旧的回调自然失效，避免竞态推进 */
   const runRef = useRef(0)
   const aliveRef = useRef(true)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -179,76 +164,120 @@ export default function DialogueClient({
     }, ms)
   }, [clearTimer])
 
-  /** 演到第 index 句：先显示打字指示，再出气泡并播这句的音频，播完自动推进 */
-  const advance = useCallback((index: number, skipTyping: boolean) => {
+  /**
+   * 演到第 index 句：气泡当场出现（不画打字指示），就播这句的音频，播完自动推进。
+   * 整段台词本来就始终可见，游标只决定「现在在演哪一句」与底栏进度，不控制显隐。
+   */
+  const advance = useCallback((index: number) => {
     const all = linesRef.current
     if (index >= all.length) {
       setPhase('done')
-      setTyping(false)
+      setPreparing(null)
       return
     }
     const run = runRef.current
     cursorRef.current = index
+    setCursor(index)
+    setPreparing(null)
 
-    const reveal = () => {
+    const line = all[index]
+    const url = line.audioUrl ? getAudioUrl(line.audioUrl) : ''
+    const next = () => later(() => advance(index + 1), GAP_MS, run)
+    const noSound = () => later(() => advance(index + 1), SILENT_READ_MS, run)
+
+    const playResolved = (resolvedUrl: string) => {
       if (run !== runRef.current || !aliveRef.current) return
-      setRevealed(index + 1)
-      revealedRef.current = index + 1
-      setTyping(false)
-
-      const line = all[index]
-      const url = line.audioUrl ? getAudioUrl(line.audioUrl) : ''
-      const next = () => later(() => advance(index + 1, false), GAP_MS, run)
-      const noSound = () => later(() => advance(index + 1, false), SILENT_READ_MS, run)
-
-      if (!url) { noSound(); return }
-      const started = playAudioUrl(url, {
-        key: 'demo-line-' + index,
+      const started = playAudioUrl(resolvedUrl, {
+        key: audioKeyOf(index),
         owner: OWNER,
         onDone: next,
         onError: noSound,
       })
-      if (!started) noSound()
+      if (!started) { noSound(); return }
+      // 下一句没有现成录音时，趁这一句还在播先把它的合成预热好（命中缓存就不再等合成）。
+      const upcoming = all[index + 1]
+      if (upcoming && upcoming.en.trim() && !(upcoming.audioUrl && getAudioUrl(upcoming.audioUrl))) {
+        void ensureSpeechUrl(upcoming.en).catch(() => {})
+      }
     }
 
-    if (skipTyping) reveal()
-    else {
-      setTyping(true)
-      later(reveal, TYPING_MS, run)
-    }
+    if (url) { playResolved(url); return }
+
+    // 与 AI 对话页的重听同一条口径：没有预生成录音时按文本现合成（音色 / 难度走默认档，
+    // 同文本再次出现直接命中合成缓存）。合成期间按钮显示加载态；失败才退回静默阅读停留。
+    const text = line.en.trim()
+    if (!text) { noSound(); return }
+    setPreparing(index)
+    void ensureSpeechUrl(text).then(
+      (ttsUrl) => {
+        if (run !== runRef.current || !aliveRef.current) return
+        setPreparing(null)
+        if (ttsUrl) playResolved(ttsUrl)
+        else noSound()
+      },
+      () => {
+        if (run !== runRef.current || !aliveRef.current) return
+        setPreparing(null)
+        noSound()
+      },
+    )
   }, [later])
 
   const start = useCallback(() => {
     runRef.current += 1
+    clearTimer()
+    stopSpeech()
     setPhase('playing')
-    advance(0, false)
-  }, [advance])
+    advance(0)
+  }, [advance, clearTimer])
 
   const pause = useCallback(() => {
     runRef.current += 1
     clearTimer()
     stopSpeech()
-    setTyping(false)
+    setPreparing(null)
     setPhase('paused')
   }, [clearTimer])
 
-  const resume = useCallback(() => {
+  /**
+   * 从第 index 句开始播：这也是「继续」「点某句的音频按钮」共用的唯一入口。
+   * 先作废旧一轮（代数 +1、清计时器、停当前音频），再让新的游标开播。
+   */
+  const playFrom = useCallback((index: number) => {
+    const all = linesRef.current
+    if (index < 0 || index >= all.length) return
+    runRef.current += 1
+    clearTimer()
+    stopSpeech()
     setPhase('playing')
-    // 已经出过气泡的那一句不再显示打字指示，只把它的音频从头播一遍
-    advance(cursorRef.current, revealedRef.current > cursorRef.current)
-  }, [advance])
+    advance(index)
+  }, [advance, clearTimer])
+
+  const resume = useCallback(() => {
+    playFrom(cursorRef.current)
+  }, [playFrom])
 
   const replay = useCallback(() => {
     runRef.current += 1
     clearTimer()
     stopSpeech()
-    setRevealed(0)
-    revealedRef.current = 0
     cursorRef.current = 0
-    setTyping(false)
+    setCursor(0)
     setPhase('playing')
-    advance(0, false)
+    advance(0)
   }, [advance, clearTimer])
+
+  /**
+   * 气泡下方的音频按钮：与 AI 对话页的重听按钮同构——
+   * 这句正在加载/播放时再点是「停」；否则从这句起播（继续往下轮播）。
+   */
+  const onLineAudio = useCallback((index: number) => {
+    if (playback?.key === audioKeyOf(index)) {
+      pause()
+      return
+    }
+    playFrom(index)
+  }, [pause, playback, playFrom])
 
   // 新一句成为当前焦点时，把它滚进内部滚动区的可视范围（直接调整 scrollTop）。
   useEffect(() => {
@@ -264,7 +293,7 @@ export default function DialogueClient({
       const target = offsetInScroller - Math.max(topGap, (s.height - a.height) * 0.3)
       scroller.scrollTop = Math.max(0, target)
     }
-  }, [revealed, typing, phase])
+  }, [cursor, phase])
 
   // 卸载即停播、清计时器
   useEffect(() => {
@@ -284,33 +313,22 @@ export default function DialogueClient({
   const firstRoundLines = rounds[0]?.length ?? 0
   const backGuard = useBackGuard({
     active: true,
-    armed: revealed > firstRoundLines,
+    armed: cursor + 1 > firstRoundLines,
     onLeave: pause,
     fallback: '/scene/' + sceneId + '/overview',
   })
 
   /**
-   * 逐句视觉态：只由 phase / revealed / typing / cursor 决定。
-   * - 正在播放：游标已揭晓、音频或静默阅读停留中的那一句；
-   * - 已播完：游标之前的句子（done 时整段都已播完）；
-   * - 未播：游标之后的句子，以及 idle/paused 时尚未完成播放的句子。
+   * 逐句视觉态：只由 phase 与游标决定，只用于 data-state 与滚动锚定，不影响外观。
+   * - playing：游标指向的那一句正在演（有音频时同步表现为下方按钮的播放态）；
+   * - played：游标之前、已经演过的句子（done 时整段都已演完）；
+   * - upcoming：游标及之后的句子。
    */
   const visualOf = (index: number): LineVisual => {
     if (phase === 'done') return 'played'
-    if (phase === 'playing') {
-      if (typing) {
-        if (index === revealed) return 'typing'
-        return index < revealed ? 'played' : 'upcoming'
-      }
-      if (index < revealed - 1) return 'played'
-      if (index === revealed - 1) return 'playing'
-      return 'upcoming'
-    }
-    if (phase === 'paused') {
-      const pausedLine = revealed > 0 && cursorRef.current < revealed ? cursorRef.current : -1
-      const playedCount = pausedLine >= 0 ? pausedLine : revealed
-      return index < playedCount ? 'played' : 'upcoming'
-    }
+    if (phase === 'idle') return 'upcoming'
+    if (index < cursor) return 'played'
+    if (phase === 'playing' && index === cursor) return 'playing'
     return 'upcoming'
   }
 
@@ -325,7 +343,7 @@ export default function DialogueClient({
         <StudyFlowHeader
           current="demo"
           subSceneName={subSceneName}
-          qapairTitle={lines[Math.min(cursorRef.current, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
+          qapairTitle={lines[Math.min(cursor, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
           onBack={goBack}
         />
 
@@ -352,7 +370,12 @@ export default function DialogueClient({
                     {lines.map((line, lineIndex) => {
                       const me = line.speaker === 'learner'
                       const visual = visualOf(lineIndex)
-                      const isActive = visual === 'playing' || visual === 'typing'
+                      const isActive = visual === 'playing'
+                      const lineKey = audioKeyOf(lineIndex)
+                      const linePlayback = playback && playback.key === lineKey ? playback : null
+                      const audioPlaying = linePlayback?.phase === 'playing'
+                      const audioLoading = preparing === lineIndex || linePlayback?.phase === 'loading'
+                      const hasAudio = Boolean(line.en.trim())
                       return (
                         <div
                           key={lineIndex}
@@ -366,48 +389,48 @@ export default function DialogueClient({
                           {/*
                             气泡外壳直接复用 AI 对话页的公共 `BubbleShell`：
                             同样的 80% 最大宽度、16px 圆角、阴影、白底细边 / 蓝紫渐变、
-                            说话人标签与 14px 正文。示范页只额外放双语译文与播放中状态条，
-                            不再自写圆角、渐变色、字号或头像。
+                            说话人标签与 14px 正文。示范页只在里面多放双语译文；
+                            音频按钮走 `actions` 插槽挂在气泡下方（与 AI 对话页重听按钮同款），
+                            播放态由播放层快照决定，气泡本体在播放前后尺寸完全一致。
                           */}
                           <BubbleShell
                             side={me ? 'right' : 'left'}
                             surface={me ? 'user' : 'tone'}
                             label={me ? '我' : '对方'}
                             animateIn={false}
+                            actions={
+                              hasAudio ? (
+                                <MessageAction
+                                  ariaLabel={
+                                    audioPlaying
+                                      ? '暂停这句示范音频'
+                                      : audioLoading
+                                        ? '正在准备这句示范音频'
+                                        : '播放这句示范音频'
+                                  }
+                                  onClick={() => onLineAudio(lineIndex)}
+                                  loading={audioLoading}
+                                  active={audioPlaying}
+                                  tone="audio"
+                                >
+                                  {audioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                                </MessageAction>
+                              ) : undefined
+                            }
                           >
-                            {visual === 'typing' ? (
+                            <div data-bubble-en className="leading-relaxed whitespace-pre-wrap">
+                              {line.en}
+                            </div>
+                            {line.cn && (
                               <div
-                                role="status"
-                                aria-label={me ? '你正在说话' : '对方正在说话'}
-                                className="flex items-center gap-1 py-1"
+                                data-bubble-zh
+                                className={
+                                  'mt-2.5 border-t pt-2.5 text-[13px] leading-relaxed ' +
+                                  (me ? 'border-white/25 text-white/80' : 'border-gray-200/70 text-[#6B7280]')
+                                }
                               >
-                                {[0, 1, 2].map((dot) => (
-                                  <span
-                                    key={dot}
-                                    aria-hidden="true"
-                                    className={`block h-1.5 w-1.5 animate-bounce rounded-full ${me ? 'bg-white' : 'bg-[#4F7CF0]'}`}
-                                    style={{ animationDelay: `${dot * 120}ms` }}
-                                  />
-                                ))}
+                                {line.cn}
                               </div>
-                            ) : (
-                              <>
-                                {visual === 'playing' && <PlayingBadge onUser={me} />}
-                                <div data-bubble-en className="leading-relaxed whitespace-pre-wrap">
-                                  {line.en}
-                                </div>
-                                {line.cn && (
-                                  <div
-                                    data-bubble-zh
-                                    className={
-                                      'mt-2.5 border-t pt-2.5 text-[13px] leading-relaxed ' +
-                                      (me ? 'border-white/25 text-white/80' : 'border-gray-200/70 text-[#6B7280]')
-                                    }
-                                  >
-                                    {line.cn}
-                                  </div>
-                                )}
-                              </>
                             )}
                           </BubbleShell>
                         </div>
@@ -454,7 +477,7 @@ export default function DialogueClient({
           ) : (
             <>
               <span className="w-10 shrink-0 text-[12px] font-medium tabular-nums leading-none text-[#667085]" aria-hidden="true">
-                {Math.min(revealed, lines.length)}/{lines.length}
+                {Math.min(cursor + 1, lines.length)}/{lines.length}
               </span>
               <button type="button" onClick={replay} className={secondaryBtn} aria-label="重播示范对话">
                 <DemoReplayIcon />

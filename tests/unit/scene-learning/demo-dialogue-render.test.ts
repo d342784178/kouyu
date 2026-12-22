@@ -1,17 +1,58 @@
 /**
- * 示范对话气泡与 AI 对话页同源的源码守卫。
+ * 示范对话气泡与 AI 对话页同源的源码守卫 + 渲染契约。
  *
  * 页面必须直接组合公共 `BubbleShell`（`ChatBubble` 的同一外壳），
  * 不能退回自写圆角 / 渐变 / 发光 / 头像气泡——否则两页样式会再次漂移。
+ *
+ * v1.87（用户反馈）：播放中不许再改变气泡内部（去掉「播放中」状态条），
+ * 下一句出现前也不许再画「...」打字指示；每句音频入口挂在气泡下方，
+ * 与 AI 对话页的重听按钮同一个 `MessageAction tone="audio"`，播放态由按钮自己表达。
  */
+import React, { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}))
+
+import DialogueClient from '@/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient'
+
+;(globalThis as unknown as { React: typeof React }).React = React
 
 const source = readFileSync(
   path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient.tsx'),
   'utf8',
 )
+
+const LINE_TEXT = [
+  'Do you have a reservation?',
+  'Yes, a table for two under Lee.',
+  'What time is breakfast?',
+  'From seven in the morning.',
+]
+const LINES: DemoDialogueAudioLine[] = [
+  { speaker: 'partner', en: LINE_TEXT[0], cn: '您有预订吗？', audioUrl: 'COS:/qa/q1.mp3', qaTitleCn: '餐厅订位' },
+  { speaker: 'learner', en: LINE_TEXT[1], cn: '有，李订的两人桌。', audioUrl: null, qaTitleCn: '餐厅订位' },
+  { speaker: 'partner', en: LINE_TEXT[2], cn: '早餐几点？', audioUrl: 'COS:/qa/q2.mp3', qaTitleCn: '早餐时间' },
+  { speaker: 'partner', en: LINE_TEXT[3], cn: '早上七点。', audioUrl: 'COS:/qa/q2_follow.mp3', qaTitleCn: '早餐时间' },
+]
+
+const renderDialogue = () =>
+  renderToStaticMarkup(
+    createElement(DialogueClient, {
+      sceneId: 'travel.airport.1',
+      subSceneId: 'travel.airport.1_sub_1',
+      subSceneName: '机场值机',
+      goal: '完成值机',
+      lines: LINES,
+    }),
+  )
+
+const count = (html: string, needle: string) => html.split(needle).length - 1
 
 describe('示范对话气泡与 AI 对话页共用外壳', () => {
   it('直接使用公共 BubbleShell，不再自写气泡样式或头像', () => {
@@ -35,5 +76,54 @@ describe('示范对话气泡与 AI 对话页共用外壳', () => {
     expect(source).toContain("surface={me ? 'user' : 'tone'}")
     expect(source).toContain('border-gray-200/70 text-[#6B7280]')
     expect(source).toContain('border-white/25 text-white/80')
+  })
+})
+
+describe('示范对话音频状态只落在气泡下方的按钮上（v1.87）', () => {
+  it('气泡内不再画「播放中」状态条，也不再画三点打字指示', () => {
+    for (const banned of [
+      'PlayingBadge',
+      'data-playing-badge',
+      '播放中',
+      'animate-bounce',
+      'TYPING_MS',
+      "setTyping",
+      "'typing'",
+    ]) {
+      expect(source, `不该再出现 ${banned}`).not.toContain(banned)
+    }
+  })
+
+  it('每句音频按钮复用 AI 对话页的重听按钮，走 BubbleShell 的 actions 插槽（气泡之下）', () => {
+    expect(source).toContain("import MessageAction from '@/components/chat/MessageAction'")
+    expect(source).toContain('tone="audio"')
+    expect(source).toContain('actions={')
+    expect(source).toContain('active={audioPlaying}')
+    expect(source).toContain('loading={audioLoading}')
+    // 播放态来自播放层快照，不是页面自己猜的 phase
+    expect(source).toContain('useSyncExternalStore(subscribePlayback, getPlaybackSnapshot')
+  })
+
+  it('渲染结果：每一句都在气泡下方有一个音频按钮（没有预生成录音的句子会按文本现合成）', () => {
+    const html = renderDialogue()
+    // 4 句台词 4 个入口：3 句预生成录音 + 1 句现合成（与 AI 对话页重听同一口径）
+    expect(count(html, 'aria-label="播放这句示范音频"')).toBe(4)
+    expect(count(html, 'aria-pressed="false"')).toBe(4)
+    // 无现成录音时按文本现合成，而不是把按钮做成死的
+    expect(source).toContain('ensureSpeechUrl(text)')
+    expect(source).toContain('setPreparing(index)')
+    // 初始无任何「暂停 / 准备中」状态与状态条
+    expect(count(html, 'aria-label="暂停这句示范音频"')).toBe(0)
+    expect(count(html, 'aria-label="正在准备这句示范音频"')).toBe(0)
+    expect(count(html, 'data-playing-badge')).toBe(0)
+    // 未播放时不出现任何三点打字指示
+    expect(count(html, 'animate-bounce')).toBe(0)
+    for (const en of LINE_TEXT) expect(html).toContain(en)
+  })
+
+  it('按钮排在气泡外壳之外（气泡容器闭合后才出现 actions 行）', () => {
+    const html = renderDialogue()
+    // BubbleShell 的 actions 行紧跟在气泡 div 之后，且与气泡同侧对齐
+    expect(html).toMatch(/rounded-2xl[^>]*>.*?<\/div><div class="flex items-center gap-1\.5 mt-1\.5 flex-wrap justify-start">/)
   })
 })
