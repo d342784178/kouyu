@@ -5,8 +5,10 @@
  * 不能退回自写圆角 / 渐变 / 发光 / 头像气泡——否则两页样式会再次漂移。
  *
  * v1.87（用户反馈）：播放中不许再改变气泡内部（去掉「播放中」状态条），
- * 下一句出现前也不许再画「...」打字指示；每句音频入口挂在气泡下方，
+ * 下一句出现前也不许再画「...」打字指示；有预生成录音的句子，音频入口挂在气泡下方，
  * 与 AI 对话页的重听按钮同一个 `MessageAction tone="audio"`，播放态由按钮自己表达。
+ * v1.88 更正：音频只播后端预生成链接，**不做实时 TTS 合成**；没有 audioUrl 的句子
+ * 跳过并继续下一句，也不渲染按钮（缺失录音走数据补全，不在页面兜底）。
  */
 import React, { createElement } from 'react'
 import { readFileSync } from 'node:fs'
@@ -79,7 +81,7 @@ describe('示范对话气泡与 AI 对话页共用外壳', () => {
   })
 })
 
-describe('示范对话音频状态只落在气泡下方的按钮上（v1.87）', () => {
+describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1.88 只播预生成音频）', () => {
   it('气泡内不再画「播放中」状态条，也不再画三点打字指示', () => {
     for (const banned of [
       'PlayingBadge',
@@ -104,19 +106,23 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87）',
     expect(source).toContain('useSyncExternalStore(subscribePlayback, getPlaybackSnapshot')
   })
 
-  it('渲染结果：每一句都在气泡下方有一个音频按钮（没有预生成录音的句子会按文本现合成）', () => {
+  it('渲染结果：只有带预生成 audioUrl 的句子在气泡下方有音频按钮', () => {
     const html = renderDialogue()
-    // 4 句台词 4 个入口：3 句预生成录音 + 1 句现合成（与 AI 对话页重听同一口径）
-    expect(count(html, 'aria-label="播放这句示范音频"')).toBe(4)
-    expect(count(html, 'aria-pressed="false"')).toBe(4)
-    // 无现成录音时按文本现合成，而不是把按钮做成死的
-    expect(source).toContain('ensureSpeechUrl(text)')
-    expect(source).toContain('setPreparing(index)')
+    // 4 句台词里 3 句有预生成录音 → 3 个入口；audioUrl=null 的学习者回应不渲染按钮
+    expect(count(html, 'aria-label="播放这句示范音频"')).toBe(3)
+    expect(count(html, 'aria-pressed="false"')).toBe(3)
+    const line1 = html.slice(html.indexOf('data-line-index="1"'), html.indexOf('data-line-index="2"'))
+    expect(line1).toContain(LINE_TEXT[1])
+    expect(line1).not.toContain('<button')
+    // 不做实时 TTS 合成：没有按文本合成音频的入口
+    expect(source).not.toContain('ensureSpeechUrl')
+    expect(source).not.toContain('generateSpeech')
+    expect(source).not.toContain('preparing')
     // 初始无任何「暂停 / 准备中」状态与状态条
     expect(count(html, 'aria-label="暂停这句示范音频"')).toBe(0)
     expect(count(html, 'aria-label="正在准备这句示范音频"')).toBe(0)
     expect(count(html, 'data-playing-badge')).toBe(0)
-    // 未播放时不出现任何三点打字指示
+    // 未播放时不出现任何三点打字指示；无音频的句子也照常展示台词
     expect(count(html, 'animate-bounce')).toBe(0)
     for (const en of LINE_TEXT) expect(html).toContain(en)
   })

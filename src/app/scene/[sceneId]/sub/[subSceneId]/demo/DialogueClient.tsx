@@ -9,7 +9,6 @@ import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
 import {
-  ensureSpeechUrl,
   getPlaybackSnapshot,
   playAudioUrl,
   stopSpeech,
@@ -113,9 +112,9 @@ function DemoArrowRightIcon() {
  * 一份消息数组。这样既不会和会话内核的消息模型重复，也让暂停/续播/重播/从某句重听
  * 都只是游标运算；底栏进度就是「当前第几句 / 总句数」。
  *
- * 音频优先用后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
- * 经 getAudioUrl 解析后交给 speech-player 播放；没有预生成录音的句子（如
- * user_responds 的学习者回应）按文本走 `ensureSpeechUrl` 现合成，与 AI 对话页重听同一口径。
+ * 音频只播后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
+ * 经 getAudioUrl 解析后交给 speech-player 播放；**不做实时 TTS 合成**——没有音频地址的
+ * 句子（如待补录音的学习者回应）只按阅读节奏停留后跳过，页面上也不渲染音频按钮。
  *
  * 呈现层把整段台词铺在滚动区里；气泡外壳复用 AI 对话页的公共 `BubbleShell`，
  * 「正在播」只体现在气泡下方的音频按钮上（与 AI 对话页同一个 `MessageAction tone="audio"`：
@@ -133,8 +132,6 @@ export default function DialogueClient({
   const goBack = useHistoryBack()
   const [phase, setPhase] = useState<Phase>('idle')
   const [cursor, setCursor] = useState(0)
-  /** 正在按文本现合成（无现成录音）的句子下标；合成完成交给播放层后由快照接管 */
-  const [preparing, setPreparing] = useState<number | null>(null)
   /** 播放层快照：哪一句的音频真的在响 / 在加载，播放按钮据此呈现播放态 */
   const playback = useSyncExternalStore(subscribePlayback, getPlaybackSnapshot, getServerSnapshot)
 
@@ -172,55 +169,27 @@ export default function DialogueClient({
     const all = linesRef.current
     if (index >= all.length) {
       setPhase('done')
-      setPreparing(null)
       return
     }
     const run = runRef.current
     cursorRef.current = index
     setCursor(index)
-    setPreparing(null)
 
     const line = all[index]
     const url = line.audioUrl ? getAudioUrl(line.audioUrl) : ''
     const next = () => later(() => advance(index + 1), GAP_MS, run)
     const noSound = () => later(() => advance(index + 1), SILENT_READ_MS, run)
 
-    const playResolved = (resolvedUrl: string) => {
-      if (run !== runRef.current || !aliveRef.current) return
-      const started = playAudioUrl(resolvedUrl, {
-        key: audioKeyOf(index),
-        owner: OWNER,
-        onDone: next,
-        onError: noSound,
-      })
-      if (!started) { noSound(); return }
-      // 下一句没有现成录音时，趁这一句还在播先把它的合成预热好（命中缓存就不再等合成）。
-      const upcoming = all[index + 1]
-      if (upcoming && upcoming.en.trim() && !(upcoming.audioUrl && getAudioUrl(upcoming.audioUrl))) {
-        void ensureSpeechUrl(upcoming.en).catch(() => {})
-      }
-    }
-
-    if (url) { playResolved(url); return }
-
-    // 与 AI 对话页的重听同一条口径：没有预生成录音时按文本现合成（音色 / 难度走默认档，
-    // 同文本再次出现直接命中合成缓存）。合成期间按钮显示加载态；失败才退回静默阅读停留。
-    const text = line.en.trim()
-    if (!text) { noSound(); return }
-    setPreparing(index)
-    void ensureSpeechUrl(text).then(
-      (ttsUrl) => {
-        if (run !== runRef.current || !aliveRef.current) return
-        setPreparing(null)
-        if (ttsUrl) playResolved(ttsUrl)
-        else noSound()
-      },
-      () => {
-        if (run !== runRef.current || !aliveRef.current) return
-        setPreparing(null)
-        noSound()
-      },
-    )
+    // 只有预生成录音才播；没有音频地址的句子按阅读节奏停留后直接跳过，不做实时 TTS 合成
+    // （缺失的录音属于数据补全，不在页面里兜底）。
+    if (!url) { noSound(); return }
+    const started = playAudioUrl(url, {
+      key: audioKeyOf(index),
+      owner: OWNER,
+      onDone: next,
+      onError: noSound,
+    })
+    if (!started) { noSound() }
   }, [later])
 
   const start = useCallback(() => {
@@ -235,7 +204,6 @@ export default function DialogueClient({
     runRef.current += 1
     clearTimer()
     stopSpeech()
-    setPreparing(null)
     setPhase('paused')
   }, [clearTimer])
 
@@ -374,8 +342,8 @@ export default function DialogueClient({
                       const lineKey = audioKeyOf(lineIndex)
                       const linePlayback = playback && playback.key === lineKey ? playback : null
                       const audioPlaying = linePlayback?.phase === 'playing'
-                      const audioLoading = preparing === lineIndex || linePlayback?.phase === 'loading'
-                      const hasAudio = Boolean(line.en.trim())
+                      const audioLoading = linePlayback?.phase === 'loading'
+                      const hasAudio = Boolean(line.audioUrl && getAudioUrl(line.audioUrl))
                       return (
                         <div
                           key={lineIndex}

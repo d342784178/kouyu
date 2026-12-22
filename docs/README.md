@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v2.34
+> 版本: v2.35
 > 最后更新: 2026-12-22
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -107,6 +107,7 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.35 | 2026-12-22 | 同步示范对话「只播预生成音频、不做实时 TTS」更正：`ui-shared-components` 升至 v1.88（删除 `ensureSpeechUrl` / `preparing` / 下一句 TTS 预热；无 `audioUrl` 的句子停留后跳过且不渲染音频按钮；测试断言 3 个按钮 + 源码禁止实时合成）、`arch-project-structure` 升至 v3.63（`/demo` 路由说明同步）；文档清单不变 | AI |
 | v2.34 | 2026-12-22 | 同步示范对话页音频轮播去噪：`ui-shared-components` 升至 v1.87（气泡内撤掉「播放中」状态条与打字指示、每句音频按钮改挂 `BubbleShell` `actions` 插槽并复用 `MessageAction tone="audio"`、无录音句按文本现合成）、`arch-project-structure` 升至 v3.62（`/demo` 路由说明同步）；文档清单不变 | AI |
 | v2.33 | 2026-12-20 | 同步对话流内核与引导卡试点落地：设计文档状态由「设计草案（待实施）」改为「Slice 0/1 已实施、Slice 2/3 待评估」并补实施偏差与变更日志；`api-endpoints` v2.22（done 增 `goalAchieved/exhausted/finishReason`、`nextFocus` 可空语义）、`ui-shared-components` v1.71（flow 内核/插件、L1 新 Hook、L3 贡献与观察包装、引导卡）、`arch-project-structure` v3.49（新目录/文件职责）；文档清单登记说明同步 | AI |
 | v2.32 | 2026-12-20 | 新增架构设计草案「对话流内核与插件设计」（`arch-dialogue-flow-plugin-design-v1.0.md`）：内核/插件分层、轮次事务与撤销、强类型插件协议、L3 界面贡献与滚动、引导卡端到端、服务端 done/terminal/nextFocus 契约、能力归属与 Slice 0–3 迁移验收；文档清单登记该草案，状态标注为已定方向待实施 | AI |
