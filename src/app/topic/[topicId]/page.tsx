@@ -26,7 +26,8 @@ async function loadTopicData(topicIdRaw: string) {
   const countMap: Record<string, number> = {}
   subCounts.forEach((r: any) => { countMap[r.id] = r.n })
   return {
-    topic: { id: t.id, name: t.name, category: t.category, level: t.level, description: t.description },
+    // cover_image 一并下发：封面的解析规则在 lib/scene-learning/topic-cover.ts，服务端只负责取数。
+    topic: { id: t.id, name: t.name, category: t.category, level: t.level, description: t.description, coverImage: (t.cover_image as string | null) ?? null },
     scenes: scenes.map((s: any) => ({ id: s.id, name: s.name, description: s.description, difficulty: s.difficulty, order: s.order, subSceneCount: countMap[s.id] || 0 })),
     nextSceneId: scenes[0]?.id || null,
   }

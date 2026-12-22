@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { LoadingSpinner } from '@/components/Loading'
 import { useDict } from '@/components/dict/dictionary-context'
+import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
 
 interface Topic {
   id: string; name: string; category: string; level: string | null;
@@ -12,43 +13,6 @@ interface Topic {
 }
 
 const PAGE_SIZE = 20
-
-/**
- * 主题封面：数据库 coverImage 优先，其次按主题 id 取本地策展图；
- * 新主题或新分类走分类兜底图，保证列表不会掉回无图的空卡片。
- */
-const TOPIC_COVERS: Record<string, string> = {
-  'travel.airport': '/images/scene-topics/travel.airport.webp',
-  'travel.hotel': '/images/scene-topics/travel.hotel.webp',
-  'travel.customs': '/images/scene-topics/travel.customs.webp',
-  'travel.attraction': '/images/scene-topics/travel.attraction.webp',
-  'food.restaurant': '/images/scene-topics/food.restaurant.webp',
-  'food.cafe': '/images/scene-topics/food.cafe.webp',
-  'food.delivery': '/images/scene-topics/food.delivery.webp',
-  'shop.instore': '/images/scene-topics/shop.instore.webp',
-  'shop.online': '/images/scene-topics/shop.online.webp',
-  'service.medical': '/images/scene-topics/service.medical.webp',
-  'service.errands': '/images/scene-topics/service.errands.webp',
-  'transit.city': '/images/scene-topics/transit.city.webp',
-  'transit.longdistance': '/images/scene-topics/transit.longdistance.webp',
-  'social.socializing': '/images/scene-topics/social.socializing.webp',
-  'social.care': '/images/scene-topics/social.care.webp',
-}
-
-const CATEGORY_FALLBACK_COVERS: Record<string, string> = {
-  travel: '/images/scene-topics/travel.attraction.webp',
-  food: '/images/scene-topics/food.restaurant.webp',
-  shop: '/images/scene-topics/shop.instore.webp',
-  service: '/images/scene-topics/service.errands.webp',
-  transit: '/images/scene-topics/transit.city.webp',
-  social: '/images/scene-topics/social.socializing.webp',
-}
-
-const DEFAULT_TOPIC_COVER = '/images/scene-topics/food.cafe.webp'
-
-function coverOf(topic: Topic): string {
-  return topic.coverImage || TOPIC_COVERS[topic.id] || CATEGORY_FALLBACK_COVERS[topic.category] || DEFAULT_TOPIC_COVER
-}
 
 /** 横向滑动里的主题卡：真实场景封面 + 底部压暗，标题与场景数都压在画面上 */
 function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOpen: () => void }) {
@@ -65,7 +29,7 @@ function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOp
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={coverOf(topic)}
+        src={resolveTopicCover(topic)}
         alt=""
         loading="lazy"
         decoding="async"

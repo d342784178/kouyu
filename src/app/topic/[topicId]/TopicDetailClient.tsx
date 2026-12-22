@@ -5,10 +5,11 @@ import { motion } from 'framer-motion'
 import Breadcrumb from '@/components/Breadcrumb'
 import BackButton from '@/components/ui/BackButton'
 import { useDict } from '@/components/dict/dictionary-context'
+import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
 
 interface SceneItem { id: string; name: string; description: string; difficulty: string; order: number; subSceneCount: number }
 interface TopicData {
-  topic: { id: string; name: string; category: string; level: string | null; description: string | null }
+  topic: { id: string; name: string; category: string; level: string | null; description: string | null; coverImage?: string | null }
   scenes: SceneItem[]
   nextSceneId: string | null
 }
@@ -33,17 +34,41 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
             <Breadcrumb items={[{ label: t('scene-category', topic.category) }, { label: topic.name }]} />
           </div>
         </div>
-        <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} className="bg-gradient-to-br from-[#EEF2FF] to-[#F5F3FF] rounded-2xl p-5 mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{topic.name}</h1>
-          <div className="flex items-center gap-2 mb-4">
-            {topic.level && <span className="text-xs font-medium px-3 py-1 rounded-full bg-white/70 text-[#6c5ce7]">{topic.level}</span>}
-            <span className="text-xs text-gray-500">共 {scenes.length} 个场景</span>
+        {/*
+          卡头 = 封面 + 信息块（v1.82）。原来是一块渐变底色的纯文字卡，等于把最有辨识度的
+          素材（主题策展图）留在列表页、进来就消失；挪成封面后，列表卡与详情首屏是同一张图，
+          用户点进来能确认「点对了」。信息块内容与按钮行为都没变，只是从渐变底换成白底。
+          封面地址走 lib/scene-learning/topic-cover.ts 的同一条兜底链，和列表页共用一个真源。
+        */}
+        <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} className="mb-6 overflow-hidden rounded-[20px] border border-[#EDF1F7] bg-white shadow-[0_16px_40px_-28px_rgba(37,63,120,0.45)]">
+          <div className="relative h-[168px] bg-[#EEF2FF]">
+            {/* 静态策展图，走原生 img：这些是仓库内置的固定资源，不需要 next/image 的按需优化 */}
+            <img
+              src={resolveTopicCover(topic)}
+              alt=""
+              className="h-full w-full object-cover"
+              data-topic-cover
+            />
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[rgba(8,16,30,0.42)] via-transparent to-transparent" />
+            <span className="absolute left-3.5 top-3.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#3F63DC] shadow-[0_2px_8px_rgba(22,35,58,0.12)] backdrop-blur-[2px]">
+              {t('scene-category', topic.category)}
+            </span>
           </div>
-          {continueSceneId && (
-            <button type="button" onClick={() => { if (continueSceneId) goScene(continueSceneId) }} className="w-full py-3 rounded-xl font-semibold text-white text-sm" style={{background:'linear-gradient(135deg,#4F7CF0,#6366F1)'}}>
-              继续学习 →
-            </button>
-          )}
+          <div className="p-5">
+            <h1 className="text-[24px] font-bold leading-[1.25] tracking-[-0.02em] text-gray-900">{topic.name}</h1>
+            <div className="mt-2.5 flex items-center gap-2">
+              {topic.level && <span className="text-xs font-medium px-3 py-1 rounded-full bg-[#F3F0FF] text-[#6c5ce7]">{topic.level}</span>}
+              <span className="text-xs text-gray-500">共 {scenes.length} 个场景</span>
+            </div>
+            {topic.description && (
+              <p className="mt-2.5 text-[13px] leading-[1.7] text-[#6D7789]">{topic.description}</p>
+            )}
+            {continueSceneId && (
+              <button type="button" onClick={() => { if (continueSceneId) goScene(continueSceneId) }} className="mt-4 w-full py-3 rounded-xl font-semibold text-white text-sm" style={{background:'linear-gradient(135deg,#4F7CF0,#6366F1)'}}>
+                继续学习 →
+              </button>
+            )}
+          </div>
         </motion.div>
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-semibold text-gray-700">全部场景</h2>

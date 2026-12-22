@@ -18,6 +18,22 @@ import { FlowSteps, StageDots, StudyFlowHeader } from '@/app/scene/[sceneId]/sub
 const stripComments = (html: string) => html.replace(/<!--.*?-->/g, '')
 const visibleText = (html: string) => stripComments(html).replace(/<[^>]+>/g, '')
 
+/**
+ * 从 `start`（某个 `<div` 的下标）数到 `target` 之前，div 的开闭深度。
+ * 用来判断某个标记是否仍处在同一层行容器内部——直接切字符串到 `</header>`
+ * 会把「点阵被拆到下一个 div」也判成通过。
+ */
+function divDepthAt(html: string, start: number, target: number): number {
+  const tag = /<\/?div\b[^>]*>/g
+  tag.lastIndex = start
+  let depth = 0
+  let match: RegExpExecArray | null
+  while ((match = tag.exec(html)) && match.index < target) {
+    depth += match[0].startsWith('</') ? -1 : 1
+  }
+  return depth
+}
+
 const SUB_SCENE_NAME = '在值机柜台出示证件并确认航班 / Check in at the counter and confirm your flight'
 const QAPAIR_TITLE = '你好，我想办理值机手续。'
 
@@ -126,18 +142,47 @@ describe('StudyFlowHeader 统一学习页头', () => {
     expect(source).toContain('onBack: () => void')
   })
 
-  it('无点阵时仍保留二级行高度，避免加载完成时正文上跳', () => {
+  it('无点阵时轨道行高不塌陷，避免加载完成时正文上跳', () => {
+    // v1.81 起点阵与四阶段轨合成 30px 单行：行高写在行容器上，与 dots 传不传无关。
     const empty = renderHeader({ dots: undefined })
-    expect(empty).toContain('min-h-[22px]')
+    expect(empty).toContain('h-[30px]')
     expect(empty).not.toContain('data-stage-dots')
+  })
+
+  it('四阶段轨与点阵在同一行容器内，点阵靠右而不另起一行', () => {
+    const html = renderHeader({ dots: { states: ['done', 'current', 'upcoming'] } })
+    const rowStart = html.lastIndexOf('<div', html.indexOf('data-study-flow-steps'))
+    const rowOpenTag = html.slice(rowStart, html.indexOf('>', rowStart) + 1)
+    // 行容器本身承担高度与居中：高度写在别的元素上（例如 header）不算数
+    expect(rowOpenTag).toContain('h-[30px]')
+    expect(rowOpenTag).toContain('items-center')
+    // 关键断言：点阵出现时仍处在行容器内部（深度 ≥ 1）。若有人把点阵挪回
+    // 行容器之后的独立 div，深度会先归零，这条立刻失败——旧写法切到 `</header>`
+    // 才让「拆回两行」也能通过。
+    const dotsStart = html.indexOf('data-stage-dots')
+    expect(divDepthAt(html, rowStart, html.lastIndexOf('<div', dotsStart))).toBe(1)
   })
 })
 
 describe('FlowSteps / StageDots 独立契约', () => {
   it('FlowSteps 支持全部四个阶段，当前步骤为淡蓝底', () => {
     const html = renderToStaticMarkup(React.createElement(FlowSteps, { current: 'dialogue' }))
-    expect(visibleText(html)).toContain('示范对话逐句精学练习AI 对话')
+    const text = visibleText(html)
+    for (const label of ['示范对话', '逐句精学', '练习', 'AI 对话']) {
+      expect(text).toContain(label)
+    }
     expect(html).toContain('bg-[#E9EEFF]')
+  })
+
+  it('窄屏档位：≤419px 用短标签、≤359px 收起勾选，全称仍然渲染给宽屏', () => {
+    const html = renderToStaticMarkup(React.createElement(FlowSteps, { current: 'practice' }))
+    // 全称与短标签同时存在于 SSR，靠 CSS 断点切换（不引入 JS 测量，首帧不闪）
+    expect(html).toContain('max-[389px]:hidden')
+    expect(html).toContain('hidden max-[389px]:inline')
+    expect(html).toContain('max-[359px]:hidden')
+    for (const short of ['示范', '精学', '练习']) {
+      expect(visibleText(html)).toContain(short)
+    }
   })
 
   it('StageDots 对当前点拉长、已完成与未开始使用不同深浅，且输出纯只读、无可见文本', () => {

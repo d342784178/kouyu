@@ -1,0 +1,40 @@
+/**
+ * 底部导航盒高必须由 `--bottom-nav-h` 决定（唯一事实源）。
+ *
+ * 背景：导航曾靠内容撑高（border 1 + py-2 16 + link 60 = 77px），而 token 写的是 80px，
+ * 于是「导航带」比导航本身高 3px。所有依赖 `--bottom-reserve` 的 fixed 底栏与页内容都会
+ * 少让 3px，各页只能自己拿白底去盖那条缝。这里钉住的不是具体像素，而是那条因果：
+ * 导航盒高只能来自 token，不能由内部内容反推。
+ */
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), 'utf8')
+
+describe('BottomNav 高度取自 --bottom-nav-h', () => {
+  it('导航内容容器的高度表达式引用 token，而不是靠 padding/内容撑高', () => {
+    const source = read('src/components/BottomNav.tsx')
+    expect(source).toContain('h-[calc(var(--bottom-nav-h)-1px)]')
+    // 减 1px 是为了让 nav 自己的 border-t 也算在 token 之内，所以 nav 上不能再有别的固定高度
+    expect(source).not.toMatch(/<nav[^>]*h-\[/)
+  })
+
+  it('globals.css 里 --bottom-reserve 仍等于导航高度 + 安全区', () => {
+    const css = read('src/styles/globals.css')
+    expect(css).toMatch(/--bottom-nav-h:\s*5rem;/)
+    expect(css).toMatch(/--bottom-reserve:\s*calc\(var\(--bottom-nav-h\) \+ var\(--bottom-nav-safe\)\);/)
+  })
+
+  it('没有页面再去改导航的视觉（不合并面板、不盖白底板）', () => {
+    const learn = read(
+      'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
+    )
+    // v1.82 试过「底栏白底 + data-merged-dock + :has 让导航投影让位」，v1.84 撤销：
+    // 底栏保持页面底色，导航自带白底 + border-t + 上投影，两块各自分层。
+    expect(learn).not.toContain('data-merged-dock')
+    expect(learn).not.toContain('data-merged-dock-underlay')
+    const css = read('src/styles/globals.css')
+    expect(css).not.toContain(':has([data-merged-dock]) .bottom-nav-shadow')
+  })
+})

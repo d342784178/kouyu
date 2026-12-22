@@ -128,7 +128,13 @@ export default function BottomNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-100 bottom-nav-shadow safe-bottom">
-      <div className="max-w-[430px] mx-auto flex items-center justify-around px-2 py-2">
+      {/*
+        内容高度由 --bottom-nav-h 决定（减 1px 补 nav 自己的 border-t）：导航真实盒高
+        必须恰好等于 --bottom-reserve 里属于导航的那一段。之前这里靠内容撑高（16+60+1=77），
+        而 token 写的是 80，固定底栏与页内容之间因此长期存在 3px 灰缝，各页只能自己拿
+        白底去盖（糊在症状上）。让盒高受 token 约束，缝在根上就没有了。
+      */}
+      <div className="max-w-[430px] mx-auto flex h-[calc(var(--bottom-nav-h)-1px)] items-center justify-around px-2 py-2">
         {items.map(({ path, label, icon: Icon }) => {
           const active = isActive(path)
           return (

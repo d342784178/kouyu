@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.59
-> 最后更新: 2026-12-21  
+> 版本: v3.61
+> 最后更新: 2026-12-22  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -57,7 +57,8 @@ kouyu/
 │   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
 │   │   ├── dictionary/           # 枚举字典 L0（类型白名单、translate 回退链、snapshot 分组、分类/难度样式）
 │   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
-│   │   └── scene-learning/       # 底层语音与练习能力（播放、队列、SSE、会话真源…）
+│   │   └── scene-learning/       # 场景模块的 L0：底层语音与练习能力（播放、队列、SSE、会话真源…）
+│   │                             #   + 纯派生/映射逻辑（进度派生、示范对话、词回链、主题封面 topic-cover）
 │   ├── types.ts                  # 全局类型定义
 │   └── styles/                   # 全局样式
 ├── public/                       # 静态资源
@@ -107,7 +108,7 @@ kouyu/
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
 | `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：整段台词全量可见，气泡复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳，无头像，标签「对方」/「我」，左白底 / 右蓝紫渐变），不再淡化或发光，仅当前句气泡内显示「播放中」；顶部统一页头 `StudyFlowHeader`（面包屑「子场景中文 / 当前轮 qapair 中文」，来自台词 `qaTitleCn` + 四阶段轨，不画二级点阵）；返回键与浏览器后退走同一条路径：第一轮未播完直接回上一阶段，已进入后续轮次由 `useBackGuard` 弹「退出示范对话？」确认 | Server + Client Component |
-| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；统一页头由 `LearningStage` 自画（四阶段轨 + 句点阵），外壳只提供高度与加载态 | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；统一页头由 `LearningStage` 自画（v1.82 起四阶段轨与句点阵**同一行**，页头 116→86px），底部动作条与全局 `BottomNav` 合成一块白色面板（`data-merged-dock`，导航上投影让位），外壳只提供高度与加载态 | Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景**练习题页**（v3.58 拆页）：只承载 `PracticeStage`（`data-train-panel="practice"`）；`train/page.tsx` 用 `collectVocabularyHints(qaPairs)` 汇总词提示；页头由 `PracticeStage` 自画（`current="practice"`，面包屑第二级回查当前题 `triggerTextCn`）；页头返回键经 `useHistoryBack()` 注入的 `onBack` 触发浏览器回退，练习题内按题推进是二级导航：第 1 题直接回上一阶段，已推进（`index > 0`）弹「返回上一阶段？」；点「跳过练习」确认或完成后的 `onProceed` 用 `router.push` 进入同子场景 `dialogue`（一级导航，由浏览器压历史）；`PracticeStage` 以 `key={subSceneId}` 隔离换子场景；深链 / 新标签直达（无上一页）时返回 / 确认离开走 `useBackGuard` 的 `fallback` → `window.location.replace('/scene/[sceneId]/overview')` | Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/dialogue` | 子场景 **AI 对话 + 复盘页**（v3.58 新增）：同页两个视图 `view: 'dialogue' \| 'review'`，不压历史条目、只切显隐；`dialogue` 视图挂 `AIDialogueStage`（`active={view === 'dialogue'}`、二级单位「轮」、`armed = userTurnCount > 0`，`active=false` 时 `stopSpeech`），页头经 `ConversationStage.headerSlot` 由 `AIDialogueStage` 画（目标触发器 portal 到 `#sub-scene-header-slot`）；对话达标点「查看详细反馈」触发 `onProceed`，写入学习结果/失败题/对话历史/utterance 分析后 `setView('review')`；`review` 视图由 `dialogue/page.tsx` 渲染 `StudyFlowHeader`（`current="dialogue"`，第二级取最后一条对话历史 `qaId` 回查 `triggerTextCn`）+ `ReviewStage`，并挂同页复盘守卫 `useBackGuard({ active: view === 'review', armed: true })`：后退弹「退出复盘？/留在复盘/退出」（与对话守卫互斥共用同一条同 URL 哨兵），确认退回练习题页 `/train`；复盘「完成学习」→ `/scene/[sceneId]/overview`，「重新练习」→ `learn?retry=<failedQaIds>`；页面以 `key={subSceneId}` 重置会话状态；返回键经 `useHistoryBack()` 注入 `onBack`；深链 / 新标签直达时对话守卫与复盘守卫的 `fallback` 均指向 `/scene/[sceneId]/overview` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
@@ -216,6 +217,7 @@ kouyu/
 | scene-learning/scene-progress.ts | 大纲页进度派生（环节状态、继续上次目标；读 practice_attempts 投影，不存完成标记） | `scene-learning/scene-progress.ts` |
 | scene-learning/demo-dialogue.ts | scene 级示范对话与环节目标（由 `qa_pairs` 派生的只读视图：顺序串联、视角转换、脚本不编台词；`user_responds` 的学习者第二句取 `alternatives[0]`，空回退 `followUps[0]`，新数据该句无预生成音频则 `audioUrl=null`） | `scene-learning/demo-dialogue.ts` |
 | scene-learning/word-hint.ts | 练习题 → 本节词表的回链（按词边界/短语包含匹配，见 `findVocabularyHints`）；不做词形还原；词表来源是 `train/page.tsx` 用 `collectVocabularyHints(qaPairs)` 从各 `qa.vocabulary` 汇总去重后的结果 | `scene-learning/word-hint.ts` |
+| scene-learning/topic-cover.ts | 主题封面解析（唯一真源）：`resolveTopicCover({ id, category, coverImage })` 按「DB `cover_image` → 主题策展图 → 分类兜底图 → 默认图」返回一个一定能显示的地址；场景列表页与主题详情页共用，不要再在页面里复制兜底链 | `scene-learning/topic-cover.ts` |
 | scene-learning/dialogue.ts | 目标驱动对话引擎（纯函数，按 dialogueMode 判定话语归属）；`buildRubric` 的 `user_responds` 参考表达取 `alternatives[].text`（空回退 `followUps[].text`），`aiResponseHints` 两种模式都取 `followUps[].text`（`user_asks`=对方回答、`user_responds`=对方听到回答后的反应） | `scene-learning/dialogue.ts` |
 | scene-learning/evaluation.ts | 统一评估契约（单一归一化规则，三套 API 共用） | `scene-learning/evaluation.ts` |
 | scene-learning/outcome.ts | 学习结果模型（必说环节状态为原始事实，反馈与分数解耦） | `scene-learning/outcome.ts` |
@@ -587,6 +589,8 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+| v3.60 | 2026-12-22 | 移动端纵向空间落地（用户 m08442→m08542）：新增 `src/lib/scene-learning/topic-cover.ts`（`resolveTopicCover`，主题封面兜底链唯一真源；`app/scene/page.tsx` 删除本地副本改复用，`topic/[topicId]/page.tsx` 下发 `coverImage`）；`StudyFlowHeader` 四阶段轨与点阵合并为一行（`#sub-scene-header-slot` 由绝对定位改为行内流式）、`FlowSteps` 连线可压缩；精学页 `footer` 与 `BottomNav` 合成一块面板（`globals.css` 增 `:has([data-merged-dock])` 让位规则 + 白底板补 3px 口径差）；对应 `ui-shared-components` v1.82 | AI |
+| v3.61 | 2026-12-22 | 评审修复：`src/lib/scene-learning/` 的目录职责补上「纯派生/映射逻辑（进度派生、示范对话、词回链、主题封面）」——v3.60 只加了 `topic-cover.ts` 的文件行，目录树注释仍把该目录定性为「底层语音与练习能力」，同一文件内自相矛盾；`BottomNav` 盒高改由 `--bottom-nav-h` 决定；精学页 footer 撤销「与导航合成白面板」（`data-merged-dock` 与 `:has()` 规则一并删除，回到页面底色 + 导航自身投影分层），对应 `ui-shared-components` v1.83 / v1.84 | AI |
 | v3.59 | 2026-12-21 | 深链 / 新标签直达返回兜底（用户 m07719）：`useBackGuard` 增 `fallback`，`__studyBackGuard` 哨兵增 `base`（哨兵下方历史条目数，压栈后 `history.length - 1`），`base <= 1` 时页头返回 / 确认离开 `window.location.replace('/scene/[sceneId]/overview')` 到子场景列表页；五个调用点传 `fallback`；`study-back-guard.test.ts` 增 `base` 协议用例；同步修正 `StudyFlowBar` 行「v1.79 起不再接收 onBack」的过期描述；对应 `ui-shared-components` v1.81 | AI |
 | v3.58 | 2026-12-21 | 练习与对话拆页（用户 m07413）+ 架构评审收口：`/train` 改为只承载 `PracticeStage` 的练习题页，新增 `/dialogue` 承载 `AIDialogueStage` + `ReviewStage`（同页 `dialogue`/`review` 视图、不压历史，复盘守卫「退出复盘？」确认回 `/train`）；练习 `onProceed` 改 `router.push(.../dialogue)`、跳过练习后进入新页 URL；`AIDialogueStage` 的 `armed` 改 `userTurnCount > 0`、`active=false` 时 `stopSpeech`，`PracticeStage` 去掉 `active` prop；删除 `lib/scene-learning/study-history.ts`（`__studyView`）→ `study-back-guard.ts`，新增 `hooks/useHistoryBack.ts` 并把 `StudyFlowHeader` 恢复必填 `onBack` 注入（L2 不碰 `window.history`），`useBackGuard` 的 `at` 进依赖，`/dialogue` 与练习题以 `subSceneId` 作 key；单测 `study-history.test.ts` → `study-back-guard.test.ts`，更新 `study-flow-header.test.ts` / `sub-scene-learn-shell.test.ts`；对应 `ui-shared-components` v1.80 | AI |
 | v3.57 | 2026-12-21 | 返回键改为浏览器回退、二级导航后退拦截：`StudyFlowHeader` 删除 `onBack`；新增 `hooks/useBackGuard.ts`、`lib/scene-learning/study-history.ts`、`components/ui/BackGuardDialog.tsx`；`/train` 改为 practice → dialogue → review 三视图各压一条历史条目、面板常驻；示范对话删掉 `history.go(-2)` 兜底；对应 `ui-shared-components` v1.79 | AI |

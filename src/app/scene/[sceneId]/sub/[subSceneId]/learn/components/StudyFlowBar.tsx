@@ -11,7 +11,7 @@ import BackButton from '@/components/ui/BackButton'
  * 算好传进来；本文件不持业务状态、不发请求、不绑定二级点阵的点击。
  *
  * 页头只保留中文：面包屑为「子场景中文 / qapair 中文」两级，英文名只留在 title
- * 属性里，不进入可见文案；四阶段轨道下方是只读点阵，没有计数副标题。
+ * 属性里，不进入可见文案；四阶段轨道右端是同行的只读点阵，没有计数副标题。
  *
  * 返回键的去向由调用方注入 `onBack`（各页面 / 阶段统一用 L1 `useHistoryBack()`
  * 取回浏览器回退）：一级导航（阶段跳转）本来就压在浏览器历史里，二级导航
@@ -27,11 +27,18 @@ export interface StudyFlowDots {
   states: StudySegmentState[]
 }
 
-const STEPS: { id: StudyFlowStep; label: string }[] = [
-  { id: 'demo', label: '示范对话' },
-  { id: 'learn', label: '逐句精学' },
-  { id: 'practice', label: '练习' },
-  { id: 'dialogue', label: 'AI 对话' },
+/**
+ * `short` 是窄屏档位的标签：页头第二行要同时放「四阶段 + 右端点阵/覆盖触发器」，
+ * 320–390 宽下全称放不进去（对话阶段需要 267 + 76 + 48 = 391px）。阶段名比
+ * 触发器更重要——触发器只是入口，阶段名是导航——所以窄屏先缩标签、再收勾选，
+ * 而不是让触发器压在标签上。断点写在类名里（`max-[389px]` / `max-[359px]`），
+ * 不引入 JS 测量，SSR 与首帧一致。
+ */
+const STEPS: { id: StudyFlowStep; label: string; short: string }[] = [
+  { id: 'demo', label: '示范对话', short: '示范' },
+  { id: 'learn', label: '逐句精学', short: '精学' },
+  { id: 'practice', label: '练习', short: '练习' },
+  { id: 'dialogue', label: 'AI 对话', short: 'AI 对话' },
 ]
 
 const STEP_ORDER: Record<StudyFlowStep, number> = { demo: 0, learn: 1, practice: 2, dialogue: 3 }
@@ -64,7 +71,7 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
               <span
                 aria-hidden="true"
                 className={
-                  'mx-1 h-[1.5px] min-w-[16px] flex-1 rounded-full ' +
+                  'mx-0.5 h-[1.5px] min-w-[6px] flex-1 rounded-full ' +
                   (index <= currentIndex ? 'bg-[#A9C0F5]' : 'bg-[#D9E2EF]')
                 }
               />
@@ -75,8 +82,14 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
               data-step-state={state}
               className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full text-[12px] leading-none tracking-[0.01em] ${tone}`}
             >
-              {state === 'done' && <StepCheck />}
-              {step.label}
+              {/* 最窄档位（≤359px）连勾选一起收：320 下点阵/触发器仍要完整可见 */}
+              {state === 'done' && (
+                <span className="max-[359px]:hidden">
+                  <StepCheck />
+                </span>
+              )}
+              <span className="max-[389px]:hidden">{step.label}</span>
+              <span className="hidden max-[389px]:inline">{step.short}</span>
             </span>
           </Fragment>
         )
@@ -171,18 +184,22 @@ export function StudyFlowHeader({
           )}
         </h1>
       </div>
-      <FlowSteps current={current} className="mt-2.5" />
-      <div className="relative mt-1.5 flex min-h-[22px] items-center justify-center">
-        {dots && dots.states.length > 0 && <StageDots states={dots.states} />}
+      {/*
+        四阶段轨与二级点阵合成一行（v1.82）：页头从三行压到两行，纵向省 30px，
+        信息一条没少——点阵只是从「居中独占一行」挪到「轨道右端」，仍然是只读装饰。
+        行高固定 30px（badge 本身 28px）：点阵传不传都不塌陷，各阶段页头等高，
+        开关阶段时正文不会跳一帧。
+      */}
+      <div className="relative mt-1.5 flex h-[30px] items-center gap-2">
+        <FlowSteps current={current} className="min-w-0 flex-1" />
+        {dots && dots.states.length > 0 && <StageDots states={dots.states} className="shrink-0" />}
         {/*
-          AI 对话阶段把「本次目标」触发器 portal 到二级行右侧的空位。
-          放在这里而不是面包屑右上：右侧触发器会压掉 qapair 中文标题；点阵居中，
-          右侧 76px 的触发器与点阵互不重叠。其他阶段这块就是空位，不额外占行。
+          AI 对话阶段把「本次目标」触发器 portal 到这一行最右端。
+          它是**流内**元素而不是绝对定位：绝对定位会盖住最后一个阶段名（实测「AI 对话」
+          被 76px 的触发器压掉），流内则让 `FlowSteps` 自然让位——该阶段不传 dots，
+          点阵那一份空间正好换给它，390 宽下四个阶段名与触发器仍能同排。
         */}
-        <div
-          id="sub-scene-header-slot"
-          className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center"
-        />
+        <div id="sub-scene-header-slot" className="flex shrink-0 items-center" />
       </div>
     </header>
   )
