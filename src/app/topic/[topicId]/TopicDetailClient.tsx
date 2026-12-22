@@ -35,36 +35,36 @@ export default function TopicDetailClient({ data, topicId }: { data: TopicData; 
           </div>
         </div>
         {/*
-          卡头 = 封面 + 信息块（v1.82）。原来是一块渐变底色的纯文字卡，等于把最有辨识度的
-          素材（主题策展图）留在列表页、进来就消失；挪成封面后，列表卡与详情首屏是同一张图，
-          用户点进来能确认「点对了」。信息块内容与按钮行为都没变，只是从渐变底换成白底。
+          卡头 = 整块封面（v1.85，用户 m09220 定 B 案）。v1.82 是「168px 封面 + 白底信息块」，实测
+          白区 183px 里有一整条只放按钮的带子，首屏能看见的场景被挤到折叠线以下；现在标题、
+          场景数、英文名、按钮全部压在封面上，卡高 351→268，首屏多露出场景。
+          代价是字落在图上：靠底部渐变压暗 + 玻璃按钮（白底 94% + 蓝字）保证任意封面都能读。
+          `topics.description` 存的是英文名（DB 实测 15 个主题都有），它是该字段唯一的出口，先留着。
           封面地址走 lib/scene-learning/topic-cover.ts 的同一条兜底链，和列表页共用一个真源。
         */}
-        <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} className="mb-6 overflow-hidden rounded-[20px] border border-[#EDF1F7] bg-white shadow-[0_16px_40px_-28px_rgba(37,63,120,0.45)]">
-          <div className="relative h-[168px] bg-[#EEF2FF]">
-            {/* 静态策展图，走原生 img：这些是仓库内置的固定资源，不需要 next/image 的按需优化 */}
-            <img
-              src={resolveTopicCover(topic)}
-              alt=""
-              className="h-full w-full object-cover"
-              data-topic-cover
-            />
-            <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[rgba(8,16,30,0.42)] via-transparent to-transparent" />
-            <span className="absolute left-3.5 top-3.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#3F63DC] shadow-[0_2px_8px_rgba(22,35,58,0.12)] backdrop-blur-[2px]">
-              {t('scene-category', topic.category)}
-            </span>
-          </div>
-          <div className="p-5">
-            <h1 className="text-[24px] font-bold leading-[1.25] tracking-[-0.02em] text-gray-900">{topic.name}</h1>
-            <div className="mt-2.5 flex items-center gap-2">
-              {topic.level && <span className="text-xs font-medium px-3 py-1 rounded-full bg-[#F3F0FF] text-[#6c5ce7]">{topic.level}</span>}
-              <span className="text-xs text-gray-500">共 {scenes.length} 个场景</span>
+        <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} className="relative mb-6 h-[268px] overflow-hidden rounded-[20px] bg-[#EEF2FF] shadow-[0_16px_40px_-28px_rgba(37,63,120,0.45)]">
+          {/* 静态策展图，走原生 img：这些是仓库内置的固定资源，不需要 next/image 的按需优化 */}
+          <img
+            src={resolveTopicCover(topic)}
+            alt=""
+            className="h-full w-full object-cover"
+            data-topic-cover
+          />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(6,12,24,0.92)_0%,rgba(6,12,24,0.68)_28%,rgba(6,12,24,0.34)_50%,rgba(6,12,24,0.08)_70%,rgba(6,12,24,0.16)_100%)]" />
+          <span className="absolute left-3.5 top-3.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#3F63DC] shadow-[0_2px_8px_rgba(22,35,58,0.12)] backdrop-blur-[2px]">
+            {t('scene-category', topic.category)}
+          </span>
+          <div className="absolute inset-x-0 bottom-0 p-5">
+            <h1 className="text-[24px] font-bold leading-[1.2] tracking-[-0.02em] text-white drop-shadow-[0_1px_10px_rgba(6,12,24,0.45)]">{topic.name}</h1>
+            <div className="mt-1.5 flex items-center gap-2">
+              {topic.level && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">{topic.level}</span>}
+              <span className="text-xs text-white/[0.9] [text-shadow:0_1px_6px_rgba(6,12,24,0.8)]">共 {scenes.length} 个场景</span>
             </div>
             {topic.description && (
-              <p className="mt-2.5 text-[13px] leading-[1.7] text-[#6D7789]">{topic.description}</p>
+              <p className="mt-1 truncate text-[12.5px] leading-[1.5] text-white/[0.75] [text-shadow:0_1px_6px_rgba(6,12,24,0.8)]">{topic.description}</p>
             )}
             {continueSceneId && (
-              <button type="button" onClick={() => { if (continueSceneId) goScene(continueSceneId) }} className="mt-4 w-full py-3 rounded-xl font-semibold text-white text-sm" style={{background:'linear-gradient(135deg,#4F7CF0,#6366F1)'}}>
+              <button type="button" onClick={() => { if (continueSceneId) goScene(continueSceneId) }} className="mt-3.5 h-11 w-full rounded-[14px] bg-[rgba(255,255,255,0.94)] text-[15px] font-semibold text-[#3F63DC] shadow-[0_8px_20px_-8px_rgba(6,12,24,0.5)] backdrop-blur-[6px] transition active:scale-[0.99] active:bg-white">
                 继续学习 →
               </button>
             )}
