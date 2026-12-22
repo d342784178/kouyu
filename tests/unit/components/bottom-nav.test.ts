@@ -22,7 +22,13 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
 
   it('globals.css 里 --bottom-reserve 仍等于导航高度 + 安全区', () => {
     const css = read('src/styles/globals.css')
-    expect(css).toMatch(/--bottom-nav-h:\s*5rem;/)
+    // v1.86：导航带从 5rem(80px) 收到 3.875rem(62px)——真机 360×645 上 80px 的导航吃掉
+    // 12% 的屏高，而图标+文字只需 45px。这一档只放得下「图标 + 一行 10.5px 文字 + 活动点」，
+    // 再往上加内容就必须同时改这里和 docs/05-components，不允许内容反推高度。
+    expect(css).toMatch(/--bottom-nav-h:\s*3\.875rem;/)
+    // 紧凑档的上界：超过 4.5rem 就又回到「导航吃掉一成屏高」的老问题
+    const rem = Number(/--bottom-nav-h:\s*([\d.]+)rem;/.exec(css)?.[1])
+    expect(rem).toBeLessThanOrEqual(4.5)
     expect(css).toMatch(/--bottom-reserve:\s*calc\(var\(--bottom-nav-h\) \+ var\(--bottom-nav-safe\)\);/)
   })
 

@@ -134,7 +134,7 @@ export default function BottomNav() {
         而 token 写的是 80，固定底栏与页内容之间因此长期存在 3px 灰缝，各页只能自己拿
         白底去盖（糊在症状上）。让盒高受 token 约束，缝在根上就没有了。
       */}
-      <div className="max-w-[430px] mx-auto flex h-[calc(var(--bottom-nav-h)-1px)] items-center justify-around px-2 py-2">
+      <div className="max-w-[430px] mx-auto flex h-[calc(var(--bottom-nav-h)-1px)] items-center justify-around px-2 py-1">
         {items.map(({ path, label, icon: Icon }) => {
           const active = isActive(path)
           return (
@@ -142,18 +142,19 @@ export default function BottomNav() {
               key={path + label}
               href={path}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors ${
                 active ? 'text-[#4F7CF0]' : 'text-gray-400 hover:text-gray-600'
               }`}
             >
               <motion.div
                 whileTap={{ scale: 0.9 }}
                 transition={{ duration: 0.1 }}
+                className="[&_svg]:h-[21px] [&_svg]:w-[21px]"
               >
                 <Icon active={active} />
               </motion.div>
               <span
-                className={`text-xs transition-all ${
+                className={`text-[10.5px] transition-all ${
                   active ? 'font-medium text-[#4F7CF0]' : ''
                 }`}
               >
@@ -161,7 +162,7 @@ export default function BottomNav() {
               </span>
               {active && (
                 <div
-                  className="absolute bottom-1 w-1 h-1 rounded-full bg-[#4F7CF0]"
+                  className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#4F7CF0]"
                   aria-hidden="true"
                 />
               )}

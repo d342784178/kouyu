@@ -48,10 +48,13 @@ function displayLevelLabel(level: LanguageLevel): string {
   return level === 'polite' ? '礼貌' : levelLabel(level)
 }
 
-function LevelTag({ level }: { level?: LanguageLevel }) {
+function LevelTag({ level, variant = 'badge' }: { level?: LanguageLevel; variant?: 'badge' | 'inline' }) {
   if (!level) return null
+  const inline = variant === 'inline'
   return (
-    <span className={`inline-flex h-[19px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none tracking-[0.02em] ${LEVEL_STYLE[level]}`}>
+    <span
+      className={`${inline ? 'inline-flex translate-y-[-1px] h-4 items-center rounded-[5px] px-1.5 text-[9.5px]' : 'inline-flex h-[19px] shrink-0 items-center justify-center rounded-full px-2 text-[11px]'} whitespace-nowrap font-semibold leading-none tracking-[0.02em] ${LEVEL_STYLE[level]}`}
+    >
       {displayLevelLabel(level)}
     </span>
   )
@@ -121,12 +124,14 @@ function ListenButton({
   onClick,
   label,
   variant = 'circle',
+  size = 'md',
   className = '',
 }: {
   state: AudioButtonState
   onClick: () => void
   label: string
   variant?: 'circle' | 'plain'
+  size?: 'sm' | 'md'
   className?: string
 }) {
   const plain = variant === 'plain'
@@ -144,7 +149,7 @@ function ListenButton({
       aria-label={state === 'playing' ? `${label}（停止）` : label}
       aria-busy={state === 'loading'}
       data-audio-state={state}
-      className={`grid shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[.96] ${plain ? 'h-10 w-10' : 'h-11 w-11'} ${tone} ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[.96] ${size === 'sm' ? 'h-6 w-6' : plain ? 'h-10 w-10' : 'h-11 w-11'} ${tone} ${className}`}
     >
       {state === 'loading' ? (
         <span aria-hidden="true" className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -159,7 +164,7 @@ function ListenButton({
           ))}
         </span>
       ) : (
-        <SpeakerIcon size={21} />
+        <SpeakerIcon size={size === 'sm' ? 15 : 21} />
       )}
     </button>
   )
@@ -174,17 +179,22 @@ function PracticeControls({
   audio,
   onPractice,
   className = '',
+  size = 'md',
+  iconOnly = false,
 }: {
   sentence?: StudySentence
   audio: AudioControls
   onPractice: (sentence: StudySentence) => void
   className?: string
+  size?: 'sm' | 'md'
+  iconOnly?: boolean
 }) {
   if (!sentence || !sentence.text) return null
   return (
     <div className={`flex items-center gap-0.5 ${className}`}>
       <ListenButton
         variant="plain"
+        size={size}
         label={`播放：${sentence.text}`}
         state={audio.stateOf(sentence.audioUrl, sentence.text)}
         onClick={() => audio.onToggle(sentence.audioUrl, sentence.text)}
@@ -194,10 +204,11 @@ function PracticeControls({
         onClick={() => onPractice(sentence)}
         aria-label={`跟读：${sentence.text}`}
         data-practice-trigger
-        className="inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[12.5px] font-semibold leading-none tracking-[0.01em] text-[#3563E9] transition-colors duration-200 hover:bg-[#EEF4FF] active:translate-y-px"
+        className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full font-semibold leading-none tracking-[0.01em] text-[#3563E9] transition-colors duration-200 hover:bg-[#EEF4FF] active:translate-y-px ${iconOnly ? 'h-6 w-6' : size === 'sm' ? 'h-6 px-1.5 text-[11px]' : 'h-10 px-2 text-[12.5px]'}`}
       >
-        <MicIcon size={15} />
-        跟读
+        <MicIcon size={iconOnly || size === 'sm' ? 12 : 15} />
+        {/* 句内行用图标形：一行里再塞「跟读」两个字会把句子挤到三行，功能靠 aria-label 保留 */}
+        {!iconOnly && '跟读'}
       </button>
     </div>
   )
@@ -213,12 +224,12 @@ function SectionHead({ mark, title, hint }: { mark: 'blue' | 'purple'; title: st
       ? 'bg-[#4F7CF0] shadow-[0_0_0_3px_rgba(79,124,240,0.11)]'
       : 'bg-[#7B5FE8] shadow-[0_0_0_3px_rgba(123,95,232,0.11)]'
   return (
-    <div className="flex min-h-[21px] flex-none items-center justify-between gap-2.5">
-      <h3 className="inline-flex items-center gap-[7px] whitespace-nowrap text-[15px] font-bold leading-[1.4] tracking-[-0.003em] text-[#16233A]">
+    <div className="flex min-h-[18px] flex-none items-center justify-between gap-2.5">
+      <h3 className="inline-flex items-center gap-[6px] whitespace-nowrap text-[12.5px] font-bold leading-[1.35] tracking-[-0.003em] text-[#16233A]">
         <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
         {title}
       </h3>
-      {hint && <span className="whitespace-nowrap text-[12px] font-medium leading-[1.4] text-[#7A8699]">{hint}</span>}
+      {hint && <span className="whitespace-nowrap text-[10.5px] font-medium leading-[1.4] text-[#98A3B4]">{hint}</span>}
     </div>
   )
 }
@@ -227,7 +238,7 @@ function RolePill({ mode }: { mode: LearningCard['mode'] }) {
   const asks = mode === 'user_asks'
   return (
     <span
-      className={`inline-flex h-[26px] items-center justify-center whitespace-nowrap rounded-full px-3 text-[12px] font-bold leading-none tracking-[0.03em] ${
+      className={`inline-flex h-[22px] items-center justify-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold leading-none tracking-[0.03em] ${
         asks ? 'bg-[#F3F0FF] text-[#7B5FE8]' : 'bg-[#EEF2FF] text-[#4F7CF0]'
       }`}
     >
@@ -239,9 +250,9 @@ function RolePill({ mode }: { mode: LearningCard['mode'] }) {
 /** 卡内唯一的定位信息：左上角色 pill + 右侧「第 x / N 句」，不再出现第二条进度。 */
 function StudyHead({ mode, index, total }: { mode: LearningCard['mode']; index: number; total: number }) {
   return (
-    <div className="mb-2.5 flex min-h-[26px] flex-none items-center justify-between gap-2">
+    <div className="mb-2 flex min-h-[22px] flex-none items-center justify-between gap-2">
       <RolePill mode={mode} />
-      <span className="whitespace-nowrap text-[12px] font-medium leading-none tracking-[0.01em] text-[#667085]">
+      <span className="whitespace-nowrap text-[11px] font-medium leading-none tracking-[0.01em] text-[#8E97A8]">
         第 {index + 1} / {total} 句
       </span>
     </div>
@@ -265,14 +276,17 @@ function AskTarget({
 }) {
   return (
     <div className="flex flex-none flex-col">
-      <p className="text-[12px] font-bold leading-[1.4] tracking-[0.04em] text-[#4F7CF0]">我该怎么说</p>
-      <p className="mt-1.5 break-words text-[24px] font-bold leading-[1.34] tracking-[-0.015em] text-[#16233A]">
+      {/* B 方案：标签与「听/跟读」同一行，正文只留「英文 + 中文」两行节奏 */}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11.5px] font-bold leading-[1.4] tracking-[0.03em] text-[#4F7CF0]">我该怎么说</p>
+        <PracticeControls className="-mr-1" size="sm" sentence={sentence} audio={audio} onPractice={onPractice} />
+      </div>
+      <p className="mt-1 break-words text-[21px] font-bold leading-[1.32] tracking-[-0.015em] text-[#16233A]">
         <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
       </p>
       {card.triggerTextCn && (
-        <p className="mt-1 text-[13px] font-normal leading-[1.55] text-[#5A6474]">{card.triggerTextCn}</p>
+        <p className="mt-[3px] text-[13.5px] font-normal leading-[1.5] text-[#5F6A7E]">{card.triggerTextCn}</p>
       )}
-      <PracticeControls className="-ml-2 mt-1.5" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -295,19 +309,21 @@ function PossibleReplies({
 }) {
   if (replies.length === 0) return null
   return (
-    <div className="mt-3 flex-none rounded-[16px] bg-[#F5F7FB] px-3 py-2.5" aria-label="对方可能这样答">
+    <div className="mt-2 flex-none rounded-[13px] bg-[#F5F7FB] px-3 py-2" aria-label="对方可能这样答">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-bold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方可能这样答</p>
-        <p className="whitespace-nowrap text-[11px] font-medium leading-[1.35] text-[#98A3B4]">先听清，再回应</p>
+        <p className="text-[11.5px] font-bold leading-[1.35] tracking-[0.02em] text-[#7A8699]">对方可能这样答</p>
+        <p className="whitespace-nowrap text-[10.5px] font-medium leading-[1.35] text-[#98A3B4]">先听清，再回应</p>
       </div>
       <div className="mt-0.5">
         {replies.map((reply, i) => (
-          <div key={`${reply.text}-${i}`} className={`py-1.5 ${i > 0 ? 'border-t border-[#E8EDF6]' : ''}`}>
-            <p className="break-words text-[16px] font-semibold leading-[1.42] tracking-[-0.004em] text-[#34425A]">
-              <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
-            </p>
-            {reply.textCn && <p className="mt-0.5 text-[12.5px] font-normal leading-[1.45] text-[#7A8699]">{reply.textCn}</p>}
-            <PracticeControls className="-ml-2 mt-0.5" sentence={sentences[i]} audio={audio} onPractice={onPractice} />
+          <div key={`${reply.text}-${i}`} className={`flex items-start gap-1.5 py-1.5 ${i > 0 ? 'border-t border-[#E8EDF6]' : ''}`}>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-[16px] font-semibold leading-[1.4] tracking-[-0.004em] text-[#34425A]">
+                <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
+              </p>
+              {reply.textCn && <p className="mt-0.5 text-[12.5px] font-normal leading-[1.45] text-[#7A8699]">{reply.textCn}</p>}
+            </div>
+            <PracticeControls className="mt-0.5 shrink-0" size="sm" iconOnly sentence={sentences[i]} audio={audio} onPractice={onPractice} />
           </div>
         ))}
       </div>
@@ -332,17 +348,14 @@ function PrimaryReply({
   onPractice: (sentence: StudySentence) => void
 }) {
   return (
-    <div className="rounded-[16px] bg-[#F4F7FF] p-3.5">
-      {reply.level && (
-        <div className="flex items-center justify-end">
-          <LevelTag level={reply.level} />
-        </div>
-      )}
-      <p className="mt-1 break-words text-[21px] font-bold leading-[1.38] tracking-[-0.012em] text-[#16233A]">
+    <div className="rounded-[12px] bg-[#F4F7FF] px-3 py-2.5">
+      {/* 等级徽章句首内联（用户 m09539 定 ②）：不占独立行，读作「这条说法属于基础档」 */}
+      <p className="break-words text-[19px] font-bold leading-[1.32] tracking-[-0.012em] text-[#16233A]">
+        {reply.level && <><LevelTag level={reply.level} variant="inline" />{' '}</>}
         <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
       </p>
-      {reply.textCn && <p className="mt-1 text-[13px] font-normal leading-[1.5] text-[#5A6474]">{reply.textCn}</p>}
-      <PracticeControls className="-ml-2 mt-1" sentence={sentence} audio={audio} onPractice={onPractice} />
+      {reply.textCn && <p className="mt-1 text-[13.5px] font-normal leading-[1.45] text-[#5F6A7E]">{reply.textCn}</p>}
+      <PracticeControls className="-ml-1 mt-1" size="sm" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -369,15 +382,17 @@ function PhraseRow({
 }) {
   const respond = tone === 'respond'
   return (
-    <div className={`${respond ? 'py-2' : 'py-1.5'} ${index > 0 ? 'border-t border-[#EDF0F6]' : ''}`}>
-      <p className="break-words text-[16px] font-semibold leading-[1.4] tracking-[-0.006em] text-[#16233A]">
-        <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
-      </p>
-      <div className="mt-[3px] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] font-normal leading-[1.45] text-[#667085]">
-        <LevelTag level={reply.level} />
-        {reply.textCn && <span className="min-w-0 break-words">{reply.textCn}</span>}
+    <div className={`flex items-start gap-1.5 ${respond ? 'py-2' : 'py-1.5'} ${index > 0 ? 'border-t border-[#EDF0F6]' : ''}`}>
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-[15px] font-semibold leading-[1.36] tracking-[-0.006em] text-[#16233A]">
+          {reply.level && <><LevelTag level={reply.level} variant="inline" />{' '}</>}
+          <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
+        </p>
+        {reply.textCn && (
+          <p className="mt-0.5 text-[12.5px] font-normal leading-[1.45] text-[#667085]">{reply.textCn}</p>
+        )}
       </div>
-      <PracticeControls className="-ml-2 mt-0.5" sentence={sentence} audio={audio} onPractice={onPractice} />
+      <PracticeControls className="mt-0.5 shrink-0" size="sm" iconOnly sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -445,18 +460,20 @@ function Utterance({
   onPractice: (sentence: StudySentence) => void
 }) {
   return (
-    <div className="flex flex-none flex-col rounded-[16px] border border-[#E8EDF6] bg-white px-4 py-3" aria-label="对方说">
+    <div className="flex flex-none flex-col border-l-[2.5px] border-[#D9D2FA] pl-2.5" aria-label="对方说">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-bold leading-[1.35] tracking-[0.04em] text-[#7B5FE8]">对方说</span>
-        <span className="whitespace-nowrap text-[11px] font-medium leading-[1.35] text-[#98A3B4]">先听清问题</span>
+        <span className="text-[11.5px] font-bold leading-[1.35] tracking-[0.03em] text-[#7B5FE8]">对方说</span>
+        <div className="flex items-center gap-2">
+          <span className="whitespace-nowrap text-[10.5px] font-medium leading-[1.35] text-[#98A3B4]">先听清问题</span>
+          <PracticeControls className="-mr-1" size="sm" sentence={sentence} audio={audio} onPractice={onPractice} />
+        </div>
       </div>
-      <p className="mt-1.5 break-words text-[18px] font-semibold leading-[1.42] tracking-[-0.006em] text-[#34425A]">
+      <p className="mt-1 break-words text-[17px] font-semibold leading-[1.38] tracking-[-0.006em] text-[#2B3648]">
         <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
       </p>
       {card.triggerTextCn && (
-        <p className="mt-1 text-[13px] font-normal leading-[1.45] text-[#7A8699]">{card.triggerTextCn}</p>
+        <p className="mt-[3px] text-[13.5px] font-normal leading-[1.5] text-[#5F6A7E]">{card.triggerTextCn}</p>
       )}
-      <PracticeControls className="-ml-2 mt-1" sentence={sentence} audio={audio} onPractice={onPractice} />
     </div>
   )
 }
@@ -488,7 +505,7 @@ function SentenceCard({
   const alternativeSentences = card.sentences.filter((sentence) => sentence.role === 'alternative')
   return (
     <section
-      className="scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5"
+      className="scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-3.5"
       style={{ boxShadow: CARD_SHADOW }}
       aria-label={`第 ${index + 1} / ${total} 句精学内容`}
       data-mode={card.mode}
@@ -870,7 +887,7 @@ export default function LearningStage({
     .filter((sentence) => sentence.trim().length > 0)
 
   const primaryClass =
-    'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:bg-[#3F6BE2] hover:border-[#3F6BE2] active:translate-y-px'
+    'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[15px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[15px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:bg-[#3F6BE2] hover:border-[#3F6BE2] active:translate-y-px'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#F2F4F8]" data-learn-stage>
@@ -937,7 +954,7 @@ export default function LearningStage({
             反而让底栏与导航都失去了各自的边界。
           */}
           <footer
-            className="relative z-[5] flex flex-none items-center gap-2.5 bg-[#F2F4F8] px-4 pb-3 pt-2"
+            className="relative z-[5] flex flex-none items-center gap-2 bg-[#F2F4F8] px-3.5 pb-2.5 pt-1.5"
             data-learn-dock
           >
             <button
@@ -945,9 +962,9 @@ export default function LearningStage({
               disabled={safeIndex === 0}
               onClick={goPrev}
               aria-label="上一句"
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#E2E8F2] bg-white text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,.04)] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px disabled:border-[#E6EBF2] disabled:bg-white/60 disabled:text-[#B7C0CE] disabled:shadow-none"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#E2E8F2] bg-white text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,.04)] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px disabled:border-[#E6EBF2] disabled:bg-white/60 disabled:text-[#B7C0CE] disabled:shadow-none"
             >
-              <ChevronLeftIcon size={20} />
+              <ChevronLeftIcon size={18} />
             </button>
             <button
               type="button"

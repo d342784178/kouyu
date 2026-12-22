@@ -225,13 +225,13 @@ export default function PhraseLibraryClient() {
       </div>
 
       {/* 筛选标签栏 */}
-      <section id="filter-tabs" className="px-6 py-4">
-        <div id="tabs-container" className="flex space-x-3 overflow-x-auto">
+      <section id="filter-tabs" className="py-4">
+        <div id="tabs-container" className="scrollbar-hide flex space-x-2.5 overflow-x-auto px-6">
           <button 
             id="tab-all" 
             type="button"
             aria-pressed={scene === 'all'}
-            className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${scene === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-sm`}
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
             onClick={() => setScene('all')}
           >
             全部
@@ -240,7 +240,7 @@ export default function PhraseLibraryClient() {
             id="tab-conversation" 
             type="button"
             aria-pressed={scene === 'conversation'}
-            className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${scene === 'conversation' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-sm`}
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'conversation' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
             onClick={() => setScene('conversation')}
           >
             对话交流
@@ -249,7 +249,7 @@ export default function PhraseLibraryClient() {
             id="tab-daily" 
             type="button"
             aria-pressed={scene === 'daily_life'}
-            className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${scene === 'daily_life' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-sm`}
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'daily_life' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
             onClick={() => setScene('daily_life')}
           >
             日常生活
@@ -258,7 +258,7 @@ export default function PhraseLibraryClient() {
             id="tab-work" 
             type="button"
             aria-pressed={scene === 'work'}
-            className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${scene === 'work' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-sm`}
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'work' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
             onClick={() => setScene('work')}
           >
             工作职场
@@ -267,7 +267,7 @@ export default function PhraseLibraryClient() {
             id="tab-social" 
             type="button"
             aria-pressed={scene === 'social'}
-            className={`px-4 py-2 rounded-full whitespace-nowrap transition-colors ${scene === 'social' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-sm`}
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'social' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
             onClick={() => setScene('social')}
           >
             社交场合

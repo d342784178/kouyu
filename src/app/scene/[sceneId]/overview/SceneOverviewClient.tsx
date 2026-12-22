@@ -187,10 +187,10 @@ function SceneHeader({
               type="button"
               whileTap={{ scale: 0.985 }}
               onClick={() => (allDone || !target ? onAIPractice(sceneId) : onContinue(target.id))}
-              className="mt-4 flex h-11 w-full items-center justify-center gap-1.5 rounded-[14px] text-[14px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(79,124,240,0.85)]"
+              className="mt-4 flex h-11 w-full items-center justify-center gap-1.5 overflow-hidden rounded-[14px] px-3.5 text-[14px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(79,124,240,0.85)]"
               style={{ background: 'linear-gradient(135deg, #4F7CF0, #7B5FE8)' }}
             >
-              <span className="truncate">{ctaLabel}</span>
+              <span className="min-w-0 truncate">{ctaLabel}</span>
               <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <polyline points="9 18 15 12 9 6" />
               </svg>

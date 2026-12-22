@@ -43,7 +43,7 @@
    * （导航自己用 .safe-bottom 把安全区吃进了 padding），否则刘海机型上
    * in-flow 内容和 fixed 条都会少让 34px，重新压在导航的白底上。
    */
-  --bottom-nav-h: 5rem;
+  --bottom-nav-h: 3.875rem;
   --bottom-nav-safe: env(safe-area-inset-bottom, 0px);
   --bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
 }
