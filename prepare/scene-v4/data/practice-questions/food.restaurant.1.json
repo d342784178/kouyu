@@ -1,61 +1,63 @@
 {
   "sceneId": "food.restaurant.1",
   "sceneName": "餐厅点餐 / Ordering at a Restaurant",
-  "generatedAt": "2026-12-21T14:17:36.766Z",
+  "generatedAt": "2026-12-22T09:50:07.460Z",
   "model": "claude-sonnet-5-5",
   "audioPending": true,
   "questions": [
     {
-      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_1",
+      "id": "food.restaurant.1_sub_1_FREE_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_1",
-      "type": "CONTROLLED_OUTPUT",
+      "type": "FREE_OUTPUT",
       "qaId": "food.restaurant.1_sub_1_qa_1",
       "dialogueMode": "user_asks",
       "order": 1,
-      "level": "natural",
+      "level": "polite",
       "content": {
         "audioUrl": null,
-        "intent": "主动告诉服务员用餐人数并询问是否有空桌",
-        "situation": "你和一位朋友走进一家餐厅，门口的服务员正看向你们。你们一共来了两个人，请主动开口，告诉服务员你们的人数，并问问店里现在还有没有空着的两人桌。",
-        "scaffold": {
-          "template": "Hi, do you have a free table for {count}?",
-          "slots": [
-            {
-              "name": "count",
-              "candidates": [
-                "two",
-                "four",
-                "three"
-              ]
-            }
-          ]
-        },
-        "hint": "先想好你们是几个人来的，把这个数字放进句子里，用提问的语气问对方有没有空桌。",
+        "intent": "询问是否有空着的两人桌",
+        "situation": "你和朋友走进一家餐厅，想知道现在有没有空桌。你们是两个人。请主动开口询问。",
         "requiredSlots": [
+          "availability",
           "count"
         ],
         "slotTruth": {
+          "availability": "free",
           "count": "two"
         },
         "acceptedResponses": [
           "Hi, do you have a free table for two?",
-          "Hello, we would like a table for two, please.",
-          "Hi, can we have a table for two people?"
+          "Excuse me, is there a free table for two people?",
+          "Hello, do you have any free tables for two?"
         ]
       }
     },
     {
-      "id": "food.restaurant.1_sub_1_FREE_OUTPUT_1",
+      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_1",
       "subSceneId": "food.restaurant.1_sub_1",
-      "type": "FREE_OUTPUT",
+      "type": "CONTROLLED_OUTPUT",
       "qaId": "food.restaurant.1_sub_1_qa_2",
       "dialogueMode": "user_asks",
       "order": 2,
       "level": "polite",
       "content": {
         "audioUrl": null,
-        "intent": "主动表达座位偏好并提出想坐靠窗的位置",
-        "situation": "你和一位朋友刚被领到一张桌子旁，但这张桌子在餐厅中间，旁边一桌人聊天声音很大。你们更喜欢靠窗的位置，那里安静，还能看到外面的街景。请主动向服务员说出你们的座位偏好，请他安排你们坐到那边去。",
+        "intent": "请求安排靠窗的座位",
+        "situation": "服务员带你们入座，但你更想坐靠窗的位置。请礼貌地提出这个要求。",
+        "scaffold": {
+          "template": "Could we have a table {seat_area}?",
+          "slots": [
+            {
+              "name": "seat_area",
+              "candidates": [
+                "by the window",
+                "in the middle",
+                "by the door"
+              ]
+            }
+          ]
+        },
+        "hint": "说清楚你们想要哪个位置的桌子",
         "requiredSlots": [
           "seat_area"
         ],
@@ -63,50 +65,9 @@
           "seat_area": "by the window"
         },
         "acceptedResponses": [
-          "Can we sit by the window, please?",
           "Could we have a table by the window?",
-          "We would like to sit by the window, please."
-        ]
-      }
-    },
-    {
-      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_2",
-      "subSceneId": "food.restaurant.1_sub_1",
-      "type": "CONTROLLED_OUTPUT",
-      "qaId": "food.restaurant.1_sub_1_qa_3",
-      "dialogueMode": "user_responds",
-      "order": 3,
-      "level": "polite",
-      "content": {
-        "speakerText": "Here is your table. Can I get you the menu?",
-        "speakerTextCn": "这是您的桌子。要给您拿菜单吗？",
-        "audioUrl": null,
-        "intent": "答应服务员并索要特定语言的菜单",
-        "situation": "你一个人在国外旅行，刚在一家当地餐厅落座。你看不懂用当地文字印的菜单，想请服务员帮你拿一份英文的菜单，好在点菜前先看清楚菜品。请回应服务员，答应他并说出你想要哪种语言的菜单。",
-        "scaffold": {
-          "template": "Yes, please. Can I see the menu in {language}?",
-          "slots": [
-            {
-              "name": "language",
-              "candidates": [
-                "French",
-                "English",
-                "Chinese"
-              ]
-            }
-          ]
-        },
-        "hint": "先礼貌地答应对方，再说出你希望菜单是哪一种语言的，让对方一听就知道要换哪份菜单。",
-        "requiredSlots": [
-          "language"
-        ],
-        "slotTruth": {
-          "language": "English"
-        },
-        "acceptedResponses": [
-          "Yes, please. Can I see the menu in English?",
-          "Yes, please. Could I have the menu in English?",
-          "Yes, please. Can you bring me an English menu?"
+          "Can we have a table by the window, please?",
+          "Could we sit by the window?"
         ]
       }
     },
@@ -116,7 +77,7 @@
       "type": "LISTENING",
       "qaId": "food.restaurant.1_sub_1_qa_3",
       "dialogueMode": "user_responds",
-      "order": 4,
+      "order": 3,
       "level": "basic",
       "content": {
         "speakerText": "Here is your table. Can I get you the menu?",
@@ -125,26 +86,69 @@
         "intentOptions": [
           {
             "id": "opt_1",
-            "intentCn": "服务员说这张桌子已经被别人订走了",
+            "intentCn": "服务员问你们想坐哪张桌子",
             "isCorrect": false
           },
           {
             "id": "opt_2",
-            "intentCn": "服务员问你们想坐哪一张桌子",
+            "intentCn": "服务员说菜单已经放在桌上了",
             "isCorrect": false
           },
           {
             "id": "opt_3",
-            "intentCn": "服务员带你们入座，并问你们要不要菜单",
+            "intentCn": "服务员带你们到桌子，并问要不要菜单",
             "isCorrect": true
           },
           {
             "id": "opt_4",
-            "intentCn": "服务员问你们是不是已经点好菜了",
+            "intentCn": "服务员问你们准备好点餐了吗",
             "isCorrect": false
           }
         ],
-        "explanation": "对方说 Here is your table，意思是桌子已经安排好了；Can I get you the menu 是在问你们需不需要菜单，不是在问座位或点菜。"
+        "explanation": "「Here is your table」说明已经带到桌子了；「Can I get you the menu」是问要不要把菜单拿过来，不是问点餐或问座位偏好。"
+      }
+    },
+    {
+      "id": "food.restaurant.1_sub_1_CONTROLLED_OUTPUT_2",
+      "subSceneId": "food.restaurant.1_sub_1",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "food.restaurant.1_sub_1_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 4,
+      "level": "polite",
+      "content": {
+        "speakerText": "Here is your table. Can I get you the menu?",
+        "speakerTextCn": "这是您的桌子。要给您拿菜单吗？",
+        "audioUrl": null,
+        "intent": "答应要菜单，并要求看英文菜单",
+        "situation": "服务员把你们带到桌位，问需不需要菜单。你们想要菜单，而且希望看英文版的。请回应服务员。",
+        "scaffold": {
+          "template": "Yes, please. Can I see the {menu_type} in English?",
+          "slots": [
+            {
+              "name": "menu_type",
+              "candidates": [
+                "receipt",
+                "bill",
+                "menu"
+              ]
+            }
+          ]
+        },
+        "hint": "先答应对方，再说清楚你想看哪种东西、以及语言要求",
+        "requiredSlots": [
+          "menu_type",
+          "language"
+        ],
+        "slotTruth": {
+          "menu_type": "menu",
+          "language": "English"
+        },
+        "acceptedResponses": [
+          "Yes, please. Can I see the menu in English?",
+          "Yes, please. Could I have the menu in English?",
+          "Yes, please. Can we get the menu in English?"
+        ]
       }
     },
     {
@@ -623,30 +627,22 @@
       "level": "polite",
       "content": {
         "audioUrl": null,
-        "intent": "向店员加购一杯可乐和一份薯条",
-        "situation": "你在一家快餐店刚点完主菜，店员问你今天还需要别的吗。你还想加一杯可乐和一份薯条，现在由你开口把这个补充点的需求说清楚。",
+        "intent": "向服务员加点饮料和配菜",
+        "situation": "你在餐厅吃饭，主菜已经点好了一份汉堡。现在你还想加点一杯可乐（Coke）和一份薯条，于是叫住服务员，把这两样一口气报给他。",
         "scaffold": {
-          "template": "I would like a {drink} and some {side}, please.",
+          "template": "I would like a Coke and some {side}, please.",
           "slots": [
-            {
-              "name": "drink",
-              "candidates": [
-                "Pepsi",
-                "orange juice",
-                "Coke"
-              ]
-            },
             {
               "name": "side",
               "candidates": [
                 "fries",
-                "salad",
-                "rice"
+                "rice",
+                "bread"
               ]
             }
           ]
         },
-        "hint": "先说要加的饮品，再说要加的小食，两样都要点到，最后加上礼貌的收尾。",
+        "hint": "用「我想要……」的句式开口，把饮料和小食一次报完，句尾带上礼貌的说法。",
         "requiredSlots": [
           "drink",
           "side"
@@ -657,8 +653,8 @@
         },
         "acceptedResponses": [
           "I would like a Coke and some fries, please.",
-          "Can I get a Coke and some fries?",
-          "A Coke and some fries for me, please."
+          "Could I have a Coke and fries, please?",
+          "A Coke and fries for me, please."
         ]
       }
     },
@@ -674,8 +670,8 @@
         "speakerText": "Would you like a drink with your meal?",
         "speakerTextCn": "您用餐时需要饮料吗？",
         "audioUrl": null,
-        "intent": "向服务员索要饮料单",
-        "situation": "服务员走过来问了你一句关于今天饮品的话。你还拿不定主意，想先看看店里有哪些饮料可点，于是开口向服务员索要单子。",
+        "intent": "回应服务员并要看饮料单",
+        "situation": "服务员走到你桌边问了你一句话（见题面）。你确实想点一杯喝的，但还没想好选哪一种，想先看看饮料单再决定。请开口回应他。",
         "scaffold": {
           "template": "Yes, can I see the {menu}?",
           "slots": [
@@ -689,7 +685,7 @@
             }
           ]
         },
-        "hint": "先礼貌地应一声对方，再提出你想看的东西，并说明是哪一类的单子。",
+        "hint": "先给一个肯定的简短回答，再直接说出你想看的东西是什么。",
         "requiredSlots": [
           "menu"
         ],
@@ -698,8 +694,8 @@
         },
         "acceptedResponses": [
           "Yes, can I see the drink menu, please?",
-          "Yes, please. Can I see the drink menu?",
-          "Sure, could I look at the drink menu?"
+          "Yes, please. Could I look at the drink menu?",
+          "Yes, may I see the drink menu?"
         ]
       }
     },
@@ -718,26 +714,26 @@
         "intentOptions": [
           {
             "id": "opt_1",
-            "intentCn": "服务员在问你的主菜吃得怎么样",
+            "intentCn": "问你餐后想不想来份甜点",
             "isCorrect": false
           },
           {
             "id": "opt_2",
-            "intentCn": "服务员在问你是否已经点过饮料",
+            "intentCn": "问你主菜想不想加点配菜",
             "isCorrect": false
           },
           {
             "id": "opt_3",
-            "intentCn": "服务员在问你想不想配一杯饮料",
+            "intentCn": "问你想不想随餐点杯饮料",
             "isCorrect": true
           },
           {
             "id": "opt_4",
-            "intentCn": "服务员在说这餐会免费附送一杯饮料",
+            "intentCn": "问你已经点了哪些饮料",
             "isCorrect": false
           }
         ],
-        "explanation": "句中 Would you like a drink 是在询问你要不要来一杯饮料，with your meal 指随餐一起点，并没有说免费附送，也不是在问主菜如何。"
+        "explanation": "对方说的是 Would you like a drink，即问你要不要一杯饮料，with your meal 表示随这顿餐一起。甜点、配菜和「已点了什么」都不是这句话的意思。"
       }
     },
     {
@@ -750,20 +746,20 @@
       "level": "polite",
       "content": {
         "audioUrl": null,
-        "intent": "请服务员先上汤、主菜后上",
-        "situation": "你在餐厅已经点了一份汤和一个主菜。你想趁热先喝汤，主菜不着急，不希望所有菜一起端上来。现在你叫住服务员，把上菜的先后顺序跟他说清楚。",
+        "intent": "请求先上汤、主菜之后上",
+        "situation": "你在餐厅点了一份汤和一份主菜。你希望汤先端上来，主菜晚一点再上，这样你可以先喝着汤等主菜。请向服务员提出这个上菜顺序的请求。",
         "requiredSlots": [
-          "early_item",
-          "main_course"
+          "dish",
+          "course"
         ],
         "slotTruth": {
-          "early_item": "soup",
-          "main_course": "main dish"
+          "dish": "soup",
+          "course": "main dish"
         },
         "acceptedResponses": [
-          "Can you bring the soup before the main dish, please?",
+          "Can the soup come out before my main dish?",
           "Please serve the soup first, before the main dish.",
-          "Can the soup come out before my main dish?"
+          "Could you bring the soup before the main dish?"
         ]
       }
     }

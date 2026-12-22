@@ -168,6 +168,25 @@ describe('practice 段校验', () => {
     expect(M.fillTemplate('Could you tell me how to get to the {place}?', { place: 'train station' })).toBe(qas[0].alternatives[0].text)
   })
 
+  it('空位只挖语言形式：地名/号码/数字写死在句型里，作为必答事实', () => {
+    const raw = withTargets(); const c = raw[2].content
+    c.slotTruth = { place: 'London' }
+    c.scaffold.slots[0].candidates = ['London', 'Paris', 'Tokyo']
+    const errs = M.validatePractice({ questions: raw }, pqas).join('|')
+    expect(errs).toMatch(/空位挖了没有语言点的实参：place=London/)
+    expect(errs).toMatch(/没有语言形式空位/)
+
+    const ok = withTargets(); const v = ok[2].content
+    v.scaffold = {
+      template: 'Could you tell me how to {ask_way} to the train station?',
+      slots: [{ name: 'ask_way', candidates: ['get', 'walk', 'go'] }],
+    }
+    v.requiredSlots = ['ask_way', 'place']
+    v.slotTruth = { ask_way: 'get', place: 'train station' }
+    v.acceptedResponses = ['Could you tell me how to get to the train station?', 'Could you tell me how to get to the train station, please?']
+    expect(M.validatePractice({ questions: ok }, pqas)).toEqual([])
+  })
+
   it('按交际动作出题：每个 qa 一道产出题；听力与同 qa 的句型题配对；动作不足 4 个才补听力', () => {
     expect(M.practiceBlueprint(pqas)).toMatchObject({ n: 3, productionCount: 3, listeningCount: 1, coCount: 2, foCount: 1, listeningCandidates: [2] })
     const four = [...pqas, clone(qa3)]

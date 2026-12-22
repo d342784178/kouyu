@@ -469,7 +469,9 @@ function OpenOutputView({
   const scaffold = isControlled ? (question as ControlledOutputQuestion).scaffold : null
   const hintText = isControlled ? (question as ControlledOutputQuestion).hint : ''
   const truth = question.slotTruth ?? {}
-  const facts = roleFacts(question.requiredSlots ?? [], truth)
+  const allFacts = roleFacts(question.requiredSlots ?? [], truth)
+  // 只展示词表认识的中文要点：未收录的槽位名不是给人看的（「这一项」也是噪声）。
+  const facts = allFacts.filter((f) => f.label)
 
   const [answer, setAnswer] = useState('')
   const [slotValues, setSlotValues] = useState<Record<string, string>>({})
@@ -497,7 +499,7 @@ function OpenOutputView({
    */
   const mispicks = useMemo(() => {
     if (!feedback || !scaffold) return []
-    const labelOf = new Map(facts.map((f) => [f.slot, f.label]))
+    const labelOf = new Map(allFacts.map((f) => [f.slot, f.label]))
     return scaffold.slots
       .map((slot) => ({
         name: slot.name,
@@ -506,7 +508,7 @@ function OpenOutputView({
         want: String(truth[slot.name] ?? '').trim(),
       }))
       .filter((x) => x.picked && x.want && x.picked.toLowerCase() !== x.want.toLowerCase())
-  }, [feedback, scaffold, facts, slotValues, truth])
+  }, [feedback, scaffold, allFacts, slotValues, truth])
 
   const { isSupported, isRecording, startRecording, stopRecording, browserCompatibility } = useSpeechRecognition({
     onResult: (text: string) => {
@@ -624,8 +626,11 @@ function OpenOutputView({
               <span key={fact.slot} className="inline-flex items-baseline gap-1 rounded-full bg-[#F2F6FF] px-2 py-0.5">
                 {/* 词表没收录的槽位不显示名字：题库槽位名是生成模型自由命名的，
                     直接画出来（seating_preference / dish_attribute）对学习者只是噪声。 */}
-                {fact.label && <span className="text-[10.5px] text-[#8A93A4]">{fact.label}</span>}
-                <b className="text-[12px] font-semibold text-[#3B62D9]">{fact.value}</b>
+                {/* 只给中文要点，不把英文真值抄在题面上：以前把 London / CA839 直接印出来，
+                    学习者只要把 chip 里的词填进空位、读一遍整句就能通过，题的难度全在认字。 */}
+                <b className="text-[11.5px] font-medium text-[#3B62D9]">
+                  {fact.label ?? slotLabelForLearner(fact.slot)}
+                </b>
               </span>
             ))}
           </div>
@@ -647,7 +652,9 @@ function OpenOutputView({
 
       {/* 句型支架：空槽用虚线占位而不是「___」。占位符是给程序看的记号，
           学习者看到的是「这里还缺一个词」，虚线块比下划线更能表达这个意思。 */}
-      {scaffold && (
+      {/* 句型与候选默认收起：先让学习者自己组织整句，卡住了再点「要一点提示」。
+          支架一上来就铺在题面上，等于把「说」降级成「照着念」。 */}
+      {isControlled && scaffold && hintLevel >= 1 && (
         <div className="mt-3 border-t border-[#F0F2F7] pt-3">
           <p className="text-[11px] text-[#9AA1AF]">照着这个句型说</p>
           <p className="mt-1.5 text-[15.5px] leading-[1.75] text-[#16233A]">
@@ -815,14 +822,18 @@ function OpenOutputView({
               ))}
             </div>
           )}
-          {feedback.missingSlots.length > 0 && (
+          {feedback.missingSlots.some((s) => slotLabelForLearner(s, truth[s]) !== '这一项') && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>
-              {feedback.missingSlots.map((s) => (
-                <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
-                  {slotLabelForLearner(s, truth[s])}
-                </span>
-              ))}
+              {feedback.missingSlots.map((s) => {
+                const label = slotLabelForLearner(s, truth[s])
+                // 词表没收录的槽位不画「这一项」：它既没告诉学习者缺什么，也泄漏实现词。
+                return label === '这一项' ? null : (
+                  <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
+                    {label}
+                  </span>
+                )
+              })}
             </div>
           )}
           {feedback.reasoning && (

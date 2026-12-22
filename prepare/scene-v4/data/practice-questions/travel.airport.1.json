@@ -1,7 +1,7 @@
 {
   "sceneId": "travel.airport.1",
   "sceneName": "机场值机与行李托运 / Airport Check-in & Baggage Drop",
-  "generatedAt": "2026-12-21T14:23:08.192Z",
+  "generatedAt": "2026-12-22T09:48:44.783Z",
   "model": "claude-sonnet-5-5",
   "audioPending": true,
   "questions": [
@@ -15,32 +15,33 @@
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "主动开口办理值机并说明目的地",
-        "situation": "你在机场值机柜台前，准备独自办理值机手续。你的目的地是伦敦，出发前你主动向柜台工作人员开口说明来意。",
+        "intent": "主动开口，告知工作人员你要为飞往伦敦的航班办理值机。",
+        "situation": "你在机场值机柜台，准备办理飞往伦敦的航班的值机手续。走到柜台前，你主动开口告诉工作人员你要做什么。",
         "scaffold": {
-          "template": "Hello, I need to check in for my flight to {destination}.",
+          "template": "Hello, I need to {verb_phrase} for my flight to London.",
           "slots": [
             {
-              "name": "destination",
+              "name": "verb_phrase",
               "candidates": [
-                "Beijing",
-                "Paris",
-                "London"
+                "pick up",
+                "check out",
+                "check in"
               ]
             }
           ]
         },
-        "hint": "先打招呼，再说明你要办什么手续，并交代你飞往哪座城市。",
+        "hint": "告诉工作人员你要办理值机手续，以及目的地是伦敦。",
         "requiredSlots": [
+          "verb_phrase",
           "destination"
         ],
         "slotTruth": {
+          "verb_phrase": "check in",
           "destination": "London"
         },
         "acceptedResponses": [
           "Hello, I need to check in for my flight to London.",
-          "Hi, I want to check in for my flight to London.",
-          "Good morning, I need to check in for my flight to London."
+          "Hi, I need to check in for my flight to London."
         ]
       }
     },
@@ -56,32 +57,43 @@
         "speakerText": "Good morning! Can I see your passport, please?",
         "speakerTextCn": "早上好！请给我看一下您的护照好吗？",
         "audioUrl": null,
-        "intent": "出示护照并报出航班号",
-        "situation": "值机柜台的工作人员先向你开口，向你索要证件。你要把护照交给对方，并同时报出你的航班号，方便对方查到你的信息。你今天乘坐的航班号是 CA839。",
+        "intent": "把护照递给工作人员，并主动说出航班号 CA839。",
+        "situation": "工作人员向你问好并请你出示护照。你把护照递给她，同时主动告知你的航班号是 CA839。",
         "scaffold": {
-          "template": "Here is my passport. My flight number is {flight_number}.",
+          "template": "Here is my {document}. My {info_type} is CA839.",
           "slots": [
             {
-              "name": "flight_number",
+              "name": "document",
               "candidates": [
-                "CA839",
-                "CA981",
-                "MU512"
+                "ticket",
+                "boarding pass",
+                "passport"
+              ]
+            },
+            {
+              "name": "info_type",
+              "candidates": [
+                "gate number",
+                "flight number",
+                "seat number"
               ]
             }
           ]
         },
-        "hint": "先把证件递过去，再补一句你乘坐哪一班航班，把航班号说完整。",
+        "hint": "先递上证件，再报上你的航班号。",
         "requiredSlots": [
-          "flight_number"
+          "document",
+          "info_type",
+          "flight_code"
         ],
         "slotTruth": {
-          "flight_number": "CA839"
+          "document": "passport",
+          "info_type": "flight number",
+          "flight_code": "CA839"
         },
         "acceptedResponses": [
           "Here is my passport. My flight number is CA839.",
-          "Sure, here is my passport. My flight number is CA839.",
-          "Here you are. My flight number is CA839."
+          "Here is my passport. The flight number is CA839."
         ]
       }
     },
@@ -92,45 +104,38 @@
       "qaId": "travel.airport.1_sub_1_qa_3",
       "dialogueMode": "user_asks",
       "order": 3,
-      "level": "natural",
+      "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "主动说明航班的城市和时间并请求确认预订",
-        "situation": "你要确认自己的航班信息。你要飞往东京，这班飞机下午三点起飞。你主动向工作人员说明航班情况，请对方帮你核对预订有没有问题。",
+        "intent": "告知工作人员航班信息，并请他确认预订。",
+        "situation": "你在值机柜台，想让工作人员帮你核实一下你的预订信息。你的航班是下午三点飞东京的。",
         "scaffold": {
-          "template": "My flight to {destination} leaves at {time}. Is everything okay with my booking?",
+          "template": "I have a flight to Tokyo at 3 pm. Can you {verb_phrase} it?",
           "slots": [
             {
-              "name": "destination",
+              "name": "verb_phrase",
               "candidates": [
-                "Seoul",
-                "Osaka",
-                "Tokyo"
-              ]
-            },
-            {
-              "name": "time",
-              "candidates": [
-                "3 am",
-                "5 pm",
-                "3 pm"
+                "confirm",
+                "change",
+                "cancel"
               ]
             }
           ]
         },
-        "hint": "先交代你要飞的城市和起飞时间，再用一句话请对方帮你确认预订是否正常。",
+        "hint": "说出你的航班目的地和出发时间，然后请对方帮你核实预订。",
         "requiredSlots": [
+          "verb_phrase",
           "destination",
-          "time"
+          "departure_time"
         ],
         "slotTruth": {
+          "verb_phrase": "confirm",
           "destination": "Tokyo",
-          "time": "3 pm"
+          "departure_time": "3 pm"
         },
         "acceptedResponses": [
-          "My flight to Tokyo leaves at 3 pm. Is everything okay with my booking?",
-          "I have a flight to Tokyo at 3 pm. Can you confirm my booking?",
-          "My flight to Tokyo leaves at 3 pm. Can you check that my booking is okay?"
+          "I have a flight to Tokyo at 3 pm. Can you confirm it?",
+          "I have a flight to Tokyo at 3 pm. Can you confirm my booking?"
         ]
       }
     },
@@ -146,20 +151,20 @@
         "speakerText": "I found your booking. Are you checking in just one bag today?",
         "speakerTextCn": "我找到您的订单了。请问您今天只托运一件行李吗？",
         "audioUrl": null,
-        "intent": "回应行李数量的问题并说明托运与随身行李情况",
-        "situation": "值机柜台的工作人员先开口，问你是否今天只托运一件行李。实际情况并不是这样：你今天要托运两件行李，此外还随身带着一个不上秤的随身行李。请回应工作人员，把这些情况说清楚。",
+        "intent": "回应工作人员，说明你有一件托运行李，同时还带了随身包。",
+        "situation": "工作人员找到你的订单后问你今天是否只托运一件行李。你要告诉她：你有一件托运行李，另外还带了一个随身包。",
         "requiredSlots": [
-          "bag_count",
-          "carry_on"
+          "checked_bag_count",
+          "hand_luggage"
         ],
         "slotTruth": {
-          "bag_count": "two bags",
-          "carry_on": "carry-on bag"
+          "checked_bag_count": "one",
+          "hand_luggage": "carry-on bag"
         },
         "acceptedResponses": [
-          "No, I have two bags to check in today. I also have a carry-on bag with me.",
-          "No, I have two bags to check in today, and I also have a carry-on bag.",
-          "No, I am checking in two bags today. I also have a carry-on bag with me."
+          "Yes, just one bag. I also have a carry-on bag with me.",
+          "Yes, one bag to check in. And I have a carry-on bag.",
+          "Just one bag for check-in, and I have a carry-on with me."
         ]
       }
     },
@@ -173,8 +178,8 @@
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "向工作人员要求靠窗座位",
-        "situation": "你正在机场值机柜台办理登机手续。你希望坐靠窗的座位，请向工作人员提出这个要求。",
+        "intent": "向工作人员表达靠窗座位的偏好",
+        "situation": "你正在机场办理值机手续。你想要一个靠窗的座位，请告诉工作人员你的座位偏好。",
         "scaffold": {
           "template": "I want a {seat_area} seat, please.",
           "slots": [
@@ -197,7 +202,7 @@
         },
         "acceptedResponses": [
           "I want a window seat, please.",
-          "I would like a window seat.",
+          "I'd like a window seat, please.",
           "Can I have a window seat, please?"
         ]
       }
@@ -212,32 +217,43 @@
       "level": "natural",
       "content": {
         "audioUrl": null,
-        "intent": "询问14A座位是否紧邻紧急出口",
-        "situation": "工作人员给你安排了 14A 座位。你想知道这个座位是不是在紧急出口旁边，请用疑问句向工作人员确认。",
+        "intent": "询问 14A 座位在紧急出口处是否有额外腿部空间",
+        "situation": "工作人员告诉你座位是 14A。你想知道那个座位在紧急出口旁边，是否有额外的腿部空间。请用一句话问清楚。",
         "scaffold": {
-          "template": "Is {seat_number} next to the emergency exit?",
+          "template": "Does seat 14A have {feature} by the {location}?",
           "slots": [
             {
-              "name": "seat_number",
+              "name": "feature",
               "candidates": [
-                "14A",
-                "22F",
-                "5C"
+                "a bigger screen",
+                "extra legroom",
+                "extra storage"
+              ]
+            },
+            {
+              "name": "location",
+              "candidates": [
+                "front door",
+                "window",
+                "emergency exit"
               ]
             }
           ]
         },
-        "hint": "用疑问句问清楚具体是哪个座位号，以及它和紧急出口的位置关系。",
+        "hint": "问那个座位在指定位置旁边有什么特别之处。",
         "requiredSlots": [
-          "seat_number"
+          "feature",
+          "location",
+          "seat_code"
         ],
         "slotTruth": {
-          "seat_number": "14A"
+          "feature": "extra legroom",
+          "location": "emergency exit",
+          "seat_code": "14A"
         },
         "acceptedResponses": [
-          "Is 14A next to the emergency exit?",
-          "Is seat 14A next to the emergency exit?",
-          "Is 14A by the emergency exit?"
+          "Does seat 14A have extra legroom by the emergency exit?",
+          "Does 14A have extra legroom by the emergency exit?"
         ]
       }
     },
@@ -248,16 +264,24 @@
       "qaId": "travel.airport.1_sub_2_qa_3",
       "dialogueMode": "user_responds",
       "order": 3,
-      "level": "basic",
+      "level": "natural",
       "content": {
         "speakerText": "Would you like a seat near the front or the back?",
         "speakerTextCn": "您想要靠前面还是靠后面的座位？",
         "audioUrl": null,
-        "intent": "表达想坐前排并说明可以更快离开飞机",
-        "situation": "工作人员刚才问了你想坐前排还是后排。你想坐前排，因为这样下飞机更快。请回应工作人员。",
+        "intent": "告诉工作人员自己更喜欢前排座位",
+        "situation": "工作人员问你想坐前排还是后排。你更喜欢前排，请告诉他你的偏好。",
         "scaffold": {
-          "template": "The {seat_area} is better for me. I can exit faster.",
+          "template": "I {preference_verb} the {seat_area}, please.",
           "slots": [
+            {
+              "name": "preference_verb",
+              "candidates": [
+                "prefer",
+                "want",
+                "need"
+              ]
+            },
             {
               "name": "seat_area",
               "candidates": [
@@ -268,17 +292,19 @@
             }
           ]
         },
-        "hint": "说出你偏好哪个区域，再说一下为什么这个位置对你更方便。",
+        "hint": "说出你的偏好动词，再说清楚你想坐哪个区域。",
         "requiredSlots": [
+          "preference_verb",
           "seat_area"
         ],
         "slotTruth": {
+          "preference_verb": "prefer",
           "seat_area": "front"
         },
         "acceptedResponses": [
-          "The front is better for me. I can exit faster.",
-          "I prefer the front. I can exit faster.",
-          "Front is better for me because I can exit faster."
+          "I prefer the front, please.",
+          "I prefer a front seat, please.",
+          "I'd prefer the front, please."
         ]
       }
     },
@@ -292,8 +318,8 @@
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "请工作人员再重复一次座位号",
-        "situation": "办理值机快结束了，工作人员已经把座位安排好了，但你没有听清楚具体是几号座位。你想请工作人员再说一次你的座位号。",
+        "intent": "请工作人员再次告知自己的座位号",
+        "situation": "工作人员刚刚给你安排了座位，但你没有记清楚座位号。你想请他再告诉你一次座位号。",
         "requiredSlots": [
           "seat_info"
         ],
@@ -302,8 +328,8 @@
         },
         "acceptedResponses": [
           "Could you tell me my seat number again?",
-          "What is my seat number?",
-          "Can you say my seat number again, please?"
+          "Can you tell me my seat number again, please?",
+          "What is my seat number again?"
         ]
       }
     },
@@ -317,32 +343,34 @@
       "level": "natural",
       "content": {
         "audioUrl": null,
-        "intent": "主动开口办理行李托运",
-        "situation": "你在机场的值机柜台前，手里拖着一个大行李箱。你身上只带了一个小背包，准备随身带上飞机。你要开口告诉工作人员：你有几件行李需要托运。",
+        "intent": "告诉工作人员你有一件行李要托运",
+        "situation": "你在机场值机柜台办手续，手里只有一件要托运的行李。你主动告诉工作人员：你有一个包要交给他们称重并托运。",
         "scaffold": {
-          "template": "I have {count} bag to check.",
+          "template": "I have one bag to {check_in}.",
           "slots": [
             {
-              "name": "count",
+              "name": "check_in",
               "candidates": [
-                "two",
-                "three",
-                "one"
+                "carry",
+                "pick up",
+                "check"
               ]
             }
           ]
         },
-        "hint": "直接告诉工作人员你要托运几件行李，把数量说清楚就行。",
+        "hint": "先交代你有几件行李，再说明你到柜台来是要办托运这件事。",
         "requiredSlots": [
+          "check_in",
           "count"
         ],
         "slotTruth": {
+          "check_in": "check",
           "count": "one"
         },
         "acceptedResponses": [
           "I have one bag to check.",
-          "I want to check one bag, please.",
-          "Could I check one bag, please?"
+          "I would like to check one bag.",
+          "I have one bag to check in."
         ]
       }
     },
@@ -358,32 +386,34 @@
         "speakerText": "Your bag is 28 kilos. The limit is 23 kilos.",
         "speakerTextCn": "您的包重28公斤，限额是23公斤。",
         "audioUrl": null,
-        "intent": "询问超重行李是否收费",
-        "situation": "工作人员刚把你的行李放上了秤，告诉你这件行李超出了免费托运的重量限制。超出的部分正好是五公斤。你想问问：为这超出的重量需不需要另外付钱。",
+        "intent": "询问超重的五公斤是否要收费",
+        "situation": "工作人员刚把你的行李放上秤称完，告诉你包重 28 公斤，而托运限额是 23 公斤。你想知道：包超重了五公斤，这超出的五公斤是不是要另收一笔钱。",
         "scaffold": {
-          "template": "Is there a charge for the extra {count} kilos?",
+          "template": "Is there a {fee_type} for the extra five kilos?",
           "slots": [
             {
-              "name": "count",
+              "name": "fee_type",
               "candidates": [
-                "ten",
-                "five",
-                "three"
+                "discount",
+                "refund",
+                "charge"
               ]
             }
           ]
         },
-        "hint": "先点明超出的是多少公斤，再问这部分要不要额外收费，一句问话说完。",
+        "hint": "先点明超重的分量，再问这笔超出的重量要不要被收钱。",
         "requiredSlots": [
-          "count"
+          "fee_type",
+          "extra_weight"
         ],
         "slotTruth": {
-          "count": "five"
+          "fee_type": "charge",
+          "extra_weight": "five kilos"
         },
         "acceptedResponses": [
           "Is there a charge for the extra five kilos?",
-          "Do I need to pay extra for the extra five kilos?",
-          "Do I have to pay a charge for the five extra kilos?"
+          "Do I need to pay a charge for the extra five kilos?",
+          "Is there a charge for the five extra kilos?"
         ]
       }
     },
@@ -397,32 +427,42 @@
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "主动询问超重费能否刷卡支付",
-        "situation": "你的行李超重了，工作人员告诉你超重费是两百元。你身上没有带现金，只有银行卡。你要主动问一句：付这笔超重费的时候，你能不能用你现在持有的那种付款方式。",
+        "intent": "询问能否用银行卡支付超重费",
+        "situation": "你的行李超重了，工作人员让你付一笔超重费。你身上没带现金，只有银行卡，想用卡来付这笔钱。你问工作人员能不能刷卡付超重费。",
         "scaffold": {
-          "template": "Can I use my {payment_method} to pay the extra fee?",
+          "template": "Can I use my {pay_method} to pay the {fee_name}?",
           "slots": [
             {
-              "name": "payment_method",
+              "name": "pay_method",
               "candidates": [
-                "card",
-                "phone",
-                "cash"
+                "cash",
+                "coupon",
+                "card"
+              ]
+            },
+            {
+              "name": "fee_name",
+              "candidates": [
+                "plane ticket",
+                "extra fee",
+                "new bag"
               ]
             }
           ]
         },
-        "hint": "说明你想用哪种方式付这笔超重费，用「我能用我的……来付吗」的语气直接问。",
+        "hint": "先说你想用的付款方式，再点明要付的是哪一笔费用，用问句向工作人员确认。",
         "requiredSlots": [
-          "payment_method"
+          "pay_method",
+          "fee_name"
         ],
         "slotTruth": {
-          "payment_method": "card"
+          "pay_method": "card",
+          "fee_name": "extra fee"
         },
         "acceptedResponses": [
           "Can I use my card to pay the extra fee?",
-          "Can I pay the extra fee by card?",
-          "Do you take cards for the extra fee?"
+          "Can I pay the extra fee with my card?",
+          "Can I pay the extra fee by card?"
         ]
       }
     },
@@ -438,18 +478,20 @@
         "speakerText": "Here is your baggage tag. Your bag will go to Shanghai.",
         "speakerTextCn": "这是您的行李牌。您的包会运到上海。",
         "audioUrl": null,
-        "intent": "询问在目的地哪里领取托运行李",
-        "situation": "托运手续办好了，工作人员把行李牌递给了你，你的行李会被运到你这次旅行的目的地上海。你想在离开柜台前问清楚：等你到了上海，要去哪里才能拿到自己托运的这件行李。",
+        "intent": "询问到了上海后去哪里领取自己的行李",
+        "situation": "托运手续办完了，工作人员把行李牌递给你，告诉你这件行李会运往上海。你接过行李牌道谢，然后想问清楚：到了上海以后，你是在行李提取处取这件行李吗？去哪里取？",
         "requiredSlots": [
-          "destination"
+          "destination",
+          "claim_area"
         ],
         "slotTruth": {
-          "destination": "Shanghai"
+          "destination": "Shanghai",
+          "claim_area": "baggage claim"
         },
         "acceptedResponses": [
-          "Thank you. Where can I collect my bag in Shanghai?",
-          "Thanks. Do I get my bag at the baggage claim in Shanghai?",
-          "Thank you. Where do I pick up my bag in Shanghai?"
+          "Thank you. Do I get my bag at the baggage claim in Shanghai?",
+          "Thanks. Where is the baggage claim in Shanghai?",
+          "In Shanghai, where can I find the baggage claim?"
         ]
       }
     },
@@ -608,31 +650,33 @@
       "content": {
         "audioUrl": null,
         "intent": "向值机柜员确认托运行李是否直挂到最终目的地，途中不需要自己提取重挂",
-        "situation": "你在上海机场的值机柜台，这次行程会经转机前往最终目的地多伦多。你担心托运行李只到中转的城市，需要自己去取再重挂，于是主动向柜员询问：你的行李能否被直挂托运到最终目的地。",
+        "situation": "你在机场值机柜台，这次行程经芝加哥转机去最终目的地多伦多。你担心托运行李只到中转的城市，需要自己取出来再重挂，于是主动问柜员：行李能不能一路直挂到多伦多。",
         "scaffold": {
-          "template": "Will my bags go all the way to {destination} without stopping?",
+          "template": "Will my bags {route_verb} to Toronto without stopping?",
           "slots": [
             {
-              "name": "destination",
+              "name": "route_verb",
               "candidates": [
-                "Chicago",
-                "Toronto",
-                "Vancouver"
+                "go all the way",
+                "stop over",
+                "change planes"
               ]
             }
           ]
         },
         "hint": "一句话向柜员确认行李会不会直达最终目的地，记得把你这次行程的终点城市说出来。",
         "requiredSlots": [
+          "route_verb",
           "destination"
         ],
         "slotTruth": {
+          "route_verb": "go all the way",
           "destination": "Toronto"
         },
         "acceptedResponses": [
           "Will my bags go all the way to Toronto without stopping?",
-          "Are my bags checked through to Toronto?",
-          "Will my bags go straight to Toronto without me picking them up?"
+          "Could you tell me if my bags go all the way to Toronto without stopping?",
+          "Do my bags go all the way to Toronto without stopping?"
         ]
       }
     },
@@ -649,30 +693,32 @@
         "speakerTextCn": "您需要在芝加哥取行李并重新办理托运。",
         "audioUrl": null,
         "intent": "向柜员确认自己较短的转机停留时间是否足够完成行李的重新托运",
-        "situation": "你在值机柜台办转机航班的托运，柜员刚提醒你：到中转城市芝加哥后，行李要由你自己去提取并重新托运。你听明白了，但开始担心衔接时间，于是追问一句：这么短的转机时间，够不够你完成重新托运行李这件事。你的转机停留时长是一个小时。",
+        "situation": "柜员刚提醒你：到芝加哥后要自己取行李并重新托运。你听明白了，但你的转机停留只有一个小时，于是追问一句：这点时间够不够你把行李重新托运好。",
         "scaffold": {
-          "template": "I see. My layover is only {time} — is that enough time to recheck my bags?",
+          "template": "I see. My layover is only one hour — is that enough time to {bag_action} my bags?",
           "slots": [
             {
-              "name": "time",
+              "name": "bag_action",
               "candidates": [
-                "three hours",
-                "one hour",
-                "two hours"
+                "recheck",
+                "check in",
+                "pick up"
               ]
             }
           ]
         },
         "hint": "先表示你听懂了，再把你实际的转机停留时长说清楚，并向柜员确认这段时间够不够把行李重新托运好。",
         "requiredSlots": [
-          "time"
+          "layover",
+          "bag_action"
         ],
         "slotTruth": {
-          "time": "one hour"
+          "layover": "one hour",
+          "bag_action": "recheck"
         },
         "acceptedResponses": [
           "I see. My layover is only one hour — is that enough time to recheck my bags?",
-          "I see. I only have a one hour layover. Is that enough time to recheck my bags?",
+          "I see. My layover is only one hour. Is that enough time to recheck my bags?",
           "My layover is only one hour. Is that enough time to recheck my bags?"
         ]
       }

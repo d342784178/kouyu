@@ -1,7 +1,7 @@
 {
   "sceneId": "transit.city.1",
   "sceneName": "向路人问路 / Asking for Directions",
-  "generatedAt": "2026-12-21T14:20:45.111Z",
+  "generatedAt": "2026-12-22T09:52:10.757Z",
   "model": "claude-sonnet-5-5",
   "audioPending": true,
   "questions": [
@@ -461,22 +461,14 @@
         "intent": "礼貌地向路人询问去市立博物馆该坐哪条地铁线",
         "situation": "你在一个陌生城市旅游，想去市立博物馆，打算坐地铁。你拦住一位路人，想礼貌地问他哪条地铁线能到那里。",
         "scaffold": {
-          "template": "Can you tell me which {transit_line} goes to the {destination}?",
+          "template": "Can you tell me which {transit_line} goes to the city museum?",
           "slots": [
             {
               "name": "transit_line",
               "candidates": [
-                "train line",
                 "metro line",
-                "bus line"
-              ]
-            },
-            {
-              "name": "destination",
-              "candidates": [
-                "city museum",
-                "riverside park",
-                "central station"
+                "bus line",
+                "train line"
               ]
             }
           ]
@@ -510,24 +502,26 @@
         "intent": "询问路人从这里是否有公交车去中央公园",
         "situation": "你站在一个公交站附近，想去中央公园，不确定这里是否有直达的公交车。你向路人开口询问。",
         "scaffold": {
-          "template": "Does any bus go to {destination} from here?",
+          "template": "Does any bus go to Central Park {from_phrase}?",
           "slots": [
             {
-              "name": "destination",
+              "name": "from_phrase",
               "candidates": [
-                "the city museum",
-                "North Gate",
-                "Central Park"
+                "from here",
+                "from the airport",
+                "from the hotel"
               ]
             }
           ]
         },
         "hint": "问清楚从当前位置出发、能到目的地的公交是否存在。",
         "requiredSlots": [
-          "destination"
+          "destination",
+          "from_phrase"
         ],
         "slotTruth": {
-          "destination": "Central Park"
+          "destination": "Central Park",
+          "from_phrase": "from here"
         },
         "acceptedResponses": [
           "Does any bus go to Central Park from here?",
@@ -551,22 +545,14 @@
         "intent": "复述对方给出的乘车信息并表示感谢",
         "situation": "你向路人问路，对方刚刚告诉了你坐几号线、在哪个站下车、走多久。你想复述一遍关键信息来确认自己听对了，然后道谢。",
         "scaffold": {
-          "template": "Got it. {line_name}, and I get off at {station}. Thank you very much.",
+          "template": "Got it. Line 2, and I {off_verb} at North Gate. Thank you very much.",
           "slots": [
             {
-              "name": "line_name",
+              "name": "off_verb",
               "candidates": [
-                "Line 5",
-                "Line 2",
-                "Line 3"
-              ]
-            },
-            {
-              "name": "station",
-              "candidates": [
-                "Riverside",
-                "Central Station",
-                "North Gate"
+                "get off",
+                "get on",
+                "get in"
               ]
             }
           ]
@@ -574,11 +560,13 @@
         "hint": "先表示明白了，再重复线路名和下车站点，最后道谢。",
         "requiredSlots": [
           "line_name",
-          "station"
+          "station",
+          "off_verb"
         ],
         "slotTruth": {
           "line_name": "Line 2",
-          "station": "North Gate"
+          "station": "North Gate",
+          "off_verb": "get off"
         },
         "acceptedResponses": [
           "Got it. Line 2, and I get off at North Gate. Thank you very much.",

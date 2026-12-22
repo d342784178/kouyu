@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.16
-> 最后更新: 2026-12-21
+> 版本: v2.17
+> 最后更新: 2026-12-22
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -854,17 +854,44 @@ export const practiceQuestions = pgTable('practice_questions', {
 | `content` | jsonb | ✅ | 题型专属载荷，形状由 `type` 唯一决定，见下方格式说明 |
 | `created_at` / `updated_at` | timestamptz | - | 创建 / 更新时间 |
 
-### 题型说明
+### 练习题型设计（T1–T5）
 
-题型由「考什么 × 给不给支架」定义，**判定方式由答案空间决定**；程序只判非语义项（选项索引、提示级别、重试计数），语义判定归 LLM judge：
+练习的目的不是让学习者把题面读一遍，而是**定位他会不会在这个场景里完成交际动作**。掌握一个子场景的定义是：在信息差下能听懂对方这句话，并且能自己把该场景的每个交际动作说出来。练习负责「定位哪一句不会说」，整合检验交给 AI 对话。
 
-| type | 考什么 | 答案空间 | 判定归属 |
-|------|--------|----------|----------|
-| `LISTENING` | 听懂「对方在问什么」 | 封闭（选项索引） | 程序硬判，不调 LLM |
-| `CONTROLLED_OUTPUT` | 受控产出（给句型支架 + 提示） | 开放 | LLM judge（`src/lib/scene-learning/practice-judge.ts`） |
-| `FREE_OUTPUT` | 自由产出（只给情境与意图） | 开放 | LLM judge（同上） |
+四种能力对应五类题：
+
+| 编号 | 题型 | 考什么 | 题面给什么 | 学习者要做什么 | 判定锚点 | 当前落地 |
+|------|------|--------|------------|----------------|----------|----------|
+| T1 | 听懂（`LISTENING`） | 听懂对方这句话的意图或关键细节 | 只播对方音频；4 个同构、等长的中文选项；作答前不显示原文 | 选一个与自己听到的意思一致的选项 | 选项索引硬判，不调 LLM | ✅ 已落地 |
+| T2 | 有支架产出（`CONTROLLED_OUTPUT`） | 用给定语言形式完成交际动作 | 中文情境 + 中文要点；对方先开口时播对方台词；句型支架与候选默认收起，点「要一点提示」才展开 | 自己组织一句完整的话，把情境里的事实说清楚 | 信息槽 + 交际动作是否完成 | ✅ 已落地 |
+| T3 | 无支架产出（`FREE_OUTPUT`） | 不给句型，自己组织话说 | 只有中文情境 + 中文要点；对方先开口时播对方台词 | 自己说一句完整的话完成动作 | 信息槽 + 交际动作是否完成 | ✅ 已落地 |
+| T4 | 换说法 / 得体 | 同一件事换一种说法，并对不同对象调整语气 | 情境 + 事实 + 说话对象 | 换一种得体说法完成同一个动作 | 信息槽 + 得体（得体只提示，不阻断） | ⏳ 未落地（数据模型尚无独立 type） |
+| T5 | 修复 | 没听懂时请对方重复 / 换说法 / 放慢 | 情境 = 没听清 | 说出一个修复请求 | 是否构成修复请求 | ⏳ 未落地（当前按普通 CO/FO 判信息槽） |
+
+出题骨架由子场景的 qa 数推导，保证「每个交际动作各一道产出题，空位补听力」：
+
+- `N ≥ 4`：3 道 T2 + 1 道 T3，不出独立听力（每个 qa 各一道产出题）。
+- `N = 3`：1 道 T1 + 2 道 T2 + 1 道 T3；T1 必须与同一 qa 的 T2 配对——先听懂对方，再用自己的话回应。
+- 题目按对话时间线排序；T3 的事实至少有一个不在本环节任何 T2 的真值里（换新事实，避免把同一句话撤掉支架再考一遍）。
+- T2 的支架必须取自该 qa 的某条 alternative；真值填回后与该 alternative 逐字一致。支架只挖**语言形式**（`check in` / `flight number` / `by the window` / `more slowly`），地点、号码、时间、纯数字这类没有语言点的实参直接写死在句子里，只作为必须说到的事实。
+- 候选词是「选项」：2–3 个同一句法槽的候选，恰好一个能完成该情境的动作，其余是同句法槽但动作/意思对不上的干扰项。选错要在判定结果里明确指出选错，而不是只说「信息没传达到」。
+- `dialogueMode`：`user_asks` 不显示「对方说」、不播音频；`user_responds` 先播对方台词，文字默认隐藏，作答后再显示。
+
+判分口径：语法、口音、用词不地道都不阻断；先判**是否用一句站得住的话完成了交际动作**，再判信息槽是否齐。只丢一个名词、数字或从题面抄来的片段（`London.` / `CA839` / `two`）不算完成动作。理由由代码用 evidence 拼装，不让模型自由发挥。
+
+### 数据库 type 与学习题型的映射
+
+数据库的 `type` 只描述**答案空间与判定归属**，不是教学题型本身；教学题型是上层设计（T1–T5）：
+
+| type | 答案空间 | 判定归属 | 对应学习题型 |
+|------|----------|----------|--------------|
+| `LISTENING` | 封闭（选项索引） | 程序硬判，不调 LLM | T1 |
+| `CONTROLLED_OUTPUT` | 开放 | LLM judge（`src/lib/scene-learning/practice-judge.ts`） | T2；T4/T5 落地后复用 |
+| `FREE_OUTPUT` | 开放 | LLM judge（同上） | T3；T4/T5 落地后复用 |
 
 刻意不设 `fill_blank`：它只是 `CONTROLLED_OUTPUT` 的支架强度，不是另一种答案空间。
+
+T2 的界面呈现有一条硬规则：**题面默认不出现学习者的英文目标句、不出现英文真值、不展开句型支架**。「你要说清楚」只显示中文要点（目的地 / 证件 / 航班信息），事实本身写在中文情境里；句型与候选放在「要一点提示」后面。否则学习者只要把 chip 里的 `London` / `CA839` 填进空位、照着读一遍就能过，题就退化成认字。
 
 ### content 字段格式
 
@@ -889,11 +916,16 @@ interface ListeningContent extends PracticeQuestionBase {
 interface ControlledOutputContent extends PracticeQuestionBase {
   audioUrl?: string | null
   situation: string
+  // template 的占位只挖语言形式；requiredSlots 是全部必答事实（含写死在句子里的事实）
+  // 例：template="Here is my {document}. My {info_type} is CA839."
+  //     requiredSlots=["document","info_type","flight_code"]
+  //     slotTruth={document:"passport", info_type:"flight number", flight_code:"CA839"}
+  //     scaffold.slots 只列 document / info_type
   scaffold: { template: string; slots: { name: string; candidates: string[] }[] }
   hint: string
   intent: string                     // 这一题的交际意图（中文），判定的锚点
-  requiredSlots: string[]
-  slotTruth: Record<string, string>  // 场景真值，作上下文而不是标准答案
+  requiredSlots: string[]            // 必答事实全集，是 scaffold 占位名的超集
+  slotTruth: Record<string, string>  // 每个必答事实的真值；写死的事实只作上下文，不作标准答案
   acceptedResponses: string[]        // 正例 few-shot，不是穷举答案表
 }
 
@@ -1428,6 +1460,7 @@ CREATE INDEX practice_attempts_sub_scene_idx
 
 | 版本 | 日期 | 变更内容 | 作者 |
 | v2.16 | 2026-12-21 | 练习题按「交际动作」出题与呈现（不改表结构）：① 练习题物化带 `dialogueMode`，`speakerText` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」；② 出题骨架按 qa 数推导：每个 qa 各 1 道产出题（禁共用），N=3 → 2 CO + 1 FO + 1 LISTENING（听力必须与同一 user_responds qa 的 CO 配对），N=4 → 3 CO + 1 FO 不设听力；③ `validatePractice` 重写为机械校验：动作覆盖、听力配对、FREE 换新事实、situation/hint 不得含答案整句、FO 真值不得只出现在对方 followUps（仅拦非基础词）、不得是指代词/礼貌语/顺序词/等于槽位名、槽位名黑名单、acceptedResponses 的每个真值都至少由一条逐字覆盖；④ 候选词与听力选项顺序由脚本 FNV-1a 稳定打乱（真值不再恒居首位）；⑤ 生成脚本新增 `--practice-only --scene <id> [--only <subId>]` 只重出题目、不改子场景文件 | AI |
+| v2.17 | 2026-12-22 | 把 T1–T5 题型设计写入架构文档，并修正 T2 的考核口径与呈现（不改表结构）：① 新增「练习题型设计（T1–T5）」：掌握定义、五种题型各自考什么/给什么/判什么、出题骨架、判分口径，并标明 T4/T5 尚未落地；② 明确数据库 `type` 只描述答案空间与判定归属，教学题型是上层映射；③ T2 的 `requiredSlots` 从「等于 scaffold 占位」改为「必答事实全集，是占位的超集」：号码/时间/专名等无语言点的实参写死在 template 里，只作为要求说到的事实，空位改挖 `check in` / `flight number` 这类语言形式；④ 候选从「同维度冲突事实」改为「同一句法槽的动作/词块选项」；⑤ 练习页默认不显示英文真值、不展开句型支架，点提示才展开；判定器补「是否用完整的话完成交际动作」，只丢一个事实词（London. / CA839 / two）不算完成 | AI |
 | v2.15 | 2026-12-20 | 同步 V5 生成脚本的校验边界（不改表结构）：① 脚本只保留机械可判定规则（条数/字数/枚举/逐字包含/词形还原后连续匹配/模板逐字还原/qaId 独占/编号引用），删除「换说法同骨架」「回答口吻」「换了目的地」「互斥意图」「槽位名与真值语义对齐」「填空真值可替换」等启发式判定；② 这些语义判断改由 GLM-4-flash 语义复核层承担（same_intent / right_speech_act / vocab_is_chunk / slot_class / slot_concrete / scaffold_from_alt 六项），结论只写入 `subScenes[].semanticWarnings` 作提示、默认不阻断，`V5_SEMANTIC_STRICT=1` 才据此重生成一轮；③ vocabulary 的台词校验由「内容词交集」改为「词形还原后连续匹配」（`containsWordLoose`），取材范围明确为「本 qa 的对话台词」——学习者台词与对方台词都算（对方/提问者说的词同样要学），被替换掉的旧学习者应答不算 | AI |
 | v2.14 | 2026-12-20 | 同步 V5 生成脚本 followUps 数量口径（不改表结构）：由「恰好 3 条」改为 `QA_FOLLOWUP_RANGE = { min: 2, max: 3 }`——三条反应不是每段对话都天然存在（有些环节只有「顺利办成 / 办不成」两种真实走向），硬凑第三条必然产出语气差异或荒诞分支；下限 2 保住「不止一种走向」的教学价值。同步更新 `user_responds` 行的 followUps 条数说明与 `prepare/scene-v4/README.md` | AI |
 | v2.13 | 2026-12-19 | 同步 V5 生成脚本依据 Claude 三轮独立评审新增的质量校验（不改表结构）：① alternatives 加互斥意图检测（两条各有目标实体却无交集＝互斥分支，如一条找餐厅一条买电话卡）与 user_asks 回答口吻检测（不能把对方回答当学习者的另一种问法）；② 填空题槽位名禁泛化占位（thing/landmark＝复述）、地点类槽位真值必须是地点词（禁 place=phone card 语义错配）。同步 practice/resource 两段 prompt | AI |

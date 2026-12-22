@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.23
-> 最后更新: 2026-12-21
+> 版本: v2.24
+> 最后更新: 2026-12-22
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1407,7 +1407,7 @@ interface GuidedRoleplayEvaluateRequest {
 | `LISTENING` | 程序按 `intentOptions[].isCorrect` **硬判**，不调 LLM | 命中的解释文案（`content.explanation`） |
 | `CONTROLLED_OUTPUT` / `FREE_OUTPUT` | LLM judge（`src/lib/scene-learning/practice-judge.ts`），`temperature=0` | **程序按证据拼装**，不是模型写的自由文本 |
 
-**不做字符串比对**：口语的多样性是表达的多样性，不是信息的多样性。「two / a couple of nights / 两晚」都算对；语法错误与用词不地道不影响槽位是否传达到。
+**先判动作，再判信息**：`completed = 交际动作完成 且 全部必答槽位都传达到`。只丢一个名词、数字或从题面抄来的片段（`London.` / `CA839` / `two`）不算完成动作；但简短而本身能独立成立的回应可以算（问姓名答 `Chen.`、问偏好答 `Window, please.`）。**不做字符串比对**：口语的多样性是表达的多样性，不是信息的多样性。「two / a couple of nights / 两晚」都算对；语法错误与用词不地道不影响是否完成动作、槽位是否传达到。
 
 **`reasoning` 为什么不是模型写的**：判定器的职责只有「信息有没有传到」，它手上没有发音、流利度、语调数据。早期让模型写「依据 + 下一步怎么改」，它为了凑出「怎么改」只能虚构一个对比项，实测产出「虽然回答中使用了 near 而不是 ready」——`ready` 在输入里根本不存在；换一次又写成「near 而不是 window」，而 window 学习者明明说了。词存在性过滤治不了这种假对比（两个词都真实存在），所以改成：
 
@@ -1832,6 +1832,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v2.23 | 2026-12-21 | 练习题 GET 契约补充（不改表结构）：① 响应顶层新增 `dialogueMode`（由 `qa_pairs.dialogue_mode` 带出）；② `speakerText` / `speakerTextCn` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」返回；③ 同步数据库设计 v2.16 的练习题按交际动作出题与呈现规则 | AI |
+| v2.24 | 2026-12-22 | 练习判定口径补充（响应形状不变）：`completed` 从「所有必答槽位传达到」改为「交际动作完成 且 槽位齐全」；只丢一个事实词（`London.` / `CA839` / `two`）不算完成动作，简短但能独立成立的回应仍可算。同步数据库设计 v2.17 的 T1–T5 题型设计与 T2 呈现规则 | AI |
 | v2.22 | 2026-12-20 | 目标驱动对话 `done` 增量终态字段：① 新增 `goalAchieved` / `exhausted`（始终下发）与 `finishReason`（仅 `isComplete === true`，`achieved` 优先于 `exhausted`）；② `nextFocus` 明确无下一目标时下发 `null`，旧服务端可缺省，客户端不得回退旧目标；③ 说明客户端不再用 rubric / 轮次数自行重算终态，`isComplete` 仅供旧客户端兼容；done 字段表与终态语义同步 | AI |
 | v2.21 | 2026-12-20 | 练习判定理由改为程序拼装：① `POST /api/practice/attempt` 的 `reasoning` 不再取模型自由文本，改由 `composeReasoning()` 用 `evidence`（学习者原话的逐字子串）拼装，响应形状不变；② 判定器输出契约由 `{completed, missingSlots, reasoning}` 改为 `{completed, missingSlots, evidence}`，模型不再写理由；③ 补「为什么不让模型写理由」的实测证据（「near 而不是 ready」/「near 而不是 window」两例）与三道防线（逐字子串校验、槽位名不进文案、词表未收录只报条数）；④ 响应示例的 `reasoning` 同步为实际产出文案 | AI |
 | v2.20 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）：① `GET /api/scenes/[id]/sub-scenes` 的子场景计数由 `vocabularyCount` / `patternCount` 改为 `vocabularyCount` / `alternativeCount`（SQL 聚合各 qa 的 jsonb 数组长度，无 qa 为 0），补全 `practice` 字段示例；② `GET /api/sub-scenes/[subSceneId]` 的 `subScene` 不再返回 `vocabulary` / `patterns`，每条 `qaPairs[i]` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`），写明 `user_asks` / `user_responds` 的字段语义与旧数据回退；③ 新增 `GET /api/scenes/[id]/practice-content` 文档：核心表达改为汇总各 `qa.vocabulary` 按词去重、最多 8 条；④ `POST /api/sub-scenes/[subSceneId]/review` 按现行实现校正：全量条目给 `issue` / `polish` 建议，LLM 失败逐条跳过；学习者参考句 `user_responds` 取全部 `alternatives`（空回退 `followUps`），`user_asks` 取 `triggerText`（空回退 `alternatives` → `followUps`） | AI |

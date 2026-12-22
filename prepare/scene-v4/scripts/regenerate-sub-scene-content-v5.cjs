@@ -667,12 +667,14 @@ function practiceSystem() {
     '- 对方先开口的题，题面本来就会显示/播放对方台词，所以中文情境不要重复对方台词的原文，也不要写「请听这句话」这类话术——直接把「你要怎么回应」讲清楚。',
     '',
     '【CONTROLLED_OUTPUT：给情境、事实和句型，练习「用给定句式把事说清楚」】',
-    '- 句型从该 qa 的一条 alternatives 原文里挖 1-2 个空得到：除了空位，其余与那条说法逐字一致，真值填回后还原成原句。优先挖有实际信息量的实参（地点、时间、数量、餐品、证件等）；不要为了凑空位去替换 by then / again 这类固定说法，也不要把对方台词里的信息塞进学习者的句子。',
+    '- 句型从该 qa 的一条 alternatives 原文里挖 1-2 个空得到：除了空位，其余与那条说法逐字一致，真值填回后还原成原句。空位要挖学习者需要掌握的语言形式（动词短语、固定搭配、语法骨架，如 check in / flight number / by the window / more slowly / table for），不要挖地名、人名、号码、时间、纯数字这类没有语言点的实参——它们直接写死在句子里。每道题至少有一个空位是这种语言形式；全部空位都是 London / CA839 / two 这类实参，这道题就退化成抄事实，不合格。',
     '- 占位符在 template 里必须写成英文花括号包住的名字，例如 "Does this {dish} have any {allergen} in it?"：用半角 { }，不要用方括号 [dish]、尖括号或下划线。占位名用小写英文，说明它填的是什么（destination / time / count / dish ...）；如果真值本身是「座位号」「登机口」这类信息类别，空位名就用 info_type 之类的角色名，别叫 seat_number 却填 seat number。',
-    '- 同一道题里 slots 数组只列 template 里出现的占位名，requiredSlots 与它们完全一致，slotTruth 的键也一致；例如 template 用了 {dish} 和 {allergen}，slots 就要有 dish 和 allergen 两项，slotTruth 写 {"dish":"noodle dish","allergen":"peanuts"}。',
-    '- candidates 是学习者要做的「选项」，不是自动填好的答案：给 2-3 个，其中恰好 1 个是情境里的那个事实，其余必须是同类的、跟事实冲突的值（事实是 two 就给 three/four；事实是 window seat 就给 aisle seat / middle seat）。不要用同义词或可并存的说法凑数——那样等于只有一个选项；也不要放荒谬到一眼排除的值。',
+    '- requiredSlots 列的是学习者要说到的全部信息点：既有被挖空的词块，也有写死在句型里的具体事实（如 destination=London、flight_code=CA839、count=three）。template 里只有被挖空的占位名进 slots，requiredSlots 是 slots 的超集；没被挖空的 requiredSlots 真值必须逐字出现在 template 里（数字/字母/大小写写法与真值一致），slotTruth 的键覆盖全部 requiredSlots。例如 template 是 "Here is my {document}. My {info_type} is CA839."，requiredSlots 可以是 ["document","info_type","flight_code"]，slotTruth 写 {"document":"passport","info_type":"flight number","flight_code":"CA839"}，slots 只有 document 与 info_type。',
+    '- candidates 是学习者要做的「选项」，不是自动填好的答案：给 2-3 个同一个句法槽的同类候选。正确项是能把这句话变成该情境要完成的动作的词块；干扰项是同句法槽、但动作或意思对不上的词块（check in → check out / pick up；flight number → seat number / gate number；by the window → by the door / in the middle）。候选本身可以语法通顺，但只有正确项符合情境要做的动作；不要用同义词或可并存的说法凑数，也不要放荒谬到一眼排除的值。',
     '- 情境里的事实必须唯一确定：当「你要说清楚」只有一个数字、一个地点、一种偏好时，候选才可能有明确对错；如果情境同时出现两个同类事实（两个数字、两个地点），这道题就判不出对错，要么只保留一个事实，要么明确否定另一个。',
     '- 事实要「拿来就能说」：情境里直接把学习者要说的数字/时间/名目写清楚，不要让他先做换算或推理。对方台词里给了 28 公斤和 23 公斤，句型又要说超重的公斤数时，情境必须写明「超重 5 公斤」——否则这题实际考的是减法。凡是需要从对方台词或情境里推算的数字（差额、剩余数量、总时长），都要在情境里直接写出来。',
+    '- 中文情境必须写清每个必答事实，专有名词与号码保留原文（伦敦、CA839、3 pm）：题面只显示「中文要点」标签，不再显示英文真值，学习者只能从情境里获得信息。情境里没写清楚的事实，学习者既说不出来也不该被判错。',
+    '- 情境必须自洽：只写完成这个交际动作真正需要的背景，不要添加与事实矛盾的细节（例如目的地是伦敦，就不能写「你刚到伦敦希思罗机场，准备飞往伦敦」）。宁可短，也不要编出说不通的一幕。',
     '- 候选值必须和被挖空的实参同一维度、同一写法：数量对数量（two / three）、地点对地点（by the window / near the door）、菜品对菜品；不要混入不同维度的值（数字里掺一个地点），也不要写同义词（two / a couple）。',
     '- 干扰项必须在情境下明确说不通：如果情境里正在发生的事也能支持某个干扰项，它就不是干扰项。学习者说「没听懂」时 loudly 和 slowly 都成立，这种候选等于没有唯一答案——情境要么排除（「对方声音很清楚，只是用了没学过的词」），要么换掉这个干扰项。候选值也不能与槽位名循环（槽位叫 landmark_type，真值就不能是 landmarks）。',
     '- hint 只讲思路（要交代哪几件事、句子怎么组织），绝不能暗示哪个候选是对的——点名「选 two」「说靠窗」等于把题做完了；用中文释义去暗示那个词的意思也一样（「带上『在这家店里』的意思」就是在说 here）。',
@@ -920,6 +922,32 @@ const NON_FACT_SLOTS = new Set([
 ]);
 const SLOT_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
+/**
+ * 「没有语言点的实参」：数字、时长、金额、时刻、编号、专有名词。
+ *
+ * 句型题的空位要考语言形式（check in / flight number / by the window），不是让学习者
+ * 把题面里的 London、CA839、two 挪进空位。这类值该写死在句子里，当作必须说到的事实，
+ * 而不是挖成空位。这里做机械可判的那一部分；语义层再兜底。
+ */
+function isRawFactValue(value) {
+  const v = String(value == null ? '' : value).trim();
+  if (!v) return true;
+  if (/^(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)(?:[\s-]+\w+){0,3}$/i.test(v)) return true;
+  if (/^[A-Z]{1,4}\s?-?\s?\d{1,5}$/.test(v)) return true;
+  if (/^\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?$/i.test(v)) return true;
+  if (/^\d+(?::\d{2})?(\s*[-–]\s*\d+(?::\d{2})?)?$/.test(v)) return true;
+  if (/^\d+(?:st|nd|rd|th)\b/i.test(v)) return true;
+  if (/^[£$€¥]\s?\d/.test(v)) return true;
+  if (/^[A-Z][a-z'’-]*(?:\s+[A-Z][a-z'’-]*)*$/.test(v)) return true;
+  if (/^[A-Z0-9][A-Z0-9\s-]{1,}$/.test(v)) return true;
+  return false;
+}
+
+function isLanguageChunk(value) {
+  const v = String(value == null ? '' : value).trim();
+  return !!v && !isRawFactValue(v) && /[A-Za-z]/.test(v);
+}
+
 function validatePractice(obj, qaPairs, opts) {
   const requireTargets = !opts || opts.requireTargets !== false;
   const errs = [];
@@ -1045,7 +1073,19 @@ function validatePractice(obj, qaPairs, opts) {
       if (!names.length) errs.push(tag + ' scaffold.template 缺占位');
       const declared = [...new Set((sc.slots || []).map((s) => s && s.name))];
       if (names.sort().join(',') !== declared.sort().join(',')) errs.push(tag + ' scaffold 占位与 slots 不一致');
-      if (names.length && required.slice().sort().join(',') !== names.slice().sort().join(',')) errs.push(tag + ' requiredSlots 与 scaffold 占位不一致');
+      if (names.length && !names.every((n) => required.includes(n))) errs.push(tag + ' scaffold 占位名必须都在 requiredSlots 里（requiredSlots 可以更大：写死在句型里的事实也算必答信息）');
+      for (const s of required) {
+        if (names.includes(s)) continue;
+        const tv = String(truth[s] == null ? '' : truth[s]).trim();
+        if (!tv) continue;
+        if (!norm(sc.template).includes(norm(tv))) errs.push(tag + ' 没被挖空的事实没有逐字写进句型：' + s + '=' + tv + '（template 里必须保留它，学习者才能从题面读到）');
+      }
+      // 空位要考语言形式，不能全是抄事实：至少一个空位是词块/搭配/语法骨架。
+      for (const s of names) {
+        const tv = String(truth[s] == null ? '' : truth[s]).trim();
+        if (isRawFactValue(tv)) errs.push(tag + ' 空位挖了没有语言点的实参：' + s + '=' + tv + '（把它写死在句型里，空位改挖 check in / flight number 这类词块）');
+      }
+      if (names.length && !names.some((s) => isLanguageChunk(truth[s]))) errs.push(tag + ' 这道句型题没有语言形式空位（至少一个空位要考词块/搭配，而不是纯数字/号码/专名）');
       if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
       for (const s of sc.slots || []) {
         if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));

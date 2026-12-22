@@ -37,6 +37,9 @@ describe('practice-judge 输出契约', () => {
     expect(system.content).toContain('不要写自由文本理由')
     // 反例要留在 prompt 里：模型看过这个例子才不会退回旧写法
     expect(system.content).toContain('near 而不是 ready')
+    // 只抄一个事实词（London. / two）不能算完成交际动作
+    expect(system.content).toContain('不算完成动作')
+    expect(system.content).toContain('动作完成')
     expect(user.content).toContain('"evidence"')
     expect(user.content).not.toContain('"reasoning"')
   })
