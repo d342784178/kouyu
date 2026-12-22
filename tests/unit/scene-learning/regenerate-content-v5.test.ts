@@ -174,7 +174,7 @@ describe('practice 段校验', () => {
     c.scaffold.slots[0].candidates = ['London', 'Paris', 'Tokyo']
     const errs = M.validatePractice({ questions: raw }, pqas).join('|')
     expect(errs).toMatch(/空位挖了没有语言点的实参：place=London/)
-    expect(errs).toMatch(/没有语言形式空位/)
+    expect(errs).toMatch(/没有可练的语言形式/)
 
     const ok = withTargets(); const v = ok[2].content
     v.scaffold = {
@@ -210,9 +210,9 @@ describe('practice 段校验', () => {
   })
 
   it('按交际动作出题：每个 qa 一道产出题；听力与同 qa 的句型题配对；动作不足 4 个才补听力', () => {
-    expect(M.practiceBlueprint(pqas)).toMatchObject({ n: 3, productionCount: 3, listeningCount: 1, coCount: 2, foCount: 1, listeningCandidates: [2] })
+    expect(M.practiceBlueprint(pqas)).toMatchObject({ n: 3, productionCount: 3, listeningCount: 1, minCo: 1, minFo: 1, listeningCandidates: [2] })
     const four = [...pqas, clone(qa3)]
-    expect(M.practiceBlueprint(four)).toMatchObject({ n: 4, productionCount: 4, listeningCount: 0, coCount: 3, foCount: 1 })
+    expect(M.practiceBlueprint(four)).toMatchObject({ n: 4, productionCount: 4, listeningCount: 0, minCo: 1, minFo: 1 })
     // 两题共用 qa1，qa2 没有产出题
     const dup = withTargets(); dup[1].qaId = qas[0].id; dup[1].targets = ['Q1A1', 'Q1V1']
     const errs = M.validatePractice({ questions: dup }, pqas).join('|')
@@ -222,6 +222,23 @@ describe('practice 段校验', () => {
     const badL = withTargets(); badL[0].qaId = qas[0].id
     const e2 = M.validatePractice({ questions: badL }, pqas).join('|')
     expect(e2).toMatch(/听力题必须用对方先开口/)
+  })
+
+  it('题型服从学习目标：没有值得挖的词块时可以把动作出成 FREE_OUTPUT，不再强制 3 CO', () => {
+    // 把 qa1 的句型题换成自由表达（保留 qa2 的 CO + 听力），仍是合法骨架：1 CO + 2 FO。
+    const qs = withTargets()
+    const freed = clone(free(qas[0]))
+    freed.content.requiredSlots = ['destination']
+    freed.content.slotTruth = { destination: 'train station' }
+    freed.content.acceptedResponses = ['Could you tell me how to get to the train station?', 'I need the train station, please.']
+    freed.targets = ['Q1A1', 'Q1V2']
+    qs[2] = freed
+    expect(M.validatePractice({ questions: qs }, pqas)).toEqual([])
+    // 全部出成 CO、没有 FO 则不合格。
+    const noFo = withTargets()
+    noFo[3] = clone(controlled(qas[0], 4, { template: 'Could you tell me how to get to the {place}?', slots: [{ name: 'place', candidates: ['train station', 'bus station', 'airport'] }] }, ['Could you tell me how to get to the train station?', 'Could you show me the way to the train station?'], '礼貌问路', { place: 'train station' }))
+    noFo[3].targets = ['Q1A1', 'Q1V2']
+    expect(M.validatePractice({ questions: noFo }, pqas).join('|')).toMatch(/FREE_OUTPUT 至少 1 道/)
   })
 
   it('物化带 dialogueMode：只有对方先开口的题才携带 speakerText', () => {

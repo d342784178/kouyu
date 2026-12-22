@@ -1,7 +1,7 @@
 {
   "sceneId": "travel.airport.1",
   "sceneName": "机场值机与行李托运 / Airport Check-in & Baggage Drop",
-  "generatedAt": "2026-12-22T09:48:44.783Z",
+  "generatedAt": "2026-12-22T13:08:28.558Z",
   "model": "claude-sonnet-5-5",
   "audioPending": true,
   "questions": [
@@ -15,28 +15,28 @@
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "主动开口，告知工作人员你要为飞往伦敦的航班办理值机。",
-        "situation": "你在机场值机柜台，准备办理飞往伦敦的航班的值机手续。走到柜台前，你主动开口告诉工作人员你要做什么。",
+        "intent": "主动开口，告知工作人员你要办理值机，并说明目的地。",
+        "situation": "你正在机场值机柜台，准备办理去伦敦的航班手续。走到柜台后，你需要主动开口，告诉工作人员你要办理值机，并说明目的地是伦敦。",
         "scaffold": {
-          "template": "Hello, I need to {verb_phrase} for my flight to London.",
+          "template": "Hello, I need to {service} for my flight to London.",
           "slots": [
             {
-              "name": "verb_phrase",
+              "name": "service",
               "candidates": [
-                "pick up",
+                "check in",
                 "check out",
-                "check in"
+                "pick up"
               ]
             }
           ]
         },
-        "hint": "告诉工作人员你要办理值机手续，以及目的地是伦敦。",
+        "hint": "先打招呼，再说你要做什么手续，最后说目的地。",
         "requiredSlots": [
-          "verb_phrase",
+          "service",
           "destination"
         ],
         "slotTruth": {
-          "verb_phrase": "check in",
+          "service": "check in",
           "destination": "London"
         },
         "acceptedResponses": [
@@ -57,15 +57,15 @@
         "speakerText": "Good morning! Can I see your passport, please?",
         "speakerTextCn": "早上好！请给我看一下您的护照好吗？",
         "audioUrl": null,
-        "intent": "把护照递给工作人员，并主动说出航班号 CA839。",
-        "situation": "工作人员向你问好并请你出示护照。你把护照递给她，同时主动告知你的航班号是 CA839。",
+        "intent": "把护照递给工作人员，并主动说出航班号。",
+        "situation": "工作人员刚才向你要证件。你手里拿着护照，航班号是 CA839。把护照递给对方，同时报上你的航班号。",
         "scaffold": {
           "template": "Here is my {document}. My {info_type} is CA839.",
           "slots": [
             {
               "name": "document",
               "candidates": [
-                "ticket",
+                "ID card",
                 "boarding pass",
                 "passport"
               ]
@@ -80,7 +80,7 @@
             }
           ]
         },
-        "hint": "先递上证件，再报上你的航班号。",
+        "hint": "先递出证件，再报上正确的那类编号。",
         "requiredSlots": [
           "document",
           "info_type",
@@ -93,49 +93,7 @@
         },
         "acceptedResponses": [
           "Here is my passport. My flight number is CA839.",
-          "Here is my passport. The flight number is CA839."
-        ]
-      }
-    },
-    {
-      "id": "travel.airport.1_sub_1_CONTROLLED_OUTPUT_3",
-      "subSceneId": "travel.airport.1_sub_1",
-      "type": "CONTROLLED_OUTPUT",
-      "qaId": "travel.airport.1_sub_1_qa_3",
-      "dialogueMode": "user_asks",
-      "order": 3,
-      "level": "basic",
-      "content": {
-        "audioUrl": null,
-        "intent": "告知工作人员航班信息，并请他确认预订。",
-        "situation": "你在值机柜台，想让工作人员帮你核实一下你的预订信息。你的航班是下午三点飞东京的。",
-        "scaffold": {
-          "template": "I have a flight to Tokyo at 3 pm. Can you {verb_phrase} it?",
-          "slots": [
-            {
-              "name": "verb_phrase",
-              "candidates": [
-                "confirm",
-                "change",
-                "cancel"
-              ]
-            }
-          ]
-        },
-        "hint": "说出你的航班目的地和出发时间，然后请对方帮你核实预订。",
-        "requiredSlots": [
-          "verb_phrase",
-          "destination",
-          "departure_time"
-        ],
-        "slotTruth": {
-          "verb_phrase": "confirm",
-          "destination": "Tokyo",
-          "departure_time": "3 pm"
-        },
-        "acceptedResponses": [
-          "I have a flight to Tokyo at 3 pm. Can you confirm it?",
-          "I have a flight to Tokyo at 3 pm. Can you confirm my booking?"
+          "Here's my passport. My flight number is CA839."
         ]
       }
     },
@@ -143,6 +101,33 @@
       "id": "travel.airport.1_sub_1_FREE_OUTPUT_1",
       "subSceneId": "travel.airport.1_sub_1",
       "type": "FREE_OUTPUT",
+      "qaId": "travel.airport.1_sub_1_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 3,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "主动说明航班目的地和出发时间，并请工作人员确认预订。",
+        "situation": "你在值机柜台，需要请工作人员帮你核实预订信息。你的航班飞往东京，下午三点出发。主动告诉工作人员这些信息，并请他确认一切没有问题。",
+        "requiredSlots": [
+          "destination",
+          "departure_time"
+        ],
+        "slotTruth": {
+          "destination": "Tokyo",
+          "departure_time": "3 pm"
+        },
+        "acceptedResponses": [
+          "I have a flight to Tokyo at 3 pm. Can you confirm it?",
+          "My flight to Tokyo leaves at 3 pm. Is everything okay with my booking?",
+          "I'm flying to Tokyo at 3 pm. Can you check my booking, please?"
+        ]
+      }
+    },
+    {
+      "id": "travel.airport.1_sub_1_CONTROLLED_OUTPUT_3",
+      "subSceneId": "travel.airport.1_sub_1",
+      "type": "CONTROLLED_OUTPUT",
       "qaId": "travel.airport.1_sub_1_qa_4",
       "dialogueMode": "user_responds",
       "order": 4,
@@ -151,20 +136,33 @@
         "speakerText": "I found your booking. Are you checking in just one bag today?",
         "speakerTextCn": "我找到您的订单了。请问您今天只托运一件行李吗？",
         "audioUrl": null,
-        "intent": "回应工作人员，说明你有一件托运行李，同时还带了随身包。",
-        "situation": "工作人员找到你的订单后问你今天是否只托运一件行李。你要告诉她：你有一件托运行李，另外还带了一个随身包。",
+        "intent": "确认托运一件行李，并告知工作人员还有一个随身包。",
+        "situation": "工作人员刚问你今天是否只托运一件行李。实际上你只托运一件，但还带了一个随身包上机。把这两件事都告诉工作人员。",
+        "scaffold": {
+          "template": "Yes, just one bag. I also have a {bag_type} with me.",
+          "slots": [
+            {
+              "name": "bag_type",
+              "candidates": [
+                "check-in bag",
+                "carry-on bag",
+                "extra bag"
+              ]
+            }
+          ]
+        },
+        "hint": "先确认托运行李的数量，再说你还带了哪种包。",
         "requiredSlots": [
-          "checked_bag_count",
-          "hand_luggage"
+          "bag_type",
+          "checked_count"
         ],
         "slotTruth": {
-          "checked_bag_count": "one",
-          "hand_luggage": "carry-on bag"
+          "bag_type": "carry-on bag",
+          "checked_count": "one"
         },
         "acceptedResponses": [
           "Yes, just one bag. I also have a carry-on bag with me.",
-          "Yes, one bag to check in. And I have a carry-on bag.",
-          "Just one bag for check-in, and I have a carry-on with me."
+          "Yes, only one bag to check in. I also have a carry-on bag with me."
         ]
       }
     },
@@ -643,83 +641,42 @@
       "id": "travel.airport.1_sub_5_CONTROLLED_OUTPUT_1",
       "subSceneId": "travel.airport.1_sub_5",
       "type": "CONTROLLED_OUTPUT",
-      "qaId": "travel.airport.1_sub_5_qa_1",
-      "dialogueMode": "user_asks",
-      "order": 1,
-      "level": "basic",
-      "content": {
-        "audioUrl": null,
-        "intent": "向值机柜员确认托运行李是否直挂到最终目的地，途中不需要自己提取重挂",
-        "situation": "你在机场值机柜台，这次行程经芝加哥转机去最终目的地多伦多。你担心托运行李只到中转的城市，需要自己取出来再重挂，于是主动问柜员：行李能不能一路直挂到多伦多。",
-        "scaffold": {
-          "template": "Will my bags {route_verb} to Toronto without stopping?",
-          "slots": [
-            {
-              "name": "route_verb",
-              "candidates": [
-                "go all the way",
-                "stop over",
-                "change planes"
-              ]
-            }
-          ]
-        },
-        "hint": "一句话向柜员确认行李会不会直达最终目的地，记得把你这次行程的终点城市说出来。",
-        "requiredSlots": [
-          "route_verb",
-          "destination"
-        ],
-        "slotTruth": {
-          "route_verb": "go all the way",
-          "destination": "Toronto"
-        },
-        "acceptedResponses": [
-          "Will my bags go all the way to Toronto without stopping?",
-          "Could you tell me if my bags go all the way to Toronto without stopping?",
-          "Do my bags go all the way to Toronto without stopping?"
-        ]
-      }
-    },
-    {
-      "id": "travel.airport.1_sub_5_CONTROLLED_OUTPUT_2",
-      "subSceneId": "travel.airport.1_sub_5",
-      "type": "CONTROLLED_OUTPUT",
       "qaId": "travel.airport.1_sub_5_qa_2",
       "dialogueMode": "user_responds",
-      "order": 2,
-      "level": "natural",
+      "order": 1,
+      "level": "basic",
       "content": {
         "speakerText": "You have to pick up your bags in Chicago and recheck them.",
         "speakerTextCn": "您需要在芝加哥取行李并重新办理托运。",
         "audioUrl": null,
-        "intent": "向柜员确认自己较短的转机停留时间是否足够完成行李的重新托运",
-        "situation": "柜员刚提醒你：到芝加哥后要自己取行李并重新托运。你听明白了，但你的转机停留只有一个小时，于是追问一句：这点时间够不够你把行李重新托运好。",
+        "intent": "得知要在芝加哥自己提取并重新托运行李后，询问取行李的区域在哪里",
+        "situation": "你在值机柜台办理飞往多伦多的登机手续，中途要在芝加哥转机。工作人员刚提醒你：行李不能直挂，落地后要自己去取行李再重新托运。你听懂后想先弄清楚在芝加哥的哪个区域取行李。",
         "scaffold": {
-          "template": "I see. My layover is only one hour — is that enough time to {bag_action} my bags?",
+          "template": "OK, where is the {baggage_claim} area in Chicago?",
           "slots": [
             {
-              "name": "bag_action",
+              "name": "baggage_claim",
               "candidates": [
-                "recheck",
-                "check in",
-                "pick up"
+                "departure gate",
+                "baggage claim",
+                "check-in counter"
               ]
             }
           ]
         },
-        "hint": "先表示你听懂了，再把你实际的转机停留时长说清楚，并向柜员确认这段时间够不够把行李重新托运好。",
+        "hint": "先表示明白了对方的提醒，再用问地点的句式问一个地方在哪里，记得点出这座城市。",
         "requiredSlots": [
-          "layover",
-          "bag_action"
+          "baggage_claim",
+          "airport_city"
         ],
         "slotTruth": {
-          "layover": "one hour",
-          "bag_action": "recheck"
+          "baggage_claim": "baggage claim",
+          "airport_city": "Chicago"
         },
         "acceptedResponses": [
-          "I see. My layover is only one hour — is that enough time to recheck my bags?",
-          "I see. My layover is only one hour. Is that enough time to recheck my bags?",
-          "My layover is only one hour. Is that enough time to recheck my bags?"
+          "OK, where is the baggage claim area in Chicago?",
+          "OK, where can I find the baggage claim area in Chicago?",
+          "Sorry, where is the baggage claim in Chicago, please?"
         ]
       }
     },
@@ -729,7 +686,7 @@
       "type": "LISTENING",
       "qaId": "travel.airport.1_sub_5_qa_2",
       "dialogueMode": "user_responds",
-      "order": 3,
+      "order": 2,
       "level": "basic",
       "content": {
         "speakerText": "You have to pick up your bags in Chicago and recheck them.",
@@ -738,52 +695,95 @@
         "intentOptions": [
           {
             "id": "opt_1",
-            "intentCn": "你必须自己在芝加哥提取行李，然后重新托运",
+            "intentCn": "你需要在芝加哥自己取行李并重新办理托运",
             "isCorrect": true
           },
           {
             "id": "opt_2",
-            "intentCn": "你的行李已直挂最终目的地，无需再处理",
+            "intentCn": "你的行李会自动直挂到多伦多，中途不用管",
             "isCorrect": false
           },
           {
             "id": "opt_3",
-            "intentCn": "工作人员会帮你在芝加哥取好行李并重新托运",
+            "intentCn": "你需要把行李留在芝加哥，不能带上飞机",
             "isCorrect": false
           },
           {
             "id": "opt_4",
-            "intentCn": "你只需在芝加哥重新核对登机牌，行李不必管",
+            "intentCn": "你需要在芝加哥为超重的行李支付额外费用",
             "isCorrect": false
           }
         ],
-        "explanation": "句中 have to 表示「必须」，主语是你，动作是 pick up your bags 取行李，并 recheck them 重新托运，所以是你本人要到芝加哥取行李再重挂，选第一项。"
+        "explanation": "对方说 pick up your bags（提取行李）和 recheck them（重新托运），说明行李没有直挂，你要在芝加哥自己取行李再重新托运。"
       }
     },
     {
       "id": "travel.airport.1_sub_5_FREE_OUTPUT_1",
       "subSceneId": "travel.airport.1_sub_5",
       "type": "FREE_OUTPUT",
-      "qaId": "travel.airport.1_sub_5_qa_3",
+      "qaId": "travel.airport.1_sub_5_qa_1",
       "dialogueMode": "user_asks",
-      "order": 4,
+      "order": 3,
       "level": "basic",
       "content": {
         "audioUrl": null,
-        "intent": "请柜员为你的两件托运行李挂上直抵最终目的地的标签，确认行李被托运到终点",
-        "situation": "你在值机柜台托运行李，这次经芝加哥转机去最终目的地多伦多。你有两件行李要托运，而你之前遇到过行李只挂到中转城市的情况。这次你希望两件行李的挂签都标到终点，而不是只标到中转的芝加哥，于是请柜员帮你把行李直挂到多伦多。",
+        "intent": "主动向工作人员确认自己的两件托运行李是否会直挂到最终目的地多伦多",
+        "situation": "你在值机柜台托运两件行李。这次航班先飞芝加哥，再转机去多伦多。你不想在中途自己取行李，主动向工作人员确认：这两件行李会不会直接运到多伦多。",
         "requiredSlots": [
-          "destination",
-          "count"
+          "bag_count",
+          "destination"
         ],
         "slotTruth": {
-          "destination": "Toronto",
-          "count": "two bags"
+          "bag_count": "two",
+          "destination": "Toronto"
         },
         "acceptedResponses": [
-          "Please check my two bags all the way to Toronto.",
-          "Could you make sure my two bags are tagged for Toronto, not just Chicago?",
-          "Can you check my two bags through to Toronto, please?"
+          "I have two bags. Are they checked through to Toronto?",
+          "Are my two bags going all the way to Toronto?",
+          "Will my two bags go straight to Toronto without picking them up?"
+        ]
+      }
+    },
+    {
+      "id": "travel.airport.1_sub_5_CONTROLLED_OUTPUT_2",
+      "subSceneId": "travel.airport.1_sub_5",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "travel.airport.1_sub_5_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "请值机人员确认这件行李的目的地是最终城市多伦多，而不只是转机城市芝加哥",
+        "situation": "你在值机柜台办理飞往多伦多的航班，中途在芝加哥转机。有时系统只把行李挂到第一段航程。你希望手上这件行李直接运到多伦多，于是礼貌地请工作人员确认这件事，并点出它要到的城市不只是转机的芝加哥。",
+        "scaffold": {
+          "template": "Could you make sure this bag is {bag_tag} for Toronto, not just Chicago?",
+          "slots": [
+            {
+              "name": "bag_tag",
+              "candidates": [
+                "tagged",
+                "weighed",
+                "opened"
+              ]
+            }
+          ]
+        },
+        "hint": "用礼貌的请求句开头，说明希望这件行李直接到最终城市，再点出不是只到转机那一站。",
+        "requiredSlots": [
+          "bag_tag",
+          "destination",
+          "transfer_city"
+        ],
+        "slotTruth": {
+          "bag_tag": "tagged",
+          "destination": "Toronto",
+          "transfer_city": "Chicago"
+        },
+        "acceptedResponses": [
+          "Could you make sure this bag is tagged for Toronto, not just Chicago?",
+          "Please tag this bag for Toronto, not just Chicago.",
+          "Can you tag this bag to Toronto, not only to Chicago?"
         ]
       }
     },

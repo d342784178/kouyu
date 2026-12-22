@@ -432,6 +432,7 @@ function semanticSystem() {
     '- slot_class：填空题的 slotName 与 slotTruth 是否属于同一语义类别（例如 slotName=place 而 slotTruth=located 就不是）。',
     '- slot_concrete：slotTruth 是否是真实对话里可替换的实参（具体名词/地点/时间/数量），而不是抽象标签、形容词或原句原词复述。',
     '- scaffold_from_alt：填空题 template 挖掉占位、填回 slotTruth 后，是否就是它来源的那条 alternative（意思一致即可）。',
+    '- co_target：这道句型题挖的空，是否真是这个交际动作值得练的语言目标（词块、固定搭配、句式），而不是为了填空硬挖的边角词（from here / two / line 这类随手可得的词）。如果这个动作没有值得练的词块，本应出 FREE_OUTPUT；这种情况给 ok=false。',
     '',
     '判不准时一律给 ok=true —— 宁可放过，不要误杀。',
     '输出格式：{"issues":[{"target":"Q1A","code":"same_intent","ok":false,"reason":"中文一句话说明"}]}',
@@ -631,7 +632,7 @@ function practiceBlueprint(qaPairs) {
   // n<3 时凑不出「4 题 + 听力必须挂在 user_responds 产出题上」的骨架：此时不再返回
   // listeningCount=2 却只有 1 个候选 qa 的矛盾配置，而是明确判为不足（由 validatePractice 的 n<3 报错兜住）。
   if (n < 3) {
-    return { n, productionCount: n, listeningCount: 0, coCount: Math.max(0, n - 1), foCount: n >= 2 ? 1 : 0, listeningCandidates: [], insufficient: true };
+    return { n, productionCount: n, listeningCount: 0, minCo: n >= 2 ? 1 : n, minFo: n >= 2 ? 1 : 0, listeningCandidates: [], insufficient: true };
   }
   const productionCount = Math.min(n, 4);
   const listeningCount = Math.max(0, 4 - productionCount);
@@ -643,8 +644,10 @@ function practiceBlueprint(qaPairs) {
     n,
     productionCount,
     listeningCount,
-    coCount: Math.max(0, productionCount - 1),
-    foCount: productionCount >= 2 ? 1 : 0,
+    // 题型不是配额，而是由每个动作的学习目标决定：有值得练的词块/句式才出句型题，
+    // 没有就出自由表达，不为凑 CO 数量硬挖空。只保留「至少各 1 道」的下限。
+    minCo: productionCount >= 2 ? 1 : productionCount,
+    minFo: productionCount >= 2 ? 1 : 0,
     listeningCandidates,
   };
 }
@@ -658,7 +661,8 @@ function practiceSystem() {
     '【你要做的事】',
     '每个学习环节有 3-4 段对话（qa），每段是学习者在真实场景里要完成的一个交际动作：user_asks 是学习者主动开口，user_responds 是回应对方。',
     '请为这个环节出 4 道题：每个动作各 1 道产出题（一题对应一个 qa，不共用），让学习者把每个动作都亲口说出来；空余名额用听力题补足，听力必须配在一个「对方先开口」的动作上——先听懂这句，再用自己的话回应它。',
-    '题量就是 4 道，题型配额与每个 qa 的归属【出题骨架】里已经算好：不要多出一道、不要少出一道，也不要给同一个动作出两道题。骨架里没有 LISTENING 时就不要出听力。',
+    '题型不是配额，要服从这个动作的学习目标：qa 的词表或替代表达里有值得练的词块/句式，就出 CONTROLLED_OUTPUT；没有（这个动作靠事实、态度或整句组织完成），就出 FREE_OUTPUT，让学习者自己说——不要为了凑句型题硬挖一个边角词。',
+    '题量就是 4 道，每个 qa 的归属【出题骨架】里已经算好：不要多出一道、不要少出一道，也不要给同一个动作出两道题。全部产出题里至少 1 道 CONTROLLED_OUTPUT、1 道 FREE_OUTPUT，其余按学习目标自选；骨架里没有 LISTENING 时就不要出听力。',
     '',
     '【每道题只考一件事，且不把答案提前给出去】',
     '- 题面只提供：中文情境（你是谁、在哪、要做什么）、学习者必须传达的事实、以及（句型题）一个可套用的句型骨架。',
@@ -667,7 +671,9 @@ function practiceSystem() {
     '- 对方先开口的题，题面本来就会显示/播放对方台词，所以中文情境不要重复对方台词的原文，也不要写「请听这句话」这类话术——直接把「你要怎么回应」讲清楚。',
     '',
     '【CONTROLLED_OUTPUT：给情境、事实和句型，练习「用给定句式把事说清楚」】',
-    '- 句型从该 qa 的一条 alternatives 原文里挖 1-2 个空得到：除了空位，其余与那条说法逐字一致，真值填回后还原成原句。空位要挖学习者需要掌握的语言形式（动词短语、固定搭配、语法骨架，如 check in / flight number / by the window / more slowly / table for），不要挖地名、人名、号码、时间、纯数字这类没有语言点的实参——它们直接写死在句子里。每道题至少有一个空位是这种语言形式；全部空位都是 London / CA839 / two 这类实参，这道题就退化成抄事实，不合格。',
+    '- 只在这个动作确实有值得练的语言目标时使用。空位就是这道题的学习目标：从该 qa 的 vocabulary 或某条 alternatives 里挑一个学习者需要掌握的词块/句式（动词短语、固定搭配、语法骨架，如 check in / flight number / by the window / more slowly / table for），挖 1-2 个空得到句型；除了空位，其余与那条说法逐字一致，真值填回后还原成原句。',
+    '- 如果这条 qa 的 alternatives 里找不到值得练的词块/句式，不要为了填空把一句话拆成没有教学价值的空位（把 from here / two 这类边角词挖出来），直接把这个动作出成 FREE_OUTPUT。地名、人名、号码、时间、纯数字这类没有语言点的实参永远写死在句子里，不挖空。',
+    '- 空位要优先对准本 qa 的 vocabulary 或 alternatives 里真正值得练的词块：这道题练的就是这个词。找不到这样的学习目标，就说明这个动作不适合句型题，改出 FREE_OUTPUT，不要顺手挖别的词来凑一个空。',
     '- 占位符在 template 里必须写成英文花括号包住的名字，例如 "Does this {dish} have any {allergen} in it?"：用半角 { }，不要用方括号 [dish]、尖括号或下划线。占位名用小写英文，说明它填的是什么（destination / time / count / dish ...）；如果真值本身是「座位号」「登机口」这类信息类别，空位名就用 info_type 之类的角色名，别叫 seat_number 却填 seat number。',
     '- requiredSlots 列的是学习者要说到的全部信息点：既有被挖空的词块，也有写死在句型里的具体事实（如 destination=London、flight_code=CA839、count=three）。template 里只有被挖空的占位名进 slots，requiredSlots 是 slots 的超集；没被挖空的 requiredSlots 真值必须逐字出现在 template 里（数字/字母/大小写写法与真值一致），slotTruth 的键覆盖全部 requiredSlots。例如 template 是 "Here is my {document}. My {info_type} is CA839."，requiredSlots 可以是 ["document","info_type","flight_code"]，slotTruth 写 {"document":"passport","info_type":"flight number","flight_code":"CA839"}，slots 只有 document 与 info_type。',
     '- candidates 是学习者要做的「选项」，不是自动填好的答案：给 2-3 个同一个句法槽的同类候选。正确项是能把这句话变成该情境要完成的动作的词块；干扰项是同句法槽、但动作或意思对不上的词块（check in → check out / pick up；flight number → seat number / gate number；by the window → by the door / in the middle）。候选本身可以语法通顺，但只有正确项符合情境要做的动作；不要用同义词或可并存的说法凑数，也不要放荒谬到一眼排除的值。',
@@ -733,12 +739,12 @@ function practiceUser(scene, sub, qaPairs) {
   lines.push(qa);
   lines.push('');
   lines.push('【本环节的出题骨架（已按 qa 数算好，照此执行）】');
-  lines.push('- qa 数 N = ' + plan.n + '；产出题 ' + plan.productionCount + ' 道（CONTROLLED_OUTPUT ' + plan.coCount + ' 道 + FREE_OUTPUT ' + plan.foCount + ' 道）；LISTENING ' + plan.listeningCount + ' 道。');
-  lines.push('【做题提醒】CONTROLLED_OUTPUT 的 scaffold 必须逐字来自上面列出的某条 alternative：只把其中真实出现的名词/数量挖成占位；by then / at that time / again 等固定说法原样保留，不要替换成对方台词里的具体时间或数字。填回后必须与那条 alternative 逐字一致。targets 里的 A 编号必须指向 scaffold 来源的那条 alternative（模板来自 A2 就写 Q3A2，不能写 Q3A1）；V 编号必须指向本 qa 的词汇。');
+  lines.push('- qa 数 N = ' + plan.n + '；产出题 ' + plan.productionCount + ' 道：其中至少 ' + plan.minCo + ' 道 CONTROLLED_OUTPUT、' + plan.minFo + ' 道 FREE_OUTPUT，其余按每个动作的学习目标自选；LISTENING ' + plan.listeningCount + ' 道。');
+  lines.push('【做题提醒】CONTROLLED_OUTPUT 只用于「这个动作有值得练的词块/句式」的情况；scaffold 必须逐字来自上面列出的某条 alternative，空位挖的必须是这道题的学习目标，不要为了填空挖边角词。填回后必须与那条 alternative 逐字一致。targets 里的 A 编号必须指向 scaffold 来源的那条 alternative（模板来自 A2 就写 Q3A2，不能写 Q3A1）；V 编号必须指向本 qa 的词汇。');
   if (plan.n <= 4) lines.push('- ' + plan.productionCount + ' 道产出题必须分别挂在 Q1…Q' + plan.n + ' 上，一题一个 qa。');
   if (plan.listeningCount > 0) {
     lines.push('- LISTENING 必须挂在 ' + (plan.listeningCandidates.length === 1 ? 'Q' + plan.listeningCandidates[0] : (plan.listeningCandidates.map((i) => 'Q' + i).join(' / ') || '（无）') + ' 之一') + ' 上，并且该 qa 的产出题必须是 CONTROLLED_OUTPUT（同一句对方台词，先听懂，再用自己的话回应）。');
-    lines.push('- 有听力时，那段 qa 上只有「句型题 + 听力题」两道，其余 qa 各一道产出题（其中一道是 FREE_OUTPUT）；不要把同一段 qa 变成两道产出题，否则会有 qa 一道题都没有。');
+    lines.push('- 有听力时，那段 qa 上只有「句型题 + 听力题」两道，其余 qa 各一道产出题（其中至少一道是 FREE_OUTPUT）；不要把同一段 qa 变成两道产出题，否则会有 qa 一道题都没有。');
     lines.push('- FREE_OUTPUT 不能挂在听力题所在的那条 qa 上。');
   } else {
     lines.push('- 本环节不出 LISTENING；对方先开口的 qa，产出题的题面会播放对方台词。');
@@ -1170,7 +1176,7 @@ function validatePractice(obj, qaPairs, opts) {
         const tv = String(truth[s] == null ? '' : truth[s]).trim();
         if (isRawFactValue(tv)) errs.push(tag + ' 空位挖了没有语言点的实参：' + s + '=' + tv + '（把它写死在句型里，空位改挖 check in / flight number 这类词块）');
       }
-      if (names.length && !names.some((s) => isLanguageChunk(truth[s]))) errs.push(tag + ' 这道句型题没有语言形式空位（至少一个空位要考词块/搭配，而不是纯数字/号码/专名）');
+      if (names.length && !names.some((s) => isLanguageChunk(truth[s]))) errs.push(tag + ' 这道句型题没有可练的语言形式：如果这个动作没有值得挖的词块/句式，改出 FREE_OUTPUT，不要硬挖纯数字/号码/专名');
       if (!String(c.hint || '').trim()) errs.push(tag + ' 缺 hint');
       for (const s of sc.slots || []) {
         if (!Array.isArray(s.candidates) || s.candidates.length < 2) errs.push(tag + ' slot 候选值少于 2 个：' + (s && s.name));
@@ -1242,10 +1248,14 @@ function validatePractice(obj, qaPairs, opts) {
       foFacts.push({ tag, values: required.map((s) => norm(truth[s])) });
     }
   }
-  // 题型配额由 qa 数推导：N>=4 → 3 CO + 1 FO，0 听力；N=3 → 2 CO + 1 FO + 1 听力。
+  // 题型不是固定配额：每个动作各自选题型，只保留下限（至少 1 CO + 1 FO），
+  // 避免为了凑 CO 数量把没有语言目标的动作硬塞进句型。
   if (counts.LISTENING !== plan.listeningCount) errs.push('LISTENING 需 ' + plan.listeningCount + ' 道，实际 ' + counts.LISTENING);
-  if (counts.CONTROLLED_OUTPUT !== plan.coCount) errs.push('CONTROLLED_OUTPUT 需 ' + plan.coCount + ' 道，实际 ' + counts.CONTROLLED_OUTPUT);
-  if (counts.FREE_OUTPUT !== plan.foCount) errs.push('FREE_OUTPUT 需 ' + plan.foCount + ' 道，实际 ' + counts.FREE_OUTPUT);
+  if (counts.CONTROLLED_OUTPUT + counts.FREE_OUTPUT !== plan.productionCount) {
+    errs.push('产出题需 ' + plan.productionCount + ' 道（CONTROLLED_OUTPUT + FREE_OUTPUT），实际 ' + (counts.CONTROLLED_OUTPUT + counts.FREE_OUTPUT));
+  }
+  if (counts.CONTROLLED_OUTPUT < plan.minCo) errs.push('CONTROLLED_OUTPUT 至少 ' + plan.minCo + ' 道，实际 ' + counts.CONTROLLED_OUTPUT);
+  if (counts.FREE_OUTPUT < plan.minFo) errs.push('FREE_OUTPUT 至少 ' + plan.minFo + ' 道，实际 ' + counts.FREE_OUTPUT);
   // 每个交际动作一道产出题：qa 数 ≤ 4 时全部 qa 都必须有产出题；产出题不得共用 qa。
   if (qaPairs.length <= 4) {
     for (const q of qaPairs) if (!productionQaIds.has(q.id)) errs.push('交际动作 ' + q.id + ' 没有对应的产出题（每个 qa 各需 1 道产出题）');
