@@ -1072,7 +1072,11 @@ export function useSpeechRecognition({
         if (!isCurrent()) return
         const trimmed = finalTranscriptRef.current.trim()
         if (!trimmed) {
-          finish()
+          // 用户点「停止」时流式会话才刚 endSession：分片排空 + 封口 POST + 服务端端点检测
+          // 通常要 1s 以上，远慢于 STOP_COMMIT_GRACE_MS(250ms)。此时 final 还没回来，
+          // 绝不能在这里 finish()/abort 会话——那会把即将到达的 final 一起丢掉，
+          // 表现为「点完录音结束没有任何反应」。定稿与「未检测到语音」都交给 onDone：
+          // 它要么带着迟到的 final 调 commitStreaming()，要么明确报错后 finish()。
           return
         }
         hasResultRef.current = true

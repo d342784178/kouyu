@@ -380,7 +380,9 @@ function PhraseRow({
       className={
         featured
           ? 'pullquote flex items-start gap-2 py-[9px] pl-[13px] pr-[11px]'
-          : `flex items-start gap-2 py-[6px] pb-[5px] ${index > 0 ? 'border-t border-[var(--hairline)]' : ''}`
+          : `flex items-start gap-2 py-[6px] pb-[5px] ${
+              respond ? (index > 0 ? 'border-t border-[var(--hairline)]' : '') : 'border-b border-[var(--hairline)]'
+            }`
       }
     >
       {/* 标注的位置按原型分两种：暖底引用里是句子**之上**独立一行（.pullquote-label），
@@ -424,9 +426,13 @@ function VocabularySection({
   sceneId?: string
 }) {
   if (items.length === 0) return null
+  // 原型 .words：与上面的「换一种说法」间隔 9px；.words-head 是 10px 三级字整行，
+  // 不是 11.5/650 的墨色区段标题（后者只给「换一种说法」这类真正的分节）
   return (
-    <section className="flex-none" aria-label={`这句的 ${items.length} 个词`}>
-      <SectionHead title={`这句的 ${items.length} 个词`} hint="点词看释义" />
+    <section className="mt-[9px] flex-none" aria-label={`这句的 ${items.length} 个词`}>
+      <div className="text-[10px] leading-[1.4] text-[var(--tertiary)]">
+        这句的 {items.length} 个词 · 点词看释义
+      </div>
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {items.map((item) => {
           const wordAudio = buildYoudaoAudioUrl(item.word, 'us')
@@ -447,9 +453,9 @@ function VocabularySection({
                 type="button"
                 onClick={() => audio.onToggle(wordAudio, item.word)}
                 aria-label={`播放 ${item.word} 的发音`}
-                className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--text-body)]"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--tertiary)] transition-colors hover:bg-[var(--card)] hover:text-[var(--text-body)]"
               >
-                <Icon name="speaker-outline" size={12} strokeWidth={1.8} />
+                <Icon name="speaker" size={12} />
               </button>
             </li>
           )
@@ -903,9 +909,6 @@ export default function LearningStage({
     )
     .filter((sentence) => sentence.trim().length > 0)
 
-  const primaryClass =
-    'flex h-[50px] min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 text-[13px] font-semibold leading-none text-[var(--on-ink)] transition-colors duration-200 hover:bg-[var(--text-body)] active:translate-y-px'
-
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-learn-stage>
       <StudyFlowHeader
@@ -961,37 +964,37 @@ export default function LearningStage({
           </div>
 
           {/*
-            底部只做翻句导航（方向 B）：左侧圆形返回，右侧永远是同一个蓝色主按钮。
-            跟读结果不落库，所以底栏不再随「通过／未通过」换身份或换成文字按钮。
-
-            与全局导航的关系：**不做合并面板**（用户明确否决）。底栏保留页面底色
-            var(--canvas)，导航自己带白底 + border-t + 上投影，两者靠颜色与投影自然分层。
-            v1.82 曾把它改成白底 + 顶部分隔 + 上投影，再让导航投影让位，合成一整块
-            白面板；v1.84 撤掉——那块「面板」在视觉上把导航也变成了页面的一部分，
-            反而让底栏与导航都失去了各自的边界。
+            底栏按原型 .dock-fade + .reader-dock .dock 装配：透明渐隐带之上浮一枚
+            62px 纸白胶囊（左 44px 返回圆钮 + 右侧 flex:1 墨胶囊）。
+            不再给整条 footer 铺不透明底色——那会把底下的晨光与雾团切出一条白色横带。
           */}
           <footer
-            className="relative z-[5] flex flex-none items-center gap-2 bg-[var(--canvas)] px-3.5 pb-2.5 pt-1.5"
+            className="relative z-[5] flex flex-none items-center px-4 pb-[14px] pt-2"
             data-learn-dock
           >
+            {/* 原型 .dock-fade：136px 向上渐隐到画布，不是一条不透明的白色底栏；
+                让底部雾团与晨光透出来，悬浮胶囊才「浮」在纸上 */}
+            <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 z-0" />
+            <div className="dock reader-dock relative z-[1] w-full">
             <button
               type="button"
               disabled={safeIndex === 0}
               onClick={goPrev}
               aria-label="上一句"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-body)] shadow-paper transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px disabled:border-[var(--hairline)] disabled:bg-card/60 disabled:text-[var(--ember)] disabled:shadow-none"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px disabled:border-[var(--hairline)] disabled:bg-card/60 disabled:text-[var(--ember)]"
             >
               <ChevronLeftIcon size={18} />
             </button>
             <button
               type="button"
               onClick={goNext}
-              className={primaryClass}
+              className="ink-pill transition-colors duration-200 hover:bg-[var(--text-body)]"
               style={{ boxShadow: PRIMARY_SHADOW }}
             >
               {isLast ? '完成本节' : '下一句'}
               {isLast ? <CheckIcon size={18} strokeWidth={2.4} /> : <ArrowRightIcon />}
             </button>
+            </div>
           </footer>
         </>
       )}

@@ -30,7 +30,8 @@ export interface BackButtonProps {
 export default function BackButton({ onClick, label = '返回', size = 'md', className }: BackButtonProps) {
   return (
     <CircleButton ariaLabel={label} onClick={onClick} size={size} className={className}>
-      <Icon name="chevron-left" size={17} strokeWidth={1.8} />
+      {/* 原型：.circle .ic 20px（md），.rail-crumb .circle.sm .ic 15px（sm），均 1.55 / --ink */}
+      <Icon name="chevron-left" size={size === 'sm' ? 15 : 20} />
     </CircleButton>
   )
 }

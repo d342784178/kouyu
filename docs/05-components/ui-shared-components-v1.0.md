@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.109
+> 版本: v1.111
 > 最后更新: 2026-12-25
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2782,9 +2782,9 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 原型依据 | 实现约定 |
 |----|----------|----------|
-| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.92);border-radius:999px;background:rgba(255,253,250,.92);backdrop-filter:blur(12px);box-shadow:var(--shadow-float)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何真源（v1.109 由示范页落地，替代页面内重复 Tailwind）；`InputDock` 的纸壳与示范页底栏共用；两侧 44px 圆钮，中间主胶囊 `flex-1`。收束态（`notice`）不套这个壳 |
+| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.92);border-radius:999px;background:rgba(255,253,250,.92);backdrop-filter:blur(12px);box-shadow:var(--shadow-float)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何真源（v1.109 由示范页落地，v1.110 接入 06 精学页，替代页面内重复 Tailwind）；`InputDock` 的纸壳与示范页/精学页底栏共用；两侧 44px 圆钮，中间主胶囊 `flex-1`。收束态（`notice`）不套这个壳 |
 | dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
-| 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
+| 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页/精学页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
 | 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
 | 晨光层的锚定 | 原型每屏是固定 844px 的 `.screen`，`.page-glow{position:absolute;inset:0}` 挂在**视口**上 | `PageShell` 的光层用 `fixed inset-0`（注意别被 `.page-glow` 里的 `position:absolute` 反压）；写成随文档高度会纵向抻长 radial，长页面读出另一种色温 |
 | 暖底正文色 | `#8A6448`（`.open-hint p` / `.streak-banner span` / `.bubble.me .zh`） | 新增 token `--peach-ink`；暖底上的说明文字用它，不要用灰字 `--faint` |
@@ -3126,6 +3126,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |
+| v1.110 | 2026-12-25 | 06 精学屏按原型 `.words` / `.reader-dock` 收口：词区 `mt-[9px]`、`words-head` 改 10px `--tertiary` 整行（原误用 11.5/650 墨色 `SectionHead`）、词 chip 喇叭图标改 `Icon name="speaker"` 12px `--tertiary`；`.alt-line` 分隔线由 `border-t` 改 `border-b`（对齐原型 `.alt-line{border-bottom}`）；底栏去掉不透明 `bg-[var(--canvas)]` 白条，改 `.bottom-fade` 136px 渐隐 + `.dock reader-dock` 悬浮胶囊，让底部晨光与雾团透出 | AI |
+| v1.111 | 2026-12-25 | 修流式录音「点停止后没反应」：`commitStreaming()` 在 `finalTranscriptRef` 为空时不再 `finish()`/abort 在途 SSE——服务端 `endSession` 排空分片与端点检测常慢于 `STOP_COMMIT_GRACE_MS`(250ms)，此前会丢掉即将到达的 `final`；改由 `onDone` 统一提交迟到文本或报「未检测到语音，请重试」。新增 `speech-recognition-stop.test.ts` 三条回归守卫。另将 `BackButton` 的返回箭头对齐原型 `#i-back`（15/20px、1.55、`--ink`），`.circle-btn--sm` 颜色改 `--ink` | AI |
 | v1.109 | 2026-12-25 | 示范对话页音频按钮与原型计算样式逐项对齐：`Icon` 的 `play`/`speaker` 路径照抄原型 `#i-play`/`#i-volume`、线宽 1.55；气泡下方 26px 圆钮图标 12px/1.55；`.dock` / `.reader-dock` / `.reader-dock .ink-pill` 与 `.dock .circle-btn` 的颜色收进 `globals.css` 作为唯一真源（62px 胶囊、半透明纸白+白边+12px 模糊、gap 6、44px 播放圆钮 20px 图标色 `--text-body`、右侧 50px/13px/600 墨胶囊色 `--canvas`），示范页底栏改组合公共类，不再页面内另写一份几何与配色 | AI |
 | v1.107 | 2026-12-25 | P1 复用收口（全量审查后）：抽 `BottomToast`（4 处撤销/提示统一）、`PhraseAudioButton`（4 处词表/例句圆钮）与 `AudioStateGlyph`（3 份播放四态字形归一）；`TurnDots` 加 `mode="current"` 供开放对话复用；`Haze` 加 `detail` 档并替换场景大纲/短语详情内联雾团；`BackButton`/`SectionHead` 复用 `CircleButton`/`Icon`，`Chip` 支持 `tone="done"`、`id`；删 4 个零引用死文件与 profile 页 5 个死按钮；5 处状态光环改语义类 `.ring-recording`/`.ring-complete`/`.mic-orb-glow*`，17 处 `shadow-sm/lg/xl/2xl` 收敛到三档；修 `Icon.tsx` 顶层 JSX 在 Vitest 下 `React is not defined`；同步 BottomNav/AudioButton/CircularProgress 文档 | AI |
 | v1.106 | 2026-12-25 | 全量改动审查后的 P0 修复：`CallOverlay` 三处 `bg-[var(--card)]/[0.85]` 等 Tailwind v3 零产出语法改 `bg-card/85`、`hover:bg-card/15`、`bg-card/[0.04]`；`:root` 补 11 个 `-rgb` 通道并把 `tailwind.config.js` 的 `ok/err/muted/faint/body/tick/haze-*` 改为 `rgb(var(--x-rgb) / <alpha-value>)`（修 `border-ok/20` 透明度静默失效）；`AIDialogueStage` 去掉 `bg-[var(--chip)]` 不透明底色，让 08 屏洗色可见 | AI |

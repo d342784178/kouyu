@@ -51,7 +51,8 @@ export type IconName =
 
 const PATHS: Record<IconName, JSX.Element> = {
   'chevron-right': <path d="m9 18 6-6-6-6" />,
-  'chevron-left': <path d="m15 18-6-6 6-6" />,
+  // 与原型 #i-back 同一条路径
+  'chevron-left': <path d="m14.4 5-7 7 7 7" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
   'chevron-up': <path d="m18 15-6-6-6 6" />,
   'arrow-right': (
