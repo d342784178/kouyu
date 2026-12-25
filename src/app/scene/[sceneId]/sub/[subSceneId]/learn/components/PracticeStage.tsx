@@ -14,6 +14,10 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import EmptyState from '@/components/ui/EmptyState'
+import { LoadingSpinner } from '@/components/Loading'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AudioButton } from '@/components/ui/AudioButton'
 import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
@@ -144,16 +148,16 @@ function PartnerLine({
       <div className="mt-3.5 flex items-center gap-3">
         <AudioButton
           size="md"
-          className="shadow-[0_3px_10px_-2px_rgba(79,124,240,.28)]"
+          className="shadow-paper"
           label={isError ? '重试播放这段音频' : '播放对方说的话'}
           state={audioState}
           onClick={() => audio.onToggle(audioUrl, text)}
         />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium leading-snug text-[#2B3446]">
+          <p className="text-[13px] font-medium leading-snug text-[var(--text-body)]">
             {isError ? '这段录音暂时播不出来' : '点一下，听对方说了什么'}
           </p>
-          <p className="mt-0.5 text-[11.5px] leading-snug text-[#9AA1AF]">
+          <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--faint)]">
             {isError ? '可以点左边按钮重试' : '听不清可以重听，选好答案再作答'}
           </p>
         </div>
@@ -164,8 +168,8 @@ function PartnerLine({
   return (
     <div className="mt-3">
       <div className="flex items-center gap-2">
-        <span className="text-[11px] text-[#9AA1AF]">对方说</span>
-        <span aria-hidden className="h-px flex-1 bg-[#F0F2F7]" />
+        <span className="text-[11px] text-[var(--faint)]">对方说</span>
+        <span aria-hidden className="h-px flex-1 bg-[var(--chip)]" />
         <AudioButton
           variant="chip"
           label={isError ? '重试播放这段音频' : '播放这段音频'}
@@ -179,10 +183,10 @@ function PartnerLine({
         text={text}
         sceneName={sceneName}
         sceneId={sceneId}
-        className="mt-2.5 block text-[17px] font-medium leading-snug text-[#16233A]"
+        className="mt-2.5 block text-[17px] font-medium leading-snug text-[var(--ink)]"
       />
-      {textCn && <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#9AA1AF]">{textCn}</p>}
-      {isError && <p className="mt-2 text-[11px] text-[#D0685F]">这段录音暂时播不出来，可以点按钮重试</p>}
+      {textCn && <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--faint)]">{textCn}</p>}
+      {isError && <p className="mt-2 text-[11px] text-[var(--err)]">这段录音暂时播不出来，可以点按钮重试</p>}
     </div>
   )
 }
@@ -291,15 +295,20 @@ function ListeningView({
   // 单卡流：整道题装在一张白卡里，靠 1px 分隔线分段，而不是五张同样白的卡抢位置。
   // 卡内顺序固定为「题型 → 题干 → 对方说 → 选项 → 判定」，作答区位置因此恒定。
   return (
-    <div className="flex flex-1 flex-col px-4 pt-3 pb-0">
-      <div className="rounded-[20px] bg-white px-4 pb-1.5 pt-3.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
+    <div className="flex flex-1 flex-col px-5 pt-3 pb-0">
+      <div className="rounded-[20px] bg-[var(--card)] px-4 pb-1.5 pt-3.5 shadow-paper">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
+          {/* 原型 .qtype：10/600 余烬橙 + ✦ 火花，不是灰底 chip；
+              题型是「这一题属于哪一类」的眉标，不该和下面的「提示」抢同一副胶囊 */}
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--ember)]">
+            <span aria-hidden className="text-[var(--ember)]">
+              ✦
+            </span>
             {TYPE_LABEL[question.type]}
           </span>
         </div>
 
-        <p className="mt-2.5 text-[15px] font-medium leading-[1.55] text-[#1F2A3D]">听对方说的话，选出这句话的目的是什么。</p>
+        <p className="mt-2.5 text-[15px] font-medium leading-[1.55] text-[var(--ember-ink)]">听对方说的话，选出这句话的目的是什么。</p>
 
         <PartnerLine
           text={question.speakerText ?? ''}
@@ -313,7 +322,7 @@ function ListeningView({
 
         {/* 原文只在两种情况出现：作答之后，或者录音确实坏了。否则听力题会退化成阅读题。 */}
         {!reveal && audioState === 'error' && (
-          <button type="button" onClick={() => setReveal(true)} className="mt-2 text-[12px] text-[#B4741E] underline underline-offset-2">
+          <button type="button" onClick={() => setReveal(true)} className="mt-2 text-[12px] text-[var(--ember-ink)] underline underline-offset-2">
             录音不可用，先看原文再作答
           </button>
         )}
@@ -334,9 +343,9 @@ function ListeningView({
               aria-pressed={isSelected}
               onClick={() => submit(opt.id)}
               className={
-                'flex w-full items-center gap-3 border-t border-[#F0F2F7] py-3 text-left transition-colors ' +
+                'flex w-full items-center gap-3 border-t border-[var(--hairline)] py-3 text-left transition-colors ' +
                 (dimmed ? 'opacity-50' : '') +
-                (isSelected && !feedback ? ' bg-[#F7FAFF]' : '')
+                (isSelected && !feedback ? ' bg-[var(--chip)]' : '')
               }
             >
               <span
@@ -344,10 +353,10 @@ function ListeningView({
                 className={
                   'flex h-6 w-6 flex-none items-center justify-center rounded-full text-[11.5px] font-semibold ' +
                   (isCorrect
-                    ? 'bg-[#2E9E6B] text-white'
+                    ? 'bg-[var(--ok)] text-white'
                     : feedback && isSelected
-                      ? 'bg-[#D0685F] text-white'
-                      : 'bg-[#F2F4F8] text-[#8A93A4]')
+                      ? 'bg-[var(--err)] text-white'
+                      : 'bg-[var(--canvas)] text-[var(--faint)]')
                 }
               >
                 {isCorrect ? '✓' : feedback && isSelected ? '✗' : String.fromCharCode(65 + i)}
@@ -355,7 +364,7 @@ function ListeningView({
               <span
                 className={
                   'flex-1 text-[14.5px] leading-snug ' +
-                  (isCorrect ? 'font-semibold text-[#1F6B4C]' : dimmed ? 'text-[#A8AFBC]' : 'text-[#2A3444]')
+                  (isCorrect ? 'font-semibold text-[var(--ok)]' : dimmed ? 'text-[var(--tick)]' : 'text-[var(--ember-ink)]')
                 }
               >
                 {opt.intentCn}
@@ -365,12 +374,12 @@ function ListeningView({
                 className={
                   'h-4 w-4 flex-none rounded-full border-[1.5px] ' +
                   (isCorrect
-                    ? 'border-[#2E9E6B] bg-[#2E9E6B]'
+                    ? 'border-[var(--ok)] bg-[var(--ok)]'
                     : feedback && isSelected
-                      ? 'border-[#D0685F] bg-[#D0685F]'
+                      ? 'border-[var(--err)] bg-[var(--err)]'
                       : isSelected
-                        ? 'border-[#4F7CF0] bg-[#4F7CF0]'
-                        : 'border-[#D8DEE9]')
+                        ? 'border-[var(--ember)] bg-[var(--ember)]'
+                        : 'border-[var(--hairline)]')
                 }
               />
             </button>
@@ -379,7 +388,7 @@ function ListeningView({
         </div>
 
         {errorMsg && (
-          <p role="alert" className="mt-2 text-[12px] text-[#D0685F]">
+          <p role="alert" className="mt-2 text-[12px] text-[var(--err)]">
             {errorMsg}
           </p>
         )}
@@ -387,26 +396,26 @@ function ListeningView({
         {/* 判定长在这张卡里，不另开一张：它与这条题干是同一件事的两面，
             分到两张卡里读者要先找「结论在哪」，再回想「结论说的是哪道题」。 */}
         {feedback && (
-          <div ref={feedbackRef} role="status" aria-live="polite" className="mt-3 border-t border-[#F0F2F7] pt-3">
+          <div ref={feedbackRef} role="status" aria-live="polite" className="mt-3 border-t border-[var(--hairline)] pt-3">
             <div className="flex items-center gap-2">
               <span
                 aria-hidden
-                className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[#2E9E6B]' : 'bg-[#D0685F]')}
+                className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[var(--ok)]' : 'bg-[var(--err)]')}
               >
                 {correct ? '✓' : '✗'}
               </span>
-              <b className={'text-[14px] font-semibold ' + (correct ? 'text-[#2E7D57]' : 'text-[#A85A52]')}>
+              <b className={'text-[14px] font-semibold ' + (correct ? 'text-[var(--ok)]' : 'text-[var(--err)]')}>
                 {correct ? '听对了' : '这次没听对'}
               </b>
             </div>
             {!correct && correctOption && (
-              <p className="mt-2 text-[13px] text-[#4A5468]">
-                <span className="text-[#9AA1AF]">正确答案：</span>
-                <b className="font-semibold text-[#16233A]">{correctOption.intentCn}</b>
+              <p className="mt-2 text-[13px] text-[var(--text-body)]">
+                <span className="text-[var(--faint)]">正确答案：</span>
+                <b className="font-semibold text-[var(--ink)]">{correctOption.intentCn}</b>
               </p>
             )}
             {feedback.reasoning && (
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#8A93A4]">{humanizeJudgeText(feedback.reasoning)}</p>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--faint)]">{humanizeJudgeText(feedback.reasoning)}</p>
             )}
           </div>
         )}
@@ -414,18 +423,19 @@ function ListeningView({
 
       {/* mt-auto 把操作栏推到容器底：sticky 只在滚动时生效，内容不足一屏时
           它会停在内容后面，看起来像悬在半空。 */}
-      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
+      <div className="sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
+        <div className="flex items-center gap-2 rounded-full bg-[var(--card)] p-1.5 shadow-float">
         {!feedback ? (
-          <button type="button" onClick={skip} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px">
+          <button type="button" onClick={skip} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[var(--hairline)] bg-[var(--card)] px-3 text-[13px] font-semibold leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px">
             跳过这题
           </button>
         ) : correct ? (
-          <span className="text-[12.5px] text-[#2E7D57]">已答对</span>
+          <span className="text-[12.5px] text-[var(--ok)]">已答对</span>
         ) : (
           <button
             type="button"
             onClick={retry}
-            className="h-11 basis-2/5 rounded-[15px] border border-[#D5DDEB] bg-white text-[13.5px] font-semibold text-[#4A5568]"
+            className="h-11 basis-2/5 rounded-[15px] border border-[var(--hairline)] bg-[var(--card)] text-[13.5px] font-semibold text-[var(--text-body)]"
           >
             再听一遍
           </button>
@@ -435,14 +445,15 @@ function ListeningView({
           disabled={!feedback}
           onClick={next}
           className={
-            'h-11 rounded-[15px] text-[14px] font-semibold transition-colors ' +
+            'h-11 rounded-[15px] text-[13px] font-semibold transition-colors ' +
             (feedback
-              ? 'flex-1 bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]'
-              : 'ml-auto bg-[#E7EAF1] px-5 text-[#A8AFBC]')
+              ? 'flex-1 bg-[var(--ember)] text-white shadow-float active:bg-[var(--ember-ink)]'
+              : 'ml-auto bg-[var(--line-strong)] px-5 text-[var(--tick)]')
           }
         >
           下一题
         </button>
+        </div>
       </div>
     </div>
   )
@@ -589,51 +600,45 @@ function OpenOutputView({
   // 依次排在一张卡里，用 1px 分隔线断段。学习者一屏读完这一题，且回答框的位置
   // 永远在卡的下半部，不会因为情境变长就被推出屏幕。
   return (
-    <div className="flex flex-1 flex-col px-4 pt-3 pb-0">
-      <div className="rounded-[20px] bg-white px-4 pb-3.5 pt-3.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
+    <div className="flex flex-1 flex-col px-5 pt-3 pb-0">
+      <div className="rounded-[22px] bg-[var(--card)] p-[14px] shadow-paper">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-[#EEF3FF] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4F7CF0]">
+          {/* 原型 .qtype：10/600 余烬橙 + ✦ 火花，不是灰底 chip；
+              题型是「这一题属于哪一类」的眉标，不该和下面的「提示」抢同一副胶囊 */}
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--ember)]">
+            <span aria-hidden className="text-[var(--ember)]">
+              ✦
+            </span>
             {TYPE_LABEL[question.type]}
           </span>
           {/* 这一轮谁先开口决定学习者要不要给开场白。没有「对方说」这一块时（user_asks），
               不写一句提示，学习者会以为自己漏看了对方的台词。 */}
           {question.dialogueMode === 'user_asks' && (
-            <span className="text-[11px] text-[#9AA1AF]">这一轮你先开口</span>
-          )}
-          {isControlled && (
-            <div className="ml-auto flex items-center gap-2">
-              <span className="text-[11px] text-[#9AA1AF]">提示 {hintLevel}/{MAX_HINT_LEVELS}</span>
-              {hintLevel < MAX_HINT_LEVELS ? (
-                <button type="button" onClick={handleHint} className="text-[11.5px] font-medium text-[#4F7CF0]">
-                  要一点提示
-                </button>
-              ) : (
-                <span className="text-[11px] text-[#C3CAD6]">已用完</span>
-              )}
-            </div>
+            <span className="ml-auto text-[10px] text-[var(--muted)]">这一轮你先开口</span>
           )}
         </div>
 
         {/* 情境先于要求：学习者得先知道「我有什么信息」，否则练习退化成猜剧本——
             语法正确也可能因为猜错事实被判错。 */}
-        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-[#4A5468]">
+        <p className="serif mt-[9px] text-[17px] leading-[1.42] tracking-[-0.15px] text-[var(--ink)]">
           {question.situation}
         </p>
         {facts.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-[#9AA1AF]">你要说清楚</span>
-            {facts.map((fact) => (
-              <span key={fact.slot} className="inline-flex items-baseline gap-1 rounded-full bg-[#F2F6FF] px-2 py-0.5">
+          <p className="mt-[9px] border-t border-[var(--hairline)] pt-[9px] text-[11px] leading-[1.55] text-[var(--muted)]">
+            <span className="text-[var(--faint)]">你要说清楚 </span>
+            {facts.map((fact, factIndex) => (
+              <span key={fact.slot}>
                 {/* 词表没收录的槽位不显示名字：题库槽位名是生成模型自由命名的，
                     直接画出来（seating_preference / dish_attribute）对学习者只是噪声。 */}
                 {/* 只给中文要点，不把英文真值抄在题面上：以前把 London / CA839 直接印出来，
                     学习者只要把 chip 里的词填进空位、读一遍整句就能通过，题的难度全在认字。 */}
-                <b className="text-[11.5px] font-medium text-[#3B62D9]">
+                <span className="mr-1.5 inline-block h-1 w-1 translate-y-[-2px] rounded-full bg-[var(--tick)]" aria-hidden />
+                <b className="font-semibold text-[var(--text-body)]">
                   {fact.label ?? slotLabelForLearner(fact.slot)}
                 </b>
               </span>
             ))}
-          </div>
+          </p>
         )}
 
       {/* 只有对方先开口的回合才有「对方说」。学习者先开口时，他必须先自己说出
@@ -655,12 +660,12 @@ function OpenOutputView({
       {/* 句型与候选默认收起：先让学习者自己组织整句，卡住了再点「要一点提示」。
           支架一上来就铺在题面上，等于把「说」降级成「照着念」。 */}
       {isControlled && scaffold && hintLevel >= 1 && (
-        <div className="mt-3 border-t border-[#F0F2F7] pt-3">
-          <p className="text-[11px] text-[#9AA1AF]">照着这个句型说</p>
-          <p className="mt-1.5 text-[15.5px] leading-[1.75] text-[#16233A]">
+        <div className="mt-3 border-t border-[var(--hairline)] pt-3">
+          <p className="text-[11px] text-[var(--faint)]">照着这个句型说</p>
+          <p className="mt-1.5 text-[15.5px] leading-[1.75] text-[var(--ink)]">
             {composed.split(/(___)/).map((part, i) =>
               part === '___' ? (
-                <span key={i} className="mx-0.5 inline-block min-w-[58px] rounded-md border border-dashed border-[#C3D0EE] bg-[#F7F9FE] px-2 text-center align-baseline text-[13px] text-[#9AA1AF]">
+                <span key={i} className="mx-0.5 inline-block min-w-[58px] rounded-md border border-dashed border-[var(--line-strong)] bg-[var(--chip)] px-2 text-center align-baseline text-[13px] text-[var(--faint)]">
                   待填
                 </span>
               ) : (
@@ -668,7 +673,7 @@ function OpenOutputView({
               )
             )}
           </p>
-          <div className="mt-3 space-y-2.5 border-t border-[#F0F2F7] pt-3">
+          <div className="mt-3 space-y-2.5 border-t border-[var(--hairline)] pt-3">
             {scaffold.slots.map((slot, slotIndex) => {
               // 候选词是「选哪个实参」的选项，不是自动填好的答案：2-3 个里只有一个是情境事实，
               // 其余是同类的干扰项。学习者要先读懂「你要说清楚」的事实，再把整句说出来。
@@ -676,9 +681,9 @@ function OpenOutputView({
               const picked = slotValues[slot.name]
               return (
                 <div key={slot.name}>
-                  <p className="text-[11px] text-[#9AA1AF]">
+                  <p className="text-[11px] text-[var(--faint)]">
                     {scaffoldSlotLabel(slot.name, slotIndex, truth[slot.name])}
-                    {!picked && <span className="ml-1 text-[#C3CAD6]">· 还没选</span>}
+                    {!picked && <span className="ml-1 text-[var(--tick)]">· 还没选</span>}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {options.map((c) => (
@@ -690,8 +695,8 @@ function OpenOutputView({
                         className={
                           'h-8 rounded-full px-3 text-[12.5px] transition-colors ' +
                           (picked === c
-                            ? 'bg-[#4F7CF0] font-semibold text-white'
-                            : 'bg-[#F4F6FB] text-[#4A5468] active:bg-[#E9EEFA]')
+                            ? 'bg-[var(--ember)] font-semibold text-white'
+                            : 'bg-[var(--chip)] text-[var(--text-body)] active:bg-[var(--chip)]')
                         }
                       >
                         {c}
@@ -702,33 +707,54 @@ function OpenOutputView({
               )
             })}
           </div>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-[#8A93A4]">选好词后，自己把整句说出来。参考说法在提交后出现。</p>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--faint)]">选好词后，自己把整句说出来。参考说法在提交后出现。</p>
         </div>
       )}
 
       {/* 提示是「要不要帮忙」的开关，不该和回答输入框抢同一块视觉重量。
           提示内容用左竖线标记，像批注，不像正文。 */}
       {isControlled && hintLevel >= 1 && (
-        <div className="mt-3 border-t border-[#F0F2F7] pt-3">
+        <div className="mt-3 border-t border-[var(--hairline)] pt-3">
           {hintLevel >= 1 && hintText && (
-            <div className="mt-2 rounded-r-[10px] border-l-2 border-[#F0C98A] bg-[#FFFBF3] px-3 py-2.5">
-              <p className="text-[12px] leading-relaxed text-[#8A6A2E]">{hintText}</p>
+            <div className="mt-2 rounded-r-[10px] border-l-2 border-[var(--ember)] bg-[var(--peach-tint)] px-3 py-2.5">
+              <p className="text-[12px] leading-relaxed text-[var(--ember-ink)]">{hintText}</p>
             </div>
           )}
         </div>
       )}
 
-      {/* 回答区：语音与打字是同一个输入的两种入口，不是两个功能。
-          入口切换做成右上角一个小开关，输入本身占满整行宽度。 */}
-      <div className="mt-3 border-t border-[#F0F2F7] pt-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11.5px] text-[#9AA1AF]">
+      </div>
+
+      {/* 提示开关：原型 `.hint-row` 在卡片**之外**（padding 10px 2px 0），
+          它是「要不要帮忙」的行为开关，不是题面的一部分，放卡里会和题型眉标抢视线。 */}
+      {isControlled && (
+        <div className="flex items-center gap-2 px-0.5 pt-[10px]">
+          <span className="chip h-7 px-[9px] text-[10.5px]">提示 {hintLevel} / {MAX_HINT_LEVELS}</span>
+          {hintLevel < MAX_HINT_LEVELS ? (
+            <button
+              type="button"
+              onClick={handleHint}
+              className="text-[10.5px] text-[var(--muted)] underline-offset-2 hover:underline"
+            >
+              要一点提示
+            </button>
+          ) : (
+            <span className="text-[10.5px] text-[var(--tick)]">已用完</span>
+          )}
+        </div>
+      )}
+
+      {/* 回答区：原型 `.answer-zone` 是居中的竖排——label 行、84px 墨色录音球、
+          「点一下，说出你的回答」、「跳过这题」。语音与打字仍是同一输入的两种入口。 */}
+      <div className="mt-[12px] flex flex-col items-center gap-[9px]">
+        <div className="flex w-full items-baseline justify-between">
+          <span className="text-[11px] text-[var(--muted)]">
             你的回答{attemptNo > 1 ? ` · 第 ${attemptNo} 次` : ''}
           </span>
           <button
             type="button"
             onClick={() => setTyping((v) => !v)}
-            className="text-[11.5px] text-[#4F7CF0]"
+            className="text-[10.5px] text-[var(--muted)] underline decoration-[var(--tick)] decoration-1 underline-offset-[2px]"
           >
             {typing ? '改用语音' : '改用打字'}
           </button>
@@ -749,45 +775,55 @@ function OpenOutputView({
             }}
             rows={3}
             placeholder="用英语写下你的回答"
-            className="w-full rounded-[16px] border border-[#E7EBF3] bg-white px-3.5 py-3 text-[14px] leading-relaxed text-[#16233A] placeholder:text-[#C3CAD6] focus:border-[#4F7CF0] focus:outline-none"
+            className="w-full rounded-[16px] border border-[var(--hairline)] bg-[var(--card)] px-3.5 py-3 text-[14px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--tick)] focus:border-[var(--tick)] focus:outline-none"
           />
         ) : (
-          <div className="rounded-[16px] border border-[#E9EFFB] bg-[#F7F9FE] px-3.5 py-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                aria-label={isRecording ? '停止录音' : '开始录音'}
-                onClick={() => (isRecording ? stopRecording() : startRecording())}
-                disabled={submitting}
-                className={
-                  'flex h-12 w-12 flex-none items-center justify-center rounded-full transition-all disabled:opacity-50 ' +
-                  (isRecording
-                    ? 'bg-[#D0685F] text-white shadow-[0_0_0_6px_rgba(208,104,95,.12)]'
-                    : 'bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.7)]')
-                }
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" y1="19" x2="12" y2="23" />
-                </svg>
-              </button>
-              <p className="text-[12px] leading-relaxed text-[#4A5468]">
-                {isRecording ? '正在录音，说完点一下停止' : '点一下，说出你的回答'}
-              </p>
-            </div>
+          <div className="flex w-full flex-col items-center gap-[9px]">
+            <button
+              type="button"
+              aria-label={isRecording ? '停止录音' : '开始录音'}
+              onClick={() => (isRecording ? stopRecording() : startRecording())}
+              disabled={submitting}
+              className={
+                'grid h-[84px] w-[84px] flex-none place-items-center rounded-full transition-colors disabled:opacity-50 ' +
+                (isRecording
+                  ? 'bg-[var(--ember)] text-white mic-orb-glow--recording'
+                  : 'bg-[var(--ink)] text-[var(--on-ink)] mic-orb-glow')
+              }
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="23" />
+              </svg>
+            </button>
+            <p className="text-[10.5px] text-[var(--faint)]">
+              {isRecording ? '正在录音，说完点一下停止' : '点一下，说出你的回答'}
+            </p>
             {/* 识别结果要留在屏幕上：学习者得能看见「系统听到了什么」，
                 否则说不清是没说对还是没被听清。 */}
             {answer && (
-              <p className="mt-3 rounded-[12px] bg-[#F7F9FE] px-3 py-2.5 text-[14px] leading-relaxed text-[#16233A]">
+              <p className="w-full rounded-[12px] bg-[var(--chip)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--ink)]">
                 {answer}
               </p>
             )}
           </div>
         )}
 
+        {/* 原型把「跳过这题」放在回答区末尾（.skip-line），不是放到底部操作栏里——
+            它是退路，用文字链就够，不该和主按钮抢同一行。 */}
+        {!feedback && (
+          <button
+            type="button"
+            onClick={() => submit(true)}
+            disabled={submitting}
+            className="mt-2.5 text-[10.5px] text-[var(--faint)] underline-offset-2 hover:underline disabled:opacity-50"
+          >
+            跳过这题
+          </button>
+        )}
         {errorMsg && (
-          <p role="alert" className="mt-2 text-[12px] text-[#D0685F]">
+          <p role="alert" className="mt-2 text-[12px] text-[var(--err)]">
             {errorMsg}
           </p>
         )}
@@ -798,16 +834,16 @@ function OpenOutputView({
           ref={feedbackRef}
           role="status"
           aria-live="polite"
-          className="mt-3 border-t border-[#F0F2F7] pt-3"
+          className="mt-3 border-t border-[var(--hairline)] pt-3"
         >
           <div className="flex items-center gap-2">
             <span
               aria-hidden
-              className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[#2E9E6B]' : 'bg-[#D0685F]')}
+              className={'flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ' + (correct ? 'bg-[var(--ok)]' : 'bg-[var(--err)]')}
             >
               {correct ? '✓' : '✗'}
             </span>
-            <b className={'text-[14px] font-semibold ' + (correct ? 'text-[#2E7D57]' : 'text-[#A85A52]')}>
+            <b className={'text-[14px] font-semibold ' + (correct ? 'text-[var(--ok)]' : 'text-[var(--err)]')}>
               {correct ? '信息传达到位' : '还差一点'}
             </b>
           </div>
@@ -816,7 +852,7 @@ function OpenOutputView({
           {mispicks.length > 0 && (
             <div className="mt-2.5 space-y-1">
               {mispicks.map((x) => (
-                <p key={x.name} className="text-[12px] leading-relaxed text-[#A85A52]">
+                <p key={x.name} className="text-[12px] leading-relaxed text-[var(--err)]">
                   你选的「{x.picked}」不是这里的事实{x.label ? `（${x.label}）` : ''}：情境里是「{x.want}」。
                 </p>
               ))}
@@ -824,12 +860,12 @@ function OpenOutputView({
           )}
           {feedback.missingSlots.some((s) => slotLabelForLearner(s, truth[s]) !== '这一项') && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11.5px] text-[#9AA1AF]">还没说到</span>
+              <span className="text-[11.5px] text-[var(--faint)]">还没说到</span>
               {feedback.missingSlots.map((s) => {
                 const label = slotLabelForLearner(s, truth[s])
                 // 词表没收录的槽位不画「这一项」：它既没告诉学习者缺什么，也泄漏实现词。
                 return label === '这一项' ? null : (
-                  <span key={s} className="rounded-full bg-[#FDF4F3] px-2 py-0.5 text-[11.5px] font-medium text-[#A85A52]">
+                  <span key={s} className="rounded-full bg-[var(--err-tint)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--err)]">
                     {label}
                   </span>
                 )
@@ -837,35 +873,31 @@ function OpenOutputView({
             </div>
           )}
           {feedback.reasoning && (
-            <p className="mt-2 text-[12.5px] leading-relaxed text-[#8A93A4]">{humanizeJudgeText(feedback.reasoning)}</p>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--faint)]">{humanizeJudgeText(feedback.reasoning)}</p>
           )}
           {!correct && sample && (
-            <div className="mt-2.5 rounded-r-[10px] border-l-2 border-[#C3D0EE] bg-[#F7F9FE] px-3 py-2">
-              <p className="text-[12px] leading-relaxed text-[#4A5468]">
-                <span className="text-[#9AA1AF]">可以这么说 </span>
+            <div className="mt-2.5 rounded-r-[10px] border-l-2 border-[var(--line-strong)] bg-[var(--chip)] px-3 py-2">
+              <p className="text-[12px] leading-relaxed text-[var(--text-body)]">
+                <span className="text-[var(--faint)]">可以这么说 </span>
                 {sample}
               </p>
             </div>
           )}
-          {!correct && <p className="mt-2 text-[11px] text-[#A8AFBC]">改一句再提交就行，不用从头说。</p>}
+          {!correct && <p className="mt-2 text-[11px] text-[var(--tick)]">改一句再提交就行，不用从头说。</p>}
         </div>
       )}
-      </div>
 
       {/* 操作栏与听力题同一套：次要动作靠左、主按钮撑满剩余宽度。
           答错时「先跳过」降为文字——它是退路，不该和「提交修改」一样大。 */}
-      <div className="sticky bottom-0 mt-auto -mx-4 flex items-center gap-2.5 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
-        {!feedback ? (
-          <button type="button" onClick={() => submit(true)} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px">
-            跳过这题
-          </button>
-        ) : correct ? (
-          <span className="text-[12.5px] text-[#2E7D57]">已达成这一题的目标</span>
+      <div className="sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
+        <div className="flex items-center gap-2 rounded-full bg-[var(--card)] p-1.5 shadow-float">
+        {!feedback ? null : correct ? (
+          <span className="text-[12.5px] text-[var(--ok)]">已达成这一题的目标</span>
         ) : (
           <button
             type="button"
             onClick={() => onDone(feedback.verdict, { answer: answer.trim(), hintLevel })}
-            className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
+            className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[var(--hairline)] bg-[var(--card)] px-3 text-[13px] font-semibold leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px"
           >
             先跳过
           </button>
@@ -874,7 +906,7 @@ function OpenOutputView({
           <button
             type="button"
             onClick={() => onDone('correct', { answer: answer.trim(), hintLevel })}
-            className="h-11 flex-1 rounded-[15px] bg-[#4F7CF0] text-[14px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]"
+            className="inline-flex h-[50px] flex-1 items-center justify-center gap-[9px] rounded-full bg-[var(--ink)] text-[13px] font-semibold leading-none tracking-[0.01em] text-[var(--on-ink)] shadow-pill transition-colors hover:bg-[#2E2A26] active:translate-y-px"
           >
             下一题
           </button>
@@ -884,15 +916,16 @@ function OpenOutputView({
             onClick={() => submit(false)}
             disabled={submitting || !answer.trim()}
             className={
-              'h-11 rounded-[15px] text-[14px] font-semibold transition-colors ' +
+              'inline-flex h-[50px] items-center justify-center gap-[9px] rounded-full text-[13px] font-semibold leading-none tracking-[0.01em] transition-colors ' +
               (submitting || !answer.trim()
-                ? 'ml-auto bg-[#E7EAF1] px-5 text-[#A8AFBC]'
-                : 'flex-1 bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]')
+                ? 'flex-1 bg-[var(--line-strong)] px-5 text-[var(--tick)]'
+                : 'flex-1 bg-[var(--ink)] text-[var(--on-ink)] shadow-pill hover:bg-[#2E2A26] active:translate-y-px')
             }
           >
             {submitting ? '判定中…' : feedback ? '提交修改' : '提交回答'}
           </button>
         )}
+        </div>
       </div>
     </div>
   )
@@ -1087,8 +1120,8 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       <div className="flex flex-col h-full min-h-0">
         {flowHeader}
         <div className="flex flex-1 flex-col items-center justify-center py-20 px-6">
-          <div className="w-10 h-10 border-2 border-[#4F7CF0] border-t-transparent rounded-full animate-spin mb-4" />
-          <p className="text-sm text-gray-400">加载练习题中…</p>
+          <LoadingSpinner size="lg" variant="orange" />
+          <p className="mt-4 text-[12px] text-muted">加载练习题中…</p>
         </div>
       </div>
     )
@@ -1098,15 +1131,13 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     return (
       <div className="flex flex-col h-full min-h-0">
         {flowHeader}
-        <div className="flex flex-1 flex-col items-center justify-center py-20 px-6 text-center">
-          <p className="text-sm text-red-500 mb-4">{error}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="px-5 py-2.5 rounded-full bg-[#4F7CF0] text-white text-sm font-medium"
-          >
-            重新加载
-          </button>
+        <div className="flex flex-1 items-center justify-center px-5 py-10">
+          <EmptyState
+            icon={<Icon name="alert" size={20} />}
+            title="加载失败"
+            desc={error}
+            action={<InkPill size="sm" onClick={() => window.location.reload()}>重新加载</InkPill>}
+          />
         </div>
       </div>
     )
@@ -1116,15 +1147,12 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     return (
       <div className="flex flex-col h-full min-h-0">
         {flowHeader}
-        <div className="flex flex-1 flex-col items-center justify-center py-20 px-6 text-center">
-          <p className="text-sm text-gray-400 mb-6">这个子场景还没有练习题，可以直接进入 AI 对话</p>
-          <button
-            type="button"
-            onClick={onProceed}
-            className="px-6 py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md"
-          >
-            开始 AI 对话
-          </button>
+        <div className="flex flex-1 items-center justify-center px-5 py-10">
+          <EmptyState
+            title="还没有练习题"
+            desc="这个子场景还没有练习题，可以直接进入 AI 对话"
+            action={<InkPill size="sm" onClick={onProceed}>开始 AI 对话</InkPill>}
+          />
         </div>
       </div>
     )
@@ -1154,19 +1182,19 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
           都是答题过程中的控件，摆在结果页上既没用又抢注意力。 */}
       {/* 完成态不画答题进度头：顶部步骤条仍保留，结果卡自己带结论与分数。 */}
       {finished ? null : (
-      <div className="px-4 pb-1 pt-0.5">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="flex items-baseline gap-1.5">
-            <b className="text-[15px] font-semibold tabular-nums text-[#16233A]">
-              {Math.min(index + 1, queue.length)}
-            </b>
-            <span className="text-[11.5px] text-[#9AA1AF]">/ {queue.length} 题</span>
-            {current && <span className="ml-1 text-[11.5px] text-[#8A93A4]">· {TYPE_LABEL[current.type]}</span>}
-          </div>
+      <div className="px-5 pb-1 pt-0.5">
+        {/* 原型 .practice-top：一行读数（题号 11px、分母在 <em> 里降一档）+「跳过练习」文字链。
+            题号不是标题，不该用 15px 粗体抢走题干的层级。 */}
+        <div className="mb-2 flex items-baseline justify-between">
+          <span className="text-[11px] tabular-nums text-[var(--muted)]">
+            {Math.min(index + 1, queue.length)}
+            <em className="not-italic text-[var(--faint)]"> / {queue.length} 题</em>
+            {current ? ` · ${TYPE_LABEL[current.type]}` : ''}
+          </span>
           <button
             type="button"
             onClick={() => setShowSkipPrompt((v) => !v)}
-            className="inline-flex h-11 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[#D8DFEA] bg-white px-3 text-[13px] font-semibold leading-none text-[#5A6474] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px"
+            className="shrink-0 whitespace-nowrap text-[10.5px] text-[var(--muted)] underline-offset-2 transition-colors hover:text-ink hover:underline"
           >
             跳过练习
           </button>
@@ -1174,7 +1202,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
         {/* 听力题不标「本题会用到」：它考的是听懂，提前给关键词等于给答案。
             产出题才是词汇支架该出现的地方。 */}
         {!finished && current?.type !== 'LISTENING' && currentHints.length > 0 && (
-          <p className="text-[11px] text-gray-500 mt-2 truncate">
+          <p className="mt-2 truncate text-[10.5px] text-[var(--faint)]">
             本题会用到：{currentHints.map((h) => h.word).join(' · ')}
           </p>
         )}
@@ -1186,7 +1214,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
               跳过后直接进入 AI 对话，本次没答对的题不会被记成通过；完成页仍按真实答对率显示（{score.passed}/{score.total}）。
             </p>
             <div className="mt-2 flex items-center gap-2">
-              <button type="button" onClick={() => setShowSkipPrompt(false)} className="px-3 py-1.5 rounded-full bg-white border border-amber-200">
+              <button type="button" onClick={() => setShowSkipPrompt(false)} className="px-3 py-1.5 rounded-full bg-[var(--card)] border border-amber-200">
                 继续练习
               </button>
               <button type="button" onClick={onProceed} className="px-3 py-1.5 rounded-full bg-amber-500 text-white">
@@ -1201,17 +1229,17 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
       <div ref={scrollRef} data-practice-scroll className="flex-1 min-h-0 overflow-y-auto">
         <AnimatePresence mode="wait">
           {finished ? (
-            <motion.div key="finished" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="px-4 pt-3 pb-0">
-              <section className="bg-white rounded-card px-5 pt-5 pb-2.5 shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-12px_rgba(23,32,51,.14)]">
+            <motion.div key="finished" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="px-5 pt-3 pb-0">
+              <section className="bg-[var(--card)] rounded-card px-5 pt-5 pb-2.5 shadow-paper">
                 {/* 分数是这一页的结论，所以它占最大字号；门槛刻度直接画在进度条上，
                     这样「过没过、差多少」不用读两遍文字。 */}
                 <div className="flex items-end gap-3">
-                  <div className="text-[52px] leading-[0.9] font-bold tracking-[-0.03em] tabular-nums text-[#16233A]">
+                  <div className="text-[52px] leading-[0.9] font-bold tracking-[-0.03em] tabular-nums text-[var(--ink)]">
                     {score.passPercent}
-                    <span className="text-xl font-semibold text-[#8A93A4] ml-0.5">%</span>
+                    <span className="text-xl font-semibold text-[var(--faint)] ml-0.5">%</span>
                   </div>
-                  <div className="ml-auto text-right text-xs text-[#8A93A4] leading-relaxed pb-1">
-                    <b className="block text-sm text-[#3B4557] font-semibold">
+                  <div className="ml-auto text-right text-xs text-[var(--faint)] leading-relaxed pb-1">
+                    <b className="block text-sm text-[var(--text-body)] font-semibold">
                       {passed} / {score.total} 题
                     </b>
                     本次答对
@@ -1223,17 +1251,17 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
                   <div
                     aria-hidden
                     className={`pointer-events-none absolute top-[17px] bottom-[-3px] z-10 w-px ${
-                      score.passPercent >= Math.round(MIN_PASS_RATE * 100) ? 'bg-white/75' : 'bg-[#C9D2E4]'
+                      score.passPercent >= Math.round(MIN_PASS_RATE * 100) ? 'bg-card/75' : 'bg-[var(--ember)]'
                     }`}
                     style={{ left: `${Math.round(MIN_PASS_RATE * 100)}%` }}
                   >
-                    <span className="absolute -top-[17px] left-1/2 -translate-x-1/2 text-[10px] text-[#9AA1AF] whitespace-nowrap">
+                    <span className="absolute -top-[17px] left-1/2 -translate-x-1/2 text-[10px] text-[var(--faint)] whitespace-nowrap">
                       {Math.round(MIN_PASS_RATE * 100)}% 可进对话
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#EDF0F6] overflow-hidden">
+                  <div className="h-2 rounded-full bg-[var(--hairline)] overflow-hidden">
                     <motion.div
-                      className="h-full rounded-full bg-gradient-to-r from-[#6C8CF5] to-[#4269E8]"
+                      className="h-full rounded-full bg-gradient-to-r from-[var(--ember)] to-[var(--ember)]"
                       initial={{ width: 0 }}
                       animate={{ width: `${score.passPercent}%` }}
                       transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -1241,44 +1269,44 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
                   </div>
                 </div>
                 {/* 未达门槛不再给绿勾：0% 也「练习完成」是自相矛盾的反馈。 */}
-                <p className="mt-4 text-[13px] text-[#4A5468] leading-relaxed">
+                <p className="mt-4 text-[13px] text-[var(--text-body)] leading-relaxed">
                   {score.gateOpen ? (
                     <>
-                      已经过线，<b className="text-[#2E7D57]">可以开始对话</b>
+                      已经过线，<b className="text-[var(--ok)]">可以开始对话</b>
                       {score.remaining > 0 ? `；剩下 ${score.remaining} 题随时可以补。` : '。'}
                     </>
                   ) : (
                     <>
-                      还差 <b className="text-[#B4741E]">{score.remaining} 题</b>到{' '}
+                      还差 <b className="text-[var(--ember-ink)]">{score.remaining} 题</b>到{' '}
                       {Math.round(MIN_PASS_RATE * 100)}%。先把下面这几句说出来，再进对话。
                     </>
                   )}
                 </p>
-                <div className="h-px bg-[#F0F2F7] -mx-5 mt-[18px]" />
+                <div className="h-px bg-[var(--chip)] -mx-5 mt-[18px]" />
 
                 {failedQuestions.length > 0 && (
                   <>
-                    <p className="pt-3.5 pb-0.5 text-[11.5px] text-[#9AA1AF]">还没通过 · {failedQuestions.length} 题</p>
+                    <p className="pt-3.5 pb-0.5 text-[11.5px] text-[var(--faint)]">还没通过 · {failedQuestions.length} 题</p>
                     <ul>
                       {failedQuestions.map((q) => {
                         const hint = questionAnswerHint(q)
                         return (
-                          <li key={q.id} className="flex gap-2.5 py-3 border-b border-[#F4F6FA] last:border-b-0">
-                            <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[#E8B04B] mt-[7px]" />
+                          <li key={q.id} className="flex gap-2.5 py-3 border-b border-[var(--hairline)] last:border-b-0">
+                            <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[var(--ember)] mt-[7px]" />
                             <div className="flex-1 min-w-0">
-                              <p className="text-[11.5px] text-[#8A93A4] leading-relaxed">{questionTitle(q)}</p>
-                              <p className="mt-1 text-[13px] leading-relaxed text-[#2B3446]">{q.dialogueMode === 'user_responds' && q.speakerText ? q.speakerText : ('situation' in q ? q.situation : '')}</p>
-                              <div className="mt-2.5 rounded-xl bg-[#FBFCFE] border border-[#EFF2F8] px-3 py-2.5">
-                                <p className="text-[10.5px] text-[#A6ADBA]">你的回答</p>
-                                <p className="mt-0.5 text-xs leading-relaxed text-[#B4BAC6]">
+                              <p className="text-[11.5px] text-[var(--faint)] leading-relaxed">{questionTitle(q)}</p>
+                              <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-body)]">{q.dialogueMode === 'user_responds' && q.speakerText ? q.speakerText : ('situation' in q ? q.situation : '')}</p>
+                              <div className="mt-2.5 rounded-xl bg-[var(--chip)] border border-[var(--hairline)] px-3 py-2.5">
+                                <p className="text-[10.5px] text-[var(--tick)]">你的回答</p>
+                                <p className="mt-0.5 text-xs leading-relaxed text-[var(--tick)]">
                                   {answers[q.id]?.answer?.trim() || '（跳过了这一题）'}
                                 </p>
                                 {hint && (
                                   <>
-                                    <p className="mt-2.5 pt-2.5 border-t border-[#F1F4F9] text-[10.5px] text-[#A6ADBA]">
+                                    <p className="mt-2.5 pt-2.5 border-t border-[var(--hairline)] text-[10.5px] text-[var(--tick)]">
                                       {hint.label}
                                     </p>
-                                    <p className="mt-0.5 text-xs leading-relaxed text-[#1D6B4A] font-medium">{hint.value}</p>
+                                    <p className="mt-0.5 text-xs leading-relaxed text-[var(--ok)] font-medium">{hint.value}</p>
                                   </>
                                 )}
                               </div>
@@ -1292,15 +1320,15 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
 
                 {passedQuestions.length > 0 && (
                   <>
-                    <p className="pt-4 pb-0.5 text-[11.5px] text-[#9AA1AF]">通过 · {passedQuestions.length} 题</p>
+                    <p className="pt-4 pb-0.5 text-[11.5px] text-[var(--faint)]">通过 · {passedQuestions.length} 题</p>
                     <ul>
                       {passedQuestions.map((q) => (
-                        <li key={q.id} className="flex gap-2.5 py-2.5 border-b border-[#F4F6FA] last:border-b-0">
-                          <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[#10B981] mt-2" />
+                        <li key={q.id} className="flex gap-2.5 py-2.5 border-b border-[var(--hairline)] last:border-b-0">
+                          <span aria-hidden className="flex-none w-1.5 h-1.5 rounded-full bg-[var(--ok)] mt-2" />
                           <div className="min-w-0">
-                            <p className="text-[12.5px] font-medium text-[#4A5468]">{questionTitle(q)}</p>
+                            <p className="text-[12.5px] font-medium text-[var(--text-body)]">{questionTitle(q)}</p>
                             {passedSummary(q, answers[q.id]?.answer) && (
-                              <p className="mt-0.5 text-[11.5px] text-[#A0A7B6]">{passedSummary(q, answers[q.id]?.answer)}</p>
+                              <p className="mt-0.5 text-[11.5px] text-[var(--faint)]">{passedSummary(q, answers[q.id]?.answer)}</p>
                             )}
                           </div>
                         </li>
@@ -1342,12 +1370,12 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
           未达门槛时「开始 AI 对话」置灰但仍在原位——把按钮藏起来，
           学习者就不知道进度条的意义在哪里。 */}
       {finished && (
-        <div className="flex-none flex items-center gap-2.5 px-4 pb-3 pt-2">
+        <div className="flex-none flex items-center gap-2.5 px-5 pb-3 pt-2">
           {failedQuestions.length > 0 && (
             <button
               type="button"
               onClick={redoFailed}
-              className="basis-2/5 h-12 rounded-[15px] bg-white border border-[#D5DDEB] text-[13.5px] font-semibold text-[#4A5568] active:bg-[#F7F8FC]"
+              className="basis-2/5 h-12 rounded-[15px] bg-[var(--card)] border border-[var(--hairline)] text-[13.5px] font-semibold text-[var(--text-body)] active:bg-[var(--chip)]"
             >
               补练这 {failedQuestions.length} 题
             </button>
@@ -1358,8 +1386,8 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
             disabled={!score.gateOpen}
             className={`${failedQuestions.length > 0 ? 'flex-1' : 'w-full'} h-12 rounded-[15px] text-[14.5px] font-semibold transition-colors ${
               score.gateOpen
-                ? 'bg-[#4F7CF0] text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,.6)] active:bg-[#3D6ADE]'
-                : 'bg-[#E7EAF1] text-[#A8AFBC] cursor-not-allowed'
+                ? 'bg-[var(--ember)] text-white shadow-float active:bg-[var(--ember-ink)]'
+                : 'bg-[var(--line-strong)] text-[var(--tick)] cursor-not-allowed'
             }`}
           >
             开始 AI 对话
@@ -1371,7 +1399,10 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
         open={backGuard.open}
         onCancel={backGuard.cancel}
         onConfirm={backGuard.confirm}
+        title="退出练习？"
         description="本轮练习进度不会保留，确定返回上一阶段吗？"
+        cancelLabel="继续练习"
+        confirmLabel="退出"
       />
     </div>
   )

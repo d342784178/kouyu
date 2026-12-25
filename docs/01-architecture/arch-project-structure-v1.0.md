@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.63
-> 最后更新: 2026-12-22  
+> 版本: v3.64
+> 最后更新: 2026-12-23  
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -161,6 +161,7 @@ kouyu/
 | vocab/VocabHost | 词卡唯一挂载点：调一次 `useVocabHost`，Provider 包住 children 并渲染唯一的 `WordSheet`/`WordCard`；跨页共享同一份收藏集合（复习册页也读它，不自己再调 `useVocabBook`） | `app/_shared/vocab/VocabHost.tsx` |
 | dict/DictionaryProvider | 枚举字典唯一挂载点：接 layout 服务端预取的 `initialSnapshot` / `initialError`，零 fetch；`status==='error'` 时渲染顶部告警条 + 重试按钮；所有 `useDict()` 消费方都在其内 | `app/_shared/dict/DictionaryProvider.tsx` |
 
+| shell/AppShell | 页面外壳：挂全局 `BottomNav` + 按路由前缀判定沉浸页（`/sub/**`、`/test**`），沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"`。它读 `usePathname()`，天然是页面域装配件，所以放 app 层而不是 `components/` | `app/_shared/shell/AppShell.tsx` |
 > 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
 
 ### src/hooks/ - 自定义 Hooks
@@ -628,6 +629,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 | v3.28 | 2026-12-17 | 大纲页学习路线排版优化（保持既有蓝紫渐变/白卡风格）：双语子场景名称拆为「中文主标题 + 英文副标题」两行，避免单行 truncate 把中英一起截断；状态由序号圆承载（完成=绿勾/当前=蓝底数字/未开始=灰底数字），去掉三个并列状态徽章；继续学习按钮文案去掉英文，改为「开始第 N 节 · 中文名」单行 | AI |
 | v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
 | v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
+| v3.64 | 2026-12-23 | 视觉层收敛：新增 `src/app/_shared/shell/AppShell.tsx`（页面外壳 + 沉浸页判定，唯一 `BottomNav` 挂载点从 layout 移入它）与 `src/components/ui/` 的 15 个视觉原语（PageShell/PageHead/TopBar/BackButton/InkPill/CircleButton/Chip/Paper/PaperList/SectionHead/StatBlock/TimeScale/ActionDock/EmptyState/Icon）；`src/styles/globals.css` 的 `:root` 成为颜色唯一真源，`tailwind.config.js` 旧色阶降为过渡层；44 个文件的 771 处硬编码 hex 已改为 token 引用 | AI |
 | v3.25 | 2026-12-17 | 枚举字典化：新增 `src/lib/dictionary/*`（L0 类型/翻译/快照/样式）、`src/lib/db/dictionary.ts`（60s 缓存，失败上抛）、`src/hooks/useDictionary.ts`（L1）、`src/components/dict/dictionary-context.ts`（L2）、`src/app/_shared/dict/DictionaryProvider.tsx`（L4 装配件，零 fetch）、`src/app/api/dictionaries/route.ts`；根 layout 变 async 预取字典快照；删除 `api/scenes/categories/route.ts`；新增校验脚本 `scripts/check-dictionary-consistency.mjs` | AI |
 | v3.24 | 2026-12-16 | 新增示范对话路由 `/scene/[sceneId]/dialogue/[subSceneId]`：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），播放时逐句展开、检测回退弹窗确认；大纲页学习路线简化为「序号+名称+状态+一行简介」，点击进对话页而非展开对话 | AI |
 | v3.23 | 2026-12-16 | 产物目录去掉冗余 `-v5` 后缀：`data/sub-scenes-v5/` → `data/sub-scenes/`、`data/practice-questions-v5/` → `data/practice-questions/`（与线上 daily_001/daily_002 同目录、按 sceneId 区分），`regenerate-v5-progress.json` → `regenerate-progress.json`；同步脚本输出路径与文档 | AI |

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { Pause, Play } from 'lucide-react'
 import { BubbleShell } from '@/components/chat/ChatBubble'
 import MessageAction from '@/components/chat/MessageAction'
+import CircleButton from '@/components/ui/CircleButton'
+import Icon from '@/components/ui/Icon'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
@@ -24,8 +25,6 @@ const GAP_MS = 220
 const SILENT_READ_MS = 1300
 /** 全局单一播放归属：同一时刻只可能有一句在发声 */
 const OWNER = 'demo-dialogue'
-const CARD_SHADOW = '0 1px 2px rgba(22,35,58,.03), 0 10px 28px rgba(22,35,58,.06)'
-const PRIMARY_SHADOW = '0 8px 18px rgba(79,124,240,.24)'
 
 type Phase = 'idle' | 'playing' | 'paused' | 'done'
 
@@ -114,11 +113,13 @@ function DemoArrowRightIcon() {
  *
  * 音频只播后端预生成的现成链接（qa_pairs.audio_url / follow_ups[].audio_url），
  * 经 getAudioUrl 解析后交给 speech-player 播放；**不做实时 TTS 合成**——没有音频地址的
- * 句子（如待补录音的学习者回应）只按阅读节奏停留后跳过，页面上也不渲染音频按钮。
+ * 句子（如待补录音的学习者回应）只按阅读节奏停留后跳过，气泡下方的音频按钮保留为禁用态
+ * （原型每句都有圆钮，缺录音时不能让间距忽长忽短）。
  *
  * 呈现层把整段台词铺在滚动区里；气泡外壳复用 AI 对话页的公共 `BubbleShell`，
  * 「正在播」只体现在气泡下方的音频按钮上（与 AI 对话页同一个 `MessageAction tone="audio"`：
- * 出声时显示暂停图标 + active、加载中显示转圈），**不往气泡里面塞任何会改变高度的东西**——
+ * 图标固定为原型 #i-volume 喇叭、出声时 aria-pressed=true、加载中显示转圈），
+ * **不往气泡里面塞任何会改变高度的东西**——
  * 否则同一句在播放前后气泡高度会跳，旁边已滚动的台词也会跟着抖。
  * 气泡出现前也不再画三点打字指示：那是聊天机器人在「想」的隐喻，剧本台词只是依次开播。
  */
@@ -301,13 +302,17 @@ export default function DialogueClient({
   }
 
   const primaryBtn =
-    'flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors duration-200 hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
+    'ink-pill transition-opacity duration-200 hover:opacity-90'
   const secondaryBtn =
-    'inline-flex h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[16px] border border-[#D8DFEA] bg-white px-4 text-[15px] font-semibold leading-none text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,0.03)] transition-colors duration-200 hover:bg-[#F8FAFD] active:translate-y-px'
+    'inline-flex h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-4 text-[13.5px] font-medium leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--chip)] active:translate-y-px'
 
   return (
-    <div className="flex h-[calc(100dvh-var(--bottom-reserve))] flex-col bg-[#F2F4F8]" data-dialogue-page>
-      <div className="mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
+    <div className="relative flex h-[calc(100dvh-var(--bottom-reserve))] flex-col overflow-hidden bg-[var(--canvas)]" data-dialogue-page>
+      {/* 示范对话的晨光是 g2（雾青），与精学 g3 / 练习 g1 区分阶段色温。
+          光层 z-0、内容 z-1（不用负 z-index）：负值只在最近的层叠上下文里生效，
+          容器不创建上下文时会被自身不透明背景盖住；加 isolate 又会困住 fixed 面板 */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-0 page-glow page-glow--g2" />
+      <div className="relative z-[1] mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
         <StudyFlowHeader
           current="demo"
           subSceneName={subSceneName}
@@ -315,26 +320,26 @@ export default function DialogueClient({
           onBack={goBack}
         />
 
-        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
-          <section
-            className="flex min-h-0 flex-1 flex-col rounded-[20px] bg-white p-5"
-            style={{ boxShadow: CARD_SHADOW }}
-            aria-label="整段示范对话内容"
-          >
+        {/* 原型 .body 的内边距是 10px 20px 0：左右 20（不是 16），顶部 10 */}
+        {/* 原型 .body = 10px 20px 0，示范页用 .tight 再收到 6px 顶距 */}
+        <div className="flex min-h-0 flex-1 flex-col px-5 pb-4 pt-1.5">
+          {/* 原型 05 的气泡直接铺在画布上：没有卡片、没有内边距，
+              气泡自己的 .bubble 白底 + 细边就是唯一容器。 */}
+          <section className="flex min-h-0 flex-1 flex-col" aria-label="整段示范对话内容">
             <div className="relative min-h-0 flex-1">
               <div
                 ref={scrollRef}
                 tabIndex={0}
                 aria-label={`示范对话全文，可滚动；共 ${rounds.length} 段 ${lines.length} 句`}
                 data-dialog-scroll
-                className="scrollbar-hide h-full overflow-y-auto rounded-lg pb-12 pt-[3px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[rgba(79,124,240,.45)]"
+                className="scrollbar-hide h-full overflow-y-auto rounded-lg pb-12 pt-[3px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[rgba(28,23,20,.35)]"
               >
                 {lines.length === 0 ? (
                   <div className="flex h-full items-center justify-center py-16 text-center">
-                    <p className="text-[13px] leading-relaxed text-[#7A8699]">这段示范对话暂无台词</p>
+                    <p className="text-[13px] leading-relaxed text-[var(--muted)]">这段示范对话暂无台词</p>
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-5">
+                  <div className="flex flex-col gap-[14px]">
                     {lines.map((line, lineIndex) => {
                       const me = line.speaker === 'learner'
                       const visual = visualOf(lineIndex)
@@ -367,7 +372,7 @@ export default function DialogueClient({
                             label={me ? '我' : '对方'}
                             animateIn={false}
                             actions={
-                              hasAudio ? (
+                              (
                                 <MessageAction
                                   ariaLabel={
                                     audioPlaying
@@ -376,25 +381,31 @@ export default function DialogueClient({
                                         ? '正在准备这句示范音频'
                                         : '播放这句示范音频'
                                   }
-                                  onClick={() => onLineAudio(lineIndex)}
+                                  onClick={hasAudio ? () => onLineAudio(lineIndex) : undefined}
                                   loading={audioLoading}
                                   active={audioPlaying}
+                                  size="sm"
                                   tone="audio"
+                                  disabled={!hasAudio}
+                                  title={hasAudio ? undefined : '这句还没有示范录音'}
                                 >
-                                  {audioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                                  {/* 原型 .bubble-actions .circle 用 #i-volume 喇叭，不是播放三角 */}
+                                  <Icon name="speaker" size={12} />
                                 </MessageAction>
-                              ) : undefined
+                              )
                             }
                           >
-                            <div data-bubble-en className="leading-relaxed whitespace-pre-wrap">
+                            <div data-bubble-en className="serif text-[15.5px] leading-[1.32] tracking-[-0.1px] whitespace-pre-wrap">
                               {line.en}
                             </div>
                             {line.cn && (
                               <div
                                 data-bubble-zh
                                 className={
-                                  'mt-2.5 border-t pt-2.5 text-[13px] leading-relaxed ' +
-                                  (me ? 'border-white/25 text-white/80' : 'border-gray-200/70 text-[#6B7280]')
+                                  'mt-[5px] border-t pt-[5px] font-sans text-[10.5px] leading-[1.45] ' +
+                                  (me
+                                    ? 'border-[rgba(107,74,52,0.14)] text-[#8A6448]'
+                                    : 'border-[var(--hairline)] text-[var(--muted)]')
                                 }
                               >
                                 {line.cn}
@@ -411,21 +422,27 @@ export default function DialogueClient({
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-[34px]"
-                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.85) 100%)' }}
+                style={{ background: 'linear-gradient(180deg, rgba(255,253,250,0) 0%, var(--card) 100%)' }}
               />
             </div>
           </section>
         </div>
 
         <footer
-          className="flex flex-none items-center gap-2 bg-[#F2F4F8]/85 px-4 pb-4 pt-2.5 backdrop-blur-[14px]"
+          className="flex flex-none items-center gap-2 px-4 pb-[14px] pt-2"
           data-dialogue-dock
         >
+          {/* 原型 .reader-dock .dock：左侧 44px 播放圆钮 + 右侧墨胶囊（胶囊内不带三角） */}
+          <div className="dock reader-dock w-full">
           {phase === 'idle' ? (
-            <button type="button" onClick={start} className={primaryBtn} style={{ boxShadow: PRIMARY_SHADOW }}>
-              <DemoPlayIcon />
-              开始播放这段对话
-            </button>
+            <>
+              <CircleButton ariaLabel="播放这段对话" onClick={start}>
+                <Icon name="play" size={20} />
+              </CircleButton>
+              <button type="button" onClick={start} className={primaryBtn}>
+                开始播放这段对话
+              </button>
+            </>
           ) : phase === 'done' ? (
             <>
               <button type="button" onClick={replay} className={secondaryBtn} aria-label="重播示范对话">
@@ -436,7 +453,7 @@ export default function DialogueClient({
                 type="button"
                 onClick={() => router.push('/scene/' + sceneId + '/sub/' + subSceneId + '/learn')}
                 className={primaryBtn}
-                style={{ boxShadow: PRIMARY_SHADOW }}
+               
               >
                 听完了，去学这 {lines.length} 句
                 <DemoArrowRightIcon />
@@ -444,7 +461,7 @@ export default function DialogueClient({
             </>
           ) : (
             <>
-              <span className="w-10 shrink-0 text-[12px] font-medium tabular-nums leading-none text-[#667085]" aria-hidden="true">
+              <span className="w-10 shrink-0 text-[12px] font-medium tabular-nums leading-none text-[var(--muted)]" aria-hidden="true">
                 {Math.min(cursor + 1, lines.length)}/{lines.length}
               </span>
               <button type="button" onClick={replay} className={secondaryBtn} aria-label="重播示范对话">
@@ -452,18 +469,19 @@ export default function DialogueClient({
                 重播
               </button>
               {phase === 'playing' ? (
-                <button type="button" onClick={pause} className={primaryBtn} style={{ boxShadow: PRIMARY_SHADOW }}>
+                <button type="button" onClick={pause} className={primaryBtn}>
                   <DemoPauseIcon />
                   暂停
                 </button>
               ) : (
-                <button type="button" onClick={resume} className={primaryBtn} style={{ boxShadow: PRIMARY_SHADOW }}>
+                <button type="button" onClick={resume} className={primaryBtn}>
                   <DemoPlayIcon />
                   继续
                 </button>
               )}
             </>
           )}
+          </div>
         </footer>
       </div>
 

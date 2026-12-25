@@ -4,8 +4,16 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/Loading'
-import BackButton from '@/components/ui/BackButton'
-import { ClickableText } from '@/components/vocab/ClickableText'
+import TopBar from '@/components/ui/TopBar'
+import PageShell from '@/components/ui/PageShell'
+import BottomSheet from '@/components/ui/BottomSheet'
+import BottomToast from '@/components/ui/BottomToast'
+import Chip from '@/components/ui/Chip'
+import PhraseAudioButton from '@/components/ui/PhraseAudioButton'
+import CircleButton from '@/components/ui/CircleButton'
+import Icon from '@/components/ui/Icon'
+import PaperList from '@/components/ui/PaperList'
+import EmptyState from '@/components/ui/EmptyState'
 
 // 定义短语类型
 interface Phrase {
@@ -38,6 +46,15 @@ interface Phrase {
 
 const PAGE_SIZE = 20
 
+/** 场景标签：key 与接口里的 scene 值一一对应，顺序按原型（全部在最前）。 */
+const SCENE_TABS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'conversation', label: '对话交流' },
+  { key: 'daily_life', label: '日常生活' },
+  { key: 'work', label: '工作职场' },
+  { key: 'social', label: '社交场合' },
+]
+
 export default function PhraseLibraryClient() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -59,6 +76,9 @@ export default function PhraseLibraryClient() {
   // 音频播放状态
   const [playingPhraseId, setPlayingPhraseId] = useState<string | null>(null)
   const [loadingPhraseId, setLoadingPhraseId] = useState<string | null>(null)
+  // 播放失败/无音频用页内提示，不用 alert：原生弹窗会打断整页浏览，
+  // 而且在移动端会冻结滚动位置。
+  const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'info' } | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   
   // 从 API 获取短语数据
@@ -124,24 +144,6 @@ export default function PhraseLibraryClient() {
   }, [search, scene, difficulty, selectedScenes, phrases])
   
   // 辅助函数
-  const getDifficultyClass = (difficulty: string) => {
-    switch(difficulty) {
-      case 'beginner': return 'bg-green-50 text-green-600'
-      case 'intermediate': return 'bg-blue-50 text-blue-600'
-      case 'advanced': return 'bg-purple-50 text-purple-600'
-      default: return 'bg-gray-50 text-gray-600'
-    }
-  }
-  
-  const getDifficultyText = (difficulty: string) => {
-    switch(difficulty) {
-      case 'beginner': return '入门'
-      case 'intermediate': return '进阶'
-      case 'advanced': return '精通'
-      default: return '未知'
-    }
-  }
-  
   const getSceneText = (scene: string) => {
     switch(scene) {
       case 'conversation': return '对话交流'
@@ -152,16 +154,15 @@ export default function PhraseLibraryClient() {
     }
   }
 
-  const getSceneClass = (scene: string) => {
-    switch(scene) {
-      case 'conversation': return 'bg-blue-50 text-blue-600'
-      case 'daily_life': return 'bg-green-50 text-green-600'
-      case 'work': return 'bg-indigo-50 text-indigo-600'
-      case 'social': return 'bg-pink-50 text-pink-600'
-      default: return 'bg-gray-50 text-gray-600'
+  const getDifficultyText = (difficulty: string) => {
+    switch(difficulty) {
+      case 'beginner': return '入门'
+      case 'intermediate': return '进阶'
+      case 'advanced': return '精通'
+      default: return '未知'
     }
   }
-  
+
   const visiblePhrases = filteredPhrases.slice(0, visibleCount)
 
   // 应用筛选
@@ -176,300 +177,218 @@ export default function PhraseLibraryClient() {
   }
   
   return (
-    <div id="main-content" className="pb-20">
-      {/* 顶部导航栏 */}
-      <header id="top-header" className="bg-white px-6 py-4 shadow-sm">
-        <div id="header-content" className="flex items-center gap-3">
-          <BackButton onClick={() => router.back()} />
-          {/* 页面标题 */}
-          <h1 id="page-title" className="text-lg font-semibold text-text-primary">短语库</h1>
-          
-          {/* 右侧操作按钮 */}
-          <div id="header-actions" className="ml-auto flex items-center space-x-3">
-            {/* 搜索框 */}
-            <div id="search-container" className="hidden md:flex flex-1 max-w-xs mr-3">
-              <div className="relative">
-                <input 
-                  type="text" 
-                  id="search-input"
-                  placeholder="搜索短语..." 
-                  className="w-full pl-10 pr-4 py-2 bg-gray-50 border-0 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm"></i>
-              </div>
-            </div>
-            
-            {/* 筛选按钮 */}
-            <button id="filter-btn" type="button" aria-label="打开筛选" className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center hover:bg-gray-100 transition-colors" onClick={() => setShowFilterModal(true)}>
-              <i className="fas fa-filter text-gray-600 text-sm"></i>
-            </button>
-          </div>
-        </div>
-      </header>
-      
-      {/* 移动端搜索框 */}
-      <div id="mobile-search" className="bg-white px-6 py-3 border-b border-gray-100 md:hidden">
-        <div className="relative">
-          <input 
-            type="text" 
-            id="mobile-search-input"
-            placeholder="搜索短语..." 
-            className="w-full pl-10 pr-4 py-3 bg-gray-50 border-0 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all"
+    // 短语库属索引链路，导航保留；晨光按原型用 g2（雾青）。
+    <PageShell glow="g2">
+      <div id="main-content">
+      {/* 页头：原型 12 屏用的是 .page-top —— 返回圆钮 + 居中 17px 衬线标题 + 右侧筛选圆钮，
+          不是索引页那种 31px 左对齐大标题（.index-head）。短语库是「从首页点进来的一层」，
+          标题跟着返回键走，页面才有子页身份。 */}
+      <TopBar
+        onBack={() => router.back()}
+        backLabel="返回"
+        title="短语库"
+        trailing={
+          <CircleButton ariaLabel="打开筛选" onClick={() => setShowFilterModal(true)}>
+            <Icon name="filter" size={16} />
+          </CircleButton>
+        }
+      />
+
+      {/* 搜索条：原型 .search-line —— 42px、无边框、纸面 + card 阴影。
+          之前是 1px 强边 + 40px，在暖纸底上读起来像输入框，而不是「点开就搜」的条。 */}
+      <div className="mt-3 px-5">
+        <div className="flex h-[42px] items-center gap-2 rounded-full bg-[var(--card)] px-3.5 shadow-paper">
+          <Icon name="search" size={15} className="shrink-0 text-[var(--faint)]" />
+          <input
+            type="text"
+            id="search-input"
+            placeholder="搜索短语..."
+            className="min-w-0 flex-1 bg-transparent text-[12px] text-[var(--ink)] outline-none placeholder:text-[var(--faint)]"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="搜索短语"
           />
-          <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm"></i>
         </div>
       </div>
 
-      {/* 筛选标签栏 */}
-      <section id="filter-tabs" className="py-4">
-        <div id="tabs-container" className="scrollbar-hide flex space-x-2.5 overflow-x-auto px-6">
-          <button 
-            id="tab-all" 
-            type="button"
-            aria-pressed={scene === 'all'}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
-            onClick={() => setScene('all')}
-          >
-            全部
-          </button>
-          <button 
-            id="tab-conversation" 
-            type="button"
-            aria-pressed={scene === 'conversation'}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'conversation' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
-            onClick={() => setScene('conversation')}
-          >
-            对话交流
-          </button>
-          <button 
-            id="tab-daily" 
-            type="button"
-            aria-pressed={scene === 'daily_life'}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'daily_life' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
-            onClick={() => setScene('daily_life')}
-          >
-            日常生活
-          </button>
-          <button 
-            id="tab-work" 
-            type="button"
-            aria-pressed={scene === 'work'}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'work' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
-            onClick={() => setScene('work')}
-          >
-            工作职场
-          </button>
-          <button 
-            id="tab-social" 
-            type="button"
-            aria-pressed={scene === 'social'}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${scene === 'social' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'} text-[13px]`}
-            onClick={() => setScene('social')}
-          >
-            社交场合
-          </button>
+      {/* 场景标签：原型 .chip 一档尺寸（28/11），选中态是墨底。
+          改造前每个按钮自带字号（11.5 / 13 混排），横向滚动时看起来像两种控件。 */}
+      <section id="filter-tabs" className="mt-2">
+        <div id="tabs-container" className="scrollbar-hide flex gap-1.5 overflow-x-auto px-5">
+          {SCENE_TABS.map(({ key, label }) => (
+            <Chip
+              key={key}
+              id={`tab-${key}`}
+              active={scene === key}
+              onClick={() => setScene(key)}
+            >
+              {label}
+            </Chip>
+          ))}
         </div>
       </section>
 
-      {/* 短语列表 */}
-      <section id="phrases-section" className="px-6">
-        <div id="phrases-header" className="flex items-center justify-between mb-4">
-          <h2 id="phrases-title" className="text-sm font-medium text-text-secondary">筛选结果</h2>
-          <span id="phrases-count" className="text-sm text-text-secondary">共 {filteredPhrases.length} 个 · 已显示 {visiblePhrases.length} 个</span>
+      {/* 短语列表：一行一条，行间发丝线（原型 .phrase-row）。
+          改造前每条是一张独立圆角卡 + 12px 间距：一屏 5 条就等于 5 个并列结论，
+          而它们只是同一份清册的 5 行。 */}
+      <section id="phrases-section" className="mt-2.5 px-5">
+        {/* 读数行：左侧说明文字 11px，右侧数字是衬线（原型 .count-line） */}
+        <div id="phrases-header" className="mb-1.5 mt-[18px] flex items-baseline justify-between gap-3 px-0.5">
+          <span id="phrases-title" className="text-[11px] text-[var(--muted)]">筛选结果</span>
+          <span id="phrases-count" className="text-[11px] text-[var(--muted)]">
+            <b className="serif num text-[15px] font-normal text-ink">{filteredPhrases.length}</b> 个 · 已显示{' '}
+            {visiblePhrases.length} 个
+          </span>
         </div>
-        
+
         {/* 隐藏的音频元素 */}
         <audio ref={audioRef} />
-        
-        <div id="phrases-list" className="space-y-3">
-          {visiblePhrases.map(phrase => {
-            const difficultyClass = getDifficultyClass(phrase.difficulty)
-            const difficultyText = getDifficultyText(phrase.difficulty)
-            const sceneText = getSceneText(phrase.scene)
-            const sceneClass = getSceneClass(phrase.scene)
-            const isPlaying = playingPhraseId === phrase.id
-            const isLoading = loadingPhraseId === phrase.id
-            
-            return (
-              <div
-                key={phrase.id}
-                id={`phrase-card-${phrase.id}`}
-                className="bg-white rounded-card shadow-card p-4 card-hover cursor-pointer"
-                data-phrase-id={phrase.id}
-              >
-                <div className="flex items-center justify-between">
-                  <Link 
-                    href={`/phrase-detail?phraseId=${phrase.id}`}
-                    className="flex-1"
-                  >
-                    <div className="flex items-center mb-1">
-                      <h3 className="text-base font-semibold text-text-primary">
-                        {/* 整张卡片是 <a>：词按钮嵌在链接里会抢走导航（点了词不跳详情），
-                            而 <button> 套在 <a> 内本身也是非法嵌套。列表只做跳转，
-                            点词留给详情页——那里没有外层链接。 */}
-                        <ClickableText text={phrase.english} disabled />
-                      </h3>
-                      {phrase.mastered ? (
-                        <i className="fas fa-check-circle text-success text-sm ml-2"></i>
-                      ) : (
-                        <i className="fas fa-circle text-gray-300 text-sm ml-2"></i>
-                      )}
-                    </div>
-                    <p className="text-sm text-text-secondary mb-2">{phrase.chinese}</p>
-                    <div className="flex items-center space-x-2">
-                      <span className={`px-2 py-1 ${sceneClass} text-xs rounded-full`}>{sceneText}</span>
-                      <span className={`px-2 py-1 ${difficultyClass} text-xs rounded-full`}>{difficultyText}</span>
-                    </div>
-                  </Link>
-                  <button 
-                    type="button"
-                    aria-label={isPlaying ? '暂停播放' : '播放音频'}
-                    aria-pressed={isPlaying}
-                    className={`phrase-audio-btn w-10 h-10 rounded-full flex items-center justify-center ml-4 transition-colors ${
-                      isLoading ? 'bg-gray-200' : 'bg-gray-50 hover:bg-gray-100'
-                    }`}
+
+        {visiblePhrases.length > 0 && (
+          <PaperList>
+            {/* 行间发丝线走 `.rows > * + *`，所以它必须挂在「行的直接父级」上：
+                原来这层没有 .rows，而纸里的 .rows 只作用到这一层，行与行之间是空的——
+                原型 .phrase-row 之间每条都有 1px 线。 */}
+            <div id="phrases-list" className="rows">
+              {visiblePhrases.map(phrase => {
+                const isPlaying = playingPhraseId === phrase.id
+                const isLoading = loadingPhraseId === phrase.id
+
+                return (
+                  <div
+                    key={phrase.id}
+                    id={`phrase-card-${phrase.id}`}
+                    className="grid grid-cols-[1fr_auto] items-center gap-2 px-3.5 py-2.5"
                     data-phrase-id={phrase.id}
-                    onClick={async (e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      
-                      if (!phrase.audioUrl) {
-                        alert('当前短语暂无音频')
-                        return
-                      }
-                      
-                      // 如果正在加载，不执行操作
-                      if (isLoading) return
-                      
-                      // 如果正在播放当前短语，暂停
-                      if (isPlaying && audioRef.current) {
-                        audioRef.current.pause()
-                        setPlayingPhraseId(null)
-                        return
-                      }
-                      
-                      try {
-                        setLoadingPhraseId(phrase.id)
-
-                        // 使用代理接口获取音频
-                        const proxyUrl = `/api/audio/proxy?path=${encodeURIComponent(phrase.audioUrl)}`
-
-                        // 设置音频源并播放
-                        if (audioRef.current) {
-                          audioRef.current.src = proxyUrl
-                          audioRef.current.onended = () => setPlayingPhraseId(null)
-                          audioRef.current.onerror = () => {
-                            setPlayingPhraseId(null)
-                            alert('音频播放失败')
-                          }
-                          await audioRef.current.play()
-                          setPlayingPhraseId(phrase.id)
-                        }
-                      } catch (error) {
-                        console.error('Error playing audio:', error)
-                        alert('音频播放失败，请稍后重试')
-                      } finally {
-                        setLoadingPhraseId(null)
-                      }
-                    }}
-                    disabled={isLoading}
                   >
-                    {isLoading ? (
-                      <LoadingSpinner size="sm" />
-                    ) : (
-                      <i className={`fas ${isPlaying ? 'fa-pause' : 'fa-play'} text-gray-600 text-sm`}></i>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        
-        {/* 分批展示：100 条一次铺完会让页面超过 1 万像素，先放 20 条，按需加载。 */}
-        {visiblePhrases.length < filteredPhrases.length && (
-          <button
-            id="load-more-phrases-btn"
-            type="button"
-            className="mt-4 flex h-11 w-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-sm font-medium text-[#4F7CF0] transition-colors hover:bg-[#F5F8FF] active:bg-[#EEF3FF]"
-            onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-          >
-            加载更多（还剩 {filteredPhrases.length - visiblePhrases.length} 条）
-          </button>
+                    <Link href={`/phrase-detail?phraseId=${phrase.id}`} className="min-w-0">
+                      <div className="serif text-[15.5px] leading-[1.25] tracking-[-0.1px] text-ink">
+                        {phrase.english}
+                      </div>
+                      <div className="mt-0.5 truncate text-[10.5px] text-[var(--muted)]">{phrase.chinese}</div>
+                      <div className="mt-[5px] flex gap-1">
+                        <span className="tag">{getSceneText(phrase.scene)}</span>
+                        <span className="tag">{getDifficultyText(phrase.difficulty)}</span>
+                      </div>
+                    </Link>
+                    <PhraseAudioButton
+                      playing={isPlaying}
+                      loading={isLoading}
+                      disabled={isLoading}
+                      phraseId={phrase.id}
+                      label={isPlaying ? '暂停播放' : '播放音频'}
+                      onClick={async (e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+
+                        if (!phrase.audioUrl) {
+                          setNotice({ text: '当前短语暂无音频', tone: 'error' })
+                          return
+                        }
+                        if (isLoading) return
+                        if (isPlaying && audioRef.current) {
+                          audioRef.current.pause()
+                          setPlayingPhraseId(null)
+                          return
+                        }
+                        try {
+                          setLoadingPhraseId(phrase.id)
+                          const proxyUrl = `/api/audio/proxy?path=${encodeURIComponent(phrase.audioUrl)}`
+                          if (audioRef.current) {
+                            audioRef.current.src = proxyUrl
+                            audioRef.current.onended = () => setPlayingPhraseId(null)
+                            audioRef.current.onerror = () => {
+                              setPlayingPhraseId(null)
+                              setNotice({ text: '音频播放失败', tone: 'error' })
+                            }
+                            await audioRef.current.play()
+                            setPlayingPhraseId(phrase.id)
+                          }
+                        } catch (error) {
+                          console.error('Error playing audio:', error)
+                          setNotice({ text: '音频播放失败，请稍后重试', tone: 'error' })
+                        } finally {
+                          setLoadingPhraseId(null)
+                        }
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* 分批展示：100 条一次铺完会让页面超过 1 万像素，先放 20 条，按需加载。
+                原型把它做成列表纸的最后一行（.load-more：12px 内边距 + 上方发丝线，
+                线由纸的 .rows > * + * 给出），它属于同一份清册，不是纸外的一颗按钮。 */}
+            {visiblePhrases.length < filteredPhrases.length && (
+              <button
+                id="load-more-phrases-btn"
+                type="button"
+                className="w-full py-3 text-center text-[11px] text-[var(--muted)] transition-colors hover:text-ink"
+                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+              >
+                加载更多（还剩 {filteredPhrases.length - visiblePhrases.length} 条）
+              </button>
+            )}
+          </PaperList>
         )}
 
         {/* 空状态 */}
         {filteredPhrases.length === 0 && (
-          <div id="empty-state" className="text-center py-12">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <i className="fas fa-search text-gray-400 text-2xl"></i>
-            </div>
-            <h3 className="text-lg font-medium text-text-primary mb-2">未找到相关短语</h3>
-            <p className="text-sm text-text-secondary">试试其他关键词或筛选条件</p>
-          </div>
+          <EmptyState
+            icon={<Icon name="search" size={20} />}
+            title="未找到相关短语"
+            desc="试试其他关键词或筛选条件"
+          />
         )}
       </section>
 
       {/* 筛选弹窗 */}
       {showFilterModal && (
-        <div id="filter-modal" className="fixed inset-0 z-50 bg-black/50">
-          <div id="filter-overlay" className="absolute inset-0" onClick={() => setShowFilterModal(false)}></div>
-          <div id="filter-content" className={`absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl p-6 transition-transform duration-300 ${showFilterModal ? 'translate-y-0' : 'translate-y-full'}`}>
+        <BottomSheet onClose={() => setShowFilterModal(false)} overlayClassName="z-[70]" panelClassName="px-5 pb-6 pt-5">
             <div id="filter-header" className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-text-primary">筛选条件</h3>
-              <button id="close-filter-btn" type="button" aria-label="关闭筛选" className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors" onClick={() => setShowFilterModal(false)}>
-                <i className="fas fa-times text-gray-600 text-sm"></i>
+              <h3 className="serif text-[17px] text-ink">筛选条件</h3>
+              <button id="close-filter-btn" type="button" aria-label="关闭筛选" className="grid h-8 w-8 place-items-center rounded-full bg-[var(--chip)] text-[var(--muted)] transition-colors hover:text-ink" onClick={() => setShowFilterModal(false)}>
+                <Icon name="close" size={14} />
               </button>
             </div>
 
             {/* 难度筛选 */}
             <div id="difficulty-filter" className="mb-6">
-              <h4 className="text-sm font-medium text-text-primary mb-3">难度等级</h4>
+              <h4 className="mb-2.5 text-[11.5px] font-semibold text-ink">难度等级</h4>
               <div className="flex flex-wrap gap-2">
-                <button
+                <Chip
                   id="difficulty-all"
-                  type="button"
-                  aria-pressed={difficulty === 'all'}
-                  className={`px-3 py-2 rounded-full text-sm transition-colors ${difficulty === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                  active={difficulty === 'all'}
                   onClick={() => setDifficulty('all')}
-                >全部</button>
-                <button
+                >全部</Chip>
+                <Chip
                   id="difficulty-beginner"
-                  type="button"
-                  aria-pressed={difficulty === 'beginner'}
-                  className={`px-3 py-2 rounded-full text-sm transition-colors ${difficulty === 'beginner' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                  active={difficulty === 'beginner'}
                   onClick={() => setDifficulty('beginner')}
-                >入门</button>
-                <button
+                >入门</Chip>
+                <Chip
                   id="difficulty-intermediate"
-                  type="button"
-                  aria-pressed={difficulty === 'intermediate'}
-                  className={`px-3 py-2 rounded-full text-sm transition-colors ${difficulty === 'intermediate' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                  active={difficulty === 'intermediate'}
                   onClick={() => setDifficulty('intermediate')}
-                >进阶</button>
-                <button
+                >进阶</Chip>
+                <Chip
                   id="difficulty-advanced"
-                  type="button"
-                  aria-pressed={difficulty === 'advanced'}
-                  className={`px-3 py-2 rounded-full text-sm transition-colors ${difficulty === 'advanced' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                  active={difficulty === 'advanced'}
                   onClick={() => setDifficulty('advanced')}
-                >精通</button>
+                >精通</Chip>
               </div>
             </div>
             
             {/* 场景筛选 */}
             <div id="scene-filter" className="mb-6">
-              <h4 className="text-sm font-medium text-text-primary mb-3">使用场景</h4>
-              <div className="space-y-2">
-                <label className="flex items-center">
+              <h4 className="mb-2.5 text-[11.5px] font-semibold text-ink">使用场景</h4>
+              <div className="rows overflow-hidden rounded-[16px] border border-[var(--hairline)]">
+                <label className="flex items-center gap-3 px-3.5 py-2.5">
                   <input 
                     type="checkbox" 
                     id="scene-conversation-check" 
-                    className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
+                    className="h-4 w-4 rounded border-[var(--line-strong)] text-[var(--ink)] focus:ring-ember/30"
                     checked={selectedScenes.includes('conversation')}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -479,13 +398,13 @@ export default function PhraseLibraryClient() {
                       }
                     }}
                   />
-                  <span className="ml-3 text-sm text-text-primary">对话交流</span>
+                  <span className="text-[12.5px] text-[var(--text-body)]">对话交流</span>
                 </label>
-                <label className="flex items-center">
+                <label className="flex items-center gap-3 px-3.5 py-2.5">
                   <input 
                     type="checkbox" 
                     id="scene-daily-check" 
-                    className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
+                    className="h-4 w-4 rounded border-[var(--line-strong)] text-[var(--ink)] focus:ring-ember/30"
                     checked={selectedScenes.includes('daily_life')}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -495,13 +414,13 @@ export default function PhraseLibraryClient() {
                       }
                     }}
                   />
-                  <span className="ml-3 text-sm text-text-primary">日常生活</span>
+                  <span className="text-[12.5px] text-[var(--text-body)]">日常生活</span>
                 </label>
-                <label className="flex items-center">
+                <label className="flex items-center gap-3 px-3.5 py-2.5">
                   <input 
                     type="checkbox" 
                     id="scene-work-check" 
-                    className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
+                    className="h-4 w-4 rounded border-[var(--line-strong)] text-[var(--ink)] focus:ring-ember/30"
                     checked={selectedScenes.includes('work')}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -511,13 +430,13 @@ export default function PhraseLibraryClient() {
                       }
                     }}
                   />
-                  <span className="ml-3 text-sm text-text-primary">工作职场</span>
+                  <span className="text-[12.5px] text-[var(--text-body)]">工作职场</span>
                 </label>
-                <label className="flex items-center">
+                <label className="flex items-center gap-3 px-3.5 py-2.5">
                   <input 
                     type="checkbox" 
                     id="scene-social-check" 
-                    className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
+                    className="h-4 w-4 rounded border-[var(--line-strong)] text-[var(--ink)] focus:ring-ember/30"
                     checked={selectedScenes.includes('social')}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -527,7 +446,7 @@ export default function PhraseLibraryClient() {
                       }
                     }}
                   />
-                  <span className="ml-3 text-sm text-text-primary">社交场合</span>
+                  <span className="text-[12.5px] text-[var(--text-body)]">社交场合</span>
                 </label>
               </div>
             </div>
@@ -537,7 +456,7 @@ export default function PhraseLibraryClient() {
               <button
                 id="reset-filter-btn"
                 type="button"
-                className="flex-1 py-3 bg-gray-100 text-gray-600 text-sm font-semibold rounded-xl hover:bg-gray-200 transition-colors"
+                className="flex h-[42px] flex-1 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--card)] text-[13px] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--chip)]"
                 onClick={resetFilters}
               >
                 重置
@@ -545,15 +464,18 @@ export default function PhraseLibraryClient() {
               <button
                 id="apply-filter-btn"
                 type="button"
-                className="flex-1 py-3 bg-primary text-white text-sm font-semibold rounded-xl hover:opacity-90 transition-opacity"
+                className="flex h-[42px] flex-1 items-center justify-center rounded-full bg-[var(--ink)] text-[13px] font-semibold text-[var(--on-ink)] shadow-pill transition-opacity hover:opacity-90"
                 onClick={applyFilters}
               >
                 应用筛选
               </button>
             </div>
-          </div>
-        </div>
+        </BottomSheet>
       )}
-    </div>
+
+      {/* 页内提示：播放失败 / 无音频。不阻塞任何操作，点一下即收起。 */}
+      {notice && <BottomToast placement="nav" message={notice.text} onClick={() => setNotice(null)} />}
+      </div>
+    </PageShell>
   )
 }

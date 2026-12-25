@@ -19,28 +19,28 @@ const sizeMap = {
 
 const colorMap = {
   primary: {
-    outer: 'border-[#2563eb]/20 border-t-[#2563eb]',
-    inner: 'border-[#2563eb]/10 border-b-[#2563eb]',
-    center: 'text-[#2563eb]',
-    dot: 'bg-[#2563eb]'
+    outer: 'border-ember-ink/20 border-t-[var(--ember-ink)]',
+    inner: 'border-ember-ink/10 border-b-[var(--ember-ink)]',
+    center: 'text-[var(--ember-ink)]',
+    dot: 'bg-[var(--ember-ink)]'
   },
   purple: {
-    outer: 'border-[#7c3aed]/20 border-t-[#7c3aed]',
-    inner: 'border-[#7c3aed]/10 border-b-[#7c3aed]',
-    center: 'text-[#7c3aed]',
-    dot: 'bg-[#7c3aed]'
+    outer: 'border-ink/20 border-t-[var(--ink)]',
+    inner: 'border-ink/10 border-b-[var(--ink)]',
+    center: 'text-[var(--ink)]',
+    dot: 'bg-[var(--ink)]'
   },
   green: {
-    outer: 'border-[#059669]/20 border-t-[#059669]',
-    inner: 'border-[#059669]/10 border-b-[#059669]',
-    center: 'text-[#059669]',
-    dot: 'bg-[#059669]'
+    outer: 'border-ok/20 border-t-[var(--ok)]',
+    inner: 'border-ok/10 border-b-[var(--ok)]',
+    center: 'text-[var(--ok)]',
+    dot: 'bg-[var(--ok)]'
   },
   orange: {
-    outer: 'border-[#ea580c]/20 border-t-[#ea580c]',
-    inner: 'border-[#ea580c]/10 border-b-[#ea580c]',
-    center: 'text-[#ea580c]',
-    dot: 'bg-[#ea580c]'
+    outer: 'border-ember/20 border-t-[var(--ember)]',
+    inner: 'border-ember/10 border-b-[var(--ember)]',
+    center: 'text-[var(--ember)]',
+    dot: 'bg-[var(--ember)]'
   }
 }
 
@@ -95,7 +95,7 @@ export default function Loading({
 
       {message && (
         <motion.h3
-          className="mt-6 text-lg font-semibold text-[#1f2937]"
+          className="mt-6 text-lg font-semibold text-[var(--ink)]"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2, duration: 0.3 }}
@@ -106,7 +106,7 @@ export default function Loading({
 
       {subMessage && (
         <motion.p
-          className="mt-2 text-sm text-[#6b7280] text-center max-w-xs"
+          className="mt-2 text-sm text-[var(--muted)] text-center max-w-xs"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3, duration: 0.3 }}
@@ -144,7 +144,7 @@ export default function Loading({
 
   if (fullScreen) {
     return (
-      <div className="min-h-screen bg-[#F2F4F8] flex items-center justify-center">
+      <div className="min-h-screen bg-[var(--canvas)] flex items-center justify-center">
         {content}
       </div>
     )
@@ -170,10 +170,10 @@ export function LoadingSpinner({
   }
 
   const colorClasses = {
-    primary: 'border-[#2563eb]/20 border-t-[#2563eb]',
-    purple: 'border-[#7c3aed]/20 border-t-[#7c3aed]',
-    green: 'border-[#059669]/20 border-t-[#059669]',
-    orange: 'border-[#ea580c]/20 border-t-[#ea580c]'
+    primary: 'border-ember-ink/20 border-t-[var(--ember-ink)]',
+    purple: 'border-ink/20 border-t-[var(--ink)]',
+    green: 'border-ok/20 border-t-[var(--ok)]',
+    orange: 'border-ember/20 border-t-[var(--ember)]'
   }
 
   return (
@@ -194,7 +194,7 @@ export function InlineLoading({
   return (
     <div className="flex items-center gap-2">
       <LoadingSpinner size={size} />
-      <span className="text-sm text-[#6b7280]">{message}</span>
+      <span className="text-sm text-[var(--muted)]">{message}</span>
     </div>
   )
 }

@@ -6,6 +6,22 @@ import { motion } from 'framer-motion'
 import { LoadingSpinner } from '@/components/Loading'
 import { useDict } from '@/components/dict/dictionary-context'
 import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
+import PageHead from '@/components/ui/PageHead'
+import PageShell from '@/components/ui/PageShell'
+import SectionHead from '@/components/ui/SectionHead'
+import EmptyState from '@/components/ui/EmptyState'
+import InkPill from '@/components/ui/InkPill'
+import Icon from '@/components/ui/Icon'
+
+/**
+ * 场景学习：按分类分区的封面横滑。
+ *
+ * 这个页面在改造前已经做对了两件结构性的事（封面由 resolveTopicCover 唯一解析、
+ * 分区顺序来自字典），所以这次只改「看起来是什么样」：
+ * 画布从冷灰换成晨雾底、分区标题从 18px 加粗换成衬线、封面卡从 268×174 收成
+ * 248×158（原型尺寸，一屏能露出下一张的边，用户才知道可以滑）。
+ * 数据获取、分页、错误重试、请求序号防串台全部保持原样。
+ */
 
 interface Topic {
   id: string; name: string; category: string; level: string | null;
@@ -21,11 +37,12 @@ function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOp
       type="button"
       onClick={onOpen}
       aria-label={topic.name + '，' + topic.sceneCount + ' 个场景'}
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.36, delay: Math.min(index, 5) * 0.045, ease: [0.22, 1, 0.36, 1] }}
       whileTap={{ scale: 0.985 }}
-      className="group relative h-[174px] w-[268px] shrink-0 snap-start overflow-hidden rounded-[22px] bg-[#DDE4EF] text-left shadow-[0_18px_38px_-26px_rgba(13,28,53,0.62)] transition-shadow active:shadow-[0_10px_24px_-20px_rgba(13,28,53,0.5)]"
+      className="group relative h-[158px] w-[248px] shrink-0 snap-start overflow-hidden rounded-[18px] bg-cover-holder text-left transition-shadow"
+      style={{ boxShadow: '0 18px 32px -26px rgba(52,36,22,.62), inset 0 0 0 1px rgba(255,255,255,.18)' }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -34,31 +51,38 @@ function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOp
         loading="lazy"
         decoding="async"
         draggable={false}
-        className="absolute inset-0 h-full w-full select-none object-cover saturate-[.92] transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+        className="absolute inset-0 h-full w-full select-none object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+        style={{ filter: 'saturate(.94) sepia(.05)' }}
       />
-      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#07101E]/92 via-[#07101E]/32 to-transparent" />
-      <span aria-hidden className="absolute inset-0 bg-gradient-to-r from-[#07101E]/25 via-transparent to-transparent" />
-      <span className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4">
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[18px] font-semibold leading-[1.32] tracking-[-0.01em] text-white [text-shadow:0_1px_10px_rgba(0,0,0,0.35)]">
-            {topic.name}
-          </span>
-          <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {topic.level && (
-              <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-[3px] text-[11px] font-medium leading-4 text-white backdrop-blur-md">
-                {topic.level}
-              </span>
-            )}
-            <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-[3px] text-[11px] font-medium leading-4 text-white backdrop-blur-md">
-              {topic.sceneCount} 个场景
-            </span>
-          </span>
+      {/* 压暗层：底部重、顶部轻，保证白字在任何一张封面上都读得清 */}
+      <span
+        aria-hidden
+        className="absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(to top, rgba(26,18,12,.88) 4%, rgba(26,18,12,.42) 40%, rgba(26,18,12,.05) 70%, rgba(26,18,12,.12) 100%), linear-gradient(150deg, rgba(240,122,59,.10), rgba(28,20,14,.10) 60%)',
+        }}
+      />
+      <span className="absolute inset-x-[13px] bottom-[35px] right-[46px]">
+        <span className="serif line-clamp-2 block text-[16px] leading-[1.3] text-white [font-weight:650] [text-shadow:0_1px_12px_rgba(0,0,0,.38)]">
+          {topic.name}
         </span>
-        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition-transform group-hover:translate-x-0.5">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+      </span>
+      <span className="absolute bottom-[11px] left-[13px] flex items-center gap-1.5">
+        <span className="rounded-full border border-white/25 bg-card/20 px-2 py-[3px] text-[10.5px] leading-[1.2] text-white backdrop-blur-md">
+          {topic.sceneCount} 个场景
         </span>
+        {topic.level ? (
+          <span className="rounded-full border border-white/20 bg-card/10 px-2 py-[3px] text-[10.5px] leading-[1.2] text-white/90 backdrop-blur-md">
+            {topic.level}
+          </span>
+        ) : null}
+      </span>
+      <span
+        aria-hidden
+        className="absolute bottom-[10px] right-[10px] flex h-7 w-7 items-center justify-center rounded-full border border-white/30 bg-card/20 text-white backdrop-blur-md transition-transform group-hover:translate-x-0.5"
+      >
+        <Icon name="chevron-right" size={12} strokeWidth={2.2} />
       </span>
     </motion.button>
   )
@@ -154,74 +178,57 @@ export default function SceneLearningList() {
   const labelOf = (key: string) => t('scene-category', key)
 
   return (
-    <div className="min-h-screen bg-[#F2F4F8] pb-24">
-      <div className="mx-auto max-w-[430px] px-4 pt-5">
+    <PageShell glow="g2">
+      <PageHead title="场景学习" sub="按主题探索，AI 陪练对话" />
 
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-6"
-        >
-          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-[#152033]">场景学习</h1>
-          <p className="mt-1.5 text-[13px] leading-5 text-[#7C879B]">按主题探索，AI 陪练对话</p>
-        </motion.header>
-
+      <div className="mt-1">
         {isLoading ? (
-          <div role="status" aria-label="正在加载主题" className="space-y-5">
+          <div role="status" aria-label="正在加载主题" className="space-y-5 px-4">
             {[0, 1].map((section) => (
               <div key={section}>
-                <div className="mb-3 flex items-baseline justify-between px-0.5">
-                  <div className="h-[19px] w-20 rounded-md bg-white/85 animate-pulse" />
-                  <div className="h-3 w-12 rounded bg-white/70 animate-pulse" />
+                <div className="mb-2 flex items-baseline justify-between">
+                  <div className="h-5 w-20 animate-pulse rounded bg-chip" />
+                  <div className="h-3 w-12 animate-pulse rounded bg-chip" />
                 </div>
-                <div className="flex gap-3.5 overflow-hidden">
+                <div className="flex gap-3 overflow-hidden">
                   {[0, 1].map((card) => (
-                    <div key={card} className="h-[174px] w-[268px] shrink-0 rounded-[22px] bg-[#E7EDF5]/90 animate-pulse" />
+                    <div key={card} className="h-[158px] w-[248px] shrink-0 animate-pulse rounded-[18px] bg-chip" />
                   ))}
                 </div>
               </div>
             ))}
           </div>
         ) : loadError ? (
-          <div className="rounded-[22px] border border-[#EDF1F7] bg-white px-6 py-10 text-center shadow-[0_14px_32px_-24px_rgba(31,51,92,0.4)]">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[16px] bg-[#FFF3E6] text-[#C67A12]">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M12 9v4" />
-                <path d="M12 17h.01" />
-                <path d="M10.3 3.9 2.6 17.2A1.8 1.8 0 0 0 4.2 20h15.6a1.8 1.8 0 0 0 1.6-2.8L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z" />
-              </svg>
-            </div>
-            <p className="text-[14px] font-medium text-[#3B4960]">主题加载失败，请检查网络后重试</p>
-            <button
-              type="button"
-              onClick={reload}
-              className="mt-5 inline-flex h-11 min-w-[112px] items-center justify-center rounded-[14px] bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] px-5 text-[13px] font-semibold text-white shadow-[0_10px_22px_-12px_rgba(79,124,240,0.8)]"
-            >
-              重新加载
-            </button>
+          <div className="px-4">
+            <EmptyState
+              icon={<Icon name="alert" size={22} />}
+              title="主题加载失败"
+              desc="请检查网络后重试"
+              action={<InkPill size="sm" onClick={reload}>重新加载</InkPill>}
+            />
           </div>
         ) : topics.length === 0 ? (
-          <div className="rounded-[22px] border border-[#EDF1F7] bg-white px-6 py-10 text-center shadow-[0_14px_32px_-24px_rgba(31,51,92,0.4)]">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[16px] bg-[#EEF2FF] text-[#4F7CF0]">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.2-3.2" />
-              </svg>
-            </div>
-            <p className="text-[14px] font-medium text-[#3B4960]">暂无学习主题</p>
-            <p className="mt-1.5 text-[12px] text-[#8A94A6]">稍后再来看看其他场景</p>
+          <div className="px-4">
+            <EmptyState
+              icon={<Icon name="search" size={22} />}
+              title="暂无学习主题"
+              desc="稍后再来看看其他场景"
+            />
           </div>
         ) : (
-          <div className="space-y-5">
+          <div>
             {groupedSections.map((section) => (
-              <section key={section.category} aria-label={labelOf(section.category) + '主题'}>
-                <div className="mb-3 flex items-baseline justify-between px-0.5">
-                  <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#18243A]">{labelOf(section.category)}</h2>
-                  <span className="text-[11.5px] text-[#9AA4B5]">{section.topics.length} 个主题</span>
-                </div>
-                <div style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
-                  className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-0.5 scrollbar-hide">
+              <section key={section.category} aria-label={labelOf(section.category) + '主题'} className="pb-3.5">
+                <SectionHead
+                  size="sm"
+                  className="mt-3 px-5 pb-2.5"
+                  title={labelOf(section.category)}
+                  meta={`${section.topics.length} 个主题`}
+                />
+                <div
+                  style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
+                  className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5 scrollbar-hide"
+                >
                   {section.topics.map((topic, index) => (
                     <TopicCard
                       key={topic.id}
@@ -234,37 +241,31 @@ export default function SceneLearningList() {
               </section>
             ))}
 
-            <div className="flex flex-col items-center pb-6 pt-2">
+            <div className="flex flex-col items-center px-4 pb-6 pt-1">
               {isLoadingMore && (
                 <>
                   <LoadingSpinner size="md" />
-                  <p className="mt-3 text-[12px] text-[#8A94A6]">正在加载更多主题...</p>
+                  <p className="mt-3 text-[11.5px] text-muted">正在加载更多主题…</p>
                 </>
               )}
               {!isLoadingMore && loadMoreError && (
                 <>
-                  <p className="mb-3 text-[12px] text-[#7C879B]">{loadMoreError}</p>
-                  <button
-                    type="button"
-                    onClick={loadMore}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-[14px] border border-[#E6EBF3] bg-white px-5 text-[13px] font-medium text-[#4F7CF0] shadow-[0_6px_16px_-12px_rgba(31,51,92,0.3)]"
-                  >
-                    重试
-                  </button>
+                  <p className="mb-3 text-[11.5px] text-muted">{loadMoreError}</p>
+                  <InkPill size="sm" onClick={loadMore}>重试</InkPill>
                 </>
               )}
               {!isLoadingMore && !loadMoreError && !hasMore && topics.length > 0 && (
-                <div className="flex w-full items-center gap-3 text-[11.5px] text-[#A0AABC]">
-                  <span aria-hidden className="h-px flex-1 bg-[#E1E7F0]" />
+                <div className="flex w-full items-center gap-3 text-[11px] text-faint">
+                  <span aria-hidden className="h-px flex-1 bg-hairline" />
                   <span>已显示全部 {totalCount} 个主题</span>
-                  <span aria-hidden className="h-px flex-1 bg-[#E1E7F0]" />
+                  <span aria-hidden className="h-px flex-1 bg-hairline" />
                 </div>
               )}
               <a
                 href="/images/scene-topics/credits.html"
                 target="_blank"
                 rel="noreferrer"
-                className="mt-5 text-[10.5px] text-[#A6AFBD] underline decoration-[#D8DFE9] underline-offset-[3px] transition-colors hover:text-[#7C879B]"
+                className="mt-5 text-[10.5px] text-faint underline decoration-hairline underline-offset-[3px] transition-colors hover:text-muted"
               >
                 封面图片来源与授权
               </a>
@@ -272,6 +273,6 @@ export default function SceneLearningList() {
           </div>
         )}
       </div>
-    </div>
+    </PageShell>
   )
 }

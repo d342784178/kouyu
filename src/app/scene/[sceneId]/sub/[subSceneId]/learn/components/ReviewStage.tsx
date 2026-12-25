@@ -6,6 +6,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse, UtteranceAnalysis } from '@/types'
 import { buildReviewPlan } from '@/lib/scene-learning/outcome'
 import { ClickableText } from '@/components/vocab/ClickableText'
+import SectionHead from '@/components/ui/SectionHead'
+import Paper from '@/components/ui/Paper'
+import { BOTTOM_SHEET_OVERLAY_CLASS, BOTTOM_SHEET_PANEL_CLASS } from '@/components/ui/BottomSheet'
+import InkPill from '@/components/ui/InkPill'
+import ActionDock from '@/components/ui/ActionDock'
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
 import type { LearningOutcome } from '@/lib/scene-learning/outcome'
 
@@ -54,10 +59,10 @@ function PracticePerformance({ data }: { data: PracticeAttemptsResponse }) {
   const passRate = Math.round((data.passed / data.total) * 100)
 
   return (
-    <div className="overflow-hidden rounded-[20px] bg-white shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
+    <div className="overflow-hidden rounded-[20px] bg-[var(--card)] shadow-paper">
       <div className="flex items-center justify-between px-[18px] pb-1 pt-3.5">
-        <h3 className="text-[11.5px] text-[#9AA1AF]">练习题 · {data.attempted} 题做过</h3>
-        <span className={'text-[11.5px] font-medium ' + (data.passed >= data.total ? 'text-[#2E9E6B]' : 'text-[#4F7CF0]')}>
+        <h3 className="text-[11.5px] text-[var(--faint)]">练习题 · {data.attempted} 题做过</h3>
+        <span className={'text-[11.5px] font-medium ' + (data.passed >= data.total ? 'text-[var(--ok)]' : 'text-[var(--ember)]')}>
           通过 {data.passed}/{data.total}（{passRate}%）
         </span>
       </div>
@@ -70,20 +75,20 @@ function PracticePerformance({ data }: { data: PracticeAttemptsResponse }) {
           const mark = ok ? (a.hintLevel > 0 ? String(a.hintLevel) : '✓') : a.verdict === 'skipped' ? '–' : '✗'
           const tone = ok
             ? a.hintLevel > 0
-              ? 'bg-[#FDF4E4] text-[#C9871F]'
-              : 'bg-[#EAF7F0] text-[#2E9E6B]'
+              ? 'bg-[var(--peach-tint)] text-[var(--ember-ink)]'
+              : 'bg-[var(--ok-tint)] text-[var(--ok)]'
             : a.verdict === 'skipped'
-              ? 'bg-[#F3F5FA] text-[#A8AFBC]'
-              : 'bg-[#FDEDEC] text-[#C9564B]'
+              ? 'bg-[var(--chip)] text-[var(--tick)]'
+              : 'bg-[var(--err-tint)] text-[var(--err)]'
           return (
-            <div key={a.questionId} className="flex items-center gap-2.5 border-b border-[#F5F7FB] py-2.5 last:border-b-0">
+            <div key={a.questionId} className="flex items-center gap-2.5 border-b border-[var(--hairline)] py-2.5 last:border-b-0">
               <span aria-hidden className={'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ' + tone}>
                 {mark}
               </span>
-              <span className="truncate text-[12.5px] text-[#3B4557]">
+              <span className="truncate text-[12.5px] text-[var(--text-body)]">
                 第 {a.questionOrder} 题 · {PRACTICE_TYPE_LABEL[a.questionType] ?? a.questionType}
               </span>
-              <span className="flex-1 truncate text-right text-[11.5px] text-[#A0A7B6]">{a.displayAnswer}</span>
+              <span className="flex-1 truncate text-right text-[11.5px] text-[var(--faint)]">{a.displayAnswer}</span>
             </div>
           )
         })}
@@ -176,30 +181,38 @@ export default function ReviewStage({
     const analysis = findAnalysis(h.qaId)
     const expanded = expandedId === h.qaId
     return (
-      <motion.div key={h.qaId + '-' + (isPolish ? 'p' : 'i')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }}
-        className="bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
-        <button type="button" onClick={() => setExpandedId(expanded ? null : h.qaId)} className="w-full text-left px-4 py-3">
-          <div className="flex items-start gap-3">
-            <div className={'mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ' + (isPolish ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-500')}>
-              {isPolish ? '✓' : '!'}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={'text-[10px] px-2 py-0.5 rounded-full font-medium ' + (isPolish ? 'bg-green-50 text-green-600' : 'bg-orange-50 text-orange-500')}>
-                  {isPolish ? '说得不错 · 可更地道' : '需要改进'}
-                </span>
-              </div>
+      <motion.div
+        key={h.qaId + '-' + (isPolish ? 'p' : 'i')}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: index * 0.04 }}
+        className="border-t border-[var(--hairline)] first:border-t-0"
+      >
+        <button
+          type="button"
+          onClick={() => setExpandedId(expanded ? null : h.qaId)}
+          className="w-full px-3.5 py-2.5 text-left"
+        >
+          <div className="grid grid-cols-[16px_1fr_14px] items-start gap-2">
+            {/* 记号承担三态语义（✦ 待改进 / ✧ 可更地道），不再额外加彩色标签：
+                原型里一屏只留一种强调色，标签会把「现在」的余烬橙稀释掉 */}
+            <span className="pt-px text-[11px] leading-[1.4] text-[var(--ember)]">
+              {isPolish ? '✧' : '✦'}
+            </span>
+            <div className="min-w-0">
               {qa && (
-                <p className="text-xs text-gray-400 mb-1 truncate">
+                <p className="truncate text-[10.5px] text-[var(--faint)]">
                   <ClickableText text={qa.triggerText} sentence={qa.triggerText} sceneName={sceneName} sceneId={sceneId} />
                 </p>
               )}
               {/* 学生自己的原话不接可点词：它已经在下方的分析弹层里逐词评过分，
                   这里再点一次会出现两个入口指向同一句话 */}
-              <p className="text-sm text-gray-800 font-medium">{h.userText || <span className="text-gray-300 italic">（未作答）</span>}</p>
-              <p className="text-xs text-gray-500 mt-1.5">{h.issue}</p>
+              <p className="mt-0.5 text-[12px] font-semibold leading-[1.4] text-ink">
+                {h.userText || <span className="italic text-[var(--faint)]">（未作答）</span>}
+              </p>
+              <p className="mt-1 text-[10.5px] leading-[1.5] text-[var(--muted)]">{h.issue}</p>
             </div>
-            <motion.svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2" animate={{ rotate: expanded ? 180 : 0 }} className="shrink-0 mt-1">
+            <motion.svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" strokeWidth="2" animate={{ rotate: expanded ? 180 : 0 }} className="mt-1 shrink-0">
               <polyline points="6 9 12 15 18 9" />
             </motion.svg>
           </div>
@@ -207,14 +220,18 @@ export default function ReviewStage({
         <AnimatePresence>
           {expanded && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-              <div className="px-4 pb-4 pt-1 border-t border-gray-50 space-y-2">
-                <div className="bg-blue-50 rounded-lg px-3 py-2">
-                  <p className="text-[10px] text-[#4F7CF0] font-medium mb-1">更地道的说法</p>
-                  <p className="text-sm text-gray-800 font-medium">{h.betterExpression}</p>
+              <div className="space-y-2 pb-3.5 pl-[30px] pr-3.5">
+                <div className="rounded-[14px] bg-[var(--peach-tint)] px-3 py-2">
+                  <p className="kicker mb-1 text-[var(--ember-ink)]">更地道的说法</p>
+                  <p className="serif text-[14px] leading-[1.35] text-ink">{h.betterExpression}</p>
                 </div>
                 {analysis && (
-                  <button type="button" onClick={() => setActiveAnalysis(analysis)} className="inline-flex items-center gap-1 text-[11px] text-[#4F7CF0] bg-[#EEF2FF] px-2 py-1 rounded-full">
-                    🔍 查看这句的完整分析（含发音）
+                  <button
+                    type="button"
+                    onClick={() => setActiveAnalysis(analysis)}
+                    className="text-[10.5px] text-[var(--text-body)] underline decoration-[var(--line-strong)] underline-offset-4"
+                  >
+                    查看这句的完整分析（含发音）
                   </button>
                 )}
               </div>
@@ -228,67 +245,63 @@ export default function ReviewStage({
   return (
     // 底栏不再 fixed 覆盖内容：fixed 只能靠给内容加一大段底部 padding 让位，
     // 结果就是「滚到底还剩一条空白」。改成 sticky 后，让位只靠栏前那段 spacer。
-    <div className="flex flex-col gap-4 px-4 pb-0">
+    <div className="flex flex-col gap-4 px-4 pb-24">
       {/* 复盘页的第一句必须是「你怎么样」，不是「先看建议」。
           上一版把口号放在最上面、把分数塞进第二张渐变块，读者先读了一句
           与他自己无关的话。现在顺序是：结论（分数）→ 习题 → 建议。
           渐变也一并去掉：一屏只有一处需要强调，用字号就够。 */}
       <div className="pt-4">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-gray-900">这一轮的结果</h2>
-        <p className="mt-0.5 text-[11.5px] text-[#9AA1AF]">先看结论，再看可以怎么改</p>
+        <h2 className="serif text-[17px] leading-[1.15] tracking-[-0.2px] text-ink">这一轮的结果</h2>
+        <p className="mt-[3px] text-[10.5px] text-[var(--faint)]">先看结论，再看可以怎么改</p>
       </div>
 
-      <div className="rounded-[20px] bg-white px-[18px] pb-1 pt-[18px] shadow-[0_1px_2px_rgba(23,32,51,.04),0_8px_24px_-14px_rgba(23,32,51,.14)]">
-        <div className="flex items-end gap-3">
-          <div className="text-[50px] font-bold leading-[0.9] tracking-[-0.03em] tabular-nums text-[#16233A]">
-            {summary?.performanceScore ?? 0}
-            <span className="ml-1 text-[18px] font-semibold text-[#8A93A4]">/100</span>
-          </div>
-          <div className="ml-auto pb-1 text-right text-[11.5px] leading-relaxed text-[#8A93A4]">
-            <b className="block text-[13.5px] font-semibold text-[#3B4557]">
-              {(summary?.performanceScore ?? 0) >= 70 ? '达标' : '还可以再练一轮'}
-            </b>
-            本次表现分
-          </div>
+      {/* 原型是一张三格读数：衬线大数字 + 10px 标签，没有「总分 /100 + 达标」。
+          我们的数据只有三项通过率（没有句数），所以数字带 %，版式照原型走。 */}
+      <Paper pad="none" className="mt-1 grid grid-cols-3 gap-1.5 p-3.5">
+        <div>
+          <b className="serif num block text-[28px] font-normal leading-none text-ink">
+            {summary?.onePassRate ?? 0}
+            <em className="ml-0.5 font-sans text-[11px] not-italic text-muted">%</em>
+          </b>
+          <span className="mt-1 block text-[10px] text-muted">一次通过</span>
         </div>
-        <div className="my-4 h-px -mx-[18px] bg-[#F0F2F7]" />
-        <div className="grid grid-cols-3 gap-2 pb-1">
-          <div className="rounded-[13px] bg-[#F8F9FC] py-2.5 text-center">
-            <b className="block text-base font-semibold tabular-nums text-[#2E9E6B]">{summary?.onePassRate ?? 0}%</b>
-            <span className="mt-0.5 block text-[10.5px] text-[#9AA1AF]">一次通过</span>
-          </div>
-          <div className="rounded-[13px] bg-[#F8F9FC] py-2.5 text-center">
-            <b className="block text-base font-semibold tabular-nums text-[#D08A2A]">{summary?.promptedRate ?? 0}%</b>
-            <span className="mt-0.5 block text-[10.5px] text-[#9AA1AF]">提示后通过</span>
-          </div>
-          <div className="rounded-[13px] bg-[#F8F9FC] py-2.5 text-center">
-            <b className="block text-base font-semibold tabular-nums text-[#D0685F]">{summary?.failedRate ?? 0}%</b>
-            <span className="mt-0.5 block text-[10.5px] text-[#9AA1AF]">未通过</span>
-          </div>
+        <div>
+          <b className="serif num block text-[28px] font-normal leading-none text-ink">
+            {summary?.promptedRate ?? 0}
+            <em className="ml-0.5 font-sans text-[11px] not-italic text-muted">%</em>
+          </b>
+          <span className="mt-1 block text-[10px] text-muted">提示后通过</span>
         </div>
-        <p className="pb-3 pt-2.5 text-center text-[10.5px] text-[#A8AFBC]">发音质量在「单句分析」里逐句查看</p>
-      </div>
+        <div>
+          <b className="serif num block text-[28px] font-normal leading-none text-ink">
+            {summary?.failedRate ?? 0}
+            <em className="ml-0.5 font-sans text-[11px] not-italic text-muted">%</em>
+          </b>
+          <span className="mt-1 block text-[10px] text-muted">未通过</span>
+        </div>
+      </Paper>
+      <p className="-mt-1 text-center text-[10.5px] text-[var(--faint)]">发音质量在「单句分析」里逐句查看</p>
 
       {practiceData && <PracticePerformance data={practiceData} />}
 
       {isLoading ? (
-        <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-20 bg-gray-100 rounded-card animate-pulse" />)}</div>
+        <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-[20px] bg-[var(--chip)]" />)}</div>
       ) : highlights.length === 0 ? (
-        <div className="bg-white rounded-card shadow-card border border-gray-100 px-4 py-8 text-center">
-          <p className="text-sm text-gray-600">这一轮没有收集到建议</p>
-          <p className="text-xs text-gray-400 mt-1">可以完成学习，或回到前面重新练一遍</p>
-        </div>
+        <Paper pad="none" className="px-5 py-8 text-center">
+          <p className="text-[13px] text-ink">这一轮没有收集到建议</p>
+          <p className="mt-1 text-[11px] text-muted">可以完成学习，或回到前面重新练一遍</p>
+        </Paper>
       ) : (
         <>
           {issueList.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">这些环节再练练</h3>
+            <div className="space-y-2">
+              <SectionHead title="这些环节再练练" meta={issueList.length + ' 条'} className="mb-0" />
               {issueList.map((h, i) => renderHighlight(h, i, false))}
             </div>
           )}
           {polishList.length > 0 && (
-            <div className="space-y-3 pt-2">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">说对了，还能更地道</h3>
+            <div className="space-y-2 pt-1">
+              <SectionHead title="说对了，还能更地道" meta={polishList.length + ' 条'} className="mb-0" />
               {polishList.map((h, i) => renderHighlight(h, i, true))}
             </div>
           )}
@@ -297,39 +310,42 @@ export default function ReviewStage({
 
       {/* 与练习结果页同一条底栏：重练（退一步）在左、完成（进一步）在右。
           两个满宽按钮上下叠放时，读者要逐一看完两行才知道哪个是「走」。 */}
-      <div aria-hidden className="h-2" />
-      <div className="sticky bottom-0 -mx-4 mt-1 bg-[#F2F4F8]/85 px-4 py-3 backdrop-blur-[14px]">
-        <div className="flex items-center gap-2.5">
+      {/* 底栏走 ActionDock：学习流程里导航整条不渲染，--bottom-reserve 归零，
+          动作区自己落到底部，不用每页再算一遍 bottom 偏移 */}
+      <ActionDock>
+        <div className="flex items-center gap-3">
           {retryIds.length > 0 && (
             <button
               type="button"
               onClick={() => onRetry(retryIds)}
-              className="h-12 basis-2/5 rounded-[15px] border border-[#D5DDEB] bg-white text-[13.5px] font-semibold text-[#4A5568]"
+              className="shrink-0 text-[12px] text-[var(--text-body)] underline decoration-[var(--line-strong)] underline-offset-4"
             >
               重练 {retryIds.length} 句
             </button>
           )}
           {/* 完成后回场景大纲而非 /scene/{id}：后者没有对应页面，直接拼出来只会 404 */}
-          <button
-            type="button"
-            onClick={() => router.push('/scene/' + sceneId + '/overview')}
-            className={'h-12 rounded-[15px] bg-[#4F7CF0] text-[14.5px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(79,124,240,0.6)] ' + (retryIds.length > 0 ? 'flex-1' : 'w-full')}
-          >
+          <InkPill wide onClick={() => router.push('/scene/' + sceneId + '/overview')}>
             完成学习
-          </button>
+          </InkPill>
         </div>
-      </div>
+      </ActionDock>
 
       <AnimatePresence>
         {activeAnalysis && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/40 flex items-end" onClick={() => setActiveAnalysis(null)}>
-            <div className="w-full max-w-[430px] mx-auto bg-white rounded-t-2xl p-5 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-gray-900">这一句的完整分析</h3>
-                <button onClick={() => setActiveAnalysis(null)} className="text-gray-400 text-xl leading-none">×</button>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={BOTTOM_SHEET_OVERLAY_CLASS + ' bg-black/40'} onClick={() => setActiveAnalysis(null)}>
+            <div className={BOTTOM_SHEET_PANEL_CLASS + ' max-h-[80vh] overflow-y-auto px-5 pb-6 pt-5'} onClick={(e) => e.stopPropagation()}>
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="serif text-[17px] leading-[1.15] tracking-[-0.2px] text-ink">这一句的完整分析</h3>
+                <button
+                  onClick={() => setActiveAnalysis(null)}
+                  aria-label="关闭"
+                  className="text-[18px] leading-none text-[var(--faint)]"
+                >
+                  ×
+                </button>
               </div>
-              <p className="text-sm text-gray-800 mb-3">{activeAnalysis.userText}</p>
-              <div className="space-y-2 text-xs text-gray-600">
+              <p className="serif mb-3 text-[15px] leading-[1.35] text-ink">{activeAnalysis.userText}</p>
+              <div className="space-y-1.5 text-[11.5px] text-[var(--muted)]">
                 <p>语义：{activeAnalysis.semanticPass ? '通过' : '未通过'}</p>
                 {activeAnalysis.expression.issue && <p>表达问题：{activeAnalysis.expression.issue}</p>}
                 {activeAnalysis.expression.betterExpression && <p>更好说法：{activeAnalysis.expression.betterExpression}</p>}

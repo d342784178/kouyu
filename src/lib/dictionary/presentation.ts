@@ -21,19 +21,19 @@ export interface CategoryStyle {
 }
 
 const CATEGORY_STYLES: Record<CategoryKey, CategoryStyle> = {
-  travel: { emoji: '✈️', gradient: 'from-[#34D399] to-[#6EE7B7]', color: '#34D399', bgColor: '#F0FFF4' },
-  food: { emoji: '🍽️', gradient: 'from-[#F59E0B] to-[#FBBF24]', color: '#F59E0B', bgColor: '#FEF3C7' },
-  shop: { emoji: '🛒', gradient: 'from-[#FF7043] to-[#FF9A76]', color: '#FF7043', bgColor: '#FFF1EC' },
-  service: { emoji: '🏛️', gradient: 'from-[#4F7CF0] to-[#7B5FE8]', color: '#4F7CF0', bgColor: '#EEF2FF' },
-  transit: { emoji: '🚇', gradient: 'from-[#06B6D4] to-[#67E8F9]', color: '#06B6D4', bgColor: '#ECFEFF' },
-  social: { emoji: '💬', gradient: 'from-[#8B5CF6] to-[#C4B5FD]', color: '#8B5CF6', bgColor: '#EDE9FE' },
+  travel: { emoji: '✈️', gradient: 'from-[var(--ok)] to-[var(--ok)]', color: 'var(--ok)', bgColor: 'var(--ok-tint)' },
+  food: { emoji: '🍽️', gradient: 'from-[var(--ember)] to-[var(--ember)]', color: 'var(--ember)', bgColor: 'var(--peach-tint)' },
+  shop: { emoji: '🛒', gradient: 'from-[var(--ember)] to-[var(--peach-soft)]', color: 'var(--ember)', bgColor: 'var(--err-tint)' },
+  service: { emoji: '🏛️', gradient: 'from-[var(--ember)] to-[var(--ember-ink)]', color: 'var(--ember)', bgColor: 'var(--chip)' },
+  transit: { emoji: '🚇', gradient: 'from-[var(--ember)] to-[var(--ember)]', color: 'var(--ember)', bgColor: 'var(--chip)' },
+  social: { emoji: '💬', gradient: 'from-[var(--ember-ink)] to-[var(--ember)]', color: 'var(--ember-ink)', bgColor: 'var(--chip)' },
 }
 
 export const DEFAULT_CATEGORY_STYLE: CategoryStyle = {
   emoji: '📚',
-  gradient: 'from-[#4F7CF0] to-[#7B5FE8]',
-  color: '#4F7CF0',
-  bgColor: '#EEF2FF',
+  gradient: 'from-[var(--ember)] to-[var(--ember-ink)]',
+  color: 'var(--ember)',
+  bgColor: 'var(--chip)',
 }
 
 export function categoryStyle(key: string): CategoryStyle {

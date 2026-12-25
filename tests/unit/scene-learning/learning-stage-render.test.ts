@@ -71,12 +71,14 @@ const renderStage = (qaPairs: QAPair[]) =>
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
 describe('逐句精学页 v1.70 渲染契约', () => {
-  it('你问卡：主句、每个可能回答、每个替代说法各有一个喇叭 + 跟读', () => {
+  it('你问卡：主句、每个可能回答各有一个喇叭 + 跟读，暖底引用的替代说法走点词发音', () => {
     const html = renderStage([ask])
-    // 1 主句 + 2 followUps + 1 alternative
-    expect(count(html, 'data-practice-trigger="true"')).toBe(4)
-    expect(count(html, 'aria-label="跟读：')).toBe(4)
-    expect(count(html, 'aria-label="播放：')).toBe(4)
+    // 1 主句 + 2 followUps；暖底引用（featured alternative）不挂单句按钮：
+    // 原型 .pullquote 只有句子本体、文字占满整行，按钮会挤掉约 60px 行宽，
+    // 让本该折成两行的句子变成一行（与原型行宽对不上）。该句仍可点词发音。
+    expect(count(html, 'data-practice-trigger="true"')).toBe(3)
+    expect(count(html, 'aria-label="跟读：')).toBe(3)
+    expect(count(html, 'aria-label="播放：')).toBe(3)
     expect(html).toContain('我该怎么说')
     expect(html).toContain('对方可能这样答')
     expect(html).toContain('换一种说法')

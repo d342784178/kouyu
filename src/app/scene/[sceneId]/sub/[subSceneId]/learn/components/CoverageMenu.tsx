@@ -88,24 +88,24 @@ export default function CoverageMenu({ rubric, coveredOnce, coveredAfterHint, ev
         aria-label={
           '本次目标，已覆盖 ' + done + ' / ' + total + '，' + (expanded ? '点击收起清单' : '点击展开清单')
         }
-        className="relative inline-flex items-center gap-1 h-7 pl-2 pr-1.5 rounded-full border border-gray-200 bg-white text-[11px] font-medium text-gray-600 active:bg-gray-50"
+        className="relative inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--card)] pl-2.5 pr-1.5 text-[10.5px] font-medium text-[var(--muted)] active:bg-[var(--chip)]"
       >
-        <span aria-hidden="true" className="text-[11px] leading-none">🎯</span>
-        <span className="tabular-nums text-[#4F7CF0]">{done} / {total}</span>
+        <span aria-hidden="true">目标</span>
+        <span className="tabular-nums text-[var(--ember-ink)]">{done} / {total}</span>
         <svg
           width="12"
           height="12"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#9CA3AF"
+          stroke="var(--faint)"
           strokeWidth="2.5"
           aria-hidden="true"
           className={'transition-transform ' + (expanded ? 'rotate-180' : '')}
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
-        <span aria-hidden="true" className="absolute bottom-1 left-2.5 right-2.5 h-0.5 rounded-full bg-gray-100 overflow-hidden">
-          <span className="block h-full rounded-full bg-[#4F7CF0] transition-all" style={{ width: (ratio * 100).toFixed(1) + '%' }} />
+        <span aria-hidden="true" className="absolute bottom-[3px] left-2.5 right-2.5 h-0.5 overflow-hidden rounded-full bg-[var(--hairline)]">
+          <span className="block h-full rounded-full bg-[var(--ember)] transition-all" style={{ width: (ratio * 100).toFixed(1) + '%' }} />
         </span>
       </button>
 
@@ -117,12 +117,12 @@ export default function CoverageMenu({ rubric, coveredOnce, coveredAfterHint, ev
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16 }}
-            className="absolute right-0 top-full mt-2 z-30 w-[264px] rounded-xl bg-white shadow-lg border border-gray-100 overflow-hidden"
+            className="absolute right-0 top-full mt-2 z-30 w-[264px] rounded-xl bg-[var(--card)] shadow-float border border-gray-100 overflow-hidden"
           >
             <div className="px-3.5 pt-3 pb-2 border-b border-gray-50">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-gray-700">本次目标</span>
-                <span className="text-xs font-medium text-[#4F7CF0] tabular-nums">{done} / {total}</span>
+                <span className="text-xs font-medium text-[var(--ember)] tabular-nums">{done} / {total}</span>
               </div>
               <p className="mt-0.5 text-[10px] text-gray-400">说出这些功能点就算达成，说法不限</p>
             </div>

@@ -1,17 +1,28 @@
 'use client'
 
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
+
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Haze } from '@/components/ui/Haze'
+import type { HazeVariant } from '@/components/ui/Haze'
+import type { PageGlowVariant } from '@/components/ui/PageShell'
 import type { SubSceneDetailResponse } from '@/types'
 
 function LoadingSkeleton() {
-  return <div className="flex-1 p-4 space-y-4 animate-pulse">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-24 bg-gray-100 rounded-card" />)}</div>
+  return <div className="flex-1 p-4 space-y-4 animate-pulse">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-24 bg-[var(--chip)] rounded-card" />)}</div>
 }
 
 function ErrorView({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <p className="text-sm text-gray-600">{message}</p>
-      <button type="button" onClick={onRetry} className="px-5 py-2.5 rounded-card bg-[#4F7CF0] text-white text-sm font-medium">重试</button>
+    <div className="flex-1 px-5 py-10">
+      <EmptyState
+        icon={<Icon name="alert" size={20} />}
+        title="加载失败"
+        desc={message}
+        action={<InkPill size="sm" onClick={onRetry}>重试</InkPill>}
+      />
     </div>
   )
 }
@@ -42,19 +53,36 @@ export function useSubSceneDetail(subSceneId: string) {
 }
 
 export default function SubSceneLearnShell({
-  data, isLoading, error, onRetry, children,
+  data, isLoading, error, onRetry, glow = 'g3', haze, children,
 }: {
   data: SubSceneDetailResponse | null
   isLoading: boolean
   error: string | null
   onRetry: () => void
+  /**
+   * 晨光变体。四个阶段各自一档（原型 05 示范对话 g2 / 06 逐句精学 g3 /
+   * 07 练习 g1 / 08 AI 对话 g2）：同一条学习路线里色温随阶段变化，
+   * 读者一眼能分辨「换阶段了」。默认 g3（精学），由各阶段页面注入自己的号。
+   */
+  glow?: PageGlowVariant
+  haze?: HazeVariant
   children: ReactNode
 }) {
   return (
     // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
     // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
-    <div className="h-[calc(100dvh-var(--bottom-reserve))] flex flex-col bg-[#F2F4F8]">
-      <div className="max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
+    <div className="relative h-[calc(100dvh-var(--bottom-reserve))] flex flex-col overflow-hidden bg-[var(--canvas)]">
+      {/*
+        晨光的层叠写法：光层 z-0、内容 z-1，都不用负 z-index。
+        为什么不用 `isolate` + `z-index:-1`（PageShell 早期写法）：负 z-index 只在
+        **最近的层叠上下文**里生效，而这个容器不创建上下文时，光层会被父级那张
+        `bg-[var(--canvas)]` 不透明背景盖死——实测计算样式有渐变色、像素却全是画布色。
+        给容器加 `isolate` 能修好光层，却会把页面里的 `position: fixed`
+        （跟读面板、语法浮层）关进局部层叠上下文。z-0/z-1 两档都不越界，两个问题一起解决。
+      */}
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${glow}`} />
+      {haze && <Haze variant={haze} />}
+      <div className="relative z-[1] max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
         {isLoading && <LoadingSkeleton />}
         {!isLoading && error && <ErrorView message={error} onRetry={onRetry} />}
         {!isLoading && !error && data && children}

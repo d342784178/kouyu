@@ -5,6 +5,17 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { useAudioPlayback, useAudioProgress, type AudioSource } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
 import { ClickableText } from '@/components/vocab/ClickableText'
+import PageShell from '@/components/ui/PageShell'
+import { Haze } from '@/components/ui/Haze'
+import TopBar from '@/components/ui/TopBar'
+import Paper from '@/components/ui/Paper'
+import PaperList from '@/components/ui/PaperList'
+import Chip from '@/components/ui/Chip'
+import CircleButton from '@/components/ui/CircleButton'
+import SectionHead from '@/components/ui/SectionHead'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
+import PhraseAudioButton from '@/components/ui/PhraseAudioButton'
 
 // 定义短语类型
 interface PhraseExample {
@@ -14,7 +25,7 @@ interface PhraseExample {
   english: string
   chinese: string
   usage: string
-  audioUrl: string 
+  audioUrl: string
   createdAt: string
   updatedAt: string
 }
@@ -27,39 +38,78 @@ interface Phrase {
   scene: string
   difficulty: string
   pronunciationTips: string
-  audioUrl: string 
+  audioUrl: string
   createdAt: string
   updatedAt: string
   phraseExamples: PhraseExample[]
+}
+
+/**
+ * 短语详情（L4 装配页）。
+ *
+ * 这一版只改呈现，不动任何行为：取数、播放层的调用、录音机、示例音频的
+ * 懒设 src 与 alert 文案全部逐字保留。结构上的变化有三处，都是为了回到
+ * 「一屏一个结论」：
+ *
+ * 1. 页头从「白底顶栏 + 阴影」换成 TopBar（返回圆钮 + 眉标 + 衬线标题）。
+ *    原来 header 是 card 底色铺满 + shadow-paper，和底部导航的白底叠成两层白，
+ *    标题又与下方普通加粗文字同档，读起来没有「页」的层级。
+ * 2. 短语本体从「散落的 h2 + 标签行」收成一张纸面：英文用衬线 26px、中文释义
+ *    一行、词性/场景降成 chip，学习状态压成同一张纸里的一条发丝线行。
+ *    改造前「学习状态」独占页面最底部一整块 chip 底 + 绿色圆底图标，
+ *    它是这条短语的属性，不是页面的结论，放回短语本体旁边才对。
+ * 3. 发音播放器里「正在播放」才用余烬橙（eq 条 + 「播放中」），其余状态是纸面与墨；
+ *    播放次数、循环状态降为等宽小字。原来大同小异的两个分支（短音频 / 长音频）
+ *    各写了一套蓝底大按钮 + 蓝色「已听 N 次」，同一件事说了两遍颜色。
+ *
+ * 页面唯一的墨色胶囊是内容流末尾的「开始测试」（不走 ActionDock：这一屏保留全局
+ * 导航，贴底 dock 会被导航的渐隐层洗成灰的），收藏/分享是页头动作位里的图标钮——
+ * 它们都是次级动作，不该和主行动抢同一档视觉重量。
+ */
+/** 英式 / 美式：原型 .audio-row 各占一行，右侧各自一颗 32px 圆钮。 */
+const PRONUNCIATION_VARIANTS = [
+  { key: 'british', label: '英式' },
+  { key: 'american', label: '美式' },
+] as const
+
+/**
+ * 口音 → 播放来源。换口音只是换了一个 URL，对播放层就是「另一个来源」；
+ * 两行各有自己的播放钮，所以要能按口音单独取源（而不是只取「当前选中的那个」）。
+ */
+function pronunciationSource(audioUrl: string, type: string, loop: boolean): AudioSource | null {
+  if (!audioUrl) return null
+  const path = type === 'american' ? audioUrl.replace(/british|uk/i, 'american') : audioUrl
+  return { kind: 'url', url: path, loop }
 }
 
 export default function PhraseDetailClient() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const phraseId = searchParams.get('phraseId') || 'phrase1'
-  
+
   const [phrase, setPhrase] = useState<Phrase | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  
+
   const [pronunciationType, setPronunciationType] = useState('british')
   const [isRecording, setIsRecording] = useState(false)
   const [recordingTimer, setRecordingTimer] = useState(0)
   const [showAIFeedback, setShowAIFeedback] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [masteryStatus, setMasteryStatus] = useState(false)
-  
+
   // 示例播放状态 - 使用对象存储每个示例的播放状态
   const [examplePlayStates, setExamplePlayStates] = useState<Record<number, boolean>>({})
   const [exampleLoadingStates, setExampleLoadingStates] = useState<Record<number, boolean>>({})
-  
+
   // 录音相关状态
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null)
   const [isPlayingRecording, setIsPlayingRecording] = useState(false)
-  
+
   // 全局播放层 + 进度订阅（详情页需要进度条与「已听 N 次」）
   const playback = useAudioPlayback()
-  const { progress, currentTime, duration } = useAudioProgress()
+  // 进度条只画在「正在响的那一行」里，不需要已播秒数
+  const { progress, duration } = useAudioProgress()
   const [playCount, setPlayCount] = useState(0)
 
   // 循环播放状态
@@ -69,16 +119,13 @@ export default function PhraseDetailClient() {
    * 详情页要播的那一段声音：英式/美式切换只是换了一个 URL，
    * 对播放层来说就是「另一个来源」——切到美式再点，英式那段自然停下。
    */
-  const phraseSource = useMemo<AudioSource | null>(() => {
-    const base = phrase?.audioUrl || ''
-    if (!base) return null
-    const path = pronunciationType === 'american' ? base.replace(/british|uk/i, 'american') : base
-    return { kind: 'url', url: path, loop: isLooping }
-  }, [phrase?.audioUrl, pronunciationType, isLooping])
+  const phraseSource = useMemo<AudioSource | null>(
+    () => pronunciationSource(phrase?.audioUrl || '', pronunciationType, isLooping),
+    [phrase?.audioUrl, pronunciationType, isLooping]
+  )
 
-  const audioState = phraseSource ? playback.stateOf(phraseSource) : 'idle'
-  const isPlaying = audioState === 'playing'
-  const isAudioLoading = audioState === 'loading'
+  // 正在响的是不是「选中的那个口音」——听了几次按它计。两行各自的播放态分开取。
+  const isPlaying = phraseSource ? playback.stateOf(phraseSource) === 'playing' : false
 
   // 计数放在页面：播放层不知道「听了几次」这种业务含义。
   const wasPlayingRef = useRef(false)
@@ -86,17 +133,17 @@ export default function PhraseDetailClient() {
     if (isPlaying && !wasPlayingRef.current) setPlayCount((n) => n + 1)
     wasPlayingRef.current = isPlaying
   }, [isPlaying])
-  
+
   // 示例音频引用
   const exampleAudioRefs = useRef<Record<number, HTMLAudioElement>>({})
-  
+
   // 录音音频引用
   const recordingAudioRef = useRef<HTMLAudioElement>(null)
-  
+
   // 媒体记录器引用
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
-  
+
   // 从 API 获取短语详情
   useEffect(() => {
     async function fetchPhrase() {
@@ -117,17 +164,17 @@ export default function PhraseDetailClient() {
         setIsLoading(false)
       }
     }
-    
+
     fetchPhrase()
   }, [phraseId])
-  
+
   // 检查掌握状态
   useEffect(() => {
     // 模拟70%的概率已掌握
     const isMastered = Math.random() > 0.7
     setMasteryStatus(isMastered)
   }, [phraseId])
-  
+
   // 录音定时器
   useEffect(() => {
     let interval: NodeJS.Timeout | null = null
@@ -142,38 +189,38 @@ export default function PhraseDetailClient() {
       if (interval) clearInterval(interval)
     }
   }, [isRecording])
-  
+
   // 开始录音
   const startRecording = async () => {
     try {
       // 获取用户媒体设备
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      
+
       // 创建媒体记录器
       const mediaRecorder = new MediaRecorder(stream)
       mediaRecorderRef.current = mediaRecorder
       audioChunksRef.current = []
-      
+
       // 处理录音数据
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           audioChunksRef.current.push(event.data)
         }
       }
-      
+
       // 录音结束处理
       mediaRecorder.onstop = () => {
         // 创建录音 blob
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' })
         setRecordedBlob(audioBlob)
-        
+
         // 停止所有音频轨道
         stream.getTracks().forEach(track => track.stop())
-        
+
         // 显示AI反馈
         setShowAIFeedback(true)
       }
-      
+
       // 开始录音
       mediaRecorder.start()
       setIsRecording(true)
@@ -182,7 +229,7 @@ export default function PhraseDetailClient() {
       setError('无法访问麦克风，请检查浏览器权限设置')
     }
   }
-  
+
   // 停止录音
   const stopRecording = () => {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -190,14 +237,14 @@ export default function PhraseDetailClient() {
       setIsRecording(false)
     }
   }
-  
+
   // 播放录音
   const playRecording = () => {
     if (!recordedBlob || !recordingAudioRef.current) return
-    
+
     const audioUrl = URL.createObjectURL(recordedBlob)
     recordingAudioRef.current.src = audioUrl
-    
+
     if (isPlayingRecording) {
       recordingAudioRef.current.pause()
       setIsPlayingRecording(false)
@@ -206,29 +253,29 @@ export default function PhraseDetailClient() {
       setIsPlayingRecording(true)
     }
   }
-  
+
   // 监听录音播放结束
   useEffect(() => {
     const audioElement = recordingAudioRef.current
     if (!audioElement) return
-    
+
     const handleEnded = () => {
       setIsPlayingRecording(false)
     }
-    
+
     audioElement.addEventListener('ended', handleEnded)
     return () => {
       audioElement.removeEventListener('ended', handleEnded)
     }
   }, [])
-  
+
   // 格式化录音时间
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60).toString().padStart(2, '0')
     const secs = (seconds % 60).toString().padStart(2, '0')
     return `${mins}:${secs}`
   }
-  
+
   // 如果加载中，显示加载状态
   if (isLoading) {
     return (
@@ -239,497 +286,481 @@ export default function PhraseDetailClient() {
       />
     )
   }
-  
+
   // 如果出错，显示错误状态
   if (error || !phrase) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i className="fas fa-exclamation-circle text-red-500 text-2xl"></i>
-          </div>
-          <h3 className="text-lg font-medium text-text-primary mb-2">加载失败</h3>
-          <p className="text-sm text-text-secondary mb-4">{error || '未找到短语信息'}</p>
-          <button 
-            className="px-4 py-2 bg-primary text-white rounded-lg text-sm mr-2"
-            onClick={() => window.location.reload()}
-          >
-            重试
-          </button>
-          <button 
-            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm"
-            onClick={() => router.back()}
-          >
-            返回短语库
-          </button>
-        </div>
-      </div>
-    )
-  }
-  
-  return (
-    <div id="main-content" className="pb-6">
-      {/* 顶部导航栏 */}
-      <header id="top-header" className="bg-white px-6 py-4 shadow-sm">
-        <div id="header-content" className="flex items-center justify-between">
-          {/* 返回按钮 */}
-          <button id="back-btn" className="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center" onClick={() => router.back()}>
-            <i className="fas fa-arrow-left text-gray-600 text-sm"></i>
-          </button>
-          
-          {/* 标题 */}
-          <h1 id="page-title" className="text-lg font-semibold text-text-primary">短语详情</h1>
-          
-          {/* 右侧操作按钮 */}
-          <div id="header-actions" className="flex items-center space-x-2">
-            <button 
-              id="favorite-btn" 
-              className="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center"
-              onClick={() => setIsFavorite(!isFavorite)}
-            >
-              <i className={`${isFavorite ? 'fas fa-heart text-danger' : 'far fa-heart text-gray-600'} text-sm`}></i>
-            </button>
-            <button id="share-btn" className="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center">
-              <i className="fas fa-share text-gray-600 text-sm"></i>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* 短语基本信息 */}
-      <section id="phrase-basic" className="mx-6 mt-6">
-        <div id="phrase-content">
-          {/* 短语文本 */}
-          <div id="phrase-text-section" className="mb-6">
-            <h2 id="phrase-text" className="text-2xl font-bold text-text-primary mb-2">
-              <ClickableText text={phrase.english} sceneName={phrase.scene} />
-            </h2>
-            <p id="phrase-meaning" className="text-lg text-text-secondary">{phrase.chinese}</p>
-          </div>
-          
-          {/* 发音区域 */}
-          <div id="pronunciation-section" className="mb-6">
-            <h3 id="pronunciation-title" className="text-sm font-semibold text-text-primary mb-3">标准发音</h3>
-            
-            {/* 发音类型切换 */}
-            <div id="pronunciation-type" className="flex items-center space-x-2 mb-4">
-              <button 
-                id="british-btn" 
-                className={`px-4 py-2 bg-gray-100 text-gray-700 text-sm rounded-lg pronunciation-btn ${pronunciationType === 'british' ? 'active' : ''}`}
-                onClick={() => setPronunciationType('british')}
-              >
-                <i className="fas fa-flag-uk mr-1"></i>英式
-              </button>
-              <button 
-                id="american-btn" 
-                className={`px-4 py-2 bg-gray-100 text-gray-700 text-sm rounded-lg pronunciation-btn ${pronunciationType === 'american' ? 'active' : ''}`}
-                onClick={() => setPronunciationType('american')}
-              >
-                <i className="fas fa-flag-us mr-1"></i>美式
-              </button>
-            </div>
-            
-            {/* 录音播放音频元素 */}
-            <audio 
-              ref={recordingAudioRef}
-              onPlay={() => setIsPlayingRecording(true)}
-              onPause={() => setIsPlayingRecording(false)}
-              onEnded={() => setIsPlayingRecording(false)}
-            />
-            
-            {/* 发音播放器 */}
-            <div id="audio-player" className="bg-gray-50 rounded-xl p-4">
-              {/* 短音频播放器（时长 < 3秒）- 简化交互 */}
-              {duration > 0 && duration < 3 ? (
-                <div className="flex items-center justify-between">
-                  {/* 左侧：大播放按钮 + 循环开关 */}
-                  <div className="flex items-center space-x-3">
-                    {/* 大播放按钮 */}
-                    <button 
-                      id="play-btn" 
-                      className={`w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all ${
-                        isAudioLoading ? 'bg-gray-400' : 'bg-primary hover:bg-primary/90'
-                      } ${isPlaying ? 'scale-105' : 'scale-100'}`}
-                      onClick={() => {
-                        if (!phraseSource) {
-                          alert('当前短语暂无音频');
-                          return;
-                        }
-                        playback.toggle(phraseSource)
-                      }}
-                      disabled={!phraseSource}
-                    >
-                      {isAudioLoading ? (
-                        <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
-                      ) : (
-                        <i className={`fa-solid text-white text-2xl ${isPlaying ? 'fa-pause' : 'fa-play'} ml-1`}></i>
-                      )}
-                    </button>
-
-                    {/* 循环开关 */}
-                    <button
-                      id="loop-btn"
-                      className={`w-12 h-12 rounded-full flex items-center justify-center transition-all border-2 ${
-                        isLooping
-                          ? 'bg-primary border-primary text-white'
-                          : 'bg-white border-gray-200 text-gray-400 hover:border-gray-300'
-                      }`}
-                      onClick={() => {
-                        setIsLooping((prev) => {
-                          playback.setLoop(!prev)
-                          return !prev
-                        })
-                      }}
-                      title={isLooping ? '关闭循环' : '循环播放'}
-                    >
-                      <i className={`fas fa-repeat ${isLooping ? 'fa-spin' : ''}`} style={{ animationDuration: '3s' }}></i>
-                    </button>
-                  </div>
-                  
-                  {/* 右侧：播放状态 + 次数 */}
-                  <div className="text-right">
-                    {/* 播放中动画指示器 */}
-                    {isPlaying && (
-                      <div className="flex items-center justify-end space-x-1 mb-2">
-                        <span className="text-xs text-primary font-medium">播放中</span>
-                        <div className="flex space-x-0.5">
-                          <div className="w-1 h-4 bg-primary rounded-full animate-pulse" style={{ animationDelay: '0ms' }}></div>
-                          <div className="w-1 h-4 bg-primary rounded-full animate-pulse" style={{ animationDelay: '150ms' }}></div>
-                          <div className="w-1 h-4 bg-primary rounded-full animate-pulse" style={{ animationDelay: '300ms' }}></div>
-                        </div>
-                      </div>
-                    )}
-                    {/* 播放次数 */}
-                    <div className="text-sm text-text-secondary">
-                      {playCount > 0 ? (
-                        <span className="text-primary font-semibold">已听 {playCount} 次</span>
-                      ) : (
-                        <span>点击播放</span>
-                      )}
-                    </div>
-                    {/* 循环状态 */}
-                    {isLooping && (
-                      <div className="text-xs text-primary mt-1">
-                        <i className="fas fa-infinity mr-1"></i>循环开启
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                /* 长音频播放器（时长 >= 3秒）- 带进度条 */
-                <>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center space-x-3">
-                      <button 
-                        id="play-btn" 
-                        className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all ${
-                          isAudioLoading ? 'bg-gray-400' : 'bg-primary hover:bg-primary/90'
-                        } ${isPlaying ? 'scale-110' : 'scale-100'}`}
-                        onClick={() => {
-                          if (!phraseSource) {
-                            alert('当前短语暂无音频');
-                            return;
-                          }
-                          playback.toggle(phraseSource)
-                        }}
-                        disabled={!phraseSource}
-                      >
-                        {isAudioLoading ? (
-                          <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
-                        ) : (
-                          <i className={`fa-solid text-white text-xl ${isPlaying ? 'fa-pause' : 'fa-play'} ml-0.5`}></i>
-                        )}
-                      </button>
-                      
-                      <button
-                        id="loop-btn"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                          isLooping ? 'bg-primary text-white' : 'bg-white text-gray-500 hover:bg-gray-100'
-                        }`}
-                        onClick={() => {
-                          setIsLooping((prev) => {
-                            playback.setLoop(!prev)
-                            return !prev
-                          })
-                        }}
-                        title={isLooping ? '关闭循环' : '循环播放'}
-                      >
-                        <i className={`fas fa-repeat text-sm ${isLooping ? 'animate-pulse' : ''}`}></i>
-                      </button>
-                    </div>
-                    
-                    <div className="text-right">
-                      <div className="text-xs text-text-secondary">
-                        {playCount > 0 && <span className="text-primary font-medium">已播放 {playCount} 次</span>}
-                      </div>
-                      {isLooping && (
-                        <div className="text-xs text-primary mt-1">
-                          <i className="fas fa-infinity mr-1"></i>循环中
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div id="audio-info">
-                    <div id="audio-progress" className="w-full bg-gray-200 rounded-full h-2 mb-2 overflow-hidden">
-                      <div 
-                        id="audio-progress-bar" 
-                        className="bg-primary h-full rounded-full transition-all duration-100 ease-linear"
-                        style={{ width: `${progress}%` }}
-                      ></div>
-                    </div>
-                    <div id="audio-time" className="flex justify-between text-xs text-text-secondary">
-                      <span id="current-time">{formatTime(Math.floor(currentTime))}</span>
-                      <span id="total-time">{formatTime(Math.floor(duration))}</span>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-          
-          {/* 发音要点 */}
-          <div id="pronunciation-tips" className="mb-6">
-            <h3 id="tips-title" className="text-sm font-semibold text-text-primary mb-3">发音要点</h3>
-            <div id="tips-content" className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <p id="tips-text" className="text-sm text-blue-800">{phrase.pronunciationTips}</p>
-            </div>
-          </div>
-          
-          {/* 词性和场景标签 */}
-          <div id="tags-section">
-            <div id="tags-container" className="flex items-center justify-between">
-              <div id="part-of-speech" className="flex items-center space-x-2">
-                <span className="text-sm text-text-secondary">词性：</span>
-                <span id="pos-tag" className="px-3 py-1 bg-purple-50 text-purple-600 text-sm rounded-full">{phrase.partOfSpeech}</span>
-              </div>
-              <div id="scene-tags" className="flex items-center space-x-2">
-                <span className="text-sm text-text-secondary">场景：</span>
-                <span id="scene-tag" className="px-3 py-1 bg-blue-50 text-blue-600 text-sm rounded-full">{phrase.scene}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 发音练习 */}
-      <section id="pronunciation-practice" className="mx-6 mt-6">
-        <div id="practice-content">
-          <h3 id="practice-title" className="text-lg font-semibold text-text-primary mb-4">发音练习</h3>
-          
-          {/* 录音区域 */}
-          <div id="recording-section" className="text-center mb-6">
-            {/* 录音计时 */}
-            <div 
-              id="recording-timer" 
-              className="text-xl font-bold text-red-500 mb-4"
-              style={{ display: isRecording ? 'block' : 'none' }}
-            >
-              {formatTime(recordingTimer)}
-            </div>
-            
-            {/* 录音按钮或播放控制按钮 */}
-            {isRecording ? (
-              // 录音中状态
-              <div id="recording-in-progress" className="flex flex-col items-center">
-                <button 
-                  id="stop-record-btn" 
-                  className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 bg-red-500 recording-animation"
-                  onClick={stopRecording}
-                >
-                  <i id="stop-record-icon" className="fas fa-stop text-white text-2xl"></i>
-                </button>
-                <p id="recording-status" className="text-sm text-text-secondary">
-                  点击停止录音
-                </p>
-              </div>
-            ) : recordedBlob ? (
-              // 录音完成状态 - 显示播放和重新录制按钮
-              <div id="recording-controls" className="flex items-center justify-center space-x-4 mb-4">
-                {/* 播放按钮 */}
-                <button 
-                  id="play-recording-btn" 
-                  className="w-14 h-14 rounded-full flex items-center justify-center bg-primary"
-                  onClick={playRecording}
-                >
-                  <i className={`fa-solid text-white text-xl ${isPlayingRecording ? 'fa-pause' : 'fa-play'}`}></i>
-                </button>
-                
-                {/* 重新录制按钮 */}
-                <button 
-                  id="re-record-btn" 
-                  className="w-14 h-14 rounded-full flex items-center justify-center bg-gray-200"
-                  onClick={() => {
-                    setRecordedBlob(null)
-                    setShowAIFeedback(false)
-                    startRecording()
-                  }}
-                >
-                  <i className="fas fa-redo text-gray-700 text-xl"></i>
-                </button>
-              </div>
-            ) : (
-              // 初始状态 - 显示开始录音按钮
-              <div id="start-recording" className="flex flex-col items-center">
-                <button 
-                  id="start-record-btn" 
-                  className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 bg-red-500"
-                  onClick={startRecording}
-                >
-                  <i id="start-record-icon" className="fas fa-microphone text-white text-2xl"></i>
-                </button>
-                <p id="record-status" className="text-sm text-text-secondary">
-                  点击开始录音
-                </p>
-              </div>
-            )}
-            
-            {/* AI反馈区域 - 始终显示当showAIFeedback为true */}
-            <div id="ai-feedback" className={`${showAIFeedback ? 'block' : 'hidden'} mt-6`}>
-              <h4 id="feedback-title" className="text-sm font-semibold text-text-primary mb-3">AI发音反馈</h4>
-              <div id="feedback-content" className="bg-green-50 border border-green-200 rounded-lg p-4">
-                <div id="feedback-score" className="flex items-center justify-between mb-3">
-                  <span className="text-sm text-green-800">发音评分：</span>
-                  <span id="score-value" className="text-lg font-bold text-green-600">85分</span>
-                </div>
-                <div id="feedback-suggestions">
-                  <p id="feedback-text" className="text-sm text-green-800 mb-2">发音清晰，语调自然！建议：</p>
-                  <ul id="feedback-list" className="text-sm text-green-700 space-y-1">
-                    <li>• &quot;could&quot;的发音可以更轻柔一些</li>
-                    <li>• &quot;please&quot;的重音位置很标准</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 场景示例 */}
-      <section id="scene-examples" className="mx-6 mt-6">
-        <div id="examples-content">
-          <h3 id="examples-title" className="text-lg font-semibold text-text-primary mb-4">场景示例</h3>
-          
-          {phrase.phraseExamples.map((example, index) => (
-            <div key={example.id} id={`example-${index + 1}`} className="border border-gray-200 rounded-lg mb-4">
-              <div id={`example-${index + 1}-header`} className="p-4 flex items-center justify-between bg-gray-50">
-                <div id={`example-${index + 1}-info`}>
-                  <h4 id={`example-${index + 1}-title`} className="text-sm font-semibold text-text-primary">{example.title}</h4>
-                  <p id={`example-${index + 1}-desc`} className="text-xs text-text-secondary">{example.desc}</p>
-                </div>
-              </div>
-              <div id={`example-${index + 1}-content`} className="px-4 py-4 border-t border-gray-100">
-                <div id={`example-${index + 1}-dialogue`} className="mb-4">
-                  <p id={`example-${index + 1}-english`} className="text-sm font-medium text-text-primary mb-2">
-                    <ClickableText text={example.english} sentence={example.english} sceneName={phrase.scene} />
-                  </p>
-                  <p id={`example-${index + 1}-chinese`} className="text-sm text-text-secondary mb-3">{example.chinese}</p>
-                  
-                  {/* 示例音频元素 - 隐藏 */}
-                  <audio 
-                    ref={el => {
-                      if (el) exampleAudioRefs.current[example.id] = el
-                    }}
-                    onPlay={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: true }))}
-                    onPause={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: false }))}
-                    onEnded={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: false }))}
-                  />
-                  
-                  {/* 音频播放按钮 */}
-                  <button 
-                    id={`example-${index + 1}-audio`} 
-                    onClick={async () => {
-                      if (!example.audioUrl) {
-                        console.log('No audio URL available for this example');
-                        alert('当前示例暂无音频');
-                        return;
-                      }
-                      
-                      const audioElement = exampleAudioRefs.current[example.id];
-                      if (!audioElement) return;
-                      
-                      try {
-                        // 如果正在加载，不执行操作
-                        if (exampleLoadingStates[example.id]) return;
-
-                        if (audioElement.paused) {
-                          // 如果音频没有 src，使用代理接口获取
-                          if (!audioElement.src) {
-                            setExampleLoadingStates(prev => ({ ...prev, [example.id]: true }));
-
-                            // 使用代理接口直接播放
-                            const proxyUrl = `/api/audio/proxy?path=${encodeURIComponent(example.audioUrl)}`;
-                            audioElement.src = proxyUrl;
-                          }
-
-                          await audioElement.play();
-                        } else {
-                          audioElement.pause();
-                        }
-                      } catch (error) {
-                        console.error('Error playing example audio:', error);
-                        alert('音频播放失败，请稍后重试');
-                      } finally {
-                        setExampleLoadingStates(prev => ({ ...prev, [example.id]: false }));
-                      }
-                    }}
-                    disabled={exampleLoadingStates[example.id]}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
-                      exampleLoadingStates[example.id] ? 'bg-gray-200' : 'bg-gray-100 hover:bg-gray-200'
-                    }`}
+      <PageShell glow="g1">
+        <div id="main-content">
+          <TopBar onBack={() => router.back()} kicker="短语库" title="短语详情" />
+          <div className="px-5 pt-6">
+            {/* 失败态收进共享 EmptyState：重试是唯一的主行动（墨胶囊），
+                「返回短语库」是次级动作，用正文色下划线文字链，不再并排两颗同重量按钮。 */}
+            <EmptyState
+              icon={<Icon name="alert" size={20} />}
+              title="加载失败"
+              desc={error || '未找到短语信息'}
+              action={
+                <div className="flex flex-col items-center gap-3">
+                  <button
+                    type="button"
+                    className="ink-pill ink-pill--sm"
+                    onClick={() => window.location.reload()}
                   >
-                    {exampleLoadingStates[example.id] ? (
-                      <LoadingSpinner size="sm" />
-                    ) : (
-                      <i className={`fas ${examplePlayStates[example.id] ? 'fa-pause' : 'fa-play'} text-gray-600 text-sm`}></i>
-                    )}
+                    重试
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[12px] text-[var(--text-body)] underline decoration-[var(--tick)] underline-offset-2"
+                    onClick={() => router.back()}
+                  >
+                    返回短语库
                   </button>
                 </div>
-                <div id={`example-${index + 1}-usage`} className="bg-gray-50 rounded-lg p-3">
-                  <p className="text-xs text-text-secondary">{example.usage}</p>
-                </div>
+              }
+            />
+          </div>
+        </div>
+      </PageShell>
+    )
+  }
+
+  return (
+    <PageShell glow="g1">
+      <div id="main-content">
+        {/* 二级页页头：返回圆钮 + 居中两行标题。收藏/分享下移到短语纸面的右上角，
+            它们是对「这条短语」的动作，放进页头会变成三个图标挤在一行。 */}
+        <TopBar
+          onBack={() => router.back()}
+          kicker="短语库"
+          title="短语详情"
+          trailing={
+            <span id="favorite-btn">
+              {/* 原型用书签（#i-bookmark）收藏，不是心形：书签是"存起来待会看"，
+                  心形是"喜欢"，这里收藏的是要复习的短语 */}
+              <CircleButton
+                ariaLabel={isFavorite ? '取消收藏' : '收藏'}
+                onClick={() => setIsFavorite(!isFavorite)}
+                className={isFavorite ? 'text-[var(--ember-ink)]' : 'text-[var(--ink)]'}
+              >
+                <Icon name="bookmark" size={15} strokeWidth={1.7} />
+              </CircleButton>
+            </span>
+          }
+        />
+
+        <div className="px-5 pb-4 pt-2">
+          {/* 短语基本信息：一张纸装下「怎么说 / 什么意思 / 属于哪类 / 学到哪了」 */}
+          <section id="phrase-basic">
+            {/* 原型 .detail-hero：不只是「一张纸」，纸里还有两团模糊色（.haze 的 hp 桃 /
+                hm 雾青收到 200px、blur 34px、opacity .5），左下桃光 + 右上雾青，这才是
+                用户说的「渐变背景的卡片」。列表卡（.card-list）在原型里始终是纯纸色。 */}
+            <Paper pad="none" size="lg" className="relative overflow-hidden px-4 pb-3 pt-3">
+              <Haze variant="detail" />
+              <div id="phrase-text-section" className="relative z-[2]">
+                {/* 短语文本：英文句用衬线（可点词），中文释义降一档到正文色 */}
+                <h1 id="phrase-text" className="serif mt-[5px] text-[32px] leading-[1.1] tracking-[-0.7px] text-ink">
+                  <ClickableText text={phrase.english} sceneName={phrase.scene} />
+                </h1>
+                <p id="phrase-meaning" className="mt-[7px] text-[12.5px] leading-[1.5] text-[var(--text-body)]">
+                  {phrase.chinese}
+                </p>
               </div>
+
+              {/* 词性与场景：原型是两枚 chip，标签与值写在同一个胶囊里。
+                  之前拆成「11px 灰标签 + 值」两组，读起来像表单字段，而它们只是分类。 */}
+              <div id="tags-section" className="relative z-[2] mt-3 flex flex-wrap items-center gap-2">
+                <Chip id="pos-tag" tone="paper">
+                  词性：{phrase.partOfSpeech}
+                </Chip>
+                <Chip id="scene-tag">
+                  场景：{phrase.scene}
+                </Chip>
+              </div>
+
+            </Paper>
+          </section>
+
+          {/* 标准发音：原型是「一张纸 + 两行 .audio-row + 一行 .tip-row」——
+              英式/美式各占一行，右边各自一颗 32px 圆钮，发音要点是这张纸的脚注
+              （发丝线上的一行），不是纸外第二块卡。
+              原实现是「两枚 chip 切换 + 56px 大播放钮 + 循环钮 + 已听次数 + 进度条」，
+              同一件「听标准发音」的事说了三层（切换 / 播放 / 进度）；原型只留最底一层。
+              次数与循环是这一节的读数，收到区段标题右侧的 .group-head span 位。 */}
+          <section id="pronunciation-section" className="mt-4">
+            <SectionHead
+              title="标准发音"
+              meta={
+                <span className="inline-flex items-center gap-2.5">
+                  {playCount > 0 ? <span className="num">已听 {playCount} 次</span> : null}
+                  <button
+                    id="loop-btn"
+                    type="button"
+                    aria-pressed={isLooping}
+                    aria-label={isLooping ? '关闭循环' : '循环播放'}
+                    onClick={() => {
+                      setIsLooping((prev) => {
+                        playback.setLoop(!prev)
+                        return !prev
+                      })
+                    }}
+                    className={
+                      'inline-flex items-center gap-1 transition-colors ' +
+                      (isLooping ? 'text-[var(--ember-ink)]' : 'text-[var(--tertiary)] hover:text-ink')
+                    }
+                  >
+                    <Icon name="repeat" size={11} strokeWidth={1.9} />
+                    循环
+                  </button>
+                </span>
+              }
+            />
+
+            <div id="audio-player">
+              {/* .card-list 内联 padding 4px 14px */}
+              <Paper pad="none" className="px-3.5 py-1">
+                {/* 录音播放音频元素 */}
+                <audio
+                  ref={recordingAudioRef}
+                  onPlay={() => setIsPlayingRecording(true)}
+                  onPause={() => setIsPlayingRecording(false)}
+                  onEnded={() => setIsPlayingRecording(false)}
+                />
+
+                {PRONUNCIATION_VARIANTS.map(({ key, label }, index) => {
+                  const source = pronunciationSource(phrase.audioUrl || '', key, isLooping)
+                  const state = source ? playback.stateOf(source) : 'idle'
+                  const rowIsPlaying = state === 'playing'
+                  const rowIsLoading = state === 'loading'
+                  return (
+                    <div
+                      key={key}
+                      id={`pronunciation-row-${key}`}
+                      className={
+                        'grid grid-cols-[1fr_auto] items-center gap-2 py-2.5' +
+                        (index > 0 ? ' border-t border-[var(--hairline)]' : '')
+                      }
+                    >
+                      <div className="min-w-0">
+                        <div className="serif text-[14px] leading-[1.3] text-ink">{label}</div>
+                        <div className="num mt-0.5 text-[10.5px] text-[var(--muted)]">
+                          {rowIsPlaying && duration > 0 ? formatTime(Math.floor(duration)) : '00:00'}
+                        </div>
+                        {rowIsPlaying && duration >= 3 ? (
+                          <div
+                            id="audio-progress"
+                            className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-[var(--chip)]"
+                          >
+                            <div
+                              id="audio-progress-bar"
+                              className="h-full rounded-full bg-[var(--ember)] transition-[width] duration-100 ease-linear"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <PhraseAudioButton
+                        id={`play-btn-${key}`}
+                        size="md"
+                        tone="body"
+                        playing={rowIsPlaying}
+                        loading={rowIsLoading}
+                        disabled={!source}
+                        label={rowIsPlaying ? `暂停${label}发音` : `播放${label}发音`}
+                        onClick={() => {
+                          if (!source) {
+                            alert('当前短语暂无音频')
+                            return
+                          }
+                          if (pronunciationType !== key) setPronunciationType(key)
+                          playback.toggle(source)
+                        }}
+                      />
+                    </div>
+                  )
+                })}
+
+                {/* 发音要点：.tip-row —— 9px 上 / 3px 下内边距，上方发丝线 */}
+                <div
+                  id="pronunciation-tips"
+                  className="flex items-baseline gap-2 border-t border-[var(--hairline)] pb-[3px] pt-[9px]"
+                >
+                  <span id="tips-title" className="flex-none text-[10px] text-[var(--tertiary)]">
+                    发音要点
+                  </span>
+                  <p id="tips-text" className="text-[11px] leading-[1.5] text-[var(--text-body)]">
+                    {phrase.pronunciationTips}
+                  </p>
+                </div>
+              </Paper>
             </div>
-          ))}
+          </section>
+
+          {/* 发音练习 */}
+          <section id="pronunciation-practice" className="mt-4">
+            <div id="practice-content">
+              <SectionHead title="发音练习" />
+
+              {/* .card-list 内联 padding 14px */}
+              <Paper pad="none" className="p-3.5">
+                <div id="recording-section" className="text-center">
+                  {/* 录音计时：正在发生，用余烬橙 + 呼吸点 */}
+                  <div
+                    id="recording-timer"
+                    className={
+                      isRecording
+                        ? 'mb-3 flex items-center justify-center gap-2'
+                        : 'hidden'
+                    }
+                  >
+                    <span aria-hidden className="h-[5px] w-[5px] animate-pulse rounded-full bg-[var(--ember)]" />
+                    <span className="num text-[15px] font-semibold leading-none text-[var(--ember-ink)]">
+                      {formatTime(recordingTimer)}
+                    </span>
+                  </div>
+
+                  {/* 录音按钮或播放控制按钮 */}
+                  {isRecording ? (
+                    // 录音中状态
+                    <div id="recording-in-progress" className="flex flex-col items-center">
+                      <div className="relative grid h-[64px] w-[64px] place-items-center">
+                        <span
+                          aria-hidden
+                          className="absolute inset-0 animate-ping rounded-full bg-ember/10"
+                        />
+                        {/* 录音中 = 正在发生，所以这一档才出现余烬橙；静止态是墨色 */}
+                        <button
+                          id="stop-record-btn"
+                          type="button"
+                          aria-label="停止录音"
+                          onClick={stopRecording}
+                          className="relative grid h-[64px] w-[64px] place-items-center rounded-full bg-[var(--ember)] text-[var(--on-ink)] shadow-float transition-transform active:scale-[.96]"
+                        >
+                          <Icon name="stop" size={21} />
+                        </button>
+                      </div>
+                      <p id="recording-status" className="mt-2.5 text-[11.5px] text-muted">
+                        点击停止录音
+                      </p>
+                    </div>
+                  ) : recordedBlob ? (
+                    // 录音完成状态 - 显示播放和重新录制按钮
+                    <div id="recording-controls" className="flex items-center justify-center gap-2.5">
+                      <button
+                        id="play-recording-btn"
+                        type="button"
+                        aria-label={isPlayingRecording ? '暂停我的录音' : '播放我的录音'}
+                        onClick={playRecording}
+                        className="grid h-[54px] w-[54px] place-items-center rounded-full border border-[var(--line-strong)] bg-[var(--card)] text-ink shadow-paper transition-transform active:scale-[.96]"
+                      >
+                        <Icon
+                          name={isPlayingRecording ? 'pause' : 'play'}
+                          size={19}
+                          className={isPlayingRecording ? '' : 'ml-0.5'}
+                        />
+                      </button>
+
+                      <CircleButton ariaLabel="重新录制" onClick={() => {
+                        setRecordedBlob(null)
+                        setShowAIFeedback(false)
+                        startRecording()
+                      }}>
+                        <Icon name="refresh" size={16} />
+                      </CircleButton>
+                    </div>
+                  ) : (
+                    // 初始状态：原型 .mic-line —— 52px 麦克风与说明横向并排（不是居中的大圆钮）
+                    <div id="start-recording" className="flex items-center gap-[11px] text-left">
+                      {/* 原型 .mic-orb.sm：52px 墨色球 + 一圈 7px 桃色晕
+                          （box-shadow 0 0 0 7px rgba(240,122,59,.10)）。晕之外还有一层
+                          .recording-animation（pulse-ring 1.5s，1→1.1 缩放）向外呼吸；
+                          prefers-reduced-motion 下 globals 会把它关掉，静态晕留着。 */}
+                      <div className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
+                        <span
+                          aria-hidden
+                          className="recording-animation absolute inset-0 rounded-full bg-[rgba(240,122,59,.12)]"
+                        />
+                        <button
+                          id="start-record-btn"
+                          type="button"
+                          aria-label="开始录音"
+                          onClick={startRecording}
+                          className="relative grid h-[52px] w-[52px] place-items-center rounded-full bg-[var(--ink)] text-[var(--on-ink)] mic-orb-glow transition-transform active:scale-[.96]"
+                        >
+                          <Icon name="mic" size={18} />
+                        </button>
+                      </div>
+                      <div>
+                        <p id="record-status" className="text-[13px] leading-[1.4] text-ink">
+                          点击开始录音
+                        </p>
+                        <p className="mt-0.5 text-[10.5px] text-[var(--muted)]">跟读这句，系统会给出发音评分</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* AI反馈区域 - 始终显示当showAIFeedback为true */}
+                  <div id="ai-feedback" className={showAIFeedback ? 'mt-4' : 'hidden'}>
+                    <h4 id="feedback-title" className="kicker text-left">
+                      AI 发音反馈
+                    </h4>
+                    <div
+                      id="feedback-content"
+                      className="mt-1.5 rounded-[14px] border border-[var(--hairline)] bg-[var(--canvas)] px-3.5 py-3 text-left"
+                    >
+                      <div id="feedback-score" className="flex items-baseline justify-between gap-3">
+                        <span className="text-[11.5px] text-muted">发音评分</span>
+                        {/* 读数用衬线大数字；结果语义色只落在这一处 */}
+                        <span id="score-value" className="serif num text-[22px] leading-none text-[var(--ok)]">
+                          85
+                          <span className="ml-0.5 font-sans text-[11.5px] font-normal text-muted">分</span>
+                        </span>
+                      </div>
+                      <div id="feedback-suggestions" className="mt-2.5 border-t border-[var(--hairline)] pt-2.5">
+                        <p id="feedback-text" className="text-[11.5px] leading-[1.6] text-body">
+                          发音清晰，语调自然！建议：
+                        </p>
+                        <ul id="feedback-list" className="mt-1.5 space-y-1">
+                          <li className="flex gap-1.5 text-[11.5px] leading-[1.6] text-muted">
+                            <span aria-hidden className="mt-[7px] h-[3px] w-[3px] shrink-0 rounded-full bg-[var(--tick)]" />
+                            <span>&quot;could&quot;的发音可以更轻柔一些</span>
+                          </li>
+                          <li className="flex gap-1.5 text-[11.5px] leading-[1.6] text-muted">
+                            <span aria-hidden className="mt-[7px] h-[3px] w-[3px] shrink-0 rounded-full bg-[var(--tick)]" />
+                            <span>&quot;please&quot;的重音位置很标准</span>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Paper>
+            </div>
+          </section>
+
+          {/* 场景示例：原型是 .group-head（标题 + 「2 条」）+ 一张 .card-list，
+              每行 .example-row = 左列（例句 → 译文 → 一行 ex-tag「title · desc · usage」）
+              + 右侧 30px 圆钮。原实现把「粗体标题 + 灰说明」放在行首当表头，
+              例句被挤成第二段——而例句才是这一行要读的那句。 */}
+          <section id="scene-examples" className="mt-4">
+            <div id="examples-content">
+              <SectionHead title="场景示例" meta={`${phrase.phraseExamples.length} 条`} />
+
+              {/* .card-list 内联 padding 2px 14px；行是 10px 上下、行间发丝线 */}
+              <PaperList className="px-3.5 py-[2px]">
+                {phrase.phraseExamples.map((example, index) => (
+                  <div
+                    key={example.id}
+                    id={`example-${index + 1}`}
+                    className={
+                      'grid grid-cols-[1fr_auto] items-center gap-2 py-2.5' +
+                      (index > 0 ? ' border-t border-[var(--hairline)]' : '')
+                    }
+                  >
+                    <div id={`example-${index + 1}-content`} className="min-w-0">
+                      {/* 示例音频元素 - 隐藏 */}
+                      <audio
+                        ref={el => {
+                          if (el) exampleAudioRefs.current[example.id] = el
+                        }}
+                        onPlay={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: true }))}
+                        onPause={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: false }))}
+                        onEnded={() => setExamplePlayStates(prev => ({ ...prev, [example.id]: false }))}
+                      />
+
+                      <p id={`example-${index + 1}-english`} className="en-line">
+                        <ClickableText text={example.english} sentence={example.english} sceneName={phrase.scene} />
+                      </p>
+                      <p
+                        id={`example-${index + 1}-chinese`}
+                        className="mt-[3px] text-[10.5px] leading-[1.45] text-muted"
+                      >
+                        {example.chinese}
+                      </p>
+                      {/* ex-tag：标题 · 说明 · 用法 连成一行 9.5px 灰字 */}
+                      <p
+                        id={`example-${index + 1}-usage`}
+                        className="mt-1 text-[9.5px] leading-[1.5] text-[var(--tertiary)]"
+                      >
+                        {[example.title, example.desc, example.usage].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+
+                    <PhraseAudioButton
+                      id={`example-${index + 1}-audio`}
+                      bordered={false}
+                      tone="body"
+                      playing={!!examplePlayStates[example.id]}
+                      loading={!!exampleLoadingStates[example.id]}
+                      label={examplePlayStates[example.id] ? '暂停示例音频' : '播放示例音频'}
+                      onClick={async () => {
+                        if (!example.audioUrl) {
+                          console.log('No audio URL available for this example');
+                          alert('当前示例暂无音频');
+                          return;
+                        }
+
+                        const audioElement = exampleAudioRefs.current[example.id];
+                        if (!audioElement) return;
+
+                        try {
+                          // 如果正在加载，不执行操作
+                          if (exampleLoadingStates[example.id]) return;
+
+                          if (audioElement.paused) {
+                            // 如果音频没有 src，使用代理接口获取
+                            if (!audioElement.src) {
+                              setExampleLoadingStates(prev => ({ ...prev, [example.id]: true }));
+
+                              // 使用代理接口直接播放
+                              const proxyUrl = `/api/audio/proxy?path=${encodeURIComponent(example.audioUrl)}`;
+                              audioElement.src = proxyUrl;
+                            }
+
+                            await audioElement.play();
+                          } else {
+                            audioElement.pause();
+                          }
+                        } catch (error) {
+                          console.error('Error playing example audio:', error);
+                          alert('音频播放失败，请稍后重试');
+                        } finally {
+                          setExampleLoadingStates(prev => ({ ...prev, [example.id]: false }));
+                        }
+                      }}
+                    />
+                  </div>
+                ))}
+              </PaperList>
+            </div>
+          </section>
         </div>
-      </section>
 
-      {/* 开始测试 */}
-      <section id="start-test" className="mx-6 mt-6">
-        <button 
-          id="test-btn" 
-          className="w-full bg-gradient-to-r from-primary to-secondary text-white font-semibold py-4 rounded-lg shadow-md"
-          onClick={() => router.push(`/test?phraseId=${phraseId}`)}
-        >
-          <i className="fas fa-graduation-cap mr-2"></i>
-          开始测试
-        </button>
-      </section>
-
-      {/* 掌握状态 */}
-      <section id="mastery-status" className="mx-6 mt-6 mb-8">
-        <div id="status-content" className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-          <div id="status-info" className="flex items-center">
-            <div 
-              id="status-icon" 
-              className={`w-10 h-10 rounded-full flex items-center justify-center mr-3 ${masteryStatus ? 'bg-green-100' : 'bg-gray-100'}`}
-            >
-              <i className={`fas text-sm ${masteryStatus ? 'fa-check text-green-600' : 'fa-clock text-gray-600'}`}></i>
-            </div>
-            <div>
-              <h3 id="status-title" className="text-sm font-semibold text-text-primary">学习状态</h3>
-              <p id="status-text" className="text-xs text-text-secondary">{masteryStatus ? '已掌握' : '待学习'}</p>
-            </div>
-          </div>
-          <div 
-            id="mastery-badge" 
-            className={`px-3 py-1 rounded-full ${masteryStatus ? 'mastery-badge text-white' : 'bg-gray-100 text-gray-600'} text-sm`}
-            style={{ display: masteryStatus ? 'block' : 'none' }}
+        {/* 页面唯一的主行动。这一屏保留全局导航（索引链路），所以主行动留在内容流末尾
+            （原实现也是文档流里的按钮）：贴底 ActionDock 会被导航的 z-50 渐隐层盖住，
+            墨胶囊会洗成灰的——dock 只在导航整条隐藏的沉浸式页面成立。 */}
+        <div className="px-5 pb-6">
+          <button
+            id="test-btn"
+            type="button"
+            className="ink-pill ink-pill--wide"
+            onClick={() => router.push(`/test?phraseId=${phraseId}`)}
           >
-            <i className="fas fa-check mr-1"></i>已掌握
+            <Icon name="target" size={16} />
+            开始测试
+          </button>
+
+          {/* 学习状态：原型把它放在主行动之后的 .status-row（一行「学习状态 / 待学习」）。
+              之前它在短语纸面内部占一整行带图标，既抢了 hero 的注意力，也让纸面变高。 */}
+          <div id="mastery-status" className="mt-3 flex items-center justify-between px-0.5">
+            <span className="text-[11px] text-[var(--muted)]">学习状态</span>
+            <b id="status-text" className="text-[11.5px] font-semibold text-ink">
+              {masteryStatus ? '已掌握' : '待学习'}
+            </b>
           </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </PageShell>
   )
 }

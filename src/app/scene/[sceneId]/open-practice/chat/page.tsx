@@ -2,10 +2,16 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
-import Loading from '@/components/Loading'
-import BackButton from '@/components/ui/BackButton'
+import { AnimatePresence } from 'framer-motion'
+import EmptyState from '@/components/ui/EmptyState'
+import BottomToast from '@/components/ui/BottomToast'
+import CircleButton from '@/components/ui/CircleButton'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
+import PageShell from '@/components/ui/PageShell'
+import TopBar from '@/components/ui/TopBar'
 import TestAnalysis from '@/app/_shared/scene-test/[id]/[testId]/TestAnalysis'
+import PreparingPractice from '@/app/_shared/scene-test/components/open-test/PreparingPractice'
 import {
   InitializingView,
   ActiveChatView,
@@ -808,66 +814,57 @@ export default function ChatPage() {
 
   if (isLoading || status === 'loading') {
     return (
-      <Loading
-        message="正在准备练习内容..."
-        subMessage="AI 正在为您生成个性化对话场景"
-        fullScreen
-      />
+      <PreparingPractice />
     )
   }
 
   if (error && !practiceContent) {
     return (
-      <div className="min-h-screen bg-[#F2F4F8]">
-        <div className="max-w-[430px] mx-auto px-6 pt-6">
-          <div className="flex items-center mb-6">
-            <BackButton onClick={handleBack} />
-            <h2 className="ml-3 text-base font-medium text-gray-600">对话练习</h2>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex flex-col items-center justify-center py-16 text-center"
-          >
-            <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-4">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-            </div>
-            <p className="text-base font-semibold text-gray-700 mb-2">{error || '加载失败'}</p>
-            <button
-              type="button"
-              onClick={handleBack}
-              className="mt-2 px-5 py-2 rounded-full bg-[#4F7CF0] text-white text-sm font-medium"
-            >
-              返回
-            </button>
-          </motion.div>
+      <PageShell glow="g4">
+        <TopBar onBack={handleBack} kicker="自主练习" title="对话练习" />
+        <div className="px-5 pt-4">
+          <EmptyState
+            icon={<Icon name="alert" size={22} />}
+            title={error || '加载失败'}
+            desc="练习内容暂时没有准备好，先回角色选择重来一次"
+            action={
+              <InkPill size="sm" onClick={handleBack}>
+                返回
+              </InkPill>
+            }
+          />
         </div>
-      </div>
+      </PageShell>
     )
   }
 
   return (
-    // 高度必须一次算清楚：100dvh 减去底部导航带（--bottom-reserve 已含安全区），
-    // 不再用 100vh-150px 这种「估出来的 150」——它既不跟导航高度联动，
-    // 又在内层再写一遍同样的算式，等于把视口扣两次，输入区最后会被顶出屏幕。
-    <div className="h-[calc(100dvh-var(--bottom-reserve))] bg-[#F2F4F8] flex flex-col" >
-      <div className="shrink-0 px-4 pb-2 pt-2">
-        <div className="flex items-center">
-          <BackButton onClick={handleBack} />
-          <div className="ml-3">
-            <h2 className="text-base font-medium text-gray-900">{practiceContent?.scene.name}</h2>
-            <p className="text-xs text-gray-500">对话练习</p>
-          </div>
-        </div>
-      </div>
+    /**
+     * 高度一次算清楚：PageShell 内层自带底部让位 pb-[var(--bottom-reserve)]，
+     * 这里给 h-[100dvh]（border-box，让位算在高度内），合起来正好等于改造前的
+     * calc(100dvh - var(--bottom-reserve))，不用在内层再写一遍同样的算式。
+     * 这一屏不滚动：消息区自己滚，输入区永远落在这一列的底部。
+     */
+    <PageShell glow="g4" className="flex h-[100dvh] flex-col">
+      {/* 场景名做 kicker、本题主题做标题：原来两行都挤在返回箭头右边，标题比正文还小 */}
+      {/* 原型 11 屏 .page-top：kicker「对话练习」+ 衬线场景名，右侧 X 与返回同义
+          （都是离开这一轮对话回角色选择），不是新增一条退出路径。 */}
+      <TopBar
+        onBack={handleBack}
+        kicker="对话练习"
+        title={practiceContent?.scene.name || '对话练习'}
+        trailing={
+          <CircleButton ariaLabel="结束对话" onClick={handleBack}>
+            <Icon name="close" size={16} />
+          </CircleButton>
+        }
+        className="shrink-0"
+      />
 
-      <div className="flex-1 min-h-0">
-        <div className="max-w-[430px] mx-auto w-full h-full flex flex-col min-h-0">
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* 内层不再写 max-w-[430px]：栏宽已经由 PageShell 提供，重复写一遍只会
+            在窄屏上变成两层居中，两边各留一半内边距 */}
+        <div className="flex h-full min-h-0 w-full flex-col">
           {status === 'initializing' && (
             <InitializingView
               message="正在初始化对话..."
@@ -939,12 +936,7 @@ export default function ChatPage() {
       </div>
 
       {status === 'active' && undoToast.notice && (
-        <div
-          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-center text-xs text-white shadow-lg"
-          data-testid="undo-turn-toast"
-        >
-          {undoToast.notice}
-        </div>
+        <BottomToast message={undoToast.notice} testId="undo-turn-toast" />
       )}
 
       <AnimatePresence>
@@ -968,6 +960,6 @@ export default function ChatPage() {
           />
         )}
       </AnimatePresence>
-    </div>
+    </PageShell>
   )
 }

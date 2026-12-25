@@ -55,7 +55,7 @@ export function WordSheet({ open, onClose, children }: WordSheetProps) {
             role="dialog"
             aria-modal="true"
             tabIndex={-1}
-            className="absolute inset-x-0 bottom-0 bg-white outline-none"
+            className="absolute inset-x-0 bottom-0 bg-[var(--card)] outline-none"
             style={{
               borderRadius: '24px 24px 0 0',
               maxHeight: '78vh',
@@ -68,7 +68,7 @@ export function WordSheet({ open, onClose, children }: WordSheetProps) {
             transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
           >
             <div className="flex justify-center pt-2 pb-1">
-              <div className="w-[38px] h-[4px] rounded-full bg-[#E5E7EB]" />
+              <div className="w-[38px] h-[4px] rounded-full bg-[var(--line-strong)]" />
             </div>
             <div className="overflow-y-auto" style={{ maxHeight: 'calc(78vh - 40px)' }}>
               {children}

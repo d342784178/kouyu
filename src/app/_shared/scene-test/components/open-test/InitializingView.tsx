@@ -1,20 +1,15 @@
 'use client'
 
-import Loading from '@/components/Loading'
 import { InitializingViewProps } from './types'
+import { PreparingState } from './PreparingPractice'
 
 export default function InitializingView({
   message = '正在初始化对话...',
   subMessage = 'AI 正在准备角色和场景设置'
 }: InitializingViewProps) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-6">
-      <Loading
-        message={message}
-        subMessage={subMessage}
-        size="md"
-        variant="primary"
-      />
+    <div className="flex flex-1 flex-col items-center justify-center">
+      <PreparingState message={message} subMessage={subMessage} />
     </div>
   )
 }

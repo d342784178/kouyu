@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { AudioButtonState } from '@/hooks/useAudioPlayback'
+import Icon, { type IconName } from './Icon'
 
 /**
  * 音频按钮：播放层唯一允许的按钮形态。
@@ -32,13 +33,13 @@ const ICON_SIZE = { sm: 12, md: 14, lg: 24 } as const
 const BOX_SIZE = {
   sm: 'w-7 h-7',
   md: 'w-9 h-9',
-  lg: 'w-16 h-16 shadow-lg',
+  lg: 'w-16 h-16 shadow-float',
 } as const
 
 const TONE: Record<AudioButtonState, string> = {
-  idle: 'border border-[#E5E7EB] bg-white text-[#4F7CF0] hover:bg-[#F5F8FF]',
-  loading: 'border border-[#E5E7EB] bg-white text-[#4F7CF0]',
-  playing: 'border border-transparent bg-[#4F7CF0] text-white shadow-sm',
+  idle: 'border border-[var(--line-strong)] bg-[var(--card)] text-[var(--ember)] hover:bg-[var(--chip)]',
+  loading: 'border border-[var(--line-strong)] bg-[var(--card)] text-[var(--ember)]',
+  playing: 'border border-transparent bg-[var(--ember)] text-white shadow-paper',
   error: 'border border-red-200 bg-red-50 text-red-500',
 }
 
@@ -66,10 +67,10 @@ function PauseIcon({ size }: { size: number }) {
  * 图标只能说明「可以停」，动画同时说明了「它确实在响」——用户排障时最需要后者。
  * 纯 CSS 动画，零 JS 逐帧开销，也天然遵守 prefers-reduced-motion（在样式里降到静态）。
  */
-function Equalizer() {
+function Equalizer({ bars = 3 }: { bars?: number }) {
   return (
     <span className="flex items-end gap-[2px] h-3.5" aria-hidden="true">
-      {[0, 1, 2].map((i) => (
+      {Array.from({ length: bars }, (_, i) => (
         <span
           key={i}
           className="audio-eq-bar w-[3px] rounded-full bg-current"
@@ -89,6 +90,30 @@ function Spinner() {
   )
 }
 
+/**
+ * 播放四态的字形（唯一实现）：loading 转圈 / playing 均衡器 / idle 喇叭或播放三角。
+ * 页面各有各的按钮外壳（圆钮、胶囊、句内行），但「现在是什么状态」只该有一套画法。
+ */
+export function AudioStateGlyph({
+  state,
+  iconSize = 14,
+  bars = 3,
+  icon = 'play',
+  playingIcon = 'equalizer',
+}: {
+  state: AudioButtonState
+  iconSize?: number
+  bars?: number
+  icon?: IconName
+  playingIcon?: 'equalizer' | 'pause'
+}) {
+  if (state === 'loading') return <Spinner />
+  if (state === 'playing') {
+    return playingIcon === 'pause' ? <Icon name="pause" size={iconSize} strokeWidth={1.8} /> : <Equalizer bars={bars} />
+  }
+  return icon === 'play' ? <PlayIcon size={iconSize} /> : <Icon name={icon} size={iconSize} strokeWidth={1.8} />
+}
+
 export function AudioButton({
   state,
   onClick,
@@ -100,7 +125,7 @@ export function AudioButton({
   disabled = false,
 }: AudioButtonProps) {
   const icon = ICON_SIZE[size]
-  const glyph = state === 'loading' ? <Spinner /> : state === 'playing' ? <Equalizer /> : <PlayIcon size={icon} />
+  const glyph = <AudioStateGlyph state={state} iconSize={icon} />
 
   if (variant === 'chip') {
     return (

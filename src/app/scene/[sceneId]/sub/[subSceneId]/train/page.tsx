@@ -37,6 +37,7 @@ export default function PracticePage({ params }: PracticePageProps) {
       isLoading={isLoading}
       error={error}
       onRetry={retry}
+      glow="g1"
     >
       {data && (
         <div className="flex-1 flex flex-col min-h-0" data-train-panel="practice">

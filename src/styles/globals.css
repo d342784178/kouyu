@@ -2,36 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * 语习集 · Dawn Chapter 视觉基线
+ *
+ * 为什么把颜色写在 :root 而不是散在组件里：改造前全站有 43 个文件、上百处裸 hex
+ * （#4F7CF0 / #F2F4F8 / #16233A …），同一个「画布灰」在三个文件里写成三个值，
+ * 换一次视觉就得逐文件手改一遍，且必然漏。这里只保留一层语义命名：
+ *   画布 canvas → 卡片 card → 内衬 chip → 发丝线 hairline → 墨 ink → 余烬 ember。
+ * 组件与页面只能用语义名（Tailwind 里叫 bg-canvas / text-ink / border-hairline），
+ * 不允许再写裸 hex；新增颜色先进这里，再进 tailwind.config.js。
+ *
+ * 视觉语法（来自原型 .temp/design-demos/style-refresh/dawn）：
+ *   1. 每个区域最多一个墨色胶囊（.ink-pill）当主行动，其余是纸面圆钮 / 奶油 chip；
+ *   2. 余烬橙只标「现在」（当前环节、正在播的那一句、今日点），不做大面积填色；
+ *   3. 层级靠发丝线与留白，不靠投影与彩色浅底；卡片投影只到 shadow-paper 这一档；
+ *   4. 中文标题 / 数字 / 英文句子用衬线（.serif），界面标签与按钮用无衬线。
+ */
 :root {
-  /* 主色调 - 匹配交互风格文档 */
-  --primary: #4F7CF0;
-  --primary-light: #EEF2FF;
-  --secondary: #7B5FE8;
-  --tertiary: #FF7043;
-  --tertiary-light: #FFF4F0;
+  /* ---- 纸面 ----
+   * 每个基础色都有两种写法，**同一份真源**：
+   *   --card-rgb: 通道三元组，给 Tailwind 的透明度修饰用（bg-card/92 = rgb(var(--card-rgb)/.92)）
+   *   --card:     rgb() 包一层，给 CSS 里的 var(--card) 继续用
+   * 为什么必须这样：Tailwind v3 对 `var(--x)` 形式的颜色生成不了 `/NN` 修饰符——
+   * `bg-card/92`、`bg-[var(--card)]/20` 都会被静默丢弃（不报错、也不出效果）。
+   * v1.100 前全站有 48 处这种写法是**零产出**的，导航胶囊底、封面遮罩都在其中。
+   * 新增基础色时两行一起加，别只加 hex。
+   */
+  --canvas-rgb: 250 248 245;
+  --card-rgb: 255 253 250;
+  --chip-rgb: 241 238 233;
+  --hairline-rgb: 235 230 223;
+  --line-strong-rgb: 220 213 202;
+  --peach-soft-rgb: 251 227 208;
+  /* 封面未加载时的衬底：比 chip 深一档，压得住照片的亮边（原型 #E6DED2） */
+  --cover-holder-rgb: 230 222 210;
+  --peach-tint-rgb: 253 238 226;
+  /* 暖底上的正文色：原型 #8A6448，用在 .open-hint p / .streak-banner span /
+     .bubble.me .zh 三处。它比 ember-ink 浅、比 faint 暖，缺它就只能拿灰字顶暖底 */
+  --peach-ink-rgb: 138 100 72;
+  --ember-rgb: 240 122 59;
+  --ember-ink-rgb: 180 85 42;
+  --ok-rgb: 79 122 99;
+  --err-rgb: 180 71 42;
+  --ok-tint-rgb: 234 242 236;
+  --err-tint-rgb: 251 234 227;
+  --text-body-rgb: 58 54 49;
+  --muted-rgb: 133 126 117;
+  --faint-rgb: 173 166 156;
+  --tick-rgb: 201 194 184;
+  --tick-read-rgb: 242 167 122;
+  --haze-peach-rgb: 246 201 168;
+  --haze-mist-rgb: 220 230 238;
+  --haze-mint-rgb: 217 235 225;
+  --ink-rgb: 28 26 23;
 
-  /* 功能色 */
-  --success: #34D399;
-  --success-light: #F0FFF4;
-  --danger: #EF4444;
-  --danger-light: #FFF5F5;
-  --warning: #F59E0B;
-  --warning-light: #FFF8EE;
-  --info: #3B82F6;
+  --canvas: rgb(var(--canvas-rgb));
+  --card: rgb(var(--card-rgb));
+  --chip: rgb(var(--chip-rgb));
+  --hairline: rgb(var(--hairline-rgb));
+  --peach-soft: rgb(var(--peach-soft-rgb));
+  --cover-holder: rgb(var(--cover-holder-rgb));
+  --peach-tint: rgb(var(--peach-tint-rgb));
+  --peach-ink: rgb(var(--peach-ink-rgb));
+  /* 雾团三色（第二层柔光，见文件末尾 .haze） */
+  --haze-peach: #F6C9A8;
+  --haze-mist: #DCE6EE;
+  --haze-mint: #D9EBE1;
 
-  /* 文字颜色 */
-  --text-primary: #1F2937;
-  --text-secondary: #6B7280;
-  --text-tertiary: #9CA3AF;
+  /* ---- 墨与字 ---- */
+  --ink: rgb(var(--ink-rgb));
+  /* 压在墨色上的字 / 图标：与卡片同值但语义不同，不要互相替换 */
+  --on-ink: rgb(var(--card-rgb));
+  --line-strong: rgb(var(--line-strong-rgb));
+  --text-body: #3A3631;
+  --muted: #857E75;
+  --faint: #ADA69C;
+  /* 原型 --tertiary 与 --faint 同值：多处以 var(--tertiary) 引用，缺它会继承成墨色 */
+  --tertiary: #ADA69C;
 
-  /* 背景颜色 */
-  --bg-primary: #FFFFFF;
-  --bg-secondary: #F2F4F8;
-  --bg-card: #FFFFFF;
+  /* ---- 余烬（只标「现在」） ---- */
+  --ember: rgb(var(--ember-rgb));
+  --ember-ink: rgb(var(--ember-ink-rgb));
+  --tick: #C9C2B8;
+  --tick-read: #F2A77A;
 
-  /* 边框颜色 */
-  --border-light: #E5E7EB;
-  --border-card: #F3F4F6;
+  /* ---- 结果语义（练习 / 复盘） ---- */
+  --ok: rgb(var(--ok-rgb));
+  --ok-tint: #EAF2EC;
+  --err: #B4472A;
+  --err-tint: #FBEAE3;
+
+  /* ---- 投影（只有两档，不要再自己写 rgba(0,0,0,…)） ---- */
+  --shadow-paper: 0 6px 18px rgba(90, 70, 50, 0.06);
+  --shadow-float: 0 10px 24px rgba(90, 70, 50, 0.1);
+  /* 第三档只给墨色主行动：投影是「墨在纸上的一点厚度」，不是光晕。
+     它比 float 小得多、颜色也是墨而不是暖灰，混用会让贴底按钮看起来像浮起的卡片。 */
+  --shadow-pill: 0 8px 18px rgba(28, 26, 23, 0.13);
+
+  /* ---- 字体 ---- */
+  --font-display: 'New York', 'Iowan Old Style', 'Palatino Linotype', Palatino, 'STSong',
+    'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', SimSun, Georgia, serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC',
+    'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif;
 
   /*
    * 屏幕底部「归导航所有」的那一整条（唯一事实源）。
@@ -42,16 +114,30 @@
    * 三个变量分工：导航内容高度 / 安全区 / 两者之和。安全区必须算进这条带子里
    * （导航自己用 .safe-bottom 把安全区吃进了 padding），否则刘海机型上
    * in-flow 内容和 fixed 条都会少让 34px，重新压在导航的白底上。
+   *
+   * 学习流程内导航整条不渲染，AppShell 会把 --bottom-reserve 覆写成 0px：
+   * main 的内边距与页面底栏的偏移读的是同一个变量，因此不会出现
+   * 「导航没了、底栏还悬在半空」。改这一条之前先看 app/_shared/shell/AppShell.tsx。
    */
   --bottom-nav-h: 3.875rem;
   --bottom-nav-safe: env(safe-area-inset-bottom, 0px);
   --bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
 }
 
+/*
+ * 学习流程（场景大纲 / 环节正文 / 开放对话）：整条导航带不存在，
+ * 由 AppShell 在 root 上打标，这里只把让位值归零。
+ * 只动这一个变量就够——main 的 padding-bottom 与 .bottom-above-nav 的
+ * 偏移读的都是它，所以「导航没了、底栏不会悬在半空」是同一处保证。
+ */
+:root[data-chrome='immersive'] {
+  --bottom-reserve: 0px;
+}
+
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
+  font-family: var(--font-ui);
+  background-color: var(--canvas);
+  color: var(--text-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -74,15 +160,513 @@ body {
   bottom: var(--bottom-reserve);
 }
 
-/*
- * 播放中动画：三根柱子错相起伏。
- *
- * 只用 transform，不触发布局；减少动效偏好下退化为静态高低差，
- * 仍然能看出「这里在出声」，只是不再晃。
- */
+/* ============================================================
+ * 排版基元：只有这里定义字号组合，页面不要再拼 text-[17px] 这种一次性刻度
+ * ============================================================ */
+@layer components {
+  /* 衬线：中文标题、数字、英文句子。界面标签不要用。 */
+  .serif {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+
+  /* 区段标题（大档）：首页「推荐场景」与场景大纲「学习路线」。原型 .section-head h2 = 22/400，
+     比 .group-head h2（21px）大一档；两者不能合成一个字号，否则每屏差 1px。 */
+  .h-section-md {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.41;
+    letter-spacing: -0.35px;
+    color: var(--ink);
+  }
+
+  /* 区段标题（小档）：场景列表的分类标题。原型 .scene-body .group-head h2 = 17/650，
+     比索引页那档（21/400）短一号也更实——分类标题是「扫读锚点」，不是页面标题。 */
+  .h-section-sm {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 650;
+    /* 原型 .group-head 也是不写行高、落到 normal≈1.41；17px 处实测 24px */
+    line-height: 1.41;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+  }
+
+  /* 等宽数字：读数、进度、计数不跳动 */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 索引页大标题（首页 / 场景 / 短语库 / 复习册 / 我的） */
+  .h-index {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 31px;
+    line-height: 1.1;
+    letter-spacing: -0.6px;
+    color: var(--ink);
+  }
+
+  /* 区段标题（今日学习 / 推荐场景 / 学习路线 …） */
+  .h-date {
+    font-family: var(--font-display);
+    font-size: 29px;
+    line-height: 1.12;
+    letter-spacing: -0.55px;
+    color: var(--ink);
+  }
+
+  .h-section {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 21px;
+    /* 原型 21px 衬线标题 normal 实测 29px（1.38×） */
+    line-height: 1.38;
+    letter-spacing: -0.35px;
+    color: var(--ink);
+  }
+
+  /* 英文正文句（气泡、例句、词条）：衬线 + 紧行距 */
+  /* 原型 .example-row .en：14px/1.35 衬线（短语详情的例句，不是气泡的 15.5px） */
+  .en-line {
+    font-family: var(--font-display);
+    font-size: 14px;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--ink);
+  }
+
+  /* 眉标：全大写拉丁、宽字距（「EN」「step 2」「现在」这类） */
+  .kicker {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  /* ---- 纸面 ---- */
+  .paper {
+    position: relative;
+    border-radius: 20px;
+    background: var(--card);
+    box-shadow: var(--shadow-paper);
+  }
+
+  .paper-lg {
+    border-radius: 24px;
+  }
+
+  /*
+   * 发丝线列表：容器只负责圆角裁切，分隔线由相邻行自己画。
+   * 用 > * + * 而不是 divide-y，是因为行可能是 <a>/<div>/<li> 混合，
+   * divide-y 的兄弟选择器与背景色在多层嵌套下会被覆盖。
+   */
+  .rows > * + * {
+    border-top: 1px solid var(--hairline);
+  }
+
+  /* 分隔线 */
+  .rule {
+    height: 1px;
+    background: var(--hairline);
+  }
+
+  /* ---- 胶囊与按钮 ---- */
+  /* 墨色胶囊：一个区域只能有一个，它是这个区域唯一的「下一步」 */
+  .ink-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 50px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--canvas);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    box-shadow: var(--shadow-pill);
+    transition: transform 0.16s ease, opacity 0.16s ease;
+  }
+
+  .ink-pill:active {
+    transform: scale(0.98);
+  }
+
+  .ink-pill:disabled {
+    opacity: 0.45;
+    box-shadow: none;
+  }
+
+  .ink-pill--sm {
+    height: 42px;
+    padding: 0 17px;
+    font-size: 13px;
+    gap: 6px;
+  }
+
+  /* 场景大纲 hero 卡里的长文案墨胶囊（原型 .hero-bottom .ink-pill）：
+     字号压到 11.5、左右 14，才能把「开始第 1 节 · 在值机柜台出示证件并确认航班」
+     整句塞进 42px 胶囊而不断行。 */
+  .ink-pill--xs {
+    height: 42px;
+    padding: 0 14px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .ink-pill--wide {
+    width: 100%;
+  }
+
+  /* 压在照片上的玻璃胶囊（主题详情的「继续学习」） */
+  .ink-pill--glass {
+    background: rgba(255, 253, 250, 0.93);
+    color: var(--ink);
+    box-shadow: 0 8px 20px -10px rgba(40, 26, 14, 0.45);
+    backdrop-filter: blur(10px);
+  }
+
+  /* 纸面圆钮：返回、播放、次要动作。圆形按钮只有这一个外观 */
+  .circle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    /* 原型 .circle：border 1px rgba(255,255,255,.9)、background rgba(255,253,250,.86)、
+       投影 0 4px 12px rgba(90,70,50,.08)。压在 hero 封面上会透出一点底图，
+       这才有"玻璃"而不是"贴了一张白纸"。 */
+    border: 1px solid rgb(255 255 255 / 0.9);
+    background: rgb(var(--card-rgb) / 0.86);
+    color: var(--ink);
+    box-shadow: 0 4px 12px rgb(90 70 50 / 0.08);
+    backdrop-filter: blur(6px);
+    transition: transform 0.16s ease, background 0.16s ease;
+  }
+
+  /* dock 里的圆钮：原型 .reader-dock .circle 把玻璃层压平（无投影、发丝边、实心纸白）。
+     它已经躺在半透明 dock 里，再叠一层玻璃会脏——层级只能有一段半透明。 */
+  .dock .circle-btn {
+    border-color: var(--hairline);
+    background: var(--card);
+    color: var(--text-body);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  /* 原型 .dock / .reader-dock：底部悬浮胶囊的唯一几何真源。
+     高度 62、内边距 6、半透明纸白 + 白边 + 12px 模糊；
+     .reader-dock 左侧 44px 播放圆钮、右侧 flex:1 的墨胶囊（13px/600、px 12、gap 9）。 */
+  .dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 62px;
+    padding: 6px;
+    border: 1px solid rgb(255 255 255 / 0.92);
+    border-radius: 999px;
+    background: rgb(var(--card-rgb) / 0.92);
+    box-shadow: var(--shadow-float);
+    backdrop-filter: blur(12px);
+  }
+
+  .reader-dock {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .reader-dock .ink-pill {
+    flex: 1;
+    height: 50px;
+    min-width: 0;
+    padding: 0 12px;
+    gap: 9px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .circle-btn:active {
+    transform: scale(0.94);
+  }
+
+  .circle-btn--sm {
+    width: 34px;
+    height: 34px;
+    box-shadow: none;
+    color: var(--text-body);
+  }
+
+  .circle-btn--xs {
+    width: 28px;
+    height: 28px;
+    box-shadow: none;
+    border-color: var(--hairline);
+    color: var(--muted);
+  }
+
+  .circle-btn--ink {
+    background: var(--ink);
+    color: var(--canvas);
+    border-color: var(--ink);
+  }
+
+  /* ---- 标签 ---- */
+  /* 学习者自己的话：奶油底（原型 .bubble.me）。墨色留给主行动——
+     气泡一旦也变墨，一屏里就出现两个「最重要」，主行动再也指不出来 */
+  .bubble-me {
+    background: linear-gradient(180deg, var(--peach-soft), var(--peach-tint));
+    color: var(--ink);
+    border-bottom-right-radius: 7px;
+  }
+
+  .bubble-partner {
+    border-bottom-left-radius: 7px;
+  }
+
+  /* 「对方可能这样答」：白纸卡（原型 .assist），不是暖底——
+     暖底留给下面「换一种说法」里被推荐的那一句（.pullquote），
+     两者都暖就分不出哪一句是「照着说」 */
+  .assist-card {
+    background: var(--card);
+    border-radius: 24px;
+  }
+
+  /* 被推荐的那一句：暖底 + 2.5px 余烬书脊（原型 .pullquote） */
+  .pullquote {
+    background: linear-gradient(90deg, var(--peach-soft), var(--peach-tint));
+    border-left: 2.5px solid var(--ember);
+    border-radius: 0 16px 16px 0;
+  }
+
+  /*
+   * 句首小标签的两种形态，抄自原型：
+   *   .pullquote-label —— 暖底引用里的标注，是**独立一行**（在句子之上），
+   *   .alt-tag —— 细线备选行里的标注，是**行首一格**（与句子并排）。
+   * 两者的共同点是「无衬线、无底色、9.5px、淡色」：标签一旦用衬线或底色，
+   * 就会和句子本体抢层级，读者分不清哪一行才是要开口说的那句。
+   */
+  .pullquote-label {
+    margin-bottom: 3px;
+    color: var(--faint);
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+
+  .alt-tag {
+    flex: none;
+    padding-top: 2px;
+    color: var(--faint);
+    font-size: 9.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: var(--chip);
+    color: var(--text-body);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* 小号 chip：原型 .hero-chips .chip（24px / 10px / padding 0 9px）。
+     场景大纲 hero 上三枚（分类/难度/环节数）就这一档，比列表筛选 chip 矮 4px。 */
+  .chip--sm {
+    height: 24px;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
+  .chip--ink {
+    background: var(--ink);
+    color: var(--canvas);
+  }
+
+  .chip--paper {
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    color: var(--text-body);
+  }
+
+  /* 原型 .pill-done：「题目分析完成」这类既成状态的徽标（22px、暖桃底） */
+  .chip--done {
+    height: 22px;
+    padding: 0 8px;
+    background: var(--peach-tint);
+    color: var(--ember-ink);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .chip--ember {
+    background: var(--peach-tint);
+    color: var(--ember-ink);
+  }
+
+  /* 行内小标签：场景类别、难度、数量 */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: var(--chip);
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 500;
+  }
+
+  .tag--ember {
+    background: var(--peach-soft);
+    color: var(--ember-ink);
+  }
+
+  /* ---- 晨光底色：全站固定四套，按页面分配，不允许每页一个随机渐变 ---- */
+  /* 导航渐隐带（AppShell 渲染）。
+   *
+   * 为什么不在 <nav> 里：<nav> 是 fixed + z-50 的定位祖先，渐隐层放进去就永远画在
+   * 页面贴底动作区（ActionDock, z-45）之上，把墨胶囊洗成灰色（实测 rgb(86,84,81)，
+   * 纯墨是 rgb(28,26,23)）。层叠顺序现在是：滚动内容 < 本渐隐带(40) < 动作区(45) < 导航(50)。
+   */
+  /* 底部渐隐带唯一真源：AppShell 的导航渐隐与 ActionDock 的遮罩共用 */
+  .bottom-fade {
+    height: 136px;
+    background: linear-gradient(to top, var(--canvas) 42%, rgba(250, 248, 245, 0));
+  }
+
+  /* ---- 刻度：细刻度铺满 + 每段一根主刻度 + 余烬指针标「现在」 ---- */
+  /* 时间尺：细刻度 + 每 1/sections 的主刻度，指针按 done/total 定位 */
+  .tl-scale {
+    position: relative;
+    height: 26px;
+    margin-top: 8px;
+  }
+
+  .tl-scale::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 4px;
+    height: 9px;
+    background: repeating-linear-gradient(to right, #DDD4C6 0 1px, transparent 1px 2.4%);
+  }
+
+  .tl-scale::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 3px;
+    height: 1px;
+    background: #E8E0D4;
+  }
+
+  .tl-majors {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 4px;
+    height: 14px;
+    background: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 14.28%);
+  }
+
+  /* 刻度指针＝细竖线 + 顶部实心倒三角（原型 .ruler-caret，1.5px 宽 / 25 高 / 三角 7 高）。
+     原来是个圆点加光晕，读起来像"播放头"，原型要的是一枚指针。 */
+  .tl-mark {
+    position: absolute;
+    bottom: 3px;
+    width: 1.5px;
+    height: 25px;
+    border-radius: 2px;
+    background: var(--ember);
+    transform: translateX(-0.75px);
+  }
+
+  .tl-mark::before {
+    content: '';
+    position: absolute;
+    left: -3.5px;
+    top: -3px;
+    border-left: 4.5px solid transparent;
+    border-right: 4.5px solid transparent;
+    border-top: 7px solid var(--ember);
+  }
+
+  /* ---- 进度条（我的 / 今日进度这类横向读数） ---- */
+  .bar {
+    margin-top: 5px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--chip);
+    overflow: hidden;
+  }
+
+  .bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ember);
+  }
+
+  /* ---- 表单：搜索框 / 输入框只有这一个外观 ---- */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text-body);
+    font-size: 13px;
+  }
+
+  .field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text-body);
+    font-size: 13px;
+  }
+
+  .field input::placeholder {
+    color: var(--faint);
+  }
+}
+
+/* ============================================================
+ * 动效：只用 transform / opacity，减少动效偏好下全部退化
+ * ============================================================ */
 @keyframes audio-eq {
-  0%, 100% { transform: scaleY(0.35); }
-  50% { transform: scaleY(1); }
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 .audio-eq-bar {
@@ -90,78 +674,9 @@ body {
   animation: audio-eq 0.9s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .audio-eq-bar { animation: none; }
-}
-
-/* 卡片样式 - 匹配原型图 */
-.rounded-card {
-  border-radius: 1rem;
-}
-
-.rounded-2xl {
-  border-radius: 1rem;
-}
-
-.shadow-card {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-
-.shadow-sm {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-/* 卡片悬停效果 */
-.card-hover {
-  transition: all 0.2s ease;
-}
-
-.card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-.card-hover:active {
-  transform: scale(0.98);
-}
-
-/* 按钮点击效果 */
-.btn-active:active {
-  transform: scale(0.95);
-  transition: transform 0.1s ease;
-}
-
-/* 进度环 */
-.progress-ring {
-  transform: rotate(-90deg);
-}
-
-.progress-ring-circle {
-  stroke-dasharray: 251.2;
-  stroke-dashoffset: 125.6;
-  transition: stroke-dashoffset 0.5s ease-in-out;
-}
-
-/* 渐变背景 - 匹配原型图 */
-.gradient-primary {
-  background: linear-gradient(135deg, #4F7CF0 0%, #7B5FE8 100%);
-}
-
-.gradient-tertiary {
-  background: linear-gradient(135deg, #FF7043 0%, #FF9A76 100%);
-}
-
-.gradient-success {
-  background: linear-gradient(135deg, #34D399 0%, #6EE7B7 100%);
-}
-
-/* 录音动画 */
-.recording-animation {
-  animation: pulse-ring 1.5s infinite;
-}
-
 @keyframes pulse-ring {
-  0%, 100% {
+  0%,
+  100% {
     transform: scale(1);
     opacity: 1;
   }
@@ -171,25 +686,10 @@ body {
   }
 }
 
-/* 滚动条隐藏 */
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+.recording-animation {
+  animation: pulse-ring 1.5s infinite;
 }
 
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-
-/* 文本截断 */
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* 淡入动画 */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -205,7 +705,6 @@ body {
   animation: fadeIn 0.3s ease-out;
 }
 
-/* 滑入动画 */
 @keyframes slideIn {
   from {
     opacity: 0;
@@ -221,36 +720,12 @@ body {
   animation: slideIn 0.3s ease-out;
 }
 
-/* 加载动画 */
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-spin {
-  animation: spin 1s linear infinite;
-}
-
-/* 脉冲动画 */
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-.animate-pulse {
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
 /* 流式光标：文本插入点式的方块，缓慢呼吸。
    2px 细线在中文里会被读成一个「|」字符，animate-pulse 的硬闪又太扎眼；
    这里放慢节奏、降低对比度，让它只提示「还在写」，不抢文字。 */
 @keyframes caret-breathe {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.25;
   }
   50% {
@@ -262,117 +737,170 @@ body {
   animation: caret-breathe 1.3s ease-in-out infinite;
 }
 
-/* 必须显式写：motion-reduce:animate-none 生成在 utilities 层，位置在本文件第 3 行，
-   与 .animate-caret 同为单类选择器、优先级相同——后面的规则会覆盖它。 */
 @media (prefers-reduced-motion: reduce) {
+  .audio-eq-bar,
+  .recording-animation,
+  .animate-fadeIn,
+  .animate-slideIn {
+    animation: none;
+  }
+
+  /* 必须显式写：motion-reduce:animate-none 生成在 utilities 层，位置在本文件第 3 行，
+     与 .animate-caret 同为单类选择器、优先级相同——后面的规则会覆盖它。 */
   .animate-caret {
     animation: none;
     opacity: 0.55;
   }
 }
 
-/* 场景卡片样式 */
-.scene-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-card);
+/* ---- 通用工具 ---- */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-/* 底部导航阴影 */
-.bottom-nav-shadow {
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.05);
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
-/*
- * 这里曾经有一条「页面私有标记 data-merged-dock → 导航投影让位」的 :has 规则：
- * 学习页 footer 改成白底、与导航合成一整块「白面板」时，需要让导航的上投影让位。
- * 该视觉方向已被否决（用户：底栏先不要和导航合成一块白面板），页面底色 + 导航自身
- * 投影的天然分层才是基线，所以属性与规则一起撤掉，不要再加回来。
- */
-/* 标签样式 */
-.tag-primary {
-  background-color: var(--primary-light);
-  color: var(--primary);
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.tag-success {
-  background-color: var(--success-light);
-  color: var(--success);
+
+/* ============================================================
+ * 晨光（页面背景）：**必须写在 @layer 之外**
+ *
+ * 为什么单独拿出来：这些规则用的是模板字符串动态类名
+ * （`page-glow--${glow}`），Tailwind 的 @layer components 会按内容扫描裁剪未使用的
+ * 组件类——扫描器看不到 g1/g3/g4 的字面量，于是四个变体只留下恰好被某个文件写死的
+ * 那一档（实测只生成了 g2），其余页面背景是纯画布色，看起来「背景颜色和原型不一样」。
+ * 写在 @layer 之外的原生 CSS 不参与裁剪，四个变体永远都在。
+ * 变量名因此是 `--g1`…`--g4` 四档枚举，不能再引入第 5 档而不改这里。
+ * ============================================================ */
+.page-glow {
+  /* 原型里钉在 390×844 的 .screen 上；Web 是整页滚动，必须钉视口——
+     absolute 会随文档高度把 radial 纵向抻长，长页面就读成另一种色温。 */
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
 
-.tag-warning {
-  background-color: var(--warning-light);
-  color: var(--warning);
+/* g1 晨桃：首页 / 场景大纲 / 练习 / 短语详情 */
+.page-glow--g1 {
+  background:
+    linear-gradient(180deg, rgba(240, 128, 70, 0.12) 0%, rgba(240, 150, 110, 0.06) 20%, rgba(250, 248, 245, 0) 48%),
+    radial-gradient(78% 34% at 100% 0%, rgba(140, 165, 190, 0.12), rgba(140, 165, 190, 0) 62%),
+    radial-gradient(64% 28% at 2% 26%, rgba(206, 150, 108, 0.07), rgba(206, 150, 108, 0) 60%);
 }
 
-.tag-tertiary {
-  background-color: var(--tertiary-light);
-  color: var(--tertiary);
+/* g2 雾青：场景学习 / 示范对话 / AI 对话 / 短语库 */
+.page-glow--g2 {
+  background:
+    linear-gradient(158deg, rgba(112, 152, 166, 0.13) 0%, rgba(150, 184, 176, 0.07) 24%, rgba(250, 248, 245, 0) 52%),
+    radial-gradient(70% 30% at 100% 4%, rgba(240, 140, 90, 0.1), rgba(240, 140, 90, 0) 60%),
+    radial-gradient(58% 26% at 4% 64%, rgba(120, 150, 140, 0.06), rgba(120, 150, 140, 0) 62%);
 }
 
-/* 按钮渐变 */
-.btn-gradient {
-  background: linear-gradient(135deg, #4F7CF0 0%, #7B5FE8 100%);
-  transition: all 0.2s ease;
+/* g3 暮蓝：逐句精学 / 角色选择 / 复习册 */
+.page-glow--g3 {
+  background:
+    linear-gradient(180deg, rgba(112, 138, 176, 0.15) 0%, rgba(140, 165, 195, 0.06) 22%, rgba(250, 248, 245, 0) 50%),
+    radial-gradient(66% 30% at 98% 6%, rgba(120, 150, 200, 0.12), rgba(120, 150, 200, 0) 60%),
+    radial-gradient(74% 34% at 4% 96%, rgba(240, 130, 80, 0.1), rgba(240, 130, 80, 0) 62%);
 }
 
-.btn-gradient:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
+/* g4 麦金：主题详情 / 复盘 / 开放对话 / 我的 */
+.page-glow--g4 {
+  background:
+    linear-gradient(180deg, rgba(212, 158, 88, 0.15) 0%, rgba(222, 176, 118, 0.06) 20%, rgba(250, 248, 245, 0) 48%),
+    radial-gradient(64% 30% at 100% 2%, rgba(120, 160, 150, 0.12), rgba(120, 160, 150, 0) 60%),
+    radial-gradient(60% 26% at 0% 40%, rgba(214, 140, 96, 0.08), rgba(214, 140, 96, 0) 62%);
 }
 
-.btn-gradient:active {
-  transform: scale(0.98);
+/* ============================================================
+ * 雾团（haze）：晨光之下的第二层柔光
+ *
+ * 原型每个屏幕有两层背景：`.page-glow`（线性/径向渐变，铺满）压一层 `.haze`
+ * （三颗 60px 级模糊的彩色圆，直径 310–350px）。只有渐变没有雾团时，页面会显得
+ * 「干净但平」，尤其bottom 缺少那点薄荷绿——这正是「背景颜色和原型不一样」的剩余部分。
+ * 三颗圆的语义固定：hp 桃 / hm 雾蓝 / hn 薄荷。
+ * 与晨光同理写在 @layer 之外：类名是 `haze--${variant}` 拼出来的，放层里会被裁剪。
+ * ============================================================ */
+.haze {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
 }
 
-/* 题型标签样式 - 匹配原型图 */
-.type-choice {
-  background-color: #EEF2FF;
-  color: #4F7CF0;
+.haze i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(62px);
 }
 
-.type-fill-blank {
-  background-color: #FFF8EE;
-  color: #F59E0B;
+.haze .hp { width: 350px; height: 350px; left: -130px; top: -120px; background: var(--haze-peach); opacity: 0.72; }
+.haze .hm { width: 330px; height: 330px; left: -110px; top: 170px; background: var(--haze-mist); opacity: 0.82; }
+.haze .hn { width: 310px; height: 310px; right: -130px; top: 10px; background: var(--haze-mint); opacity: 0.8; }
+
+/* 首页：只铺上 600px 并向下淡出，避免整页发灰 */
+.haze--home {
+  height: 600px;
+  inset: 0 0 auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 96%);
 }
 
-.type-qa {
-  background-color: #F0FFF4;
-  color: #34D399;
+/* 状态环：0 位移 0 模糊的 box-shadow 表达「当前状态」，不是投影档位。
+   录音光环、完成描边、麦克风光晕都有独立语义，不与 shadow-paper/float/pill 混用。 */
+.ring-recording { box-shadow: 0 0 0 6px rgba(240, 122, 59, 0.16); }
+.ring-complete { box-shadow: 0 0 0 3px rgba(147, 217, 184, 0.22); }
+.mic-orb-glow { box-shadow: 0 14px 26px rgba(28, 26, 23, 0.18), 0 0 0 7px rgba(240, 122, 59, 0.10); }
+.mic-orb-glow--recording { box-shadow: 0 14px 26px rgba(240, 122, 59, 0.24), 0 0 0 7px rgba(240, 122, 59, 0.14); }
+
+/* 准备练习的过渡球（原型 .loading-orb）：三色柔光 + 余烬投影。
+   渐变与投影属于视觉基线，不放页面内联样式，避免三处等待态各自漂移。 */
+.loading-orb {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 34% 30%, #FFFDFA 0 14%, rgba(255, 253, 250, 0) 46%),
+    radial-gradient(circle at 60% 70%, var(--haze-mint), rgba(217, 235, 225, 0) 62%),
+    var(--haze-peach);
+  box-shadow: 0 14px 30px rgba(240, 122, 59, 0.22);
 }
 
-.type-open {
-  background-color: #FFF0F5;
-  color: #EC4899;
-}
+/* 二级页 hero：更小的三颗、更轻 */
+.haze--hero i { filter: blur(38px); opacity: 0.48; }
+.haze--hero .hp { width: 220px; height: 220px; left: -60px; top: -90px; }
+.haze--hero .hm { width: 220px; height: 220px; left: -40px; top: 80px; }
+.haze--hero .hn { width: 220px; height: 220px; right: -70px; top: -30px; }
 
-/* 选项样式 - 匹配原型图 */
-.option-default {
-  border: 2px solid #F3F4F6;
-  background-color: #F9FAFB;
-}
+/* 短语详情 hero：原型 .detail-hero .haze 的两团（200px/blur34/.5），
+   注意 .hm 同时钉了 left:-110 与 right:-80，LTR 下 right 被忽略 → 两团都贴左 */
+.haze--detail i { width: 200px; height: 200px; filter: blur(34px); opacity: 0.5; }
+.haze--detail .hp { left: -70px; top: -80px; }
+.haze--detail .hm { left: -110px; top: 20px; }
+.haze--detail .hn { display: none; }
 
-.option-selected {
-  border-color: #4F7CF0;
-  background-color: #EEF2FF;
+/* 精学/对话这类「读」屏：贴底 340px，向上淡出，位置按原型挪过 */
+.haze--reader {
+  inset: auto 0 0;
+  height: 340px;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 92%);
+  mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 92%);
 }
-
-.option-correct {
-  border-color: #34D399;
-  background-color: #F0FFF4;
-}
-
-.option-incorrect {
-  border-color: #FCA5A5;
-  background-color: #FFF5F5;
-}
-
-/* 结果卡片样式 */
-.result-correct {
-  background-color: #F0FFF4;
-  border-color: #A7F3D0;
-}
-
-.result-incorrect {
-  background-color: #FFF5F5;
-  border-color: #FCA5A5;
-}
+.haze--reader i { filter: blur(52px); opacity: 0.42; }
+.haze--reader .hp { left: -120px; top: 20px; }
+.haze--reader .hm { left: 90px; top: 120px; }
+.haze--reader .hn { right: -90px; top: 40px; }

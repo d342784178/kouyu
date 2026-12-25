@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { sceneAudioSource, useAudioPlayback, type AudioButtonState } from '@/hooks/useAudioPlayback'
+import { AudioStateGlyph } from '@/components/ui/AudioButton'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import {
   PRACTICE_PASS_THRESHOLD,
@@ -42,10 +43,10 @@ export interface SpeakingPracticeTriggerProps {
   disabled?: boolean
 }
 
-const PANEL_SHADOW = '0 -18px 60px rgba(16,24,40,.18)'
-const PRIMARY_SHADOW = '0 8px 18px rgba(79,124,240,.24)'
-const PASS_COLOR = '#2E9E6B'
-const FAIL_COLOR = '#D9662E'
+// 面板与主按钮的投影走全局三档（见 globals.css）：面板=float，主按钮=pill。
+// 旧值是 `0 8px 18px rgba(79,124,240,.24)`——改造前的主色蓝，在暖纸底色上是脏的。
+const PASS_COLOR = 'var(--ok)'
+const FAIL_COLOR = 'var(--ember-ink)'
 
 function MicIcon({ size = 19 }: { size?: number }) {
   return (
@@ -54,16 +55,6 @@ function MicIcon({ size = 19 }: { size?: number }) {
       <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
       <path d="M12 18v3" />
       <path d="M8.5 21h7" />
-    </svg>
-  )
-}
-
-function SpeakerIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" />
-      <path d="M15.2 8.7a4.7 4.7 0 0 1 0 6.6" />
-      <path d="M18.2 5.8a8.8 8.8 0 0 1 0 12.4" />
     </svg>
   )
 }
@@ -95,7 +86,7 @@ function CloseIcon() {
 }
 
 function StopIcon() {
-  return <span aria-hidden="true" className="block h-3 w-3 rounded-[3px] bg-white" />
+  return <span aria-hidden="true" className="block h-3 w-3 rounded-[3px] bg-[var(--card)]" />
 }
 
 function Spinner({ className = '' }: { className?: string }) {
@@ -121,23 +112,9 @@ function DemoListenButton({
       aria-label={state === 'playing' ? '停止播放示范' : '听示范发音'}
       aria-busy={state === 'loading'}
       data-audio-state={state}
-      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold leading-none text-[#3563E9] shadow-[0_1px_2px_rgba(22,35,58,.05)] transition-colors hover:bg-[#EEF2FF] active:scale-[.98]"
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--card)] px-3.5 text-[13px] font-semibold leading-none text-[var(--ember-ink)] shadow-paper transition-colors hover:bg-[var(--chip)] active:scale-[.98]"
     >
-      {state === 'loading' ? (
-        <Spinner />
-      ) : state === 'playing' ? (
-        <span aria-hidden="true" className="flex h-[16px] items-end gap-[2px]">
-          {[0, 1, 2, 3].map((i) => (
-            <span
-              key={i}
-              className="audio-eq-bar block h-full w-[2.5px] rounded-full bg-current"
-              style={{ animationDelay: `${-i * 140}ms` }}
-            />
-          ))}
-        </span>
-      ) : (
-        <SpeakerIcon size={17} />
-      )}
+      <AudioStateGlyph state={state} iconSize={17} bars={4} icon="speaker-outline" />
       {state === 'playing' ? '停止' : '示范'}
     </button>
   )
@@ -154,7 +131,7 @@ function LiveWaveform({ level }: { level: number }) {
         return (
           <span
             key={i}
-            className="audio-eq-bar block w-[4px] rounded-full bg-[#4F7CF0]"
+            className="audio-eq-bar block w-[4px] rounded-full bg-[var(--ember)]"
             style={{
               height: `${height.toFixed(1)}px`,
               animationDelay: `${-i * 110}ms`,
@@ -171,11 +148,11 @@ function ScoreBar({ label, score, color }: { label: string; score: number; color
   const safe = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-12 shrink-0 text-[12px] font-medium text-[#7A8699]">{label}</span>
-      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#E4E9F2]">
+      <span className="w-12 shrink-0 text-[12px] font-medium text-[var(--muted)]">{label}</span>
+      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--chip)]">
         <span className={`block h-full rounded-full ${color}`} style={{ width: `${safe}%` }} />
       </span>
-      <span className="w-7 shrink-0 text-right text-[12px] font-semibold tabular-nums text-[#34425A]">{safe}</span>
+      <span className="w-7 shrink-0 text-right text-[12px] font-semibold tabular-nums text-[var(--text-body)]">{safe}</span>
     </div>
   )
 }
@@ -194,9 +171,9 @@ function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
             : 'radial-gradient(circle, rgba(217,102,46,.12) 0%, rgba(217,102,46,.04) 48%, rgba(217,102,46,0) 72%)',
         }}
       />
-      <span className="absolute -inset-2 -z-10 rounded-full border border-[#E4E9F2]" />
+      <span className="absolute -inset-2 -z-10 rounded-full border border-[var(--chip)]" />
       <svg className="absolute inset-0 -rotate-90 overflow-visible" width="148" height="148" viewBox="0 0 148 148" fill="none">
-        <circle cx="74" cy="74" r="58" fill="none" stroke="#E4E9F2" strokeWidth="7" />
+        <circle cx="74" cy="74" r="58" fill="none" stroke="var(--chip)" strokeWidth="7" />
         <circle
           cx="74"
           cy="74"
@@ -219,7 +196,7 @@ function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
       </div>
       <span
         className="absolute right-0 top-0 z-[2] grid h-8 w-8 place-items-center rounded-full text-white"
-        style={{ background: color, boxShadow: '0 0 0 4px #fff, 0 6px 14px rgba(22,35,58,.18)' }}
+        style={{ background: color, boxShadow: '0 0 0 4px var(--card), 0 6px 14px rgba(22,35,58,.18)' }}
       >
         {verdict.passed ? <CheckIcon size={17} strokeWidth={2.8} /> : <span className="text-[17px] font-bold leading-none">!</span>}
       </span>
@@ -246,7 +223,7 @@ export function SpeakingPracticeTrigger({
       disabled={disabled}
       aria-label={label}
       data-practice-trigger
-      className={`inline-flex h-9 min-w-0 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#C9DAFF] bg-[#EEF4FF] px-3.5 text-[13px] font-semibold leading-none tracking-[0.005em] text-[#3563E9] transition-colors duration-200 hover:border-[#B5CCFF] hover:bg-[#E1EBFF] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex h-9 min-w-0 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--peach-soft)] bg-[var(--chip)] px-3.5 text-[13px] font-semibold leading-none tracking-[0.005em] text-[var(--ember-ink)] transition-colors duration-200 hover:border-[var(--peach-soft)] hover:bg-[var(--chip)] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       <MicIcon size={14} />
       {label}
@@ -444,15 +421,15 @@ export function SpeakingPracticeSheet({
   if (typeof document === 'undefined') return null
 
   const secondaryClass =
-    'inline-flex h-12 min-w-0 flex-[0_0_40%] items-center justify-center gap-1 whitespace-nowrap rounded-[15px] border border-[#D8DFEA] bg-white px-1 text-[15px] font-semibold leading-none text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,0.03)] transition-colors hover:bg-[#F8FAFD] active:translate-y-px'
+    'inline-flex h-12 min-w-0 flex-[0_0_40%] items-center justify-center gap-1 whitespace-nowrap rounded-[15px] border border-[var(--hairline)] bg-[var(--card)] px-1 text-[15px] font-semibold leading-none text-[var(--text-body)] shadow-paper transition-colors hover:bg-[var(--canvas)] active:translate-y-px'
   const primaryClass =
-    'inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[15px] border border-[#4F7CF0] bg-[#4F7CF0] px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors hover:border-[#3F6BE2] hover:bg-[#3F6BE2] active:translate-y-px'
+    'inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[15px] border border-[var(--ember)] bg-[var(--ember)] shadow-pill px-[18px] text-[17px] font-semibold leading-none tracking-[0.005em] text-white transition-colors hover:border-[var(--ember-ink)] hover:bg-[var(--ember-ink)] active:translate-y-px'
 
   return createPortal(
     <div className="fixed inset-0 z-[60]" data-practice-sheet>
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-ember-ink/45 backdrop-blur-[2px]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.18 }}
@@ -462,20 +439,20 @@ export function SpeakingPracticeSheet({
         aria-modal="true"
         aria-label="跟读练习"
         data-practice-stage={stage}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[24px] bg-white"
-        style={{ boxShadow: PANEL_SHADOW, paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[24px] bg-[var(--card)] shadow-float"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}
         initial={{ y: '100%' }}
         animate={{ y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
       >
         <div className="flex flex-none justify-center pt-2">
-          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[#D8DFEA]" />
+          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[var(--hairline)]" />
         </div>
 
         <header className="flex flex-none items-start gap-3 px-5 pb-2 pt-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[#16233A]">跟读练习</h2>
-            <p className="mt-0.5 truncate text-[12px] font-medium leading-[1.4] text-[#7A8699]">
+            <h2 className="text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--ink)]">跟读练习</h2>
+            <p className="mt-0.5 truncate text-[12px] font-medium leading-[1.4] text-[var(--muted)]">
               {stepLabel || '先听示范，再开口'}
             </p>
           </div>
@@ -483,21 +460,21 @@ export function SpeakingPracticeSheet({
             type="button"
             onClick={close}
             aria-label="关闭跟读练习"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#F5F7FB] text-[#667085] transition-colors hover:bg-[#EDF0F6] hover:text-[#16233A]"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--chip)] text-[var(--muted)] transition-colors hover:bg-[var(--hairline)] hover:text-[var(--ink)]"
           >
             <CloseIcon />
           </button>
         </header>
 
         <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-5 pb-2">
-          <div className="rounded-[18px] bg-[#F7F9FD] px-4 py-3.5">
+          <div className="rounded-[18px] bg-[var(--chip)] px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold leading-[1.4] tracking-[0.02em] text-[#7A8699]">跟读这句</p>
-                <p className="mt-1 break-words text-[19px] font-bold leading-[1.38] tracking-[-0.01em] text-[#16233A]" data-practice-target>
+                <p className="text-[12px] font-semibold leading-[1.4] tracking-[0.02em] text-[var(--muted)]">跟读这句</p>
+                <p className="mt-1 break-words text-[19px] font-bold leading-[1.38] tracking-[-0.01em] text-[var(--ink)]" data-practice-target>
                   {sentence}
                 </p>
-                {sentenceCn && <p className="mt-1 text-[13px] font-normal leading-[1.5] text-[#667085]">{sentenceCn}</p>}
+                {sentenceCn && <p className="mt-1 text-[13px] font-normal leading-[1.5] text-[var(--muted)]">{sentenceCn}</p>}
               </div>
               <DemoListenButton state={demoState} onClick={toggleDemo} />
             </div>
@@ -505,29 +482,29 @@ export function SpeakingPracticeSheet({
 
           {stage === 'starting' && (
             <div className="mt-6 flex flex-col items-center px-2 text-center" role="status" aria-live="polite" data-practice-starting>
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#EEF2FF] text-[#4F7CF0]">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                 <Spinner className="h-5 w-5" />
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">正在打开麦克风…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">第一次使用需要允许麦克风权限</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">正在打开麦克风…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">第一次使用需要允许麦克风权限</p>
             </div>
           )}
 
           {stage === 'recording' && (
             <div className="mt-5 flex flex-col items-center px-2 text-center" role="group" aria-label="正在录音" data-practice-recording>
               <div className="relative grid h-[104px] w-[104px] place-items-center">
-                <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-[#4F7CF0]/10" />
-                <span className="relative grid h-[84px] w-[84px] place-items-center rounded-full bg-[#EEF2FF] text-[#4F7CF0]">
+                <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-ember/10" />
+                <span className="relative grid h-[84px] w-[84px] place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                   <MicIcon size={32} />
                 </span>
               </div>
-              <p className="mt-3 text-[17px] font-bold leading-[1.4] text-[#16233A]">正在听你读…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">读完点下方「说完了」，会自动评分</p>
+              <p className="mt-3 text-[17px] font-bold leading-[1.4] text-[var(--ink)]">正在听你读…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">读完点下方「说完了」，会自动评分</p>
               <div className="mt-3">
                 <LiveWaveform level={audioLevel} />
               </div>
               {transcript && (
-                <p className="mt-3 max-h-[3.2em] w-full overflow-hidden break-words text-[13px] leading-[1.6] text-[#7A8699]">
+                <p className="mt-3 max-h-[3.2em] w-full overflow-hidden break-words text-[13px] leading-[1.6] text-[var(--muted)]">
                   {transcript}
                 </p>
               )}
@@ -536,23 +513,23 @@ export function SpeakingPracticeSheet({
 
           {stage === 'processing' && (
             <div className="mt-7 flex flex-col items-center px-2 text-center" role="status" aria-live="polite" data-practice-processing>
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#F5F7FB] text-[#4F7CF0]">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                 <Spinner className="h-5 w-5" />
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">正在评分…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[#667085]">正在分析发音、流利度和完整度</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">正在评分…</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">正在分析发音、流利度和完整度</p>
             </div>
           )}
 
           {stage === 'error' && (
             <div className="mt-6 flex flex-col items-center px-2 text-center" role="alert" data-practice-error>
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#FFF3EA] text-[#D9662E]">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--peach-tint)] text-[var(--ember-ink)]">
                 <span className="text-[24px] font-bold leading-none">!</span>
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[#16233A]">这次没能开始录音</p>
-              <p className="mt-1.5 break-words text-[13px] leading-[1.6] text-[#667085]">{errorMessage || '麦克风不可用，请稍后再试'}</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">这次没能开始录音</p>
+              <p className="mt-1.5 break-words text-[13px] leading-[1.6] text-[var(--muted)]">{errorMessage || '麦克风不可用，请稍后再试'}</p>
               {isSupported && (
-                <p className="mt-2 text-[12px] leading-[1.6] text-[#98A3B4]">请在浏览器地址栏允许麦克风权限后重试</p>
+                <p className="mt-2 text-[12px] leading-[1.6] text-[var(--faint)]">请在浏览器地址栏允许麦克风权限后重试</p>
               )}
             </div>
           )}
@@ -560,25 +537,25 @@ export function SpeakingPracticeSheet({
           {stage === 'result' && verdict && assessment && (
             <div className="mt-3 flex flex-col items-center text-center" role="status" aria-live="polite" data-practice-result={verdict.passed ? 'pass' : 'fail'}>
               <ScoreRing verdict={verdict} />
-              <h3 className="mt-2.5 text-[21px] font-bold leading-[1.35] tracking-[0.005em]" style={{ color: verdict.passed ? PASS_COLOR : '#16233A' }}>
+              <h3 className="mt-2.5 text-[21px] font-bold leading-[1.35] tracking-[0.005em]" style={{ color: verdict.passed ? PASS_COLOR : 'var(--ink)' }}>
                 {verdict.title}
               </h3>
-              <p className="mt-1.5 max-w-[320px] text-[13px] font-normal leading-[1.6] text-[#5A6474]">{verdict.comment}</p>
+              <p className="mt-1.5 max-w-[320px] text-[13px] font-normal leading-[1.6] text-[var(--text-body)]">{verdict.comment}</p>
 
-              <div className="mt-4 w-full space-y-2 rounded-[16px] bg-[#F7F9FD] p-3.5">
-                <ScoreBar label="准确度" score={assessment.accuracyScore} color="bg-[#4F7CF0]" />
-                <ScoreBar label="流畅度" score={assessment.fluencyScore} color="bg-[#2E9E6B]" />
-                <ScoreBar label="完整度" score={assessment.completenessScore} color="bg-[#7B5FE8]" />
+              <div className="mt-4 w-full space-y-2 rounded-[16px] bg-[var(--chip)] p-3.5">
+                <ScoreBar label="准确度" score={assessment.accuracyScore} color="bg-[var(--ember)]" />
+                <ScoreBar label="流畅度" score={assessment.fluencyScore} color="bg-[var(--ok)]" />
+                <ScoreBar label="完整度" score={assessment.completenessScore} color="bg-[var(--ember-ink)]" />
               </div>
 
               {verdict.weakWords.length > 0 && (
                 <div className="mt-3 w-full text-left">
-                  <p className="text-[12px] font-semibold leading-[1.4] text-[#7A8699]">再练这几个词</p>
+                  <p className="text-[12px] font-semibold leading-[1.4] text-[var(--muted)]">再练这几个词</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {verdict.weakWords.map((word, index) => (
                       <span
                         key={`${word.word}-${index}`}
-                        className="inline-flex h-8 items-center rounded-full border border-[#F3D3BF] bg-[#FFF7F1] px-2.5 text-[13px] font-semibold text-[#C25620]"
+                        className="inline-flex h-8 items-center rounded-full border border-[var(--ember)] bg-[var(--peach-tint)] px-2.5 text-[13px] font-semibold text-[var(--ember)]"
                         title={`得分 ${Math.round(word.accuracyScore)}${word.errorType && word.errorType !== 'None' ? ` · ${word.errorType}` : ''}`}
                       >
                         {word.word}
@@ -593,7 +570,7 @@ export function SpeakingPracticeSheet({
                   type="button"
                   onClick={isPlaying ? pauseRecording : playRecording}
                   aria-label={isPlaying ? '暂停我的录音' : '听我的录音'}
-                  className="mt-3.5 inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-[13px] font-semibold text-[#34425A] shadow-[0_1px_2px_rgba(22,35,58,.06)] transition-colors hover:bg-[#F8FAFD]"
+                  className="mt-3.5 inline-flex h-11 items-center gap-1.5 rounded-full bg-[var(--card)] px-4 text-[13px] font-semibold text-[var(--text-body)] shadow-paper transition-colors hover:bg-[var(--canvas)]"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     {isPlaying ? (
@@ -619,7 +596,7 @@ export function SpeakingPracticeSheet({
               onClick={stopRecording}
               aria-label="结束录音并评分"
               className={primaryClass}
-              style={{ boxShadow: PRIMARY_SHADOW }}
+             
             >
               <StopIcon />
               说完了，评分
@@ -634,7 +611,7 @@ export function SpeakingPracticeSheet({
                 关闭
               </button>
               {isSupported ? (
-                <button type="button" onClick={retry} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                <button type="button" onClick={retry} className={primaryClass}>
                   重试
                 </button>
               ) : null}
@@ -645,12 +622,12 @@ export function SpeakingPracticeSheet({
                 {verdict.passed ? '再读一遍' : '听示范'}
               </button>
               {verdict.passed ? (
-                <button type="button" onClick={handleNext} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                <button type="button" onClick={handleNext} className={primaryClass}>
                   {nextLabel}
                   <ArrowRightIcon />
                 </button>
               ) : (
-                <button type="button" onClick={retry} className={primaryClass} style={{ boxShadow: PRIMARY_SHADOW }}>
+                <button type="button" onClick={retry} className={primaryClass}>
                   再试一次
                 </button>
               )}
@@ -662,7 +639,7 @@ export function SpeakingPracticeSheet({
           <button
             type="button"
             onClick={handleSkip}
-            className="mx-auto mt-1 h-9 shrink-0 px-3 text-[13px] font-semibold text-[#7A8699] transition-colors hover:text-[#16233A]"
+            className="mx-auto mt-1 h-9 shrink-0 px-3 text-[13px] font-semibold text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
           >
             {skipLabel || '先跳过'}
           </button>

@@ -45,8 +45,8 @@ const STEP_ORDER: Record<StudyFlowStep, number> = { demo: 0, learn: 1, practice:
 
 function StepCheck() {
   return (
-    <span aria-hidden="true" className="grid h-3 w-3 shrink-0 place-items-center rounded-full bg-[#D9E5FF] text-[#3563E9]">
-      <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <span aria-hidden="true" className="text-ok">
+      <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
         <path d="m2 6.2 2.5 2.4L10 3" />
       </svg>
     </span>
@@ -59,20 +59,23 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
     <nav aria-label="学习流程" className={`flex h-7 w-full items-center ${className}`} data-study-flow-steps>
       {STEPS.map((step, index) => {
         const state = index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'upcoming'
+        // 当前阶段 = 奶油 chip（原型 .rail-stages .stage.current：chip 底 + 墨字 + 650 字重 + 7px 圆角）。
+        // 这里刻意不用墨色胶囊：页头与正文里的墨色胶囊是「主行动」，阶段标签只是位置指示，
+        // 两处都用墨胶囊会让「现在在哪」和「现在该做什么」看起来同级。
         const tone =
           state === 'current'
-            ? 'bg-[#E9EEFF] px-2 font-bold text-[#3563E9]'
+            ? 'rounded-[7px] bg-[var(--chip)] px-[7px] py-1 text-[var(--ink)] [font-weight:650]'
             : state === 'done'
-              ? 'gap-1 px-0.5 font-semibold text-[#4A5B74]'
-              : 'px-0.5 font-medium text-[#98A3B4]'
+              ? 'gap-1 px-0 text-[var(--muted)] [font-weight:550]'
+              : 'px-0 text-[var(--faint)] [font-weight:550]'
         return (
           <Fragment key={step.id}>
             {index > 0 && (
               <span
                 aria-hidden="true"
                 className={
-                  'mx-0.5 h-[1.5px] min-w-[6px] flex-1 rounded-full ' +
-                  (index <= currentIndex ? 'bg-[#A9C0F5]' : 'bg-[#D9E2EF]')
+                  'h-px min-w-[5px] flex-1 ' +
+                  (index <= currentIndex ? 'bg-[var(--tick)]' : 'bg-[var(--hairline)]')
                 }
               />
             )}
@@ -80,7 +83,7 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
               aria-current={state === 'current' ? 'step' : undefined}
               data-step={step.id}
               data-step-state={state}
-              className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full text-[12px] leading-none tracking-[0.01em] ${tone}`}
+              className={`inline-flex h-[24px] shrink-0 items-center justify-center whitespace-nowrap text-[10.5px] leading-none transition-colors ${tone}`}
             >
               {/* 最窄档位（≤359px）连勾选一起收：320 下点阵/触发器仍要完整可见 */}
               {state === 'done' && (
@@ -104,18 +107,16 @@ export function FlowSteps({ current, className = '' }: { current: StudyFlowStep;
  */
 export function StageDots({ states, className = '' }: StudyFlowDots & { className?: string }) {
   return (
-    <div aria-hidden="true" data-stage-dots className={`flex h-2 items-center justify-center gap-[9px] ${className}`}>
+    /* 原型 `.mini-dots`：4px 圆点、间距 3px、左距 7px；未到 `.tick` 半透明，当前余烬色。
+       早前做成 6px 胶囊 + 16px 长条，等于把「装饰点阵」画成了第二种进度条。 */
+    <div aria-hidden="true" data-stage-dots className={`ml-[7px] flex items-center justify-center gap-[3px] ${className}`}>
       {states.map((state, index) => (
         <i
           key={index}
           data-dot-state={state}
           className={
-            'block h-[6px] shrink-0 rounded-full transition-[width,background-color] duration-200 ' +
-            (state === 'current'
-              ? 'w-4 bg-[#3563E9] shadow-[0_0_0_3px_rgba(53,99,233,0.12)]'
-              : state === 'done'
-                ? 'w-[6px] bg-[#A9BDF0]'
-                : 'w-[6px] bg-[#D7E0EE]')
+            'block h-1 w-1 shrink-0 rounded-full transition-colors duration-200 ' +
+            (state === 'current' ? 'bg-[var(--ember)]' : 'bg-[var(--tick)] opacity-50')
           }
         />
       ))}
@@ -147,41 +148,47 @@ export function StudyFlowHeader({
   const qapairZh = qapairTitle.trim()
   const breadcrumbLabel = qapairZh ? `${subSceneZh} / ${qapairZh}` : subSceneZh
   return (
-    <header className={`flex-none px-5 pt-2.5 ${className}`} data-study-flow-header data-flow-current={current}>
-      <div className="flex items-center gap-2.5">
-        <BackButton
-          onClick={onBack}
-          className="!h-10 !w-10 !rounded-[13px] !border !border-[#E3E9F2] !bg-white !text-[#3A475B] !shadow-[0_2px_6px_rgba(22,35,58,0.04)] hover:!bg-[#FAFBFD]"
-        />
-        <h1
-          aria-label={breadcrumbLabel}
-          data-flow-breadcrumb
-          className="flex min-w-0 flex-1 items-center gap-1.5"
-        >
-          <span
-            title={subSceneZh}
-            data-flow-subscene
-            className={
-              'min-w-0 truncate text-[11.5px] font-medium leading-none text-[#8A93A4] ' +
-              (qapairZh ? 'max-w-[45%] shrink' : 'flex-1')
-            }
-          >
-            {subSceneZh}
+    <header className={`flex-none px-4 pt-[10px] pb-1 ${className}`} data-study-flow-header data-flow-current={current}>
+      {/*
+        层级改造：两行面包屑（子场景 11.5px 灰 + qapair 13.5px 粗黑）在 390 宽下
+        会互相抢行，同名内容在正文里还会再出现一次，视觉上头重脚轻。
+        现在借 TopBar 的语法——子场景降为一行 kicker（10px muted），
+        qapair 升为衬线标题（15px）——两者不再竞争，正文里的大字仍是主角。
+        分隔斜杠保留在无障碍文本里（读屏仍读成「子场景 / 句子」）。
+      */}
+      {/* 两列而不是三列：原型 `.rail-crumb` 是 `34px 1fr`，中间那一列要能把
+          「子场景 / 当前句子」一整行放下（实测占 306px）。留一个空的 44px 右列会
+          把它压到 254px，两段都被截成省略号——那正是原型没有的形态。 */}
+      <div className="grid grid-cols-[44px_1fr] items-center gap-2">
+        <div className="flex items-center">
+          <BackButton onClick={onBack} size="sm" />
+        </div>
+        {/*
+          原型 06 屏（精学）的页头是一行「子场景 / 当前句子」，两段都是 10pt：
+          子场景 `--secondary`（.rail-crumb span）、句子 10.5/600 墨色（.rail-crumb b）。
+          我们早前把它做成了「10px 灰 kicker + 17px 衬线标题」两行，字号大一档半、
+          还占掉 17px 纵向空间——正文的 22px 主句才是主角，页头不该和它抢。
+        */}
+        <h1 aria-label={breadcrumbLabel} data-flow-breadcrumb className="min-w-0 text-center">
+          <span className="flex min-w-0 items-baseline justify-center gap-1">
+            <span title={subSceneZh} data-flow-subscene className="min-w-0 truncate text-[10px] leading-[1.4] text-[var(--muted)]">
+              {subSceneZh}
+            </span>
+            {qapairZh ? (
+              <>
+                <i aria-hidden className="not-italic text-[10px] text-[var(--faint)]">
+                  /
+                </i>
+                <b
+                  title={qapairZh}
+                  data-flow-qapair
+                  className="min-w-0 truncate text-[10.5px] font-semibold leading-[1.4] text-[var(--ink)]"
+                >
+                  {qapairZh}
+                </b>
+              </>
+            ) : null}
           </span>
-          {qapairZh && (
-            <>
-              <span aria-hidden="true" className="shrink-0 text-[11px] leading-none text-[#C2CAD6]">
-                /
-              </span>
-              <span
-                title={qapairZh}
-                data-flow-qapair
-                className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-[1.35] tracking-[0.005em] text-[#16233A]"
-              >
-                {qapairZh}
-              </span>
-            </>
-          )}
         </h1>
       </div>
       {/*
@@ -190,7 +197,7 @@ export function StudyFlowHeader({
         行高固定 30px（badge 本身 28px）：点阵传不传都不塌陷，各阶段页头等高，
         开关阶段时正文不会跳一帧。
       */}
-      <div className="relative mt-1.5 flex h-[30px] items-center gap-2">
+      <div className="relative mt-[3px] flex h-[30px] items-center gap-1">
         <FlowSteps current={current} className="min-w-0 flex-1" />
         {dots && dots.states.length > 0 && <StageDots states={dots.states} className="shrink-0" />}
         {/*

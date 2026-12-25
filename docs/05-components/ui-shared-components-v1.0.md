@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.88
-> 最后更新: 2026-12-22
+> 版本: v1.109
+> 最后更新: 2026-12-25
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -123,10 +123,15 @@ export function InterimBubble(props: {
 
 | tone | 视觉 | 用途 |
 |------|------|------|
-| `default` | 白底细边 | 普通对话 |
-| `hint` | `#FFF8EE` 暖底，气泡内前缀「💡 提示」 | 系统给出的提示句 |
-| `goal` | `#E8F5E9` 绿底，气泡内前缀「🎯 对话目标」 | 目标句 / 待达成表达 |
-| `interim` | 灰底虚线 | 语音识别未定稿占位 |
+| `default` | `--card` 纸面 + `--hairline` 细边，左下收角 7px（`bubble-partner`） | 普通对话 |
+| `hint` | `--peach-tint` 底 + `--peach-soft` 边，气泡内前缀「提示」 | 系统给出的提示句 |
+| `goal` | `--card` 纸面 + 左侧 2px `--ember` 书脊，**不做绿底** | 目标句 / 待达成表达 |
+| `interim` | `--chip` 灰底虚线 | 语音识别未定稿占位 |
+| （学习者） | `.bubble-me`：`linear-gradient(180deg, --peach-soft, --peach-tint)` + 右下收角 7px | 学习者自己说的话 |
+
+> **不要给「我」的气泡用墨色实底（v1.91 纠正）**：墨色是「主行动」的颜色，一屏只能出现一次。
+> 气泡一旦也变墨，Reader 屏上「下一步」胶囊就不再是唯一的重点。原型 `.bubble.me` 用的是奶油渐变，
+> 这也顺带把「我 / 对方」的区分交给了底色，而不是靠反转配色。
 
 **何时复用它**
 - 任何「谁说了什么」的对话气泡，包括全屏通话字幕（`CallOverlay` 已这么做）。
@@ -134,7 +139,7 @@ export function InterimBubble(props: {
 
 **反例**
 - 不要用 `ChatBubble` 承载**流式打字机容器**：占位消息文本为空时，页面必须先 `return null`，否则空气泡与 `TypingBubble` 同时出现（屏幕上两个「AI 助手」）。这条判定已收进 `ChatSurface.tsx:92`（空占位不渲染）与 `ChatSurface.tsx:106`（打字指示只在「占位存在且仍为空」时出现），页面不需要再判一次。
-- 不要把 `BubbleShell` 当通用卡片用（它固定了 `max-w-[80%]`、说话人标签与气泡内边距）。
+- 不要把 `BubbleShell` 当通用卡片用（它固定了 `max-w-[84%]`、说话人标签与气泡内边距）。
 - 不要只写图标、不传 `ariaLabel`：`ariaLabel` 是必填字段，读屏与自动化都靠它。
 
 ---
@@ -153,7 +158,7 @@ export function InterimBubble(props: {
 垫片存在的唯一理由是让语义层（`message/`）的模块面看起来齐备；实现之所以落在 `chat/MessageAction.tsx`，是因为基础件 `ChatBubble` 也要用它，实现若放进 `message/` 就会形成「基础件 → 语义层」的反向依赖。**新代码引实现体路径**，不要新增对垫片的引用。
 
 ```ts
-export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio'
+export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio' | 'paper'
 
 export interface MessageActionProps {
   /** 无障碍名：图标按钮的唯一可读文本（必填，title 读屏不读）。 */
@@ -162,6 +167,8 @@ export interface MessageActionProps {
   tone?: MessageActionTone
   disabled?: boolean
   loading?: boolean
+  /** 尺寸：`md` 为 28px（默认）；`sm` 为 26px，用于气泡动作条（原型 `.bubble-actions .circle`）。 */
+  size?: 'md' | 'sm'
   /** 该动作已处于生效状态（正在播放 / 译文已展开）。 */
   active?: boolean
   /** 可见文字；不传则渲染成只有图标的圆形按钮。 */
@@ -186,9 +193,11 @@ export { MessageAction }
 |------|------|------|
 | `loading` | 「正在做」：请求/合成就绪中，必须挡住重复点击（否则重复计费） | 转圈，且 `disabled={disabled \|\| loading}` |
 | `disabled` | 「当前不可用」：视觉降透明度，但仍留在无障碍树里 | `disabled:opacity-50` |
-| `active` | 「已经是这个状态」：正在播放 / 译文已展开 | `ring-2 ring-[#4F7CF0]/30` + `aria-pressed` |
+| `active` | 「已经是这个状态」：正在播放 / 译文已展开 | 只写 `aria-pressed`，**不加视觉**（原型里没有这个态，不要自己发明光环） |
 
-**形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 固定 `w-7 h-7` 圆形，保证两页动作条纵向居中、间距一致。
+**形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 圆形（`md` `w-7 h-7` / `sm` `w-[26px] h-[26px]`），保证两页动作条纵向居中、间距一致。
+
+**色调 `paper` / `audio` 是「纸面圆钮」**：卡色底 + 发丝边 + 次级墨色图标 + 无投影，对齐原型 `.bubble-actions .circle`。气泡下方的动作条一律用这一档；彩色底（`primary` / `pass` / `warn`）只用于「已展开译文 / 已分析 / 失败」这类状态提示。**投影由色调自己声明**（`shadow-sm` 写在基础类里会和 `shadow-none` 争生成顺序）。
 
 **曾经有两个名字**：`ChatBubble.tsx` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除（调用点为 0）。现在动作按钮只有 `MessageAction` 一个名字、一份实现；`message/MessageAction.tsx` 只是 re-export 垫片。名字收敛之前，同一个契约曾在本文件与语义层各写一份，改一次要记得改两处。
 
@@ -1192,9 +1201,12 @@ export interface AudioButtonProps {
 
 ```tsx
 <AudioButton
-  state={audio.stateOf(audioUrl, text)}
-  onClick={() => audio.onToggle(audioUrl, text)}
+  state={audio.state}
+  label={audio.label}
+  onClick={audio.onToggle}
 />
+
+// 词表/短语行的 30–32px 纸面喇叭钮另用 PhraseAudioButton（外壳不同，四态字形同源于 AudioStateGlyph）
 ```
 
 **反例**
@@ -2462,7 +2474,7 @@ export interface WordCardProps {
 
 ### 45. `src/app/vocab-book/`（L4 页面）
 
-`page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 + 共 N 个词 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
+`page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
 
 **撤销时用列表项字段重拼一个最小 `WordEntry`** 交给 `addToBook`（`source: 'ecdict'`，其余空）：撤销的语义是「把刚才删掉的那条放回去」，不是「重新查一次词」。
 
@@ -2731,11 +2743,159 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
 |------|-----------|-----------|--------|------|
 | `src/components/Loading.tsx` | 双环旋转加载（含文案与进度点）；另导出 `LoadingSpinner` 与 `InlineLoading` | `Loading`: `message?/subMessage?/size?: 'sm'\|'md'\|'lg'/variant?: 'primary'\|'purple'\|'green'\|'orange'/fullScreen?/className?`；`LoadingSpinner`: `size?/variant?/className?`；`InlineLoading`: `message?/size?: 'sm'\|'md'` | 页面/整屏等待用 `Loading`，按钮内联用 `LoadingSpinner`（`AudioInputBar` 就用它） | 不要在页面里手写 `animate-spin` 的 div：尺寸与配色档位已经统一，重复实现会出现两种转圈 |
-| `src/components/BottomNav.tsx` | 底部四项导航（首页/场景学习/复习册/我的），含激活态与安全区 | 无 props；读 `usePathname()`。**盒高由 token 决定**：内层 `h-[calc(var(--bottom-nav-h)-1px)]`（减 1px 补 `nav` 自己的 `border-t`），不得靠内容撑高 | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀；`/vocab-book`、`/phrase-library`、`/phrase-detail` 归入复习册）改动会影响全局；不要把高度改回内容驱动（曾因此比 `--bottom-nav-h` 矮 3px，全站 fixed 底栏都得自己补白底板） |
+| `src/components/BottomNav.tsx` | 底部四项导航（首页/场景学习/复习册/我的），含激活态与安全区 | 无 props；读 `usePathname()`。**盒高由 token 决定**：内层 `h-[calc(var(--bottom-nav-h)-1px)]`（减 1px 补 `nav` 自己的 `border-t`），不得靠内容撑高 | 由 `src/app/_shared/shell/AppShell.tsx` 按路由唯一挂载（沉浸页隐藏） | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀；`/vocab-book`、`/phrase-library`、`/phrase-detail` 归入复习册）改动会影响全局；不要把高度改回内容驱动（曾因此比 `--bottom-nav-h` 矮 3px，全站 fixed 底栏都得自己补白底板） |
 | `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
-| `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
 | `src/components/ui/BackGuardDialog.tsx` | 二级导航后退确认框（见「浏览器历史协议」） | `open/onCancel/onConfirm/title?/description?/cancelLabel?/confirmLabel?` | 任何需要拦截浏览器后退的阶段，配合 `useBackGuard` | 不要在页面里手写遮罩与确认按钮：文案、按钮层级、关闭路径会各写一套（当前关闭路径只有「取消 / 确认」两个按钮，未实现 Esc 与点遮罩关闭） |
 | `src/app/_shared/audio/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
+
+### 视觉原语与页面外壳（v1.89 新增，已接入）
+
+改造前的情况：颜色是散在页面里的 778 处硬编码 hex（`#4F7CF0` 出现 140 次），层级靠「加粗 + 彩色浅底 + 投影」，
+同一件事（返回键、主按钮、区段标题、读数、空态）在 4–6 个页面各写一份。这一节是那次收敛的产物：
+**页面的排版与配色只能组合这里的件，不再内联 class 字符串。**
+
+| 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
+|------|-----------|-----------|--------|------|
+| `src/app/_shared/shell/AppShell.tsx` | 页面外壳：挂全局 `BottomNav`，并按路由前缀判定**沉浸页**（`/sub/**`、`/test**`）；沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"` | 无 | 只在 `src/app/layout.tsx` 用一次 | 不要在页面里再挂 `BottomNav`，也不要靠页面私有标记去改导航（见底部导航带三条契约） |
+| `src/components/ui/Haze.tsx` | 雾团：晨光之下的第二层柔光（三颗模糊彩圆：桃/雾蓝/薄荷） | `variant: 'home'\|'hero'\|'reader'` | 任何有晨光的页面都该配一层；表里没列变体就说明该屏不该有雾团 | 自己写 `filter: blur()` 的装饰圆：半径/位置/透明度一散就再也对不齐原型 |
+| `src/components/ui/PageShell.tsx` | 索引页外壳：画布底 + 一层晨光 + 430px 内容列 + `pb-[var(--bottom-reserve)]` | `glow: 'g1'\|'g2'\|'g3'\|'g4'`（按页面固定分配）、`haze?: 'home'\|'hero'\|'reader'`、`bare?`、`className?` | 首页 / 场景学习 / 复习册 / 我的 / 短语库这类一级页 | 页面自己写 `min-h-screen bg-… max-w-[430px] mx-auto`：三处细节会各自漂移（历史上有的带 max-w、有的自己写 `pb-20`） |
+| `src/components/ui/PageHead.tsx` | 索引页大标题：眉标 + 衬线 31px 标题 + 副标题 + 右上动作位 | `kicker?/title/sub?/trailing?` | 一级页顶部 | 用 `text-2xl font-bold` 自己拼标题：层级会退回「靠字重和颜色」 |
+| `src/components/ui/TopBar.tsx` | 二级页页头：返回圆钮 + 居中两行标题（眉标 + 衬线 17px）+ 右侧动作位 | `onBack?/backLabel?/kicker?/title?/trailing?` | 主题详情、短语详情这类二级页 | 让标题跟着左右内容宽度自适应：不同页面会一行左一行右地抖（三列定宽 44/1fr/44 就是为此） |
+| `src/components/ui/BackButton.tsx` | 返回圆钮（**玻璃**：`rgb(var(--card-rgb)/.86)` + `1px rgb(255 255 255/.9)` + `0 4px 12px rgb(90 70 50/.08)` + `backdrop-blur(6px)`，压在 hero 封面上会透出底图）；两档尺寸都来自原型——`md` 44（`.circle`，页头默认）、`sm` 34（`.rail-crumb .circle.sm`，学习流程内面包屑行） | `onClick: () => void`（必填）、`size?: 'md' \| 'sm'`（默认 `md`）、`label?`、`className?` | 任何需要返回的页头；`StudyFlowHeader` 显式传 `size="sm"` | 页面内自定义返回按钮（`boundary-check.sh` 已定为硬规则）；也不要为了「差不多」覆盖它的圆角与尺寸，那是上一版 4 份实现漂移的起点 |
+| `src/components/ui/InkPill.tsx` | 一屏唯一的墨色主行动（可渲染成 `<button>` 或路由 `<Link>`） | `children/onClick?/href?/type?='button'/size?='md'\|'sm'/glass?/wide?/disabled?` | 每个区域至多一个，放在该区域唯一的「下一步」上 | 开 `primary/secondary` 色调开关：需要第二种按钮时用 `CircleButton` 或文字链，不要再造彩色主按钮 |
+| `src/components/ui/CircleButton.tsx` | 图标圆钮（返回、播放、筛选、设置） | `ariaLabel`（**必填**）、`onClick?`、`size?: 'md'\|'sm'\|'xs'`、`tone?: 'paper'\|'ink'` | 只有图标、没有文案的动作 | 省略 `ariaLabel`：这些按钮大多只有图标，读屏用户会点不到（所以做成必填，而不是写注释提醒） |
+| `src/components/ui/Chip.tsx` | 标签 / 筛选 chip | `onClick?`（给了才可点）、`active?`、`tone?: 'default'\|'ink'\|'paper'\|'ember'` | 分类筛选、场景类别、难度标签 | 选中态用蓝色浅底：全站「选中」与「主行动」是同一个墨色，颜色语义只留两档 |
+| `src/components/ui/TurnDots.tsx` | 回合点：一排 16×3 短条 + 「1 / 4」读数（原型 `.turn-dots`），点亮到第几轮就亮几条 | `current`（1 起）、`total`（上限 12）、`className?` | 对话/练习的**回合**记账（AI 对话输入区上方、练习轮次） | 拿进度条表达离散回合：`progress` 会读成「还剩 3/4 的路」，而回合是「第几句」的计数；也不要在页面里手画一排名 `<i>` |
+| `src/components/ui/Paper.tsx` / `PaperList.tsx` | 纸面容器（`--card` 底 + `--hairline` 边 + `--shadow-paper`）与分组列表容器 | `Paper`: `pad?: 'sm'\|'md'\|'none'`、`size?`、`as?`；`PaperList`: `children/className` | 任何成块内容；列表用 `PaperList` + 行内 `divide-y` | 每条列表项各给一张带投影的卡：一屏十几张浮卡会让列表读成十几个并列结论 |
+| `src/components/ui/SectionHead.tsx` | 区段标题：衬线标题 + 右侧读数或「更多」 | `size?: 'lg'\|'md'\|'sm'`（`lg` 21/400 索引页、`md` 22/400、`sm` **17/650 场景列表分类**）、`title/meta?/link?: {label, href}`、`className?` | 页内分节 | 两种场景用同一档：分类标题是扫读锚点，21/400 在列表里会「虚」，17/650 在索引页又会「吵」；右侧读数也不要加浅底 chip（原型 `.group-head span` 只是 10.5px 三级字） |
+| `src/components/ui/StatBlock.tsx` | 读数块：小标签 + 衬线大数字 + 单位 + 说明 | `label/value/unit?/detail?` | 统计数字（首页两格、复习册顶格）。**我的页三格不用它**：原型是 `.stat-trio`（数字在上、说明在下、无纸卡无分隔线），v1.103 已改为页内内联 | 每处自己写 `text-2xl font-bold`，字号档位会互不相同 |
+| `src/components/ui/TimeScale.tsx` | 时间刻度：细刻度 + 每段主刻度 + 余烬指针 | `total/done/left/right?` | 首页章节头、场景大纲 hero | 用进度环：环只表达百分比，回答不了「总共几段 / 走到第几段」；而且两处若各算一遍，分母会一个写 6 一个写 5 |
+| `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
+| `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
+| `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
+
+**三条硬性约束（v1.89 起）**
+
+#### 底部输入区三段式与光层锚定（v1.103 新增，已接入）
+
+三件在原型里是「一条规则」、在我们这里曾经各写一份、于是逐屏漂移的东西，统一收口如下：
+
+| 件 | 原型依据 | 实现约定 |
+|----|----------|----------|
+| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.92);border-radius:999px;background:rgba(255,253,250,.92);backdrop-filter:blur(12px);box-shadow:var(--shadow-float)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何真源（v1.109 由示范页落地，替代页面内重复 Tailwind）；`InputDock` 的纸壳与示范页底栏共用；两侧 44px 圆钮，中间主胶囊 `flex-1`。收束态（`notice`）不套这个壳 |
+| dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
+| 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
+| 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
+| 晨光层的锚定 | 原型每屏是固定 844px 的 `.screen`，`.page-glow{position:absolute;inset:0}` 挂在**视口**上 | `PageShell` 的光层用 `fixed inset-0`（注意别被 `.page-glow` 里的 `position:absolute` 反压）；写成随文档高度会纵向抻长 radial，长页面读出另一种色温 |
+| 暖底正文色 | `#8A6448`（`.open-hint p` / `.streak-banner span` / `.bubble.me .zh`） | 新增 token `--peach-ink`；暖底上的说明文字用它，不要用灰字 `--faint` |
+
+另外两条本轮定稿：
+
+- **目标/提示这类气泡角标**里的图标必须**内联 SVG**，不要 `import Icon from '@/components/ui/Icon'`——chat 内核不允许 import `@/components/**`（分层硬规则），且 `Icon` 在模块顶层展开 JSX，被单测加载会撞 `React is not defined`。
+- **句内「跟读」行**不要用负外边距把它顶到卡片边上：`-mr-1` 会吃掉卡片内边距导致文字被裁；用 `px-[3px]` 补水平内边距即可。
+
+
+1. **颜色只能来自 token**：`src/styles/globals.css` 的 `:root` 是唯一真源（帆布/纸面/chip/发丝线/墨与字/余烬/晨雾/结果语义/两档投影/两套字族）。页面与组件不得新增一次性 `#hex` 或 `rgba(...)`；`tailwind.config.js` 里的旧色阶（`gray-*`、`blue-*`、`purple-*` 等）已重映射到语义 token，**属于过渡层**，新代码不要再用（迁移完成后整层删除）。
+2. **余烬橙只标「现在」**：当前环节、正在播的那一句、今日点。一屏最多一个墨色胶囊主行动；橙色不做大面积填色。
+3. **层级靠字号 / 字族 / 发丝线**：中文标题与数字用衬线（`.serif`），界面标签与按钮用无衬线。
+
+**排版骨架：间距一律照抄原型 CSS（v1.96）**
+
+原型真源是 `.temp/design-demos/style-refresh/dawn/dawn.css`（不在仓库内）。**间距、内边距、栅格列宽从它里面抄，
+不靠目测对齐**——目测最容易错的是「差 3px」，而 3px 在一屏里只表现为「整体比原型松散一点」，说不清、也改不准。
+
+对齐工具（都在 `.temp/`，一次性脚本，不入库）：
+
+| 脚本 | 作用 | 关键点 |
+|------|------|--------|
+| `mkcompare.mjs` | 逐屏截原型与实现 | 原型抓 `figure.frame > .screen`（**不是整页**：十六个机身横向排列，抓整页会拿到旁边两屏）；实现侧 390×844 @2x，并每 400ms 移除 `#__vconsole` |
+| `pair.py` | 左右拼图 `pair-<屏>.png` | 两侧统一缩到高 1000，便于逐屏比对 |
+| `parity.mjs` | 字号/字重/斜体/衬线直方图差异 | 只给「我们缺哪一档」，不给位置；定位用下一个 |
+| `boxcheck.mjs` | 指定文案的盒子几何（padding/margin/gap/宽高/y） | 两侧取「最深匹配元素 + 父 + 祖父」，直接读出哪个值不一样 |
+
+**视口差要记住**：原型 `.screen` 是 374px 宽（390 的机身里含 8px 边），我们是 390px。
+所以我们的可用宽度多 16px，**换行点会比原型晚**（同一个 22px 句子在原型折两行、我们一行）。
+这不是字号错，不要去调字号来「凑折行」。
+
+**三条结构判定（v1.96 定稿，改版式前先看这里）**
+
+| 判定 | 具体 | 反例 |
+|------|------|------|
+| 卡片只装「题面」 | 练习页 `.question-card` 里只有题型 / 情境 / 提示块；`提示 N / M` 行（`.hint-row`）与回答区（`.answer-zone`，含 84px 录音球、跳过这题）都在**卡片之外**的帆布上 | 把回答区塞进卡里：题面与操作挤成一块，录音球看起来像卡内的图标，而不是本页的主行动 |
+| 四条学习流程的底栏统一是 `.dock` | 卡片色胶囊（`rounded-full` + `p-1.5` + `shadow-float`），左右内缩 16、离底 14；示范 / 精学 / 练习 / 对话四屏一致 | 用「整条实心条 + 顶部 `border-t`」：一屏底部出现第二条发丝线，和卡片边缘互相打架（示范页曾经这样） |
+| 示范对话不套白卡 | 气泡直接铺在 `.body` 上，段间距 14；`BubbleShell` 自带底色与投影，外面再加一层卡会得到「卡里再卡」 | 给整段对话套一张 `Paper`：气泡的白底与卡的白底同色，细边消失、只剩阴影，读起来像列表而不是对话 |
+
+**关键骨架的确定数值（v1.97 定稿，改这些值前先量原型）**
+
+| 件 | 值 | 原型出处 |
+|----|----|----------|
+| 底部导航 | 外壳 `left/right 16`、`bottom 14`；胶囊 `h 62` / `p 6` / `radius 999` / `bg rgba(255,253,250,.92)` / `border 1px rgba(255,255,255,.92)`；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600`）；图标 19 | `.dock-row` / `.dock` / `.tab` |
+| 学习流程面包屑 | `grid-template-columns: 34px 1fr`（**不是** `44px 1fr 44px`）——中间要放「子场景 / 当前句子」整行，留空尾列会把它压成省略号；圆形返回键 34、图标 15、`box-shadow: none` | `.rail-crumb` |
+| 场景卡片（封面轨） | `248 × 158`、`radius 18`、轨 `gap 12` + `margin 0 -16` + `padding 2 16 6` + 右侧 3% 渐隐 | `.cover-rail` / `.cover-card` |
+| 示范对话段间距 | 气泡之间 `14`，气泡不套卡 | `.body` 上的直接子元素 |
+| 首页快捷三格 | `grid 3` / `gap 8` / `mt 12`；格子 `radius 16` / `padding 10 4` / `gap 5` / `font 10`；**字形用 emoji（16px / line-height 1）**，不是线描图标 | `.quick-row` / `.quick` |
+| 首页头像 | 纸白圆 + 墨字（`bg card` + `border hairline` + `shadow-paper`），不是实心墨圆 | `.circle.aa` |
+
+**投影只有三档（v1.92 收口）**
+
+| token | 用在哪 | 为什么是它 |
+|-------|--------|------------|
+| `--shadow-paper`（`shadow-paper`） | 一切卡片、纸面、列表、浮层内的控件 | 6/18 的一层极淡暖灰影，作用只是把纸从帆布上「抬」起来 |
+| `--shadow-float`（`shadow-float`） | 贴底动作区、底部导航、弹层、toast | 需要离开页面平面时才用；同一屏出现两个 float 会让「谁在最上」失去唯一答案 |
+| `--shadow-pill`（`shadow-pill`） | **只给墨色主行动胶囊** | 影子是「墨在纸上的一点厚度」（`rgba(28,26,23,.13)`），不是光晕；与 float 的暖灰不同源，混用会让贴底按钮看起来像浮起的卡片 |
+
+四个**状态描边环**（`0 0 0 Npx <半透明色>`，录音中的余烬环、通话挂断的危险环等）不是投影，而是「正在发生」的信号，保留并就地写在组件里；除此之外页面与组件不得再出现裸露的 `shadow-[…]`，也不要再在 JS 里写投影字符串常量——三档都在 `globals.css`，用 `var(--shadow-*)` 引用。
+
+**两个容易踩的 token 细节**
+
+| token | 为什么单独存在 |
+|------|----------------|
+| `--on-ink: #FFFDFA` | 压在墨色上的字/图标。它和 `--card` 同值但语义不同：卡片底色改深时不该连带改变墨底上的字。**历史坑**：这个 token 曾缺失，页面写 `text-[var(--on-ink)]` 会静默失效、继承正文深色，表现为「墨色按钮上的字几乎看不见」 |
+| `--line-strong: #DCD5CA` | 控件边框（输入框、圆钮）。`--hairline` 只用于内容分隔线，两档混用会让输入框看起来「没有边」 |
+
+**旧色阶与 token 同值（`tests/unit/styles/palette-sync.test.ts` 守着）**
+
+全站仍有约 280 处改造前就写下的 `text-gray-*` / `bg-emerald-*` 类名，它们靠 `tailwind.config.js`
+重定向到同一套 Dawn 调色板。于是同一个颜色有两个落点：`:root` 的 token 和 config 里的十六进制。
+两边一旦漂移，页面会一半新纸色、一半旧灰白——两处都「看起来对」，最难发现。因此：
+
+| 旧色阶 | token | 说明 |
+|--------|-------|------|
+| `gray-200 / 300 / 400 / 500 / 600 / 800 / 950` | `--hairline / --line-strong / --tick / --faint / --muted / --text-body / --ink` | **同值**，写 `text-gray-600` 与 `text-muted` 视觉等价 |
+| `gray-50 / 100 / 700 / 900` | 无对应 token | 过渡调色板的补充步进（`#FBF9F6` / `#F5F1EA` / `#5F5951` / `#26231F`），只在旧页面里出现 |
+| `ember-*` / `moss-*`（= `emerald` 等）/ `clay-*`（= `red` 等） | `--ember / --ember-ink / --peach-*`、`--ok / --ok-tint`、`--err / --err-tint` | 关键步进同值，中间步进是调色板补全 |
+| `blue / indigo / purple / violet / fuchsia / pink` | `--ink` 系 | 旧品牌第二色没有语义，整条收进墨色——「选中 / 主行动」只剩一档 |
+
+改 `:root` 里上述 token 的值时**必须同步** `tailwind.config.js` 的 `neutral` / `ember` / `moss` / `clay`
+（否则 `palette-sync` 用例红）。新代码仍只写语义名，旧名只减不增。
+
+> 自查一行：`node -e "…"` 式的 token 审计已进 `scripts/` 之外的临时脚本；提交前至少要确认**没有 `var(--x)` 引用了 `:root` 未定义的变量**（v1.89 收敛时一次性查出并修掉了 5 个别名：`--body`→`--text-body`、`--line`→`--hairline`、`--line-2`→`--line-strong`、`--icon-dim`→`--tick`、`--ink-2`→`--text-body`）。
+
+### 计算样式对齐的四条经验（v1.95，全屏逐项比对后沉淀）
+
+1. **同一「区段标题」在原型里不是一档**：`.group-head h2` = 21px/400（短语详情、角色选择、精学的「标准发音」「对话角色」），`.section-head h2` = 22px/400（首页「推荐场景」、场景大纲「学习路线」），`.scene-body .group-head h2` = 17px/650（场景列表分类）。`SectionHead` 因此保留 `lg`（21）/ `md`（22）/ `sm`（17·650）三档，不要合并。
+2. **原型文件尾部有覆盖规则，只看第一处定义会读错**：`dawn.css` 在 v2.9/v2.10 段里给首页 `.home-content.chapter` 覆写了 `.home-title` 24px/700、`.stat-card b` 26px、`.hero-bottom .ink-pill` 11.5px、`.reader-dock .ink-pill` 13px、`.tl-head b` 12px/600。改字号前必须搜完整文件、取最后一条命中的规则，并以 computed style 为准。
+3. **`<button>` 会吃掉继承来的 `font-style`**：点词句子里的每个词都是按钮，UA 样式把 `font-style: italic` 归零，于是「暖底斜体引用」一点词就整句变正体。`ClickableSentence` 用 `[font:inherit]` 一次性继承 family/style/weight/letter-spacing（保留 `whitespace-pre-wrap`）。
+4. **探针先校准路由再比数字**：`.temp/parity.mjs` 早前把「主题详情」指到 `/scene/{id}`（其实是场景大纲）、「短语详情」指到 `/phrase-library`，得到的差异全是假阳性；加上 `waitUntil:'networkidle'` 才不会把异步加载中的空屏当成「字号缺失」。
+
+### 晨光与层叠的三条硬约束（v1.93 新增，事故驱动）
+
+背景「看着不一样」通常不是色值错，而是三层实现细节被忽略。三条都是实测踩出来的：
+
+1. **动态拼出来的类名不要写进 `@layer components`**。Tailwind 会按源码文本裁剪这一层的组件类；
+   `` `page-glow--${glow}` `` 这种模板字符串，扫描器只看得到字面量出现过的那一档——改造中四个变体
+   只生成了 `g2`，其余页面背景退回纯画布色，肉眼判断成「背景颜色和原型不一样」。这些规则现在放在
+   `globals.css` 的 `@layer` **之外**，不参与裁剪。新增同类「按枚举拼类名」的样式必须照此办理。
+2. **光层用 `z-0`、内容用 `z-[1]`，不要用负 `z-index`**。负值只在最近的层叠上下文里生效；
+   容器不创建上下文时，光层会被容器自己那张不透明背景盖死（计算样式里有渐变、像素全是画布色）。
+   给容器加 `isolate` 能救光层，但会把页面里的 `position: fixed`（跟读面板、语法浮层、贴底动作区）
+   关进局部层叠上下文。两档正 `z-index` 同时避开这两个坑。
+3. **页面壳已经铺了画布底色，页面内层不要再铺一次**。`LearningStage` 根节点曾自带
+   `bg-[var(--canvas)]`，整块把晨光挡在后面。需要「局部换底」时才用 `--card` / `--chip`。
+
+> 排查手法（可复用）：Playwright 取 `getComputedStyle(光层).backgroundImage`，沿父链打印
+> `z-index/isolation/opacity/transform/filter/background`，再对截图上无文字的水平带取平均 RGB，
+> 与原型同一带位对比。字符串看起来对、像素不对时，问题一定在层叠或覆盖，不在色值。
 
 ### 底部导航带（v1.83，v1.84 去掉「合并面板」）
 
@@ -2744,9 +2904,50 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 唯一事实源 | `--bottom-nav-h: 3.875rem`(62px，v1.86；原 5rem/80px) / `--bottom-nav-safe: env(safe-area-inset-bottom)` / `--bottom-reserve = 两者之和`（`src/styles/globals.css:46-48`）。in-flow 内容用 `main` 的 `pb-[var(--bottom-reserve)]` 让位；`position: fixed` 的底栏用 `bottom-[var(--bottom-reserve)]`（`.bottom-above-nav`），**不写 `bottom-0`** |
 | 导航盒高必须等于 token | 导航内层 `h-[calc(var(--bottom-nav-h)-1px)]` + `box-border`，`nav` 本身只有 `border-t`。v1.82 之前导航高由内容撑出（1+16+60=77px）而 token 写 80px，全站因此长期存在 3px 灰缝，各页只能自己拿白底板盖——那是糊症状。改导航内边距 / 图标尺寸 / 字号时，盒高不变（内容居中），所以不会再漂 |
 | 紧凑档只装三件东西（v1.86） | 62px 里放「21px 图标 + 10.5px 一行文字（`gap-0.5`）+ 2px 底部活动点」：`py-1` 外层 + 每项 `gap-0.5 px-3 py-1.5`。真机 360×645 上原 80px 导航吃掉 12% 屏高，而内容只需 45px，所以收下 18px。**要加第四件东西（角标、副标题、第二行）就必须同时改 token 与本表**，不允许再让内容反推高度（`tests/unit/components/bottom-nav.test.ts` 钉住 token 值 ≤ 4.5rem） |
+| 层叠顺序（v1.90 修正） | 滚动内容 < `.nav-fade` 渐隐带（`AppShell`，z-40）< `ActionDock` 贴底动作区（z-45）< 底部导航（z-50） | 渐隐带原来挂在 `<nav>` 里面：`<nav>` 是 fixed + z-50 的定位祖先，它画的 136px 渐隐永远盖住页面贴底动作区，`/phrase-detail` 实测把墨胶囊洗成 `rgb(86,84,81)`（纯墨应为 `rgb(28,26,23)`）。同时 `PageShell` 根节点不能有 `isolate`——那会把 fixed 子元素关进 z-index:auto 的层叠上下文，动作区的 z-45 直接失效。两条必须一起满足 |
 | **不做合并面板**（v1.84） | 页面底栏与全局导航**各自分层**：底栏用页面底色、导航用白底 + `border-t` + `-4px` 上投影。v1.82 试过「底栏改白底 + `data-merged-dock` + `:has()` 让导航投影让位」合成一整块白面板，v1.84 按用户意见撤销（`data-merged-dock` 与 `:has()` 规则一并删除）：那块「面板」把导航也画成了页面的一部分，两块都失去边界。**不要**再给 `BottomNav` 加 `showXxx` / 业务 prop 来换视觉，也不要靠页面私有标记去改导航 |
 
+
+### 逐屏迁移状态（v1.90，16 屏）
+
+改造口径：**只改呈现层**，业务逻辑、数据流、路由与 props 契约不动（唯一例外是已确认的三项：
+首页 hero 的「继续学习」直跳当前环节、去掉首页搜索框、学习流程内隐藏底部导航）。
+「已迁移」= 页头 / 动作区 / 卡片层级已换成原语，且 390×844 实测无横向溢出。
+
+| # | 屏 | 路由 | 状态 | 备注 |
+|---|----|------|------|------|
+| 1 | 首页 | `/` | 已迁移 | hero = 第一推荐场景（深链 `…/sub/<id>/demo`），刻度代替进度环；快捷三格曾是「看着能点但其实没有 `onClick`」的按钮，已改成只读块 |
+| 2 | 场景列表 | `/scene` | 已迁移 | `SceneCard` 重写为横向滚动封面 + 标题 + 「继续/开始」chip；分类 chip 吸顶 |
+| 3 | 主题详情 | `/topic/[topicId]` | 已迁移 | 大封面 + 幽灵读数；主题卡不写自己的跳转目标，一律给 `/overview` |
+| 4 | 场景大纲 | `/scene/[sceneId]/overview` | 已迁移 | 背景封面 + 章节刻度 + 环节行发丝线；底栏唯一墨胶囊「开始第 N 节」 |
+| 5 | 示范对话 | `…/sub/[id]/demo` | 已迁移 | 页头换 `StudyFlowHeader`；「我」的气泡改墨色，播放钮统一 `CircleButton` |
+| 6 | 逐句精学 | `…/sub/[id]/learn` | 已迁移 | 句子用 `.serif`；「对方可能这样答 / 换一种说法 / 这句的 3 个词」改为发丝线分段 |
+| 7 | 练习 | `…/sub/[id]/train` | 已迁移 | 题头读数与「跳过」同一行；提示/改用打字从彩色文字链降为下划线正文色 |
+| 8 | AI 对话 | `…/sub/[id]/dialogue` | 已迁移 | 气泡统一 `BubbleShell` 语法；播放条与输入条不再各写一套圆角阴影 |
+| 9 | 自主练习·选角色 | `…/open-practice/role-selection` | 已迁移 | 分析结论一张纸面卡（发丝线分段），难度选中 = 墨色实心；底部唯一墨胶囊 |
+| 10 | 自主练习·对话 | `…/open-practice/chat` | 已迁移 | `PageShell` 提供栏宽，输入区落在 `100dvh` 列底（不 fixed：键盘与收束态更稳）；撤销 toast 改墨底 |
+| 11 | 短语库 | `/phrase-library` | 已迁移 | 搜索框改纸面胶囊、分类 chip 吸顶滚动、短语卡 18px 圆角 + 发丝线 |
+| 12 | 短语详情 | `/phrase-detail` | 已迁移 | 词条主词 `.serif`；发音三块换 `SectionHead`；录音钮静止墨色 / 录音态余烬橙 |
+| 13 | 复习册 | `/vocab-book` | 已迁移 | `PageHead` + 渐变进度条（今日学习/时长，`--chip` 槽 + 余烬填充）+ `PaperList`；已掌握/待复习用刻度条而不是彩色块 |
+| 14 | 我的 | `/profile` | 已迁移 | 三格读数、今日进度发丝线条、徽章改衬线字标；设置项 `PaperList` |
+| 15 | 测试 | `/test` | 已迁移 | 报告页：总分 `.serif num` + 等级 chip（不再色块横幅）、维度分数只取 ok/err、建议用 `PaperList` 序号；**修掉「报告比视口长时滚不动」**（根节点 `overflow-y-auto`） |
+| 16 | 语音测试 | `/test-speech` | 已迁移 | ASR 自检页：诊断信息排正文、唯一墨胶囊「开始录音」 |
+
+三个已知遗留（不是本轮的迁移范围内）：
+
+| 遗留 | 现状 | 为什么不在这轮顺手做 |
+|------|------|----------------------|
+| 约 80 处 emoji 当图标 | 角色卡、徽章、环节提示仍在用 emoji | 需要为每个语义补 `Icon` 名称，并同步 `tests/unit` 里断言 emoji 文本的用例；混进视觉改造会让 diff 无法评审 |
+| `tailwind.config.js` 的旧色阶（`gray-*` / `blue-*` / `purple-*` / `primary`） | 已重映射到语义 token，但键名保留 | 删键会波及未迁移的页面；等这 16 屏稳定后再删，删完跑一次全站截图对比 |
+| `08-dialogue` 挂载即 `POST /api/open-test/speech` 返回 500 | 改造前就坏（`curl` 可复现，`git status` 无 `src/app/api/**` 改动） | 属语音服务配置问题，不是样式；需要单独排查 |
+
 ---
+
+### 一处 padding 只由一方给（v1.90 修正）
+
+底部让位只有一处真源：`AppShell` 的 `<main class="pb-[var(--bottom-reserve)]">`。
+`PageShell` 内层**不再**重复写同一个 padding——两处叠起来就是 124px 的空白尾巴，
+页面滚到底会看到一大块什么都没有（`/phrase-detail`、`/test` 都曾如此）。
 
 ## 分层边界
 
@@ -2924,6 +3125,23 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |
+| v1.109 | 2026-12-25 | 示范对话页音频按钮与原型计算样式逐项对齐：`Icon` 的 `play`/`speaker` 路径照抄原型 `#i-play`/`#i-volume`、线宽 1.55；气泡下方 26px 圆钮图标 12px/1.55；`.dock` / `.reader-dock` / `.reader-dock .ink-pill` 与 `.dock .circle-btn` 的颜色收进 `globals.css` 作为唯一真源（62px 胶囊、半透明纸白+白边+12px 模糊、gap 6、44px 播放圆钮 20px 图标色 `--text-body`、右侧 50px/13px/600 墨胶囊色 `--canvas`），示范页底栏改组合公共类，不再页面内另写一份几何与配色 | AI |
+| v1.107 | 2026-12-25 | P1 复用收口（全量审查后）：抽 `BottomToast`（4 处撤销/提示统一）、`PhraseAudioButton`（4 处词表/例句圆钮）与 `AudioStateGlyph`（3 份播放四态字形归一）；`TurnDots` 加 `mode="current"` 供开放对话复用；`Haze` 加 `detail` 档并替换场景大纲/短语详情内联雾团；`BackButton`/`SectionHead` 复用 `CircleButton`/`Icon`，`Chip` 支持 `tone="done"`、`id`；删 4 个零引用死文件与 profile 页 5 个死按钮；5 处状态光环改语义类 `.ring-recording`/`.ring-complete`/`.mic-orb-glow*`，17 处 `shadow-sm/lg/xl/2xl` 收敛到三档；修 `Icon.tsx` 顶层 JSX 在 Vitest 下 `React is not defined`；同步 BottomNav/AudioButton/CircularProgress 文档 | AI |
+| v1.106 | 2026-12-25 | 全量改动审查后的 P0 修复：`CallOverlay` 三处 `bg-[var(--card)]/[0.85]` 等 Tailwind v3 零产出语法改 `bg-card/85`、`hover:bg-card/15`、`bg-card/[0.04]`；`:root` 补 11 个 `-rgb` 通道并把 `tailwind.config.js` 的 `ok/err/muted/faint/body/tick/haze-*` 改为 `rgb(var(--x-rgb) / <alpha-value>)`（修 `border-ok/20` 透明度静默失效）；`AIDialogueStage` 去掉 `bg-[var(--chip)]` 不透明底色，让 08 屏洗色可见 | AI |
+| v1.105 | 2026-12-25 | 复用回收（子代理审查落地）：新增 `PreparingPractice`（原型 16 屏 `.loading-orb` 收进 globals.css，替换 open-practice / role-selection / chat 三处重复 `Loading`）；`Chip` 补 `id`、`Icon` 补 `repeat`，短语库 6 处与短语详情 2 处手写 `.chip` 改 `<Chip>`；短语详情收藏改 `<CircleButton>`、循环图标改 `<Icon name="repeat">`（去掉唯一剩余 lucide 依赖）；删短语库页内残留的洗色垫层（v1.104 已把洗色统一到 `PageShell`）。13 屏 hero 与 11 屏页头按原型收口 | AI |
+| v1.104 | 2026-12-25 | 光层锚定落到 CSS：`.page-glow` 由 `position:absolute` 改 `fixed`（此前 PageShell 的 `fixed` utility 被 @layer components 里的 `absolute` 反压，长页面仍把渐变纵向抻长）；删除短语库/详情页各自的页面局部洗色垫层，洗色唯一真源回到 `PageShell`；`:root` 补 `--tertiary: #ADA69C`（原型同值，与 `--faint` 一致，修掉 4 处 `var(--tertiary)` 未定义而继承墨色的静默失效，含 02 屏「N 个主题」读数与 13 屏提示小字） | AI |
+| v1.103 | 2026-12-25 | dock 收口为三段式（`InputDock.leadingAction` + 62px 纸壳 + `.dock .circle-btn` 压平）；对话框区去掉自铺底色（11 屏洗色可见）；`PageShell` 光层改 `fixed` 视口锚定（修「整页背景渐变不一样」）；新增 `--peach-ink`；场景页分类标题回到 `SectionHead size="sm"`（17/650）并去掉读数浅底；复习册删「共 N 个词」行、我的三格改内联 `.stat-trio`（不再用 `StatBlock`） | AI |
+| v1.102 | 2026-12-25 | 精学屏去掉「段间分隔线」：原型在 `.reader` 里不用线断段（`.assist` / `.words` 只靠 `margin-top: 9px`），我们原来的 `<Rule className="my-3" />` 每处平白多出 25px，三段叠起来把「换一种说法」挤到首屏之外；改为显式 `mt-[9px]` / `mt-3.5`。 | 精学屏左右对照（m04925） |
+| v1.101 | 2026-12-25 | 图标与选中语义对齐原型 markup（不是凭截图猜）：① `Icon` 补 `filter`（漏斗）与 `bookmark`（书签），路径照抄原型 `<symbol>`；底部导航「复习册」`cards`→`book`、短语库筛选 `sliders`→`filter`、短语详情收藏 `Heart`→`bookmark`。② `BottomNav` 只有**激活项**渲染文字——原型里只有 `.tab.active` 内含 `<span>`，未选中三枚是纯图标（各带 `sr-only` 名字）；上一轮「全 tab 都显示文字」是误判，已回退。③ 角色卡按 `.role-card` 重排：内边距 15、`你扮演` 改灰底小药丸（`.role-card .you`）、右侧常驻 chevron 取代「选中才出现的勾点」，选中态补 `inset 0 0 0 1.5px var(--tick-read)` 描边（`.role-card.on`）；难度档 padding 9/8、圆角 14、激活说明文字 72% `on-ink`。④ 首页标题回到 `.home-content.chapter .home-title` 的 24/400（原 700 偏粗）、副标题限宽 300 居中，并把整页顶部 18 与封面间距拆开补足（`PageHead` 共用基线仍是索引页的 14）。 | 图标/选中态逐项核对原型 HTML(m04860 起) |
+| v1.100 | 2026-12-25 | 视觉三审计（高度 / 背景色+图标 / 字号字重字距）回填：基础色改 `rgb(var(--x-rgb) / <alpha-value>)` 双写法（修好 52 处零产出的透明度修饰）；`.circle-btn` 改玻璃质感；衬线标题行高 1.2→1.38/1.41；新增 `--cover-holder`；主题封面补 150° 余烬薄雾层；角色卡选中改暖染渐变 | 颜色/高度/排版三份逐元素审计（`.temp/audit/`） |
+| v1.99 | 2026-12-25 | 定高审计回填：`BackButton` 增 `size`（44 / 34 两档对应原型 `.circle` 与 `.rail-crumb .circle.sm`）；句子工具钮 27、精学底栏与主按钮 50、提示 chip 28、首页头像 48 / 主 CTA 48、观看记录缩略图 50、角色开关 24×40、通话入口 44、短语详情收藏 44 / 发音钮 30 | 固定高度 = 视觉契约（m04442） |
+| v1.98 | 2026-12-25 | 补交互与骨架复核：`MessageAction` 增 `paper` 色调与 `sm`(26px) 尺寸（对齐原型 `.bubble-actions .circle`，投影改由色调声明），示范对话每句都渲染音量圆钮（无预生成录音时为禁用态 + 「这句还没有示范录音」，不再整行消失）；新增 `TurnDots` 并接入 AI 对话输入区上方（`turnCount + 1` / 问答对总数）；AI 对话输入区去掉会刷出通栏白带的 `className="bg-[var(--card)]"` | AI |
+| v1.97 | 2026-12-25 | 补「关键骨架的确定数值」：底部导航 62/50 与胶囊内外边距、学习流程面包屑改 `34px 1fr`（原 `44px 1fr 44px` 会把「子场景 / 当前句子」压成省略号）、场景封面卡 248×158、示范对话段间距 14、首页快捷格用 emoji、首页头像改纸白圆；练习页提示槽位移到卡外、回答区移出卡片、四屏底栏统一 `.dock` | AI |
+| v1.96 | 2026-12-25 | 新增「排版骨架：间距一律照抄原型 CSS」：对齐工具链（`mkcompare` / `pair` / `parity` / `boxcheck`）、374↔390 视口差的结论（换行点晚于原型不算错），以及三条结构判定（卡片只装题面、四条学习流程底栏统一 `.dock`、示范对话不套白卡）；`TimeScale` 补 `size` 两档、`StatBlock` 说明行回到 10px、`SceneCard` 首列 46px、练习页提示槽位改行内加粗＋下划线 | AI |
+| v1.95 | 2026-12-24 | 按原型计算样式逐屏对齐第二轮（探针 `.temp/parity.mjs`，14 屏对比图在 `.temp/compare/`）：① 页头统一：`StudyFlowHeader` 面包屑由 10px 灰 + 17px 衬线两行改回原型 06 屏一行 10px 淡字 / 10.5px/600 墨字；短语库 `PageHead` 31px 改 `TopBar` 17px（原型 12 屏 `.page-top`）；「我的」头像 56 渐变 + 22px 名 + 三格 32px 数字（原型 `.profile-head`/`.stat-trio`）。② 气泡与文案：`ChatBubble` 正文 15.5px 衬线、说话人 9.5px、译文 10.5px、`.goal-line` 10.5/650 `#B4552A`；示范对话示例英/中 15.5/10.5；短语详情例句 `.en-line` 14px 与译文 10.5px；首页按 `.home-content.chapter` 终稿覆写（标题 24/700、读数 26、主按钮 48/13、刻度头 12/600、推荐场景 22）。③ 练习/角色/大纲：题干 17px 衬线、题型 10/600 余烬橙 + ✦、提示与跳过改文字链；角色选择分析卡 19px 标题 / 11px 描述 / 11.5px 目标 + `.chip--done`；大纲 hero 主按钮新增 `InkPill size="xs"`（11.5/600，塞下整句）；场景列表分类 17/650。④ 组件原语加档：`SectionHead` 三档、`StatBlock` `sm|md|lg`、`InkPill` `md|sm|xs`、`Chip` `sm`、`.h-section-sm` / `.h-section-md` / `.chip--done`，收掉「21 vs 22 一号之差」的重复定义。⑤ 首页 hero 探测由串行查 20 个场景并发化（前 6 个 `Promise.all`），避免首屏十几秒；同步更新 `demo-dialogue-render.test.ts` 的译文分隔契约 | AI |
+| v1.94 | 2026-12-24 | 逐屏第五轮：把 12 个屏逐条对齐原型计算样式（方法见下），并补齐两个原语的档位：① **气泡**（`ChatBubble`/`BubbleShell`）改原型 `.bubble`：说话人 10→9.5、内边距 `px-4 py-3`→`px-[13px] py-[10px]`、正文字号 14→**15.5/1.32/-0.1**；示范对话的中英双行改 `serif 15.5/1.32` 与 `10.5/1.45`，分隔线由 `border-gray-200/70`、`border-white/25` 改 token（`--hairline` / `rgba(107,74,52,.14)` + `#8A6448`），CTA 15→13/600。② `SectionHead` 增 `size: 'lg'\|'sm'`，新增 `.h-section-sm`（17/650/`ls .01`，原型 `.scene-body .group-head h2`）；场景列表分类标题改 `sm`、主题卡标题字重 600→**650**（原型 16/650）。③ `StatBlock` 增 `size: 'lg'`（32px），「我的」三格改 lg。④「我的」页头由索引页大标题（31px）改为原型 `.profile-head`：56px 渐变头像 + **22px** 衬线名 + 11px 副行，连续学习一行 11.5→10；徽章由圆底小图标改为原型 `.badge-cell`（19px 衬线字形 + 10.5/600 名 + 9 条件）；设置行 13→12px、内边距 14/13。⑤ 短语库页头由 `.index-head`（31px 左对齐）改回原型 `.page-top`（返回圆钮 + 居中 17 衬线标题 + 筛选圆钮），走 `TopBar`。⑥ 练习屏：`提示 N/M` 加 `font-medium`、`要一点提示`/`改用打字` 11.5→10.5 且去 minor 下划线偏移、`跳过练习` 由描边按钮改回原型 `.skip-link` 文字链、`提交回答` 14→13、`本题会用到` 的裸 `text-gray-500` 改 `--faint`、`你的回答` 11.5→11、语音提示 12→10.5。⑦ 麦克风主按钮 14/500→**13/600**，「轮到你说了」10.5/500→**12/650**，角色等级卡 12.5/500→11/600 与 10→9。**验证方法**（可复用）：`.temp/parity.mjs` 逐屏 dump 两侧全部文本元素的 `font-size/weight/italic/serif` 直方图并只打印「只在一侧出现」的档位；`.temp/cssdump.mjs` 打印逐元素明细（含 class 与文本）；`.temp/mkcompare.mjs` + `.temp/compose.py` 生成 `.temp/compare/` 的逐屏左右对照图与 `index.html` 总览。 | AI |
+| v1.93 | 2026-12-24 | 逐句精学屏按原型「计算样式」对齐 + 晨光层叠修复（用户 m02400「要 1 比 1 还原」）：① **晨光没画出来**的根因是 `.page-glow--g1…g4` 写在 `@layer components` 里、靠模板字符串拼类名，Tailwind 只保留了恰好有字面量的一档（实测只剩 `g2`）；四条规则移到 `@layer` 之外，四档全部生成。② 光层由 `isolate` + `z-index:-1` 改为光层 `z-0`、内容 `z-[1]`（`PageShell`、`SubSceneLearnShell`、`DialogueClient` 三处），`.page-glow` 去掉 `z-index:-1`；`LearningStage` 两处根节点删掉 `bg-[var(--canvas)]`（不透明底色会盖住晨光）。③ 精学屏逐项对齐原型：主句 19→22px/1.28/-0.3、中文 11.5→12.5/1.55、assist 卡 `mt-[9px] p-2.5`、reply 15.5/1.26 与 11/1.45、暖底引用 17 italic/1.3 与 10.5/1.45、细线行 14/1.3 与 10/1.4、词条 chip 改 card 底 + hairline 边、页头 44/1fr/44 + `pt-[10px] pb-1` + 标题 17/1.15。④ 「我该怎么说」标签由 ember 胶囊改为 11.5/650 墨字；句首标签（基础/礼貌）从衬线 `<p>` 里搬出来走新增 `.pullquote-label` / `.alt-tag`，否则继承衬线+斜体像句子的一部分；跟读钮由 ember 胶囊改为原型 `.act`（无底色文字）。⑤ 暖底引用不再挂单句播放/跟读按钮（原型只有句子，按钮会挤掉约 60px 行宽、改变折行）；`learning-stage-render.test.ts` 改 4→3，`study-flow-header.test.ts` 改「当前阶段是奶油 chip」 | AI |
 | v1.82 | 2026-12-22 | 移动端纵向空间（用户 m08442→m08542，定稿 `dir-a3`）：① `StudyFlowHeader` 把 `StageDots` 并进 `FlowSteps` 那一行（`h-[30px]`，点阵靠右），页头 116px→86px；`#sub-scene-header-slot` 从「独占一行、绝对定位」改为「同行、流内」，因为绝对定位实测会压掉最后一个阶段名「AI 对话」；`FlowSteps` 连线由 `mx-1 min-w-[16px]` 改 `mx-0.5 min-w-[6px]`，让位给 76px 覆盖触发器后四个阶段名与触发器仍同排。② 精学页底部 `footer` 改白底 + 顶部分隔 + 上投影，与全局 `BottomNav` 合成一块面板（`data-merged-dock`）；`globals.css` 新增 `body:has([data-merged-dock]) .bottom-nav-shadow{box-shadow:none}`，并用 `data-merged-dock-underlay` 白底板补掉 `--bottom-nav-h`(80px) 与导航实际高度(77px) 的 3px 口径差。③ 主题封面解析抽成 `src/lib/scene-learning/topic-cover.ts`（`resolveTopicCover`：DB `cover_image` → 主题策展图 → 分类兜底 → 默认图），场景列表页改复用它，主题详情页头部由渐变文字卡改为「168px 封面 + 信息块」（信息与按钮不变）。面包屑与返回按钮按用户要求维持原状。`study-flow-header.test.ts` 增「轨道与点阵同行」用例、原 `min-h-[22px]` 断言改为 `h-[30px]` | AI |
 | v1.83 | 2026-12-22 | 评审修复（子代理 `contract-reviewer` 的 V-1/V-2 与 `runtime-reviewer` 的 A1/A4/B7/B8）：① **导航盒高改由 token 决定**（`BottomNav` 内层 `h-[calc(var(--bottom-nav-h)-1px)]`），实测导航 77→80px、精学页 footer 底边与导航顶边缝 **3px→0**，删除 v1.82 的 `data-merged-dock-underlay` 白底板（只盖了 `/learn` 一页，另两处 `.bottom-above-nav` 消费者仍带缝）；② **页头窄屏档位**：`FlowSteps` 在 ≤389px 用短名（示范/精学/练习）、≤359px 收起已完成勾选，实测 320/340/360/375/390/414/430 × demo·learn·dialogue 共 21 组无溢出、无重叠，页头恒 86px（v1.82 在 375/360/320 上对话阶段分别盖掉 6/21/56px）；③ 文档修正：`05-components` 的「布局」段与「验证」段改回单行契约（原文仍写「第三行 22px、绝对定位、页头 118px、`min-h-[22px]`」，与新契约互斥）、`arch-project-structure` 的 `scene-learning/` 职责补上「纯派生/映射逻辑」、新增「底部导航带」契约表；④ `resolveTopicCover` 对纯空白 `cover_image` 做 `trim` 兜底并新增 5 条单测，`study-flow-header.test.ts` 的「同一行」改用 div 开闭深度判定（旧写法把点阵拆回第二行也能通过）；⑤ 新增 `bottom-nav.test.ts` 钉住「导航盒高只能来自 token」 | AI |
 | v1.84 | 2026-12-22 | 撤销「底栏与导航合成一块白面板」（用户 m09093：底栏先不用和导航合成一块白面版）：精学页 `footer` 回到页面底色 `bg-[#F2F4F8]`，去掉 `data-merged-dock`、白底、`border-t` 与上投影；`globals.css` 删除 `body:has([data-merged-dock]) .bottom-nav-shadow{box-shadow:none}` 并留注释说明为何不再加回。保留 v1.83 的导航盒高 = token 与页头窄屏档位 | AI |
@@ -2999,6 +3217,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.16 | 2026-12-11 | 草稿出字改为「比例式时间预算」：删除 `nextDraftFrame`（按帧固定步长 + 按积压放大），L0 新增 `advanceDraft(shown, target, elapsedMs, { maxLatencyMs, maxStepPerFrame, settled, carry })`，每帧推进 `floor(剩余码点 × dt/τ + carry)`，τ 默认 350ms；`carry` 让「每帧不足一个字」也能连续推进，`settled`（已定稿前缀）直接落屏，`dt<=0` 不推进、单帧上限 6 码点、全程按码点（代理对不切半）；`useDraftReveal` 接收 `confirmedChars` 并在内部换算，时钟状态（shown/carry/last）放 ref，effect 依赖补 `settled`。根因：实测 800ms 上传下 DOM 变化 53 次/12s（median 34ms、p90 634ms、max 2051ms、>700ms 停滞 4 次），说明逐字已在动、冻的是「事件之间」——问题不是帧率，而是出字节奏绑在事件到达上 | AI |
 | v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |
 | v1.14 | 2026-12-11 | 首尾静音余量由 0.02/0.05 调为 0.10/0.30：原来把每段约 0.95s 空档裁到只剩 0.07s，多段拼接后句子连成一串、听感过于紧凑。保留约 0.40s 换气，与句内实测停顿（0.32–0.35s）同量级；同时删除第 21 节重复的一整段 | AI |
+| v1.90 | 2026-12-23 | 补「逐屏迁移状态（16 屏）」：逐屏记录路由、状态与关键手法，并列出三个已知遗留（约 80 处 emoji 图标、`tailwind.config.js` 旧色阶键名待删、`08-dialogue` 挂载即 500 的语音接口属改造前既有缺陷）。同轮补完 9–16 屏：自主练习两页改用 `PageShell/TopBar/EmptyState`（内层重复的 `max-w-[430px]` 删除）、`TestAnalysis` 去 5 段维度 SVG/10 组等级配色/渐变雷达与页内第二套气泡、并修掉「报告比视口长时滚不动」；`RoleSelectionView` 难度选中态统一为墨色实心。同轮修掉两个外壳级缺陷：① 导航的 136px 渐隐带从 `<nav>`（fixed z-50 定位祖先）移出到 `AppShell`（`.nav-fade`，z-40），`ActionDock` 抬到 z-45，并把 `PageShell` 根节点的 `isolate` 换成只包住光晕——此前贴底动作区的墨胶囊会被渐隐带洗成 `rgb(86,84,81)`；② `PageShell` 内层不再重复 `pb-[var(--bottom-reserve)]`（与 `main` 叠成 124px 空白尾巴）。另新增 `tests/unit/styles/palette-sync.test.ts`（16 条断言）钉住 `tailwind.config.js` 旧色阶与 `:root` token 同值 | AI |
+| v1.89 | 2026-12-23 | 全站视觉改造落到「原语 + token」：新增 15 个 UI 原语与页面外壳（`src/components/ui/` 的 PageShell/PageHead/TopBar/InkPill/CircleButton/Chip/Paper/PaperList/SectionHead/StatBlock/TimeScale/ActionDock/EmptyState/Icon，`src/app/_shared/shell/AppShell.tsx`），把 44 个文件里 771 处硬编码 hex 一次性收敛到 `:root` token（`tailwind.config.js` 旧色阶降为过渡层），并修正 5 处「引用了未定义 CSS 变量」的静默失效（其中 `--on-ink` 缺失会让墨色按钮上的字不可见）。`ChatBubble` 的用户气泡由品牌渐变改为墨色；`AudioInputBar` 主按钮改为墨胶囊、录音态用余烬；`StudyFlowHeader` 与精学卡改用同一套页头/卡片语法；`vocab-book` 与 `phrase-library` 换成 `PageShell + PageHead` 结构 | AI |
 | v1.13 | 2026-12-11 | 第 19 节明确朗读开关：页面从 `?voice` 解析，缺省即开启，只有 `?voice=false` 才关闭。旧写法只认 `=== 'true'`，刷新、收藏、从历史记录重进都会丢参数并静默关掉朗读 | AI |
 | v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
 | v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
@@ -3012,4 +3232,5 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.3 | 2026-12-09 | 新增 `AiMessage`（L2）与 `UserMessage`（L2）条目：空占位判定、tone 透传、重听门槛、分析四态（含 failed 必须可重试）；迁移节改为「已接入 / 已落地未接入 / 待落地」三档，标注 `practice/chat/page.tsx` 已接入 `useChatStreamTurn`+`useTurnAnalysis`；选型决策树与检查清单同步 | AI |
 | v1.2 | 2026-12-09 | 新增 `MessageAction`（L2）条目与三态契约；`ChatSurface` 明确内含 `useAutoScroll(container: true)`；标题序号按文档顺序重排；迁移表补 `MessageAction` 已落地行 | AI |
 | v1.1 | 2026-12-09 | 新增「L3 组合容器与 chat 能力层（已落地）」一节：`src/components/chat/stage`（ChatSurface/InputDock/ConversationStage）与 `src/lib/chat`（types/transports/message/useChatStreamTurn/useTurnAnalysis/useMessageReplay/useTranslation/useAutoScroll）的真实签名与约束；「已知重复与迁移中目标」拆为「已落地（待接入）」与「待落地」两表，修正分层速查表与选型决策树 | AI |
+| v1.92 | 2026-12-24 | 投影收口为三档（`--shadow-paper` / `--shadow-float` / `--shadow-pill`），明确四个状态描边环是信号而非投影；补「短语库行 = 卡内发丝线」「复习册词条 = 独立纸卡（`.word-card`）」「短语详情学习状态行在主行动之后」三条版式结论；学习流程留白按原型分档（阅读 22 / 练习与对话 20） | AI |
 | v1.0 | 2026-12-09 | 初始版本：补齐公共组件与共享能力清单（L2 组件 3 项、L1 Hook 4 项、L0 能力 8 项、全局基础组件 5 项），新增「分层边界」与「已知重复与迁移中目标」 | AI |

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import Loading from '@/components/Loading'
+import PreparingPractice from '@/app/_shared/scene-test/components/open-test/PreparingPractice'
 
 export default function ScenePracticePage() {
   const params = useParams<{ sceneId: string }>()
@@ -16,10 +16,6 @@ export default function ScenePracticePage() {
   }, [sceneId, router])
 
   return (
-    <Loading
-      message="正在准备练习内容..."
-      subMessage="AI 正在为您生成个性化对话场景"
-      fullScreen
-    />
+    <PreparingPractice />
   )
 }

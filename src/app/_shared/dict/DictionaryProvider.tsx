@@ -38,7 +38,7 @@ export function DictionaryProvider({
         <div
           role="alert"
           aria-busy={dict.status === 'loading'}
-          className="fixed top-0 inset-x-0 z-[60] flex items-center justify-center gap-3 bg-[#FEF3C7] text-[#92400E] text-xs px-4 py-2"
+          className="fixed top-0 inset-x-0 z-[60] flex items-center justify-center gap-3 bg-[var(--peach-tint)] text-[var(--ember-ink)] text-xs px-4 py-2"
         >
           {dict.status === 'loading' ? (
             <span>正在重新加载分类文案…</span>
@@ -52,7 +52,7 @@ export function DictionaryProvider({
             type="button"
             onClick={dict.retry}
             disabled={dict.status === 'loading'}
-            className="shrink-0 rounded-full bg-[#92400E] text-white px-3 py-1 font-medium disabled:opacity-50"
+            className="shrink-0 rounded-full bg-[var(--ember-ink)] text-white px-3 py-1 font-medium disabled:opacity-50"
           >
             重试
           </button>

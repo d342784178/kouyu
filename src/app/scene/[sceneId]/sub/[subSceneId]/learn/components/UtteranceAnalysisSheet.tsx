@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2 } from 'lucide-react'
+import { BOTTOM_SHEET_PANEL_BASE_CLASS } from '@/components/ui/BottomSheet'
 import type { BetterExpression, UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
@@ -26,9 +27,9 @@ interface UtteranceAnalysisSheetProps {
 type Tab = 'expression' | 'pronunciation'
 
 function scoreColor(score: number): string {
-  if (score >= 80) return '#22C55E'
-  if (score >= 60) return '#F59E0B'
-  return '#EF4444'
+  if (score >= 80) return 'var(--ok)'
+  if (score >= 60) return 'var(--ember)'
+  return 'var(--err)'
 }
 
 function ScoreBar({ label, score }: { label: string; score: number }) {
@@ -78,9 +79,9 @@ function WordChip({ word }: { word: WordFeedback }) {
 
 /** 口语化评级：TalkMe 式"82% 非常棒！" */
 function getRating(score: number): { text: string; color: string } {
-  if (score >= 85) return { text: '非常棒！', color: '#22C55E' }
-  if (score >= 70) return { text: '不错，继续加油！', color: '#F59E0B' }
-  return { text: '再多练几次', color: '#EF4444' }
+  if (score >= 85) return { text: '非常棒！', color: 'var(--ok)' }
+  if (score >= 70) return { text: '不错，继续加油！', color: 'var(--ember)' }
+  return { text: '再多练几次', color: 'var(--err)' }
 }
 
 /** 把 Azure 返回的 IPA 音素转成一个友好的Unicode 拼读串（避免单音素看着像乱码） */
@@ -111,7 +112,7 @@ function WordCoachCard({
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+    <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-lg font-semibold text-gray-900">{word.word}</span>
@@ -149,7 +150,7 @@ function WordCoachCard({
           aria-label={'老师慢读 ' + word.word}
           onClick={() => playTeacher(word.word, 0.8, loadingKey)}
           disabled={isTeacherLoading(loadingKey)}
-          className="w-full py-2 rounded-full bg-blue-50 text-[#4F7CF0] text-xs font-medium hover:bg-blue-100 disabled:opacity-50"
+          className="w-full py-2 rounded-full bg-blue-50 text-[var(--ember)] text-xs font-medium hover:bg-blue-100 disabled:opacity-50"
         >
           🔊 {isTeacherLoading(loadingKey) ? '生成中...' : '老师慢读'}
         </button>
@@ -244,14 +245,14 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 30, stiffness: 300 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full flex flex-col bg-[#FAFBFC] rounded-t-3xl shadow-2xl max-h-[88%]"
+        className={BOTTOM_SHEET_PANEL_BASE_CLASS + ' flex flex-col bg-[var(--chip)] max-h-[88%]'}
       >
         {/* 拖拽指示条 */}
         <div className="flex justify-center pt-2.5 pb-0.5 shrink-0">
           <div className="w-10 h-1 rounded-full bg-gray-300" />
         </div>
         {/* 顶部栏 */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-gray-100 shrink-0">
+      <div className="flex items-center justify-between px-4 py-3 bg-[var(--card)] border-b border-gray-100 shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -271,26 +272,26 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
       </div>
 
       {/* Tabs */}
-      <div className="flex bg-white border-b border-gray-100 shrink-0">
+      <div className="flex bg-[var(--card)] border-b border-gray-100 shrink-0">
         <button
           type="button"
           onClick={() => setTab('expression')}
-          className={`flex-1 py-3 text-sm font-medium relative ${tab === 'expression' ? 'text-[#4F7CF0]' : 'text-gray-400'}`}
+          className={`flex-1 py-3 text-sm font-medium relative ${tab === 'expression' ? 'text-[var(--ember)]' : 'text-gray-400'}`}
         >
           表达分析
           {tab === 'expression' && (
-            <motion.div layoutId="utterance-tab-underline" className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#4F7CF0] rounded-full" />
+            <motion.div layoutId="utterance-tab-underline" className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[var(--ember)] rounded-full" />
           )}
         </button>
         <button
           type="button"
           onClick={() => hasPronunciation && setTab('pronunciation')}
           disabled={!hasPronunciation}
-          className={`flex-1 py-3 text-sm font-medium relative ${tab === 'pronunciation' ? 'text-[#4F7CF0]' : hasPronunciation ? 'text-gray-400' : 'text-gray-300'}`}
+          className={`flex-1 py-3 text-sm font-medium relative ${tab === 'pronunciation' ? 'text-[var(--ember)]' : hasPronunciation ? 'text-gray-400' : 'text-gray-300'}`}
         >
           发音分析{!hasPronunciation ? '（无音频）' : ''}
           {tab === 'pronunciation' && (
-            <motion.div layoutId="utterance-tab-underline" className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#4F7CF0] rounded-full" />
+            <motion.div layoutId="utterance-tab-underline" className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[var(--ember)] rounded-full" />
           )}
         </button>
       </div>
@@ -308,7 +309,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
               className="space-y-5"
             >
               {/* 用户原话 */}
-              <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+              <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">你说的</span>
                   {evaluated ? (
@@ -329,7 +330,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
               </div>
 
               {!evaluated && (
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+                <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4">
                   <p className="text-sm text-gray-600 leading-relaxed">
                     这一轮没有拿到分析结果（模型返回为空或超时）。可以返回对话继续说，或者再说一遍这句话重新分析。
                   </p>
@@ -340,7 +341,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                   对上级用祈使句语法全对、表达也地道，但就是不能说。
                   旧实现只展示语法与地道，于是这类错误永远被判成"没问题"。 */}
               {evaluated && (typeof expression.appropriate === 'boolean' || expression.pragmaticIssue) && (
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
+                <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-semibold text-gray-900">这样说合适吗</span>
                     {typeof expression.appropriate === 'boolean' && (
@@ -373,7 +374,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                           onClick={() => playTeacher(expression.pragmaticFix!, 1, 'pragmatic-fix')}
                           disabled={isTeacherLoading('pragmatic-fix')}
                           title="播放这句的语音"
-                          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-white/80 text-blue-600 shadow-sm hover:bg-white disabled:opacity-60"
+                          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-card/80 text-blue-600 shadow-paper hover:bg-[var(--card)] disabled:opacity-60"
                         >
                           {isTeacherLoading('pragmatic-fix') ? (
                             <span className="w-3 h-3 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
@@ -393,7 +394,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
 
               {/* 语法 & 地道度：只有拿到真实判定才渲染 */}
               {evaluated && (
-              <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
+              <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-semibold text-gray-900">语法与表达</span>
                   {typeof expression.correct === 'boolean' && (
@@ -428,7 +429,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                         onClick={() => playTeacher(expression.betterExpression!, 1, 'better-expression')}
                         disabled={isTeacherLoading('better-expression')}
                         title="播放这句的语音"
-                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-white/80 text-green-600 shadow-sm hover:bg-white disabled:opacity-60"
+                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-card/80 text-green-600 shadow-paper hover:bg-[var(--card)] disabled:opacity-60"
                       >
                         {isTeacherLoading('better-expression') ? (
                           <span className="w-3 h-3 border-2 border-green-200 border-t-green-600 rounded-full animate-spin" />
@@ -455,7 +456,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                   藏掉等于让学生以为这个功能不存在。
                   注意：门里不要再写 alternatives.length，否则三态里只剩"有结果"一态。 */}
               {evaluated && Boolean(analysis.userText) && (
-                <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+                <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="text-base">🌱</span>
                     <span className="text-sm font-semibold text-gray-900">学习更多地道表达</span>
@@ -468,7 +469,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                       <button
                         type="button"
                         onClick={() => setAlternativesAttempt((n) => n + 1)}
-                        className="text-xs text-[#4F7CF0] font-medium hover:underline"
+                        className="text-xs text-[var(--ember)] font-medium hover:underline"
                       >
                         重试
                       </button>
@@ -478,19 +479,19 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                   ) : (
                   <div className="space-y-2.5">
                     {alternatives.map((alt, idx) => (
-                      <div key={alt.expression} className="bg-[#F5F7FF] rounded-xl px-3.5 py-3 border border-[#E8ECFF]">
+                      <div key={alt.expression} className="bg-[var(--chip)] rounded-xl px-3.5 py-3 border border-[var(--hairline)]">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-medium text-[#3B5BDB] leading-relaxed">{alt.expression}</p>
+                          <p className="text-sm font-medium text-[var(--ember)] leading-relaxed">{alt.expression}</p>
                           <button
                             type="button"
                             aria-label="播放这句的语音"
                             onClick={() => playTeacher(alt.expression, 1, 'alt-' + idx)}
                             disabled={isTeacherLoading('alt-' + idx)}
                             title="播放这句的语音"
-                            className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-white text-[#4F7CF0] shadow-sm hover:bg-[#EEF2FF] disabled:opacity-60"
+                            className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-[var(--card)] text-[var(--ember)] shadow-paper hover:bg-[var(--chip)] disabled:opacity-60"
                           >
                             {isTeacherLoading('alt-' + idx) ? (
-                              <span className="w-3 h-3 border-2 border-[#C7D2FE] border-t-[#4F7CF0] rounded-full animate-spin" />
+                              <span className="w-3 h-3 border-2 border-[var(--hairline)] border-t-[var(--ember)] rounded-full animate-spin" />
                             ) : (
                               <Volume2 className="h-3.5 w-3.5" />
                             )}
@@ -528,7 +529,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
               {pronunciation && (
                 <>
                   {/* ① 整句听音对比栏（置顶）—— 老师慢读 / 老师常速 / 你的录音 */}
-                  <div className="bg-gradient-to-br from-[#4F7CF0] to-[#7B5FE8] rounded-2xl p-4 shadow-card">
+                  <div className="bg-gradient-to-br from-[var(--ember)] to-[var(--ember-ink)] rounded-2xl p-4 shadow-card">
                     <p className="text-white/85 text-xs font-medium mb-3">整句听音对比</p>
                     <p className="text-white text-sm font-medium leading-relaxed mb-4">“{analysis.userText}”</p>
                     <div className="grid grid-cols-3 gap-2">
@@ -537,7 +538,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                         aria-label="老师慢速朗读整句"
                         onClick={() => playTeacher(analysis.userText, 0.7, 'sentence-slow')}
                         disabled={isTeacherLoading('sentence-slow')}
-                        className="py-2.5 rounded-xl bg-white/20 text-white text-xs font-medium hover:bg-white/30 disabled:opacity-50"
+                        className="py-2.5 rounded-xl bg-card/20 text-white text-xs font-medium hover:bg-card/30 disabled:opacity-50"
                       >
                         🐢 {isTeacherLoading('sentence-slow') ? '生成中...' : '老师慢读'}
                       </button>
@@ -546,7 +547,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                         aria-label="老师常速朗读整句"
                         onClick={() => playTeacher(analysis.userText, 1, 'sentence-normal')}
                         disabled={isTeacherLoading('sentence-normal')}
-                        className="py-2.5 rounded-xl bg-white/20 text-white text-xs font-medium hover:bg-white/30 disabled:opacity-50"
+                        className="py-2.5 rounded-xl bg-card/20 text-white text-xs font-medium hover:bg-card/30 disabled:opacity-50"
                       >
                         🔊 {isTeacherLoading('sentence-normal') ? '生成中...' : '老师常速'}
                       </button>
@@ -556,7 +557,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                         aria-pressed={playingSelf}
                         onClick={handlePlaySelf}
                         disabled={!analysis.recordingUrl}
-                        className="py-2.5 rounded-xl bg-white/20 text-white text-xs font-medium hover:bg-white/30 disabled:opacity-40"
+                        className="py-2.5 rounded-xl bg-card/20 text-white text-xs font-medium hover:bg-card/30 disabled:opacity-40"
                       >
                         👂 听自己
                       </button>
@@ -564,7 +565,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                   </div>
 
                   {/* ② 综合分 + 口语化评级 */}
-                  <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-5 text-center">
+                  <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-5 text-center">
                     <p className="text-gray-500 text-xs mb-1">发音综合评分</p>
                     <p className="text-5xl font-bold" style={{ color: scoreColor(pronunciation.pronunciationScore) }}>
                       {pronunciation.pronunciationScore}<span className="text-xl text-gray-400">%</span>
@@ -575,7 +576,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
                   </div>
 
                   {/* ③ 各维度 */}
-                  <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
+                  <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4 space-y-3">
                     <ScoreBar label="准确度" score={pronunciation.accuracyScore} />
                     <ScoreBar label="流畅度" score={pronunciation.fluencyScore} />
                     <ScoreBar label="完整度" score={pronunciation.completenessScore} />
@@ -620,7 +621,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
 
                   {/* ⑥ 全部逐词概览 */}
                   {pronunciation.wordFeedback && pronunciation.wordFeedback.length > 0 && (
-                    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-4">
+                    <div className="bg-[var(--card)] rounded-2xl shadow-card border border-gray-100 p-4">
                       <span className="text-sm font-semibold text-gray-900">逐词发音</span>
                       <p className="text-[10px] text-gray-400 mt-0.5 mb-3">红色为需重点练习的词</p>
                       <div className="flex flex-wrap gap-2">
@@ -638,11 +639,11 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
       </div>
 
       {/* 底部关闭按钮 */}
-      <div className="shrink-0 bg-white border-t border-gray-100 px-4 py-3">
+      <div className="shrink-0 bg-[var(--card)] border-t border-gray-100 px-4 py-3">
         <button
           type="button"
           onClick={onClose}
-          className="w-full py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors"
+          className="w-full py-3 rounded-card bg-[var(--ember)] text-white text-sm font-semibold shadow-md hover:bg-[var(--ember-ink)] transition-colors"
         >
           返回对话
         </button>

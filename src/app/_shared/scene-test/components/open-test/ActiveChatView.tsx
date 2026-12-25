@@ -1,8 +1,10 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { CheckCircle, PhoneCall } from 'lucide-react'
-import { motion } from 'framer-motion'
+import CircleButton from '@/components/ui/CircleButton'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
+import TurnDots from '@/components/ui/TurnDots'
 import { ActiveChatViewProps } from './types'
 import MessagePanels from '@/app/_shared/chat/MessagePanels'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
@@ -159,103 +161,92 @@ export default function ActiveChatView({
       // 又扣一次，输入区会被顶到视口外（键盘一弹就彻底看不见）。
       //
       // 左右内边距不在这里加：骨架是全宽的，内边距只加在「消息区」上——
-      // 与 AI 对话页同一个写法（ChatSurface 带 px-4，输入条保持通栏）。
+      // 与 AI 对话页同一个写法（ChatSurface 带 px-5，输入条保持通栏）。
       // 把 px 写在骨架上会让输入条也跟着内缩，两页的输入条左沿就对不齐了。
-      className="flex-1 min-h-0 bg-[#F5F6FA]"
+      // 对话区**不铺底色**：原型这一屏的层级是「页底洗色 → 气泡」，气泡本身就落在
+      // 那层洗色上。这里再铺一层不透明 canvas，会把 page-glow 整块盖掉，
+      // 整屏退化成一片死白（用户反馈的「对话流有背景色覆盖整体背景」就是这层）。
+      className="flex-1 min-h-0"
       inputSlot={
         <>
           {/* 分析失败提示贴输入区上沿：它属于「刚才那次点击」的反馈，
               离开视线的位置（例如消息旁边）会被漏看。 */}
           {actions.analysisFailed && (
-            <div className="px-4 pb-1">
+            <div className="px-5 pb-1">
               <button
                 type="button"
                 onClick={actions.clearAnalysisFailures}
-                className="w-full text-left text-[11px] text-amber-600 bg-amber-50 rounded-lg px-3 py-1.5"
+                className="w-full rounded-[12px] bg-[var(--err-tint)] px-3 py-1.5 text-left text-[11.5px] leading-[1.5] text-[var(--err)]"
               >
                 这句话暂时没能分析出来，可以再点一次重试
               </button>
             </div>
           )}
 
-          {/* 「轮到你说了」按需出现：只在真该用户开口时（未到上限、没在生成、
-              没在录音）给一行提示。它替代的是过去散落各处的「该你了」文案，
-              所以这里必须是**唯一**一处——两处同时出现就成了两句话在催。
-              只写「该说什么类型的话」，不写场景目标：sceneGoal 是一整段场景描述，
-              贴在这里会让学习者以为要照着念完，反倒不敢开口。 */}
-          {!isRoundLimitReached && !isGeneratingResponse && !isRecording && (
-            <div className="px-4 pb-1.5">
-              <div className="rounded-xl border border-[#E2EBFF] bg-[#F3F7FF] px-3 py-2">
-                <p className="text-[10.5px] text-[#7C93C9]">轮到你说了</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-[#2E4E8F]">
-                  用一句简单的话接住对方就行，说完会自动评估。
-                </p>
+          {/* 轮次点阵 + 「轮到你说了」都挂在 dock 上方（原型 .rec-zone），不塞进 dock：
+              dock 里只放 [通话][麦克风][键盘] 三段，进度条进去会把麦克风胶囊挤短。 */}
+          <div className="px-5 pb-2">
+            {!isRoundLimitReached && !isGeneratingResponse && !isRecording && (
+              /**
+               * 只写「该说什么类型的话」，不写场景目标：sceneGoal 是一整段场景描述，
+               * 贴在这里会让学习者以为要照着念完，反倒不敢开口。
+               *
+               * 标题走墨色、说明走暖灰（--peach-ink）：两者同色时读起来是一句话，
+               * 而原型用的是「一句标题 + 一句更淡的补充」，层级必须靠明度拉出来。
+               */
+              <div className="flex items-center justify-between gap-2.5 rounded-[18px] bg-[linear-gradient(90deg,var(--peach-soft),var(--peach-tint))] px-3.5 py-3">
+                <div>
+                  <h3 className="text-[12px] font-[650] leading-none text-[var(--ink)]">轮到你说了</h3>
+                  <p className="mt-[3px] text-[10px] leading-[1.5] text-[var(--peach-ink)]">
+                    用一句简单的话接住对方就行，说完会自动评估。
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+
+            {/* 轮次用「点阵 + 数字」而不是「第 3 / 7 轮」一句话：
+                这一屏的核心焦虑是「还要说几句」，进度是一条能一眼扫完的长度。
+                与 AI 对话页共用 TurnDots，只点亮当前段（mode="current"）。 */}
+            {!isRoundLimitReached && (
+              <TurnDots current={currentRound} total={maxRounds} mode="current" className="mt-2" />
+            )}
+          </div>
 
           <InputDock
-            leading={
-              /**
-               * 轮次用「点阵 + 数字」而不是「第 3 / 7 轮」一句话：
-               * 这一屏的核心焦虑是「还要说几句」，进度是一条能一眼扫完的长度，
-               * 而「3 / 7」要读、要在脑子里换成长度。数字仍然保留——
-               * 点阵给感觉，数字给准确值，两者不重复。
-               */
-              <span className="inline-flex items-center gap-2.5">
-                <span aria-hidden className="inline-flex items-center gap-1">
-                  {Array.from({ length: maxRounds }, (_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        'h-1 w-4 rounded-full ' +
-                        (i + 1 < currentRound
-                          ? 'bg-[#4F7CF0]'
-                          : i + 1 === currentRound
-                            ? 'bg-[#4F7CF0] ring-2 ring-[#4F7CF0]/20'
-                            : 'bg-[#E4E9F2]')
-                      }
-                    />
-                  ))}
-                </span>
-                <span className="tabular-nums text-[11px] text-[#9AA1AF]">
-                  {currentRound} / {maxRounds}
-                </span>
-              </span>
-            }
-            voiceEntry={
+            leadingAction={
               onStartVoiceCall && !isRoundLimitReached ? (
-                <button
-                  type="button"
-                  onClick={onStartVoiceCall}
-                  // 纯图标入口：这一行右侧只有一个「进通话」的动作，文字标签在
-                  // 每次进入都要读一遍、却从不提供额外信息；留成圆形图标既省宽度
-                  // （窄屏下文字胶囊会把左侧轮次挤断行），也让「打电话」这个语义
-                  // 直接由电话图标承担。可读名字仍在 aria-label 上，无障碍不降级。
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#4F7CF0]/30 bg-white text-[#4F7CF0] shadow-sm transition-colors hover:bg-[#4F7CF0]/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7CF0]/40"
-                  data-testid="voice-entry-button"
-                  aria-label={voiceSuspended ? '继续语音通话' : '进入语音通话模式'}
-                  title={voiceSuspended ? '继续语音通话' : '语音通话'}
-                >
-                  <PhoneCall className="h-4 w-4" aria-hidden="true" />
-                </button>
+                /**
+                 * 通话入口在 dock 的**左侧**（原型把键盘放左、电话放右，这一屏按用户
+                 * 要求镜像成「电话在左、键盘在右」）：两者都是 44px 圆钮，中间那条
+                 * 麦克风胶囊吃掉剩余宽度——这才是原型 [圆钮][胶囊][圆钮] 的三段式。
+                 * 电话图标直接承担语义，aria-label 保可读名，无障碍不降级。
+                 *
+                 * data-testid 挂在包裹层而不是按钮上：CircleButton 的 props 面是封闭的
+                 * （ariaLabel / size / tone），不该为一个 e2e 选择器开口子；外层 span 的
+                 * 包围盒就是那颗圆钮，选择器点到的位置仍然落在按钮上。
+                 */
+                <span data-testid="voice-entry-button" className="inline-flex">
+                  <CircleButton
+                    ariaLabel={voiceSuspended ? '继续语音通话' : '进入语音通话模式'}
+                    onClick={onStartVoiceCall}
+                  >
+                    <Icon name="phone" size={15} />
+                  </CircleButton>
+                </span>
               ) : undefined
             }
             notice={
               isRoundLimitReached ? (
                 <div className="flex flex-col items-center gap-3">
                   <div className="text-center">
-                    <p className="text-sm font-medium text-[#1F2937] mb-1">对话已完成</p>
-                    <p className="text-xs text-[#6B7280]">点击按钮提交对话进行评测</p>
+                    <p className="serif text-[16px] leading-[1.3] tracking-[-0.2px] text-[var(--ink)]">对话已完成</p>
+                    <p className="mt-1 text-[11.5px] leading-[1.5] text-[var(--muted)]">点击按钮提交对话进行评测</p>
                   </div>
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full h-12 rounded-2xl font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 bg-[#10b981] text-white hover:shadow-lg"
-                    onClick={onSubmitEvaluation}
-                  >
-                    <CheckCircle className="h-5 w-5" />
+                  {/* 收束区只有这一个动作，所以是墨色胶囊；原来用绿色实心块，
+                      绿在本站表示「评分结果」，不代表「继续」。 */}
+                  <InkPill wide onClick={onSubmitEvaluation}>
                     提交评测
-                  </motion.button>
+                  </InkPill>
                   {onUndoLastTurn && undoAvailability && (
                     <UndoLastTurnControl
                       availability={undoAvailability}
@@ -309,7 +300,7 @@ export default function ActiveChatView({
       }
     >
       <MessageList
-        className="px-4"
+        className="px-5"
         messages={uiMessages}
         actions={actions}
         isStreaming={isGeneratingResponse}

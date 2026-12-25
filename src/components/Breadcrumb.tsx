@@ -16,7 +16,7 @@ export default function Breadcrumb({ items }: { items: Crumb[] }) {
           <span key={i} className="flex items-center min-w-0">
             {i > 0 && <span className="mx-1.5 text-gray-300 shrink-0">/</span>}
             {clickable ? (
-              <button type="button" onClick={item.onClick} className="truncate hover:text-[#4F7CF0] transition-colors">{item.label}</button>
+              <button type="button" onClick={item.onClick} className="truncate hover:text-[var(--ember)] transition-colors">{item.label}</button>
             ) : (
               <span className={`truncate ${isLast ? 'font-semibold text-gray-800' : ''}`}>{item.label}</span>
             )}

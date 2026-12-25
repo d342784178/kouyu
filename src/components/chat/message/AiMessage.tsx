@@ -109,6 +109,7 @@ export default function AiMessage({
       onClick={() => onReplay(message)}
       loading={replayLoading}
       active={replaying}
+      size="sm"
       tone="audio"
     >
       {replaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -121,6 +122,7 @@ export default function AiMessage({
       onClick={() => onTranslate(message)}
       loading={translating}
       active={translated}
+      size="sm"
       tone={translated ? 'primary' : 'neutral'}
     >
       <Languages className="h-3.5 w-3.5" />
@@ -145,6 +147,7 @@ export default function AiMessage({
       }
       onClick={() => onAnalyzeIntent(message)}
       loading={intentState === 'requesting'}
+      size="sm"
       tone={intentState === 'ready' ? 'primary' : intentState === 'failed' ? 'warn' : 'neutral'}
       testId="reply-intent-trigger"
     >
@@ -181,7 +184,7 @@ export default function AiMessage({
         isStreaming ? (
           <span
             aria-hidden="true"
-            className="ml-1 relative top-[1px] inline-block h-3.5 w-1 rounded-[2px] bg-[#4F7CF0]/55 align-baseline animate-caret motion-reduce:animate-none"
+            className="ml-1 relative top-[1px] inline-block h-3.5 w-1 rounded-[2px] bg-ember/55 align-baseline animate-caret motion-reduce:animate-none"
           />
         ) : undefined
       }
@@ -189,7 +192,7 @@ export default function AiMessage({
       {translated && (
         // 译文展开在气泡内部：它是这句话的一部分，不是一条独立消息。
         // 挂到气泡外会被下一次渲染当作新消息插进来，滚动位置随之跳动。
-        <div className="mt-2.5 pt-2.5 border-t border-gray-200/70 text-[13px] leading-relaxed text-[#6B7280]">
+        <div className="mt-2.5 pt-2.5 border-t border-gray-200/70 text-[13px] leading-relaxed text-[var(--muted)]">
           {translation}
         </div>
       )}

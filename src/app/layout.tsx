@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import '../styles/globals.css'
-import BottomNav from '../components/BottomNav'
+import AppShell from './_shared/shell/AppShell'
 import { VConsoleInit } from '../components/VConsoleInit'
 import GlobalAudioController from './_shared/audio/GlobalAudioController'
 import VocabHost from './_shared/vocab/VocabHost'
@@ -17,11 +17,13 @@ export const metadata: Metadata = {
 }
 
 // viewport-fit=cover 是 env(safe-area-inset-*) 生效的前提（iOS 刘海 / Home Indicator）。
+// themeColor 取页面底色（--canvas）：地址栏与画布同色，刘海机型的顶边不会出现一条
+// 与内容无关的冷灰（原来是 var(--canvas)，与 Dawn 的暖纸底不是同一个颜色）。
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#F2F4F8',
+  themeColor: '#FAF8F5',
 }
 
 /**
@@ -47,21 +49,20 @@ export default async function RootLayout({
   const dict = await loadDictionary()
   return (
     <html lang="zh-CN">
-      <body className="bg-[#F2F4F8]">
+      <body className="bg-canvas text-body">
         <VConsoleInit />
         <GlobalAudioController />
         {/* 单词功能装配件：提供 useVocab 上下文 + 全站唯一的词卡抽屉 */}
         <DictionaryProvider initialSnapshot={dict.snapshot} initialError={dict.error}>
           <VocabHost>
-            {/* 主要内容：底部留出整条导航带（--bottom-reserve 含安全区，见 globals.css） */}
-            <main className="pb-[var(--bottom-reserve)]">
-              {children}
-            </main>
+            {/*
+              外壳同时管两件事（见 app/_shared/shell/AppShell.tsx）：
+              <main> 的底部让位，以及底部导航在不在。两者必须同时存在/同时消失，
+              所以不能一个留在 layout、一个交给页面。
+            */}
+            <AppShell>{children}</AppShell>
           </VocabHost>
         </DictionaryProvider>
-        
-        {/* 底部导航 */}
-        <BottomNav />
       </body>
     </html>
   )

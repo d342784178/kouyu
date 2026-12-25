@@ -12,20 +12,20 @@ export interface BackGuardDialogProps {
   open: boolean
   onCancel: () => void
   onConfirm: () => void
-  title?: string
-  description?: string
-  cancelLabel?: string
-  confirmLabel?: string
+  title: string
+  description: string
+  cancelLabel: string
+  confirmLabel: string
 }
 
 export default function BackGuardDialog({
   open,
   onCancel,
   onConfirm,
-  title = '返回上一阶段？',
-  description = '当前进度不会保留，确定返回吗？',
-  cancelLabel = '继续学习',
-  confirmLabel = '返回',
+  title,
+  description,
+  cancelLabel,
+  confirmLabel,
 }: BackGuardDialogProps) {
   return (
     <AnimatePresence>
@@ -45,18 +45,18 @@ export default function BackGuardDialog({
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="w-full max-w-[340px] rounded-[20px] bg-white p-5 shadow-xl"
+            className="w-full max-w-[340px] rounded-[20px] bg-[var(--card)] p-5 shadow-float"
             onClick={(e) => e.stopPropagation()}
             data-back-guard-dialog
           >
-            <h2 className="text-[17px] font-bold leading-snug text-[#16233A]">{title}</h2>
-            <p className="mt-2 text-[14px] leading-relaxed text-[#5A6474]">{description}</p>
+            <h2 className="text-[17px] font-bold leading-snug text-[var(--ink)]">{title}</h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-[var(--muted)]">{description}</p>
             <div className="mt-5 flex gap-2.5">
               <button
                 type="button"
                 onClick={onCancel}
                 data-back-guard-cancel
-                className="h-12 flex-1 rounded-[15px] bg-[#F4F6FA] text-[15px] font-semibold text-[#34425A] transition-colors hover:bg-[#EDF0F6]"
+                className="h-12 flex-1 rounded-[15px] bg-[var(--chip)] text-[15px] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--hairline)]"
               >
                 {cancelLabel}
               </button>
@@ -65,7 +65,7 @@ export default function BackGuardDialog({
                 onClick={onConfirm}
                 data-back-guard-confirm
                 className="h-12 flex-1 rounded-[15px] text-[15px] font-semibold text-white transition-opacity hover:opacity-95"
-                style={{ background: 'linear-gradient(135deg, #4F7CF0, #6366F1)', boxShadow: '0 8px 18px rgba(79,124,240,.22)' }}
+                style={{ background: 'linear-gradient(135deg, var(--ember), var(--ember-ink))', boxShadow: '0 8px 18px rgba(180,85,42,.22)' }}
               >
                 {confirmLabel}
               </button>

@@ -3,76 +3,86 @@
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { useDict } from '@/components/dict/dictionary-context'
-import { categoryStyle, difficultyStyle } from '@/lib/dictionary/presentation'
+import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
+import Icon from '@/components/ui/Icon'
 
-// 定义场景类型
+/**
+ * 推荐场景行（首页「推荐场景」用）。
+ *
+ * 与改造前的两点结构性差别：
+ * 1. 左侧从「分类渐变 + emoji」换成真实封面：封面是数据属性
+ *    （resolveTopicCover 已定义唯一的兜底链），不由卡片自己再决定一次。
+ * 2. 三个标签从彩色圆角 pill 收成 Dawn 的行内小标签（.tag）：类别与时长是中性信息，
+ *    只有难度用余烬浅底——一屏里的高亮色要留给「现在」。
+ */
+
 interface Scene {
   id: string
   name: string
   category: string
   description: string
   difficulty: string
-  coverImage: string | null
+  duration?: number
+  coverImage?: string | null
+  topicId?: string | null
   dialogueCount?: number
-  createdAt: string
-  updatedAt: string
 }
 
 interface SceneCardProps {
   scene: Scene
-  index: number
 }
 
-// 右箭头图标
-function ChevronRightIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m9 18 6-6-6-6" />
-    </svg>
-  )
+/**
+ * 场景 id 形如 `food.cafe.1`，主题 id 是前两段（`food.cafe`）。
+ * 主题封面表按主题 id 索引，所以这里必须截断——否则永远落到分类兜底图，
+ * 三个推荐位就是三张一样的图。
+ */
+function topicIdOf(scene: Scene): string {
+  if (scene.topicId) return scene.topicId
+  const parts = scene.id.split('.')
+  return parts.length >= 3 ? parts.slice(0, 2).join('.') : scene.id
 }
 
-export default function SceneCard({ scene, index }: SceneCardProps) {
+export default function SceneCard({ scene }: SceneCardProps) {
   const { t } = useDict()
-  const style = categoryStyle(scene.category)
-  const difficultyColor = difficultyStyle(scene.difficulty)
   // 文案只认字典 key：展示层翻译，不在卡片里维护第二份中文映射
   const categoryLabel = t('scene-category', scene.category)
   const difficultyLabel = t('scene-difficulty', scene.difficulty)
-
-  // 计算学习时间
-  const learningTime = scene.dialogueCount ? `${scene.dialogueCount * 2}分钟` : '10分钟'
+  const cover = resolveTopicCover({
+    id: topicIdOf(scene),
+    category: scene.category,
+    coverImage: scene.coverImage,
+  })
+  const minutes = scene.duration ?? (scene.dialogueCount ? scene.dialogueCount * 2 : null)
 
   return (
     <Link href={`/scene/${scene.id}/overview`} className="block">
       <motion.div
         whileTap={{ scale: 0.99 }}
-        className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 hover:shadow-md transition-shadow"
+        className="grid grid-cols-[50px_1fr_12px] items-center gap-[11px] rounded-[18px] bg-card px-3 py-[10px] shadow-paper"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${style.gradient} flex items-center justify-center shrink-0`}>
-              <span className="text-lg">{style.emoji}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold text-gray-800 text-base truncate">{scene.name}</div>
-              <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{scene.description}</p>
-            </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={cover}
+          alt=""
+          loading="lazy"
+          className="h-[50px] w-[50px] rounded-[14px] object-cover"
+          style={{ filter: 'saturate(.95) sepia(.04)' }}
+        />
+        <div className="min-w-0">
+          <h3 className="truncate text-[12.5px] font-semibold leading-[1.35] tracking-[0.01em] text-ink">
+            {scene.name}
+          </h3>
+          <p className="mt-[3px] line-clamp-2 text-[10.5px] leading-[1.45] text-muted">
+            {scene.description}
+          </p>
+          <div className="mt-[5px] flex gap-1">
+            <span className="tag">{categoryLabel}</span>
+            <span className="tag tag--ember">{difficultyLabel}</span>
+            {minutes ? <span className="tag">{minutes} 分钟</span> : null}
           </div>
-          <ChevronRightIcon />
         </div>
-
-        <div className="flex items-center gap-2 mt-3">
-          <span className="text-xs bg-[#EEF2FF] text-[#4F7CF0] px-2.5 py-1 rounded-full">
-            {categoryLabel}
-          </span>
-          <span className={`text-xs px-2.5 py-1 rounded-full ${difficultyColor}`}>
-            {difficultyLabel}
-          </span>
-          <span className="text-xs bg-gray-100 text-gray-500 px-2.5 py-1 rounded-full">
-            {learningTime}
-          </span>
-        </div>
+        <Icon name="chevron-right" size={12} className="text-faint" />
       </motion.div>
     </Link>
   )

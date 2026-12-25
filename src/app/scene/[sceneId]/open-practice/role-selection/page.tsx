@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { motion } from 'framer-motion'
-import Loading from '@/components/Loading'
-import BackButton from '@/components/ui/BackButton'
-import { RoleSelectionView } from '@/app/_shared/scene-test/components/open-test'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
+import PageShell from '@/components/ui/PageShell'
+import TopBar from '@/components/ui/TopBar'
+import { PreparingPractice, RoleSelectionView } from '@/app/_shared/scene-test/components/open-test'
 import type { OpenDialogueContent, QuestionAnalysis, DifficultyLevel } from '@/app/_shared/scene-test/components/open-test'
 
 interface SceneInfo {
@@ -122,78 +124,47 @@ export default function RoleSelectionPage() {
 
   if (isLoading) {
     return (
-      <Loading
-        message="正在准备练习内容..."
-        subMessage="AI 正在为您生成个性化对话场景"
-        fullScreen
-      />
+      <PreparingPractice />
     )
   }
 
   if (error || !practiceContent || !questionAnalysis) {
     return (
-      <div className="min-h-screen bg-[#F2F4F8]">
-        <div className="max-w-[430px] mx-auto px-6 pt-6">
-          <div className="flex items-center mb-6">
-            <BackButton onClick={handleBack} />
-            <h2 className="ml-3 text-base font-medium text-gray-600">自主 AI 练习</h2>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex flex-col items-center justify-center py-16 text-center"
-          >
-            <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-4">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-            </div>
-            <p className="text-base font-semibold text-gray-700 mb-2">{error || '加载失败'}</p>
-            <button
-              type="button"
-              onClick={handleBack}
-              className="mt-2 px-5 py-2 rounded-full bg-[#4F7CF0] text-white text-sm font-medium"
-            >
-              返回
-            </button>
-          </motion.div>
+      <PageShell glow="g3">
+        <TopBar onBack={handleBack} kicker={practiceContent?.scene.name} title="角色选择" />
+        <div className="px-5 pt-4">
+          <EmptyState
+            icon={<Icon name="alert" size={22} />}
+            title={error || '加载失败'}
+            desc="练习内容暂时没有准备好，先回场景看看"
+            action={
+              <InkPill size="sm" onClick={handleBack}>
+                返回场景
+              </InkPill>
+            }
+          />
         </div>
-      </div>
+      </PageShell>
     )
   }
 
   return (
-    <div className="h-screen bg-[#F2F4F8] flex flex-col">
-      <div className="shrink-0 px-6 pt-6 pb-4">
-        <div className="flex items-center">
-          <BackButton onClick={handleBack} />
-          <div className="ml-3">
-            <h2 className="text-base font-medium text-gray-900">{practiceContent.scene.name}</h2>
-            <p className="text-xs text-gray-500">角色选择</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 min-h-0">
-        <div className="max-w-[430px] mx-auto h-full">
-          <RoleSelectionView
-            questionAnalysis={questionAnalysis}
-            selectedRole={selectedRole}
-            difficultyLevel={difficultyLevel}
-            voiceEnabled={voiceEnabled}
-            error={error || ''}
-            sceneName={practiceContent.scene.name}
-            onSelectRole={setSelectedRole}
-            onSelectDifficulty={setDifficultyLevel}
-            onToggleVoice={() => setVoiceEnabled(!voiceEnabled)}
-            onConfirm={handleConfirm}
-            onClearError={() => setError(null)}
-          />
-        </div>
-      </div>
-    </div>
+    <PageShell glow="g3">
+      {/* 场景名做 kicker、阶段名做标题：原来两行都挤在返回箭头右边，标题比正文还小 */}
+      <TopBar onBack={handleBack} kicker={practiceContent.scene.name} title="角色选择" />
+      <RoleSelectionView
+        questionAnalysis={questionAnalysis}
+        selectedRole={selectedRole}
+        difficultyLevel={difficultyLevel}
+        voiceEnabled={voiceEnabled}
+        error={error || ''}
+        sceneName={practiceContent.scene.name}
+        onSelectRole={setSelectedRole}
+        onSelectDifficulty={setDifficultyLevel}
+        onToggleVoice={() => setVoiceEnabled(!voiceEnabled)}
+        onConfirm={handleConfirm}
+        onClearError={() => setError(null)}
+      />
+    </PageShell>
   )
 }

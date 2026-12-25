@@ -102,7 +102,10 @@ describe('StudyFlowHeader 统一学习页头', () => {
     const html = renderHeader({ current: 'practice' })
     expect((html.match(/aria-current="step"/g) ?? []).length).toBe(1)
     expect(html).toContain('aria-label="学习流程"')
-    expect((html.match(/bg-\[#D9E5FF\]/g) ?? []).length).toBe(2)
+    // v2.0 视觉得以 token 表达后，勾不再是浅蓝底圆点，而是苔绿对勾；
+    // 这条仍钉「已完成步骤带勾、且勾只出现在已完成步骤上」。
+    // current=practice ⇒ 示范对话、逐句精学两个已完成步骤各一个勾
+    expect((html.match(/m2 6\.2 2\.5 2\.4L10 3/g) ?? []).length).toBe(2)
   })
 
   it('二级点阵按状态渲染、不输出可见计数副标题、不是可点击控件', () => {
@@ -165,13 +168,15 @@ describe('StudyFlowHeader 统一学习页头', () => {
 })
 
 describe('FlowSteps / StageDots 独立契约', () => {
-  it('FlowSteps 支持全部四个阶段，当前步骤为淡蓝底', () => {
+  it('FlowSteps 支持全部四个阶段，当前步骤为奶油 chip（原型 .stage.current）', () => {
     const html = renderToStaticMarkup(React.createElement(FlowSteps, { current: 'dialogue' }))
     const text = visibleText(html)
     for (const label of ['示范对话', '逐句精学', '练习', 'AI 对话']) {
       expect(text).toContain(label)
     }
-    expect(html).toContain('bg-[#E9EEFF]')
+    // 当前阶段 = chip 底 + 墨字 + 650 字重 + 7px 圆角；墨色只留给主行动，阶段标签不再抢它
+    expect(html).toContain('bg-[var(--chip)]')
+    expect(html).toContain('[font-weight:650]')
   })
 
   it('窄屏档位：≤419px 用短标签、≤359px 收起勾选，全称仍然渲染给宽屏', () => {
@@ -185,13 +190,15 @@ describe('FlowSteps / StageDots 独立契约', () => {
     }
   })
 
-  it('StageDots 对当前点拉长、已完成与未开始使用不同深浅，且输出纯只读、无可见文本', () => {
+  it('StageDots 用原型 .mini-dots 的 4px 圆点：当前点余烬色、其余半透明刻度色，且纯只读、无可见文本', () => {
     const html = renderToStaticMarkup(
       React.createElement(StageDots, { states: ['done', 'current', 'upcoming'] }),
     )
-    expect(html).toContain('w-4 bg-[#3563E9]')
-    expect(html).toContain('w-[6px] bg-[#A9BDF0]')
-    expect(html).toContain('w-[6px] bg-[#D7E0EE]')
+    // 原型 dawn.css:910 `.mini-dots i{width:4px;height:4px;border-radius:50%;background:var(--tick);opacity:.5}`
+    // 与 `.mini-dots i.on{background:var(--ember);opacity:1}` —— 点阵是装饰，不承担进度语义。
+    expect(html).toContain('h-1 w-1')
+    expect(html).toContain('bg-[var(--ember)]')
+    expect(html).toContain('bg-[var(--tick)] opacity-50')
     expect(visibleText(html)).toBe('')
     expect(html).toContain('aria-hidden="true"')
     expect(html).not.toContain('<button')

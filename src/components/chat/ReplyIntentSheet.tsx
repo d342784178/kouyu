@@ -97,7 +97,7 @@ function AngleHeader({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={panelId}
-      className="flex w-full items-start justify-between gap-2 rounded-lg px-1 py-2 text-left transition-colors hover:bg-gray-50"
+      className="flex w-full items-start justify-between gap-2 rounded-lg px-1 py-2 text-left transition-colors hover:bg-[var(--chip)]"
       data-testid="reply-intent-angle-toggle"
     >
       <span className="min-w-0">
@@ -108,7 +108,7 @@ function AngleHeader({
       </span>
       <ChevronDown
         className={
-          'mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform ' + (open ? 'rotate-180' : '')
+          'mt-0.5 h-4 w-4 shrink-0 text-[var(--faint)] transition-transform ' + (open ? 'rotate-180' : '')
         }
         aria-hidden
       />
@@ -153,7 +153,7 @@ function ExampleRow({
 }) {
   const { text, translation } = example
   return (
-    <div className="flex items-start gap-0.5 rounded-lg border border-gray-200 bg-white transition-colors hover:border-[#4F7CF0]">
+    <div className="flex items-start gap-0.5 rounded-lg border border-gray-200 bg-[var(--card)] transition-colors hover:border-[var(--ember)]">
       <button
         type="button"
         onClick={() => onCopy(slotKey, text)}
@@ -173,7 +173,7 @@ function ExampleRow({
             {translation}
           </span>
         ) : null}
-        {copied && <span className="mt-1 block text-xs text-[#4F7CF0]">已复制，去输入框粘贴吧</span>}
+        {copied && <span className="mt-1 block text-xs text-[var(--ember)]">已复制，去输入框粘贴吧</span>}
       </button>
 
       {canSpeak && (
@@ -186,7 +186,7 @@ function ExampleRow({
           aria-pressed={speaking}
           className={
             'mt-1 shrink-0 rounded-full p-1.5 transition-colors hover:bg-gray-100 ' +
-            (speaking ? 'text-[#4F7CF0]' : 'text-gray-400 hover:text-gray-600')
+            (speaking ? 'text-[var(--ember)]' : 'text-[var(--faint)] hover:text-[var(--muted)]')
           }
           data-testid="reply-intent-speak"
         >
@@ -206,7 +206,7 @@ function ExampleRow({
           // 禁用必须带原因：按钮灰着而没有任何解释，用户只会反复点。
           title={sendBlockedReason ?? undefined}
           aria-label={sendBlockedReason ? `发送这句话（${sendBlockedReason}）` : `发送这句话：${text}`}
-          className="mt-1 mr-1 shrink-0 rounded-full p-1.5 text-gray-400 transition-colors hover:bg-blue-50 hover:text-[#4F7CF0] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-400"
+          className="mt-1 mr-1 shrink-0 rounded-full p-1.5 text-[var(--faint)] transition-colors hover:bg-blue-50 hover:text-[var(--ember)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[var(--faint)]"
           data-testid="reply-intent-send"
         >
           <Send className="h-4 w-4" aria-hidden />
@@ -458,7 +458,7 @@ export default function ReplyIntentSheet({
         role="dialog"
         aria-modal="true"
         aria-label="回复意图分析"
-        className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-xl"
+        className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-2xl bg-[var(--card)] shadow-float"
         onClick={(e) => e.stopPropagation()}
         style={{ transform: drawerOffset, transition: drawerTransition }}
         // 阶段对外可见：E2E 要能断言「它是滑进来的、也是滑走的」，
@@ -489,7 +489,7 @@ export default function ReplyIntentSheet({
               type="button"
               onClick={requestClose}
               aria-label="关闭分析面板"
-              className="rounded-full p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              className="rounded-full p-1.5 text-[var(--faint)] transition-colors hover:bg-gray-100 hover:text-[var(--muted)]"
               data-testid="reply-intent-close"
             >
               <X className="h-4 w-4" />
@@ -505,7 +505,7 @@ export default function ReplyIntentSheet({
             译文缺省（模型没给）时只显示原句：句子本身仍有价值，不能因此整块不渲染。
           */}
           {(intent.sourceText || intent.aiTranslation) && (
-            <div className="rounded-lg bg-gray-50 px-4 py-3" data-testid="reply-intent-source">
+            <div className="rounded-lg bg-[var(--chip)] px-4 py-3" data-testid="reply-intent-source">
               {intent.sourceText && (
                 <p className="text-sm leading-relaxed text-gray-700">{intent.sourceText}</p>
               )}
@@ -522,12 +522,12 @@ export default function ReplyIntentSheet({
 
           {/* 意图摘要卡：蓝左框（手机稿第 12 步），tag 一句定性 + line 点破潜台词。 */}
           <div
-            className="rounded-lg border-l-4 border-[#4F7CF0] bg-blue-50/70 px-4 py-3"
+            className="rounded-lg border-l-4 border-[var(--ember)] bg-blue-50/70 px-4 py-3"
             data-testid="reply-intent-summary"
           >
             <p className="text-sm leading-relaxed text-gray-800">
-              <b className="font-semibold text-[#4F7CF0]">{intent.summary.tag}</b>
-              <span className="mx-1.5 text-gray-400">·</span>
+              <b className="font-semibold text-[var(--ember)]">{intent.summary.tag}</b>
+              <span className="mx-1.5 text-[var(--faint)]">·</span>
               <span>{intent.summary.line}</span>
             </p>
           </div>
@@ -539,7 +539,7 @@ export default function ReplyIntentSheet({
             会出现「数据里是 A、界面上是 B」，而单测断言的字段 UI 根本不读。
           */}
           <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">你可以这样回</p>
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--faint)]">你可以这样回</p>
             <div className="space-y-1">
               {intent.angles.map((angle) => {
                 const open = openKey === angle.key
@@ -604,11 +604,11 @@ export default function ReplyIntentSheet({
           onClick={() => setPendingSend(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-[var(--card)] p-5 shadow-float"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-base font-semibold text-gray-900">发送这句话？</h2>
-            <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm leading-relaxed text-gray-700">
+            <p className="mt-2 rounded-lg bg-[var(--chip)] px-3 py-2 text-sm leading-relaxed text-gray-700">
               {pendingSend.text}
             </p>
             {/*
@@ -627,7 +627,7 @@ export default function ReplyIntentSheet({
                 type="button"
                 autoFocus
                 onClick={() => setPendingSend(null)}
-                className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--chip)]"
                 data-testid="reply-intent-send-cancel"
               >
                 取消
@@ -635,7 +635,7 @@ export default function ReplyIntentSheet({
               <button
                 type="button"
                 onClick={handleConfirmSend}
-                className="flex-1 rounded-xl bg-[#4F7CF0] py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
+                className="flex-1 rounded-xl bg-[var(--ember)] py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
                 data-testid="reply-intent-send-confirm"
               >
                 发送

@@ -88,6 +88,7 @@ export default function UserMessage({
       />
     ) : (
       <MessageAction
+        size="sm"
         ariaLabel={analysisState === 'ready' ? readyLabel : '分析这句话'}
         title={analysisState === 'ready' ? readyTitle : '分析这句话（语用 / 语法 / 表达）'}
         onClick={() => onOpenAnalysis(message)}
@@ -104,6 +105,7 @@ export default function UserMessage({
       ariaLabel={playingRecording ? '暂停我的录音' : '播放我的录音'}
       onClick={() => onPlayRecording(message)}
       active={playingRecording}
+      size="sm"
       tone={playingRecording ? 'primary' : 'neutral'}
     >
       {playingRecording ? <Pause className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}

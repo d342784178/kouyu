@@ -47,6 +47,8 @@ import GoalGuidanceLiveRegion, {
 import { goalGuidanceContributions } from './GoalGuidanceContribution'
 import { StudyFlowHeader } from './StudyFlowBar'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
+import BottomToast from '@/components/ui/BottomToast'
+import TurnDots from '@/components/ui/TurnDots'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { useHistoryBack } from '@/hooks/useHistoryBack'
 
@@ -83,13 +85,13 @@ interface AIDialogueStageProps {
 /** 对话结束总结卡：表现分 + 一次通过率 + 提示后通过率（P0-2） */
 function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, undoTargetTurn, onUndo }: { summaryText: { performanceScore: number; onePassRate: number; promptedRate: number; failedRate: number }; coverage: string; onProceed: () => void; undoAvailability?: import('@/lib/chat/undo-turn').UndoAvailability; /** 摘要卡上只能撤最后一轮：这里没有「点哪条气泡」的信号。 */ undoTargetTurn?: number; onUndo?: (targetTurn?: number) => void }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-4 my-4 bg-white rounded-card shadow-card border border-gray-100 overflow-hidden">
-      <div className="bg-gradient-to-r from-[#4F7CF0] to-[#7B9FF5] px-5 py-5 text-center">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-4 my-4 bg-[var(--card)] rounded-card shadow-card border border-gray-100 overflow-hidden">
+      <div className="bg-gradient-to-r from-[var(--ember)] to-[var(--ember)] px-5 py-5 text-center">
         <p className="text-white/85 text-sm mb-1">对话完成！本次表现分</p>
         <div className="text-5xl font-bold text-white mb-1">{summaryText.performanceScore}</div>
         <p className="text-white/70 text-xs">/ 100</p>
       </div>
-      <div className="px-4 py-4 space-y-2">
+      <div className="px-5 py-4 space-y-2">
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-600">🎯 一次通过率</span>
           <span className="font-semibold text-green-600">{summaryText.onePassRate}%</span>
@@ -105,8 +107,8 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
         <p className="text-[11px] text-gray-400 text-center pt-1">{coverage}</p>
         <p className="text-[10px] text-gray-400 text-center">发音质量在「单句分析」里逐句查看</p>
       </div>
-      <div className="px-4 pb-4">
-        <button type="button" onClick={onProceed} className="w-full py-3 rounded-card bg-[#4F7CF0] text-white text-sm font-semibold shadow-md hover:bg-[#3D6ADE] transition-colors">
+      <div className="px-5 pb-4">
+        <button type="button" onClick={onProceed} className="w-full py-3 rounded-card bg-[var(--ember)] text-white text-sm font-semibold shadow-md hover:bg-[var(--ember-ink)] transition-colors">
           查看详细反馈
         </button>
         {onUndo && undoAvailability && (
@@ -646,7 +648,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
     : ''
   return (
     <ConversationStage
-      className="flex-1 bg-[#F9FAFB] relative"
+      className="flex-1 relative"
       headerSlot={
         <StudyFlowHeader
           current="dialogue"
@@ -660,6 +662,10 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
       // 好过为了画一个触发器把业务状态提升到页面层。
       inputSlot={!isComplete && coverageHealthy ? (
         <InputDock
+          // 回合点：原型 `.turn-dots` 在输入区上方，走到第几轮点亮第几条。
+          // 轮次真源在 coverage 账本（turnCount 是已完成的回合），会话刚开始时 0，
+          // 屏幕上应显示「第 1 轮」，所以 +1；总数用本子场景的问答对数量。
+          leading={qaPairs.length > 0 ? <TurnDots current={turnCount + 1} total={qaPairs.length} /> : undefined}
           inputBarProps={{
             isRecording,
             isRecognizing,
@@ -672,10 +678,6 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
             onModeChange: setInputMode,
             prefill,
           }}
-          // InputDock 自己已经画了顶部分隔线（border-t border-gray-100）。
-          // 这里再写一条 border-t border-gray-200 就会叠成两像素双边框，
-          // 视觉上像一条脏边——所以页面只负责底色。
-          className="bg-white"
         />
       ) : undefined}
       overlaySlot={
@@ -707,14 +709,7 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
         />
       }
     >
-      {undoToast.notice && (
-        <div
-          className="fixed inset-x-0 bottom-24 z-40 mx-auto w-[calc(100%-2rem)] max-w-[398px] rounded-xl bg-gray-900/90 px-3 py-2.5 text-center text-xs text-white shadow-lg"
-          data-testid="undo-turn-toast"
-        >
-          {undoToast.notice}
-        </div>
-      )}
+      {undoToast.notice && <BottomToast message={undoToast.notice} testId="undo-turn-toast" />}
       {/* 触发器与浮层都渲染到页头右栏的空位里，不在这里占位。 */}
       <CoverageMenu
         rubric={rubric}
@@ -736,10 +731,13 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
         open={backGuard.open}
         onCancel={backGuard.cancel}
         onConfirm={backGuard.confirm}
+        title="退出 AI 对话？"
         description="本轮 AI 对话进度不会保留，确定返回上一阶段吗？"
+        cancelLabel="继续对话"
+        confirmLabel="退出"
       />
       <MessageList
-        className="px-4"
+        className="px-5"
         messages={messages}
         actions={actions}
         isStreaming={generating}

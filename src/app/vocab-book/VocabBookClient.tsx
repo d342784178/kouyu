@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Search, Volume2, Trash2, X } from 'lucide-react'
+import BottomToast from '@/components/ui/BottomToast'
+import PageShell from '@/components/ui/PageShell'
+import PageHead from '@/components/ui/PageHead'
+import Paper from '@/components/ui/Paper'
+import Chip from '@/components/ui/Chip'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
 import { useVocab } from '@/components/vocab/vocab-context'
 import { filterBookItems, type BookFilter } from '@/lib/vocab/book-filter'
 import { playWord } from '@/lib/vocab/speech'
@@ -24,6 +31,9 @@ const FILTERS: { key: BookFilter; label: string }[] = [
  *
  * 筛选与搜索走本地（见 lib/vocab/book-filter）：个人复习册几百条，
  * 本地筛没有网络往返，也不会出现「搜索框和列表不是同一批数据」的时序错觉。
+ *
+ * 呈现层：整页只有一张「读数纸」和一张列表纸，词条靠发丝线分隔而不是各自一张浮卡——
+ * 一屏十几张带投影的卡片会让列表读成十几个并列的结论，而它们其实只是同一份清册。
  */
 export default function VocabBookClient() {
   const { bookItems, bookStats, bookLoading, removeFromBook, addToBook, openWord, refreshBook } = useVocab()
@@ -74,139 +84,155 @@ export default function VocabBookClient() {
   }
 
   return (
-    <div className="px-4 pt-4 pb-6">
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-lg font-semibold text-[#1F2937]">复习册</h1>
-        <span className="text-sm text-[#6B7280]">共 {bookStats.total} 个词</span>
-      </div>
+    <PageShell glow="g3">
+      {/* 原型 .index-head 只有「眉标 + 标题」两行。这一行「共 N 个词，来自 N 个场景」
+          和下面的读数三格（已收藏单词 / 来自 N 个场景）是同一批数说两遍，整行去掉；
+          删后把读数上边距收到 8px（= 原型 .body.tight 6 + .stat-trio 2），
+          否则标题与数字之间会空出一行的高度。 */}
+      <PageHead kicker="我的词" title="复习册" />
 
-      {/* 统计卡：只读，说明「有什么」而不是催人复习 */}
-      <div className="rounded-2xl p-4 text-white bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] shadow-card">
-        <div className="text-[32px] font-bold leading-none">{bookStats.total}</div>
-        <div className="mt-1 text-[12px] opacity-80">已收藏单词</div>
-        {/*
-          这两格（今日待复习 / 已掌握）暂时不显示，等 SRS 调度落地再回来。
+      {/*
+        这两格（今日待复习 / 已掌握）暂时不显示，等 SRS 调度落地再回来。
 
-          为什么不是「显示 0」也不是「显示 —」：一期 due_at 恒 NULL、status 恒 'new'，
-          两个数结构性为 0。「0」会被读成「今天没有要复习的」——一个由无数据推导出的结论；
-          「—」虽然诚实，但它在统计卡这种「一眼看指标」的位置上仍需解释，等于把
-          「功能未启用」的成本转嫁给每个用户。没有值的指标不该占位置。
-          Stats 类型保留这两个字段：SRS 落地时只改这一处渲染，不动接口形状。
-        */}
-        <div className="mt-3 text-[12px] opacity-90">
-          来自 {bookStats.scenes} 个场景
+        为什么不是「显示 0」也不是「显示 —」：一期 due_at 恒 NULL、status 恒 'new'，
+        两个数结构性为 0。「0」会被读成「今天没有要复习的」——一个由无数据推导出的结论；
+        「—」虽然诚实，但它在统计卡这种「一眼看指标」的位置上仍需解释，等于把
+        「功能未启用」的成本转嫁给每个用户。没有值的指标不该占位置。
+        Stats 类型保留这两个字段：SRS 落地时只改这一处渲染，不动接口形状。
+      */}
+      {/* 读数：原型 .stat-trio —— 每个数字独立成格，衬线 32 当主角，标签 10.5 只做注。
+          之前把两个数压在同一张纸的左右两端，读起来像「总额 / 备注」，而不是两个并列指标。 */}
+      <div className="mt-2 grid grid-cols-2 gap-1.5 px-5">
+        <div>
+          <b className="serif num block text-[32px] font-normal leading-none tracking-[-0.7px] text-ink">
+            {bookStats.total}
+          </b>
+          <span className="mt-[5px] block text-[10.5px] text-[var(--muted)]">已收藏单词</span>
+        </div>
+        <div>
+          <b className="serif num block text-[32px] font-normal leading-none tracking-[-0.7px] text-ink">
+            {bookStats.scenes}
+          </b>
+          <span className="mt-[5px] block text-[10.5px] text-[var(--muted)]">来自 {bookStats.scenes} 个场景</span>
         </div>
       </div>
 
-      {/* 搜索 */}
-      <div className="mt-4 flex items-center gap-2 h-10 px-3 rounded-xl bg-white border border-[#E5E7EB]">
-        <Search size={16} className="text-[#9CA3AF] shrink-0" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索单词或中文释义"
-          className="flex-1 min-w-0 bg-transparent text-[14px] text-[#1F2937] outline-none placeholder:text-[#9CA3AF]"
-          aria-label="搜索复习册"
-        />
-        {query && (
-          <button type="button" onClick={() => setQuery('')} aria-label="清空搜索" className="text-[#9CA3AF]">
-            <X size={15} />
-          </button>
-        )}
-      </div>
-
-      {/* 筛选 */}
-      <div className="mt-3 flex gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
-            aria-pressed={filter === f.key}
-            className={`px-3 h-8 rounded-full text-[13px] transition-colors ${
-              filter === f.key ? 'bg-[#EEF2FF] text-[#4F7CF0] font-medium' : 'bg-white text-[#6B7280] border border-[#E5E7EB]'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+      {/* 搜索与筛选：同一条带子里的两种收窄方式，不该分成两块视觉 */}
+      <div className="mt-3 px-5">
+        <div className="mt-3 flex h-10 items-center gap-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--card)] px-3">
+          <Search size={14} className="shrink-0 text-[var(--faint)]" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索单词或中文释义"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--faint)]"
+            aria-label="搜索复习册"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="清空搜索" className="text-[var(--faint)]">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="mt-2.5 flex gap-1.5">
+          {FILTERS.map((f) => (
+            <Chip key={f.key} onClick={() => setFilter(f.key)} active={filter === f.key}>
+              {f.label}
+            </Chip>
+          ))}
+        </div>
       </div>
 
       {/* 列表 */}
-      {bookLoading && bookItems.length === 0 ? (
-        <div className="mt-10 text-center text-[13px] text-[#9CA3AF]">加载中...</div>
-      ) : visible.length === 0 ? (
-        <div className="mt-10 text-center">
-          <div className="text-[14px] text-[#6B7280]">
-            {bookItems.length === 0 ? '还没有收藏的单词' : '没有匹配的词'}
-          </div>
-          {bookItems.length === 0 && (
-            <div className="mt-1 text-[13px] text-[#9CA3AF]">去场景对话里点任意一个词试试</div>
-          )}
-        </div>
-      ) : (
-        <div className="mt-3 space-y-2">
-          {visible.map((item) => (
-            <div key={item.sw} className="bg-white rounded-card shadow-card px-4 py-3 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  openWord(item.word, {
-                    sentence: item.sentence ?? undefined,
-                    sceneName: item.sceneName ?? undefined,
-                    sceneId: item.sceneId ?? undefined,
-                  })
-                }
-                className="flex-1 min-w-0 text-left"
-                aria-label={`查看 ${item.word} 的释义`}
-              >
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[16px] font-semibold text-[#1F2937] truncate">{item.word}</span>
-                  {item.phonetic && <span className="text-[11px] font-mono text-[#9CA3AF]">/{item.phonetic}/</span>}
-                  {item.isIelts && (
-                    <span className="text-[10px] px-1.5 py-[1px] rounded bg-[#EEF2FF] text-[#4F7CF0]">雅思</span>
+      <div className="mt-3 px-5">
+        {bookLoading && bookItems.length === 0 ? (
+          <p className="py-10 text-center text-[12px] text-[var(--faint)]">加载中…</p>
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={<Icon name="book" size={20} />}
+            title={bookItems.length === 0 ? '还没有收藏的单词' : '没有匹配的词'}
+            desc={bookItems.length === 0 ? '在场景对话里点任意一个词就能收进来' : '换个关键词或切回「全部」'}
+          />
+        ) : (
+          // 原型 .word-card：一条词一张纸（13/14 内距、20 圆角、card 影、grid 1fr auto），
+          // 词条之间 9px 空隙。这里不再用发丝线列表——每个词条本身带两个动作（发音 / 移出），
+          // 是一张独立的操作单元，而不是同一份清册里的行。
+          <div className="space-y-[9px]">
+            {visible.map((item) => (
+              <Paper key={item.sw} pad="none" className="grid grid-cols-[1fr_auto] items-center gap-2 px-3.5 py-[13px]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openWord(item.word, {
+                      sentence: item.sentence ?? undefined,
+                      sceneName: item.sceneName ?? undefined,
+                      sceneId: item.sceneId ?? undefined,
+                    })
+                  }
+                  className="min-w-0 text-left"
+                  aria-label={`查看 ${item.word} 的释义`}
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span className="serif truncate text-[21px] leading-[1.1] tracking-[-0.3px] text-ink">
+                      {item.word}
+                    </span>
+                    {item.isIelts && (
+                      <span className="shrink-0 rounded-[4px] bg-[var(--peach-tint)] px-1.5 py-[1px] text-[9px] text-[var(--ember-ink)]">
+                        雅思
+                      </span>
+                    )}
+                  </div>
+                  {item.phonetic && (
+                    <div className="num mt-[3px] truncate text-[10.5px] text-[var(--faint)]">/{item.phonetic}/</div>
                   )}
-                </div>
-                <div className="mt-0.5 text-[13px] text-[#6B7280] truncate">
-                  {splitSenses(item.translation)[0] || '暂无释义'}
-                </div>
-                {item.sceneName && <div className="mt-0.5 text-[11px] text-[#9CA3AF]">来自 {item.sceneName}</div>}
-              </button>
+                  <div className="mt-[5px] line-clamp-2 text-[11px] leading-[1.45] text-[var(--muted)]">
+                    {splitSenses(item.translation)[0] || '暂无释义'}
+                  </div>
+                  {item.sceneName && (
+                    <div className="mt-1 truncate text-[9.5px] text-[var(--faint)]">来自 {item.sceneName}</div>
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => void playWord(item.word, 'us', 'vocab-book')}
-                className="w-9 h-9 rounded-full bg-[#F5F6FA] flex items-center justify-center text-[#4F7CF0] shrink-0"
-                aria-label={`播放 ${item.word} 的发音`}
-              >
-                <Volume2 size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRemove(item)}
-                className="w-9 h-9 rounded-full bg-[#F5F6FA] flex items-center justify-center text-[#9CA3AF] shrink-0"
-                aria-label={`移出 ${item.word}`}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void playWord(item.word, 'us', 'vocab-book')}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--chip)] text-[var(--text-body)] transition-colors hover:text-ink"
+                    aria-label={`播放 ${item.word} 的发音`}
+                  >
+                    <Volume2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(item)}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--chip)] text-[var(--faint)] transition-colors hover:text-ink"
+                    aria-label={`移出 ${item.word}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </Paper>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 「移出 + 撤销」：5 秒反悔窗口。浮在导航之上，不挤占列表 */}
       {undo.message && (
-        <div className="fixed left-4 right-4 bottom-above-nav z-[60] mb-3 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1F2937] text-white shadow-lg">
-          <span className="text-[13px]">{undo.message}</span>
-          <button
-            type="button"
-            onClick={() => undo.runUndo()}
-            className="text-[13px] font-medium text-[#93B4FF] shrink-0"
-          >
-            撤销
-          </button>
-        </div>
+        <BottomToast
+          placement="nav"
+          message={undo.message}
+          action={
+            <button
+              type="button"
+              onClick={() => undo.runUndo()}
+              className="shrink-0 text-[12px] font-medium text-[var(--peach-soft)]"
+            >
+              撤销
+            </button>
+          }
+        />
       )}
-    </div>
+    </PageShell>
   )
 }

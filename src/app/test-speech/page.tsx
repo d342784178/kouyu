@@ -99,7 +99,7 @@ export default function TestSpeechPage() {
   return (
     <div style={{ padding: 20, maxWidth: 720, margin: '0 auto', fontFamily: 'system-ui' }}>
       <h2 data-testid="title">流式 ASR 真机验证</h2>
-      <div data-testid="engine" style={{ fontSize: 13, color: '#666' }}>
+      <div data-testid="engine" style={{ fontSize: 13, color: 'var(--text-body)' }}>
         模式：{recordingMode}｜原生可用：{String(!useAzureFallback)}
         ｜能力：nativeApi={String(browserCompatibility.hasSpeechRecognition)} getUserMedia={String(browserCompatibility.hasGetUserMedia)} secure={String(browserCompatibility.isSecureContext)}
       </div>
@@ -115,10 +115,10 @@ export default function TestSpeechPage() {
       <div
         ref={logRef}
         data-testid="log"
-        style={{ background: '#f5f5f5', padding: 12, borderRadius: 8, minHeight: 260, maxHeight: 420, overflowY: 'auto', fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre-wrap' }}
+        style={{ background: 'var(--canvas)', padding: 12, borderRadius: 8, minHeight: 260, maxHeight: 420, overflowY: 'auto', fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre-wrap' }}
       >
         {lines.map((l, i) => (
-          <div key={i} data-kind={l.kind} style={{ color: l.kind === 'error' ? '#c62828' : l.kind === 'final' ? '#1b5e20' : '#555' }}>
+          <div key={i} data-kind={l.kind} style={{ color: l.kind === 'error' ? 'var(--err)' : l.kind === 'final' ? 'var(--ok)' : 'var(--text-body)' }}>
             {l.t}ms [{l.kind}] {l.text}
           </div>
         ))}
@@ -136,7 +136,7 @@ export default function TestSpeechPage() {
         />
       </div>
 
-      <div data-testid="interim" style={{ marginTop: 8, fontStyle: 'italic', color: '#666', minHeight: 20 }}>
+      <div data-testid="interim" style={{ marginTop: 8, fontStyle: 'italic', color: 'var(--text-body)', minHeight: 20 }}>
         {interimTranscript}
       </div>
     </div>

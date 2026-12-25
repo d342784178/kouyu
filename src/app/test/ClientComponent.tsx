@@ -4,6 +4,9 @@ import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useAudioPlayback, useAudioProgress } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
 
 // 定义短语类型
 interface Phrase {
@@ -275,26 +278,14 @@ export default function TestClientComponent() {
   // 错误状态
   if (error || !phrase) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i className="fas fa-exclamation-circle text-red-500 text-2xl"></i>
-          </div>
-          <h3 className="text-lg font-medium text-text-primary mb-2">加载失败</h3>
-          <p className="text-sm text-text-secondary mb-4">{error || '未找到短语信息'}</p>
-          <button 
-            className="px-4 py-2 bg-primary text-white rounded-lg text-sm mr-2"
-            onClick={() => window.location.reload()}
-          >
-            重试
-          </button>
-          <button 
-            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm"
-            onClick={handleBack}
-          >
-            返回短语详情
-          </button>
-        </div>
+      <div className="flex min-h-screen items-center justify-center px-5">
+        <EmptyState
+          icon={<Icon name="alert" size={20} />}
+          title="加载失败"
+          desc={error || '未找到短语信息'}
+          action={<div className="flex flex-wrap items-center justify-center gap-3"><InkPill size="sm" onClick={() => window.location.reload()}>重试</InkPill>
+          <button type="button" onClick={handleBack} className="text-[12px] text-muted underline underline-offset-2 hover:text-ink">返回短语详情</button></div>}
+        />
       </div>
     )
   }
@@ -302,20 +293,13 @@ export default function TestClientComponent() {
   // 无测试数据状态
   if (testData.length === 0) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i className="fas fa-question-circle text-gray-400 text-2xl"></i>
-          </div>
-          <h3 className="text-lg font-medium text-text-primary mb-2">暂无测试数据</h3>
-          <p className="text-sm text-text-secondary mb-4">该短语暂未配置测试题目</p>
-          <button 
-            className="px-4 py-2 bg-primary text-white rounded-lg text-sm"
-            onClick={handleBack}
-          >
-            返回短语详情
-          </button>
-        </div>
+      <div className="flex min-h-screen items-center justify-center px-5">
+        <EmptyState
+          icon={<Icon name="alert" size={20} />}
+          title="暂无测试数据"
+          desc={"该短语暂未配置测试题目"}
+          action={<div className="flex flex-wrap items-center justify-center gap-3"><button type="button" onClick={handleBack} className="text-[12px] text-muted underline underline-offset-2 hover:text-ink">返回短语详情</button></div>}
+        />
       </div>
     )
   }
@@ -323,20 +307,13 @@ export default function TestClientComponent() {
   // 题目索引超出范围
   if (currentQuestion >= totalQuestions) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i className="fas fa-exclamation-circle text-red-500 text-2xl"></i>
-          </div>
-          <h3 className="text-lg font-medium text-text-primary mb-2">测试数据错误</h3>
-          <p className="text-sm text-text-secondary mb-4">测试题目索引超出范围</p>
-          <button 
-            className="px-4 py-2 bg-primary text-white rounded-lg text-sm"
-            onClick={handleBack}
-          >
-            返回短语详情
-          </button>
-        </div>
+      <div className="flex min-h-screen items-center justify-center px-5">
+        <EmptyState
+          icon={<Icon name="alert" size={20} />}
+          title="测试数据错误"
+          desc={"测试题目索引超出范围"}
+          action={<div className="flex flex-wrap items-center justify-center gap-3"><button type="button" onClick={handleBack} className="text-[12px] text-muted underline underline-offset-2 hover:text-ink">返回短语详情</button></div>}
+        />
       </div>
     )
   }
@@ -344,7 +321,7 @@ export default function TestClientComponent() {
   return (
     <div id="main-content" className="min-h-screen pb-[calc(var(--bottom-reserve)_+_6.5rem)] bg-bg-secondary">
       {/* 状态栏 */}
-      <div id="status-bar" className="bg-white safe-top">
+      <div id="status-bar" className="bg-[var(--card)] safe-top">
         <div className="flex justify-between items-center px-6 py-2 text-sm font-medium text-gray-900">
           <span>9:41</span>
           <div className="flex items-center space-x-1">
@@ -356,11 +333,11 @@ export default function TestClientComponent() {
       </div>
       
       {/* 顶部导航栏 */}
-      <header id="top-header" className="bg-white px-6 py-4 shadow-sm">
+      <header id="top-header" className="bg-[var(--card)] px-6 py-4 shadow-paper">
         <div id="header-content" className="flex items-center justify-between">
           {/* 返回按钮 */}
-          <button id="back-btn" className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center" onClick={handleBack}>
-            <i className="fas fa-arrow-left text-gray-600 text-sm"></i>
+          <button id="back-btn" className="w-10 h-10 rounded-full bg-[var(--chip)] flex items-center justify-center" onClick={handleBack}>
+            <i className="fas fa-arrow-left text-[var(--muted)] text-sm"></i>
           </button>
           
           {/* 测试进度 */}
@@ -368,7 +345,7 @@ export default function TestClientComponent() {
             <div id="progress-bar-bg" className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
               <div id="progress-bar" className="h-full bg-primary rounded-full" style={{ width: `${updateProgress()}%` }}></div>
             </div>
-            <span id="progress-text" className="text-sm font-medium text-text-primary">{currentQuestion + 1}/{totalQuestions}</span>
+            <span id="progress-text" className="text-sm font-medium text-[var(--ink)]">{currentQuestion + 1}/{totalQuestions}</span>
           </div>
           
           {/* 占位元素保持居中 */}
@@ -380,23 +357,23 @@ export default function TestClientComponent() {
       <div id="test-content" className="mx-6 mt-6">
         {/* 测试结果页 */}
         {testCompleted ? (
-          <div id="test-result" className="bg-white rounded-card shadow-card p-6">
+          <div id="test-result" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
             <div id="result-header" className="text-center mb-6">
               <div id="result-icon" className="w-16 h-16 bg-success rounded-full flex items-center justify-center mx-auto mb-4">
                 <i className="fas fa-check text-white text-2xl"></i>
               </div>
-              <h2 id="result-title" className="text-xl font-bold text-text-primary mb-2">测试完成！</h2>
-              <p id="result-subtitle" className="text-sm text-text-secondary">恭喜你完成了本次测试</p>
+              <h2 id="result-title" className="text-xl font-bold text-[var(--ink)] mb-2">测试完成！</h2>
+              <p id="result-subtitle" className="text-sm text-[var(--muted)]">恭喜你完成了本次测试</p>
             </div>
             
             {/* 测试成绩 */}
             <div id="result-content" className="text-center mb-6">
-              <div id="score-container" className="bg-gray-50 rounded-xl p-6 mb-4">
+              <div id="score-container" className="bg-[var(--chip)] rounded-xl p-6 mb-4">
                 <div id="final-score" className="text-4xl font-bold text-primary mb-2">{calculateTotalScore()}</div>
-                <div id="score-percentage" className="text-lg font-semibold text-text-primary mb-2">正确率 {calculatePercentage()}%</div>
+                <div id="score-percentage" className="text-lg font-semibold text-[var(--ink)] mb-2">正确率 {calculatePercentage()}%</div>
                 <div 
                   id="mastery-status" 
-                  className={isMastered() ? 'text-sm text-success font-medium' : 'text-sm text-orange-600 font-medium'}
+                  className={isMastered() ? 'text-sm text-[var(--ok)] font-medium' : 'text-sm text-orange-600 font-medium'}
                 >
                   {isMastered() ? '已掌握' : '需要复习'}
                 </div>
@@ -406,15 +383,15 @@ export default function TestClientComponent() {
               <div id="detailed-stats" className="grid grid-cols-3 gap-4">
                 <div id="stat-listening" className="text-center">
                   <div className="text-lg font-bold text-blue-600">{scores.listening}/1</div>
-                  <div className="text-xs text-text-secondary">听力</div>
+                  <div className="text-xs text-[var(--muted)]">听力</div>
                 </div>
                 <div id="stat-pronunciation" className="text-center">
                   <div className="text-lg font-bold text-green-600">{scores.pronunciation.toFixed(1)}/1</div>
-                  <div className="text-xs text-text-secondary">发音</div>
+                  <div className="text-xs text-[var(--muted)]">发音</div>
                 </div>
                 <div id="stat-scenario" className="text-center">
                   <div className="text-lg font-bold text-purple-600">{scores.scenario}/1</div>
-                  <div className="text-xs text-text-secondary">情景</div>
+                  <div className="text-xs text-[var(--muted)]">情景</div>
                 </div>
               </div>
             </div>
@@ -434,19 +411,19 @@ export default function TestClientComponent() {
           <>
             {/* 听力题 */}
             {testData[currentQuestion].type === 'listening' && (
-              <div id="listening-question" className="bg-white rounded-card shadow-card p-6">
+              <div id="listening-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
                 <div id="question-header" className="flex items-center mb-4">
                   <div id="question-type-icon" className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-headphones text-blue-600 text-sm"></i>
                   </div>
-                  <h2 id="question-type" className="text-lg font-semibold text-text-primary">听力理解</h2>
+                  <h2 id="question-type" className="text-lg font-semibold text-[var(--ink)]">听力理解</h2>
                 </div>
                 
                 <div id="question-content">
-                  <p id="question-text" className="text-base text-text-primary mb-6">请听下面的短语发音，选择正确的英文短语：</p>
+                  <p id="question-text" className="text-base text-[var(--ink)] mb-6">请听下面的短语发音，选择正确的英文短语：</p>
                   
                   {/* 音频播放器 */}
-                  <div id="audio-player" className="bg-gray-50 rounded-xl p-4 mb-6">
+                  <div id="audio-player" className="bg-[var(--chip)] rounded-xl p-4 mb-6">
                     <button 
                       id="audio-play-btn" 
                       className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto transition-all ${isAudioLoading ? 'bg-gray-300' : 'bg-primary hover:bg-primary/90'}`}
@@ -465,7 +442,7 @@ export default function TestClientComponent() {
                         <i id="audio-play-icon" className={`fas ${isPlaying ? 'fa-pause' : 'fa-play'} text-white text-xl`}></i>
                       )}
                     </button>
-                    <p id="audio-text" className="text-center text-sm text-text-secondary mt-3">
+                    <p id="audio-text" className="text-center text-sm text-[var(--muted)] mt-3">
                       {isAudioLoading ? '加载中...' : (isPlaying ? '播放中...' : '点击播放音频')}
                     </p>
                   </div>
@@ -491,8 +468,8 @@ export default function TestClientComponent() {
                           onClick={() => handleOptionSelect(option.id)}
                           disabled={testData[currentQuestion].answered}
                         >
-                          <span className="font-semibold text-text-primary">{option.id}. </span>
-                          <span className="text-text-primary">{option.text}</span>
+                          <span className="font-semibold text-[var(--ink)]">{option.id}. </span>
+                          <span className="text-[var(--ink)]">{option.text}</span>
                         </button>
                       )
                     })}
@@ -503,21 +480,21 @@ export default function TestClientComponent() {
             
             {/* 发音题 */}
             {testData[currentQuestion].type === 'pronunciation' && (
-              <div id="pronunciation-question" className="bg-white rounded-card shadow-card p-6">
+              <div id="pronunciation-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
                 <div id="pronunciation-header" className="flex items-center mb-4">
                   <div id="pronunciation-icon" className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-microphone text-green-600 text-sm"></i>
                   </div>
-                  <h2 id="pronunciation-type" className="text-lg font-semibold text-text-primary">发音练习</h2>
+                  <h2 id="pronunciation-type" className="text-lg font-semibold text-[var(--ink)]">发音练习</h2>
                 </div>
                 
                 <div id="pronunciation-content">
-                  <p id="pronunciation-text" className="text-base text-text-primary mb-6">请朗读下面的短语，AI将为您评分：</p>
+                  <p id="pronunciation-text" className="text-base text-[var(--ink)] mb-6">请朗读下面的短语，AI将为您评分：</p>
                   
                   {/* 短语显示 */}
-                  <div id="phrase-display" className="bg-gray-50 rounded-xl p-4 mb-6 text-center">
-                    <p id="phrase-to-pronounce" className="text-xl font-semibold text-text-primary">{phrase.english}</p>
-                    <p id="phrase-meaning" className="text-sm text-text-secondary mt-2">{phrase.chinese}</p>
+                  <div id="phrase-display" className="bg-[var(--chip)] rounded-xl p-4 mb-6 text-center">
+                    <p id="phrase-to-pronounce" className="text-xl font-semibold text-[var(--ink)]">{phrase.english}</p>
+                    <p id="phrase-meaning" className="text-sm text-[var(--muted)] mt-2">{phrase.chinese}</p>
                   </div>
                   
                   {/* 录音控制 */}
@@ -532,7 +509,7 @@ export default function TestClientComponent() {
                         className={`fas text-white text-2xl ${isRecording ? 'fa-stop' : 'fa-microphone'}`}
                       ></i>
                     </button>
-                    <p id="record-status" className="text-sm text-text-secondary">
+                    <p id="record-status" className="text-sm text-[var(--muted)]">
                       {isRecording ? '正在录音...' : '点击开始录音'}
                     </p>
                     <p 
@@ -569,16 +546,16 @@ export default function TestClientComponent() {
             
             {/* 情景选择题 */}
             {testData[currentQuestion].type === 'scenario' && (
-              <div id="scenario-question" className="bg-white rounded-card shadow-card p-6">
+              <div id="scenario-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
                 <div id="scenario-header" className="flex items-center mb-4">
                   <div id="scenario-icon" className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-map-marker-alt text-purple-600 text-sm"></i>
                   </div>
-                  <h2 id="scenario-type" className="text-lg font-semibold text-text-primary">情景选择</h2>
+                  <h2 id="scenario-type" className="text-lg font-semibold text-[var(--ink)]">情景选择</h2>
                 </div>
                 
                 <div id="scenario-content">
-                  <p id="scenario-text" className="text-base text-text-primary mb-6">请选择最适合以下场景的短语：</p>
+                  <p id="scenario-text" className="text-base text-[var(--ink)] mb-6">请选择最适合以下场景的短语：</p>
                   
                   {/* 场景描述 */}
                   <div id="scenario-description" className="bg-orange-50 rounded-xl p-4 mb-6">
@@ -622,9 +599,9 @@ export default function TestClientComponent() {
                           onClick={() => handleOptionSelect(option.id)}
                           disabled={testData[currentQuestion].answered}
                         >
-                          <span className="font-semibold text-text-primary">{option.id}. </span>
-                          <span className="text-text-primary">{option.text}</span>
-                          <div className="text-sm text-text-secondary mt-1">{option.chinese}</div>
+                          <span className="font-semibold text-[var(--ink)]">{option.id}. </span>
+                          <span className="text-[var(--ink)]">{option.text}</span>
+                          <div className="text-sm text-[var(--muted)] mt-1">{option.chinese}</div>
                         </button>
                       )
                     })}
@@ -637,12 +614,12 @@ export default function TestClientComponent() {
       </div>
       
       {/* 底部操作按钮 */}
-      <div id="bottom-actions" className="fixed bottom-above-nav left-0 right-0 bg-white border-t border-border-light p-6">
+      <div id="bottom-actions" className="fixed bottom-above-nav left-0 right-0 bg-[var(--card)] border-t border-border-light p-6">
         {!testCompleted ? (
           currentQuestion < totalQuestions - 1 ? (
             <button 
               id="next-btn" 
-              className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"
+              className="w-full py-4 bg-[var(--ink)] text-[var(--on-ink)] rounded-xl font-semibold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"
               onClick={handleNextQuestion}
               disabled={!isQuestionAnswered()}
             >
@@ -661,7 +638,7 @@ export default function TestClientComponent() {
         ) : (
           <button 
             id="finish-btn" 
-            className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-lg"
+            className="w-full py-4 bg-[var(--ink)] text-[var(--on-ink)] rounded-xl font-semibold text-lg"
             onClick={handleFinishTest}
           >
             完成测试

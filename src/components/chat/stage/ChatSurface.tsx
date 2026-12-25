@@ -112,7 +112,7 @@ export default function ChatSurface({
     >
       <div ref={contentRef} className="min-h-full space-y-5" data-flow-content>
         {messages.length === 0 ? (
-          <div className="flex items-center justify-center h-full min-h-[8rem] text-[#6B7280] text-sm">
+          <div className="flex items-center justify-center h-full min-h-[8rem] text-[var(--muted)] text-sm">
             {emptyHint}
           </div>
         ) : (

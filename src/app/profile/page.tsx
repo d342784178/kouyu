@@ -1,367 +1,193 @@
 'use client'
 
-import Link from 'next/link'
-import { motion } from 'framer-motion'
-import CircularProgress from '@/components/CircularProgress'
+import PageShell from '@/components/ui/PageShell'
+import Paper from '@/components/ui/Paper'
+import PaperList from '@/components/ui/PaperList'
+import SectionHead from '@/components/ui/SectionHead'
+import Icon from '@/components/ui/Icon'
 
-// 用户进度数据
+/**
+ * 我的：一个人此刻的读数，不是一张成就墙。
+ *
+ * 改造前的页面用整块橙色 header + 白卡 + 三色进度环 + 渐变横幅堆出「游戏化」观感，
+ * 每一块都在喊自己最重要。这里的取舍是：
+ *   · 身份只占一个层级——头像、名字、连续天数，没有第二条标语；
+ *   · 三格读数是原型 .stat-trio：衬线 32 的数字在上、10.5 的说明在下，没有纸也没有分隔线；
+ *   · 「今日进度」用两条细条表达，去掉进度环——环只能表达百分比，
+ *     而学习者真正想知道的是「还差几个」；
+ *   · 菜单是一张 PaperList，图标退到 chip 底，右侧只有箭头。
+ * 数据仍是页面内的 mock（与改造前一致），这次只动呈现层。
+ */
+
 const mockUserProgress = {
   todayLearned: 12,
+  todayTarget: 20,
   todayMinutes: 25,
+  todayTargetMinutes: 60,
   consecutiveDays: 7,
-  reviewCount: 8,
   totalLearned: 156,
 }
 
-// 成就数据
+/** 徽章用纯文本代号而不是 emoji：emoji 在不同系统上色温和字重都不可控，
+ *  一排彩色小图标会把整页的层级压平。未解锁的只显示实心点。 */
 const achievements = [
-  {
-    icon: '🎯',
-    label: '初学者',
-    desc: '学习10个短语',
-    unlocked: true,
-    color: 'bg-[#FFF8EE]',
-  },
-  {
-    icon: '🔥',
-    label: '坚持者',
-    desc: '连续学习7天',
-    unlocked: true,
-    color: 'bg-[#FFF0EB]',
-  },
-  {
-    icon: '📚',
-    label: '词汇达人',
-    desc: '学习50个短语',
-    unlocked: true,
-    color: 'bg-[#EEF2FF]',
-  },
-  {
-    icon: '🌟',
-    label: '???',
-    desc: '未解锁',
-    unlocked: false,
-    color: 'bg-gray-50',
-  },
-  {
-    icon: '🏆',
-    label: '???',
-    desc: '未解锁',
-    unlocked: false,
-    color: 'bg-gray-50',
-  },
-  {
-    icon: '💎',
-    label: '???',
-    desc: '未解锁',
-    unlocked: false,
-    color: 'bg-gray-50',
-  },
+  { mark: '初', label: '初学者', desc: '学习 10 个短语', unlocked: true },
+  { mark: '坚', label: '坚持者', desc: '连续学习 7 天', unlocked: true },
+  { mark: '词', label: '词汇达人', desc: '学习 50 个短语', unlocked: true },
+  { mark: '·', label: '未解锁', desc: '再学 20 个短语', unlocked: false },
+  { mark: '·', label: '未解锁', desc: '连续学习 30 天', unlocked: false },
+  { mark: '·', label: '未解锁', desc: '完成一次综合演练', unlocked: false },
 ]
 
-// 菜单项
 const menuItems = [
-  { 
-    icon: (props: { className?: string }) => (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={props.className}>
-        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-      </svg>
-    ), 
-    label: '学习提醒设置', 
-    color: 'text-[#4F7CF0]', 
-    bg: 'bg-[#EEF2FF]' 
-  },
-  { 
-    icon: (props: { className?: string }) => (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={props.className}>
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-      </svg>
-    ), 
-    label: '学习记录', 
-    color: 'text-[#34D399]', 
-    bg: 'bg-[#F0FFF4]' 
-  },
-  { 
-    icon: (props: { className?: string }) => (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={props.className}>
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-      </svg>
-    ), 
-    label: '收藏的短语', 
-    color: 'text-[#F59E0B]', 
-    bg: 'bg-[#FFFBEB]' 
-  },
-  { 
-    icon: (props: { className?: string }) => (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={props.className}>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    ), 
-    label: '应用设置', 
-    color: 'text-gray-500', 
-    bg: 'bg-gray-100' 
-  },
+  { icon: 'bulb' as const, label: '学习提醒设置' },
+  { icon: 'clock' as const, label: '学习记录' },
+  { icon: 'book' as const, label: '收藏的短语' },
+  { icon: 'sliders' as const, label: '应用设置' },
 ]
-
-// 火焰图标
-function FlameIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-300">
-      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-2.072-2.143-3-5a2.5 2.5 0 1 0-4.5 1.5c0 2.143 2 3.5 3 5 .5 1 1 1.62 1 3a2.5 2.5 0 0 0 5 0Z" />
-      <path d="M15.5 14.5a2.5 2.5 0 0 0 2.5-2.5c0-1.38-.5-2-1-3-1.072-2.143-2.072-2.143-3-5a2.5 2.5 0 1 0-4.5 1.5c0 2.143 2 3.5 3 5 .5 1 1 1.62 1 3a2.5 2.5 0 0 0 5 0Z" />
-    </svg>
-  )
-}
-
-// 书本图标
-function BookOpenIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#4F7CF0]">
-      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-    </svg>
-  )
-}
-
-// 时钟图标
-function ClockIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#34D399]">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  )
-}
-
-// 奖杯图标
-function TrophyIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-      <path d="M4 22h16" />
-      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-    </svg>
-  )
-}
-
-// 右箭头图标
-function ChevronRightIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300">
-      <path d="m9 18 6-6-6-6" />
-    </svg>
-  )
-}
 
 export default function Profile() {
   const progress = mockUserProgress
-  const todayPct = Math.round((progress.todayLearned / 20) * 100)
-  const timePct = Math.round((progress.todayMinutes / 60) * 100)
+  const learnedRatio = Math.min(progress.todayLearned / progress.todayTarget, 1)
+  const minuteRatio = Math.min(progress.todayMinutes / progress.todayTargetMinutes, 1)
+  const unlocked = achievements.filter((a) => a.unlocked).length
+  /** 原型 .stat-trio 的三格：只有数字与说明行，没有单位后缀。 */
+  const figures = [
+    { label: '累计短语', value: progress.totalLearned },
+    { label: '连续天数', value: progress.consecutiveDays },
+    { label: '今日分钟', value: progress.todayMinutes },
+  ]
 
   return (
-    <div className="min-h-screen bg-[#F5F6FA] pb-20">
-      <div className="max-w-[430px] mx-auto">
+    <PageShell glow="g4" haze="home">
+      {/* 头像 + 名字：原型 .profile-head（56 圆钮渐变底 + 22 衬线名 + 11 副行），
+          不是索引页那种 31px 大标题——「我的」是个人信息页，标题跟着人走，不跟着页面走 */}
+      <div className="relative z-[1] flex items-center gap-3 px-5 pt-4">
+        <span
+          aria-hidden
+          className="serif grid h-14 w-14 shrink-0 place-items-center rounded-full text-[22px] text-[#6B4A34]"
+          style={{
+            background: 'linear-gradient(160deg, var(--peach-soft), var(--haze-mint))',
+            boxShadow: '0 8px 18px rgba(240,122,59,.18)',
+          }}
+        >
+          语
+        </span>
+        <div className="min-w-0">
+          <h1 className="serif truncate text-[22px] leading-[1.2] tracking-[-0.35px] text-ink">英语学习者</h1>
+          <p className="mt-[3px] text-[11px] text-muted">每天进步一点点</p>
+        </div>
+      </div>
 
-        {/* Hero */}
-        <div className="bg-gradient-to-br from-[#4F7CF0] to-[#7B5FE8] px-4 pt-12 pb-8">
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-full bg-white/20 flex items-center justify-center border-2 border-white/30">
-              <span className="text-2xl">👤</span>
+      {/* 连续天数：只写一句，不写「超越 85% 的学习者」这类无法验证的比较 */}
+      <div className="px-5 pt-2.5">
+        <p className="flex items-center gap-1.5 text-[10px] text-muted">
+          <Icon name="flame" size={12} className="text-ember" />
+          连续学习 <b className="num text-[10px] font-semibold text-ink">{progress.consecutiveDays}</b> 天
+        </p>
+      </div>
+
+      <div className="mt-4 space-y-3 px-5">
+        {/* 三格读数照抄原型 .stat-trio：3 列等宽、4px 列距、2px 内缩，每格「数字在上、
+            说明在下」。改造前是纸卡 + 发丝线分隔 + 标签压在数字之上，读起来像三行备注。 */}
+        <div className="grid grid-cols-3 gap-[4px] px-[2px] pt-[2px]">
+          {figures.map((fig) => (
+            <div key={fig.label}>
+              <b className="serif num block text-[32px] font-normal leading-none tracking-[-0.7px] text-ink">
+                {fig.value}
+              </b>
+              <span className="mt-[5px] block text-[10.5px] text-muted">{fig.label}</span>
             </div>
-            <div className="text-white">
-              <h2 className="text-xl font-bold">英语学习者</h2>
-              <p className="text-white/70 text-sm mt-0.5">每天进步一点点 💪</p>
-              <div className="flex items-center gap-1 mt-1">
-                <FlameIcon />
-                <span className="text-xs text-white/90">
-                  连续学习 {progress.consecutiveDays} 天
+          ))}
+        </div>
+
+        <Paper pad="none" className="px-4 py-4">
+          <SectionHead title="今日进度" meta={`${progress.todayLearned} / ${progress.todayTarget}`} />
+          <div className="mt-3 space-y-3">
+            <div>
+              {/* 原型 .prog-row：左 11px 次灰标签、右 11px/600 墨色等宽读数；
+                  条是 .bar（3px、2px 圆角、--chip 底）+ .bar i（余烬橙 #F07A3B 实色），
+                  不是「墨色填充条 + 右侧淡灰说明」。 */}
+              <div className="flex items-baseline justify-between text-[11px] text-muted">
+                <span>今日学习</span>
+                <span>
+                  <b className="num font-semibold text-ink">
+                    {progress.todayTarget - progress.todayLearned}
+                  </b>{' '}
+                  个待学
                 </span>
+              </div>
+              <div className="mt-[5px] h-[3px] overflow-hidden rounded-[2px] bg-chip">
+                <span
+                  className="block h-full rounded-[2px] bg-ember"
+                  style={{ width: `${learnedRatio * 100}%` }}
+                />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline justify-between text-[11px] text-muted">
+                <span>学习时长</span>
+                <b className="num font-semibold text-ink">{progress.todayMinutes} 分钟</b>
+              </div>
+              <div className="mt-[5px] h-[3px] overflow-hidden rounded-[2px] bg-chip">
+                <span
+                  className="block h-full rounded-[2px] bg-ember"
+                  style={{ width: `${minuteRatio * 100}%` }}
+                />
               </div>
             </div>
           </div>
-        </div>
+        </Paper>
 
-        {/* Stats Cards */}
-        <div className="px-4 -mt-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4"
-          >
-            <div className="grid grid-cols-3 gap-4 text-center">
-              <div>
-                <div className="text-2xl font-semibold text-[#4F7CF0]">{progress.totalLearned}</div>
-                <div className="text-xs text-gray-400 mt-0.5">累计短语</div>
-              </div>
-              <div className="border-x border-gray-100">
-                <div className="text-2xl font-semibold text-[#FF7043]">{progress.consecutiveDays}</div>
-                <div className="text-xs text-gray-400 mt-0.5">连续天数</div>
-              </div>
-              <div>
-                <div className="text-2xl font-semibold text-[#34D399]">{progress.todayMinutes}</div>
-                <div className="text-xs text-gray-400 mt-0.5">今日分钟</div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Today's Progress */}
-        <div className="px-4 mt-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
-          >
-            <div className="font-semibold text-gray-800 mb-4">今日进度</div>
-            <div className="flex items-center gap-5">
-              <CircularProgress
-                value={todayPct}
-                size={80}
-                strokeWidth={8}
-                label={`${todayPct}%`}
-                sublabel="完成"
-              />
-              <div className="flex-1 space-y-3">
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <div className="flex items-center gap-1.5 text-sm text-gray-600">
-                      <BookOpenIcon />
-                      今日学习
-                    </div>
-                    <span className="text-sm font-medium">{progress.todayLearned}/20</span>
-                  </div>
-                  <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${todayPct}%` }}
-                      transition={{ duration: 0.8, delay: 0.3 }}
-                      className="h-full bg-[#4F7CF0] rounded-full"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <div className="flex items-center gap-1.5 text-sm text-gray-600">
-                      <ClockIcon />
-                      学习时长
-                    </div>
-                    <span className="text-sm font-medium">{progress.todayMinutes}分钟</span>
-                  </div>
-                  <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${timePct}%` }}
-                      transition={{ duration: 0.8, delay: 0.4 }}
-                      className="h-full bg-[#34D399] rounded-full"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Achievements */}
-        <div className="px-4 mt-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <span className="font-semibold text-gray-800">成就徽章</span>
-              <span className="text-xs text-gray-400">
-                {achievements.filter(a => a.unlocked).length}/{achievements.length} 已解锁
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              {achievements.map((ach, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.1 * i }}
-                  className={`${ach.color} rounded-2xl p-3 text-center ${
-                    !ach.unlocked ? 'opacity-40' : ''
-                  }`}
+        <div>
+          <SectionHead title="成就徽章" meta={`${unlocked} / ${achievements.length} 已解锁`} />
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {achievements.map((ach) => (
+              <Paper
+                key={ach.label + ach.desc}
+                pad="none"
+                className="px-2.5 py-3 text-center"
                 >
-                  <div className="text-2xl mb-1">{ach.icon}</div>
-                  <div className="text-xs font-medium text-gray-700">{ach.label}</div>
-                  <div className="text-[10px] text-gray-400 mt-0.5">{ach.desc}</div>
-                </motion.div>
-              ))}
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Menu Items */}
-        <div className="px-4 mt-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
-          >
-            {menuItems.map(({ icon: Icon, label, color, bg }, i) => (
-              <motion.button
-                key={label}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 * i }}
-                whileTap={{ scale: 0.99 }}
-                className={`w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition-colors ${
-                  i < menuItems.length - 1 ? 'border-b border-gray-100' : ''
-                }`}
-              >
-                <div className={`h-8 w-8 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
-                  <Icon className={color} />
-                </div>
-                <span className="flex-1 text-left text-sm text-gray-700">{label}</span>
-                <ChevronRightIcon />
-              </motion.button>
+                {/* 原型 .badge-cell：字形是 19px 衬线（不是圆底小图标），名字 10.5/600、条件 9 */}
+                <span
+                  className={'serif block text-[19px] leading-none ' + (ach.unlocked ? 'text-[#B4552A]' : 'text-[var(--faint)]')}
+                >
+                  {ach.mark}
+                </span>
+                <b className="mt-1 block truncate text-[10.5px] font-semibold text-text-body">{ach.label}</b>
+                <span className="mt-0.5 block truncate text-[9px] text-faint">{ach.desc}</span>
+              </Paper>
             ))}
-          </motion.div>
+          </div>
         </div>
 
-        {/* Weekly Streak */}
-        <div className="px-4 mt-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="bg-gradient-to-r from-[#FF7043] to-[#FF9A76] rounded-2xl p-4 flex items-center gap-3 text-white"
-          >
-            <TrophyIcon />
-            <div>
-              <div className="font-semibold">连续学习 {progress.consecutiveDays} 天！</div>
-              <div className="text-sm text-white/80 mt-0.5">保持下去，你已超越 85% 的学习者！</div>
-            </div>
-          </motion.div>
+        <div>
+          <SectionHead title="设置" />
+          <div className="mt-1.5">
+            <PaperList>
+              {menuItems.map(({ icon, label }) => (
+                <div
+                  key={label}
+                  className="flex w-full items-center gap-3 px-[14px] py-[13px] text-left"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-chip text-muted">
+                    <Icon name={icon} size={14} />
+                  </span>
+                  <span className="flex-1 text-[12px] text-text-body">{label}</span>
+                  <Icon name="chevron-right" size={14} className="text-faint" />
+                </div>
+              ))}
+            </PaperList>
+          </div>
         </div>
 
-        {/* Logout */}
-        <div className="px-4 mt-3">
-          <motion.button
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            whileTap={{ scale: 0.98 }}
-            className="w-full h-12 text-sm text-gray-400 rounded-2xl border border-gray-100 bg-white hover:bg-gray-50 transition-colors"
-          >
+        {/* 退出登录是低频破坏性动作：文字链居中，不做成和主行动同重量的按钮 */}
+        <div className="flex justify-center pb-6 pt-3">
+          <span className="text-[11.5px] text-faint underline decoration-[var(--tick)] decoration-1 underline-offset-[3px]">
             退出登录
-          </motion.button>
+          </span>
         </div>
-
-        <div className="h-4" />
       </div>
-    </div>
+    </PageShell>
   )
 }

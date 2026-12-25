@@ -24,6 +24,8 @@ export interface AudioInputBarProps {
   /** 真实草稿变化：输入、prefill 覆盖、发送清空时都上报；页面据此计算 hasDraft。 */
   onDraftChange?: (text: string) => void
   className?: string
+  /** 输入框提示语，由页面按场景给（默认英文练习） */
+  placeholder?: string
 }
 
 function RecordingWaveform({ isRecording, audioLevel }: { isRecording: boolean; audioLevel?: number }) {
@@ -45,7 +47,7 @@ function RecordingWaveform({ isRecording, audioLevel }: { isRecording: boolean; 
         return (
           <motion.div
             key={i}
-            className="w-0.5 bg-white rounded-full"
+            className="w-0.5 bg-[var(--card)] rounded-full"
             animate={{
               height: audioLevel !== undefined ? targetHeight : [4, 16, 4],
             }}
@@ -78,6 +80,7 @@ export default function AudioInputBar({
   prefill,
   onDraftChange,
   className = '',
+  placeholder = '请输入英文回复...',
 }: AudioInputBarProps) {
   const [showTextInput, setShowTextInput] = useState(defaultMode === 'text')
   const [textInput, setTextInput] = useState('')
@@ -110,7 +113,7 @@ export default function AudioInputBar({
           const end = el.value.length
           el.setSelectionRange(end, end)
         }
-      })
+        })
     }
     onDraftChangeRef.current?.(prefill.text)
   }, [prefill])
@@ -165,7 +168,7 @@ export default function AudioInputBar({
   const showAssessing = isAssessing && !isRecording && !isRecognizing
 
   return (
-    <div className={`shrink-0 border-t border-gray-100 px-2 py-3 pb-4 ${className}`}>
+    <div className={`shrink-0 ${className}`}>
       {showTextInput ? (
         <div className="flex items-center gap-2">
           <input
@@ -177,13 +180,13 @@ export default function AudioInputBar({
               onDraftChangeRef.current?.(e.target.value)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="请输入英文回复..."
-            className="flex-1 min-w-0 h-12 px-5 rounded-full border border-gray-200 focus:outline-none focus:border-[#4F7CF0] focus:ring-2 focus:ring-[#4F7CF0]/20 bg-white text-sm shadow-sm"
+            placeholder={placeholder}
+            className="flex-1 min-w-0 h-[50px] px-5 rounded-full border border-[var(--hairline)] focus:outline-none focus:border-[var(--ember)] focus:ring-2 focus:ring-ember/20 bg-[var(--chip)] text-[15px] text-[var(--ink)] placeholder:text-[var(--faint)]"
             disabled={isGeneratingResponse}
           />
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="shrink-0 h-12 w-12 bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white rounded-full flex items-center justify-center disabled:bg-gray-300 shadow-md hover:shadow-lg"
+            className="shrink-0 h-11 w-11 bg-[var(--ink)] text-[var(--on-ink)] rounded-full flex items-center justify-center disabled:bg-[var(--chip)] disabled:text-[var(--faint)] shadow-pill hover:bg-[var(--text-body)]"
             onClick={handleSendText}
             disabled={isGeneratingResponse}
             aria-label="发送"
@@ -192,28 +195,28 @@ export default function AudioInputBar({
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 shadow-md border border-gray-200 hover:bg-gray-50"
+            className="shrink-0 h-11 w-11 bg-[var(--card)] text-[var(--ink)] rounded-full flex items-center justify-center disabled:bg-[var(--chip)] shadow-paper border border-[var(--hairline)] hover:bg-[var(--chip)]"
             onClick={handleToggleVoice}
             disabled={isGeneratingResponse}
             aria-label="改用语音"
           >
-            <Mic className="h-5 w-5 text-gray-600" />
+            <Mic className="h-5 w-5" />
           </motion.button>
         </div>
       ) : (
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center justify-center gap-1.5">
           <motion.button
             whileTap={{ scale: 0.98 }}
-            className={`h-12 min-w-0 flex-1 max-w-[260px] px-6 rounded-full font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 whitespace-nowrap ${
+            className={`flex h-[50px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition-all ${
               isRecording
-                ? 'bg-[#EF4444] text-white shadow-red-200 hover:bg-red-600'
+                ? 'bg-[var(--ember)] text-white ring-recording'
                 : isRecognizing
-                ? 'bg-gray-400 text-white cursor-wait'
+                ? 'bg-[var(--line-strong)] text-[var(--muted)] cursor-wait'
                 : showAssessing
-                ? 'bg-gray-400 text-white cursor-wait'
+                ? 'bg-[var(--line-strong)] text-[var(--muted)] cursor-wait'
                 : isGeneratingResponse
-                ? 'bg-gray-300 text-gray-500 cursor-not-allowed shadow-none'
-                : 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white hover:shadow-xl'
+                ? 'bg-[var(--chip)] text-[var(--faint)] cursor-not-allowed'
+                : 'bg-[var(--ink)] text-[var(--on-ink)] shadow-pill hover:opacity-90'
             }`}
             onClick={handleMainButtonClick}
             disabled={isDisabled || (!isRecording && (isRecognizing || showAssessing))}
@@ -240,26 +243,28 @@ export default function AudioInputBar({
               </>
             ) : (
               <>
-                <Mic className="h-5 w-5 shrink-0" />
+                {/* 原型是「文字在前、麦克风在后」（.ink-pill 内 = 开始录音 + i-mic）：
+                    图标在右才像一颗动作按钮，图标在左会让整条读成麦克风模式的开关 */}
                 <span className="whitespace-nowrap">开始录音</span>
+                <Mic className="h-5 w-5 shrink-0" />
               </>
             )}
           </motion.button>
 
           <motion.button
             whileTap={{ scale: 0.95 }}
-            className="shrink-0 h-12 w-12 bg-white text-[#1F2937] rounded-full flex items-center justify-center disabled:bg-gray-100 hover:bg-gray-50 transition-colors shadow-md border border-gray-200"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-body)] shadow-none transition-colors hover:bg-[var(--chip)] disabled:bg-[var(--chip)]"
             onClick={handleToggleText}
             disabled={isGeneratingResponse}
             aria-label="改用打字"
           >
-            <Keyboard className="h-5 w-5 text-gray-600" />
+            <Keyboard className="h-5 w-5" />
           </motion.button>
         </div>
       )}
 
       {disabledReason && (
-        <div className="text-center text-[#EF4444] text-xs mt-2">
+        <div className="text-center text-[var(--err)] text-xs mt-2">
           {disabledReason}
         </div>
       )}

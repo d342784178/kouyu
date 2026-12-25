@@ -1,9 +1,19 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import Loading from '@/components/Loading'
+import ActionDock from '@/components/ui/ActionDock'
+import Chip from '@/components/ui/Chip'
+import CircleButton from '@/components/ui/CircleButton'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon, { type IconName } from '@/components/ui/Icon'
+import InkPill from '@/components/ui/InkPill'
+import Paper from '@/components/ui/Paper'
+import PaperList from '@/components/ui/PaperList'
+import SectionHead from '@/components/ui/SectionHead'
+import StatBlock from '@/components/ui/StatBlock'
+import { ChatBubble } from '@/components/chat/ChatBubble'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import type { OpenTestMessage } from '@/lib/chat/types'
 
@@ -21,9 +31,8 @@ interface Dimension {
   title: string
   score: number
   explanation?: string
-  icon: string
-  color: string
-  gradient: string
+  /** 图标名（Icon 的路径表），改造前每个维度各存一段 SVG path 字符串 */
+  icon: IconName
   description: string
 }
 
@@ -60,6 +69,28 @@ interface TestAnalysis {
   conversationFlow: string
 }
 
+/** Tab 的键：改造前是 `setActiveTab(tab.key as any)`，键名一改就成了静默的无效点击。 */
+type TabKey = 'dimensions' | 'conversation' | 'suggestions'
+
+const TABS: { key: TabKey; label: string; icon: IconName }[] = [
+  { key: 'dimensions', label: '维度分析', icon: 'chart' },
+  { key: 'conversation', label: '对话记录', icon: 'book' },
+  { key: 'suggestions', label: '改进建议', icon: 'bulb' },
+]
+
+/**
+ * 分数到颜色的唯一口径。
+ *
+ * 改造前每个维度自带一套 color/tone（内容墨、语法绿、词汇灰、发音橙、流畅度红），
+ * 五张卡五个颜色，颜色不再表示「好坏」，只是装饰。Dawn 里分数只有两种颜色：
+ * 达标与未达标，且只用在文字和 1px 细条上——不做整块填色。
+ * 阈值取 75：与 getScoreLevel 里「良好-（Level 3-）」的分界同一条线。
+ */
+const SCORE_PASS = 75
+const scoreClass = (score: number) => (score >= SCORE_PASS ? 'text-[var(--ok)]' : 'text-[var(--err)]')
+const scoreFillClass = (score: number) => (score >= SCORE_PASS ? 'bg-[var(--ok)]' : 'bg-[var(--err)]')
+const scoreStroke = (score: number) => (score >= SCORE_PASS ? 'var(--ok)' : 'var(--err)')
+
 /** 报告接口的客户端硬超时：超过即中止请求，避免界面无限 loading。 */
 const ANALYSIS_TIMEOUT_MS = 40_000
 
@@ -74,6 +105,11 @@ const ANALYSIS_TIMEOUT_MS = 40_000
  */
 function messageOwnerId(message: Message): string {
   return message.role + ':' + message.timestamp + ':' + (message.audioUrl ?? '')
+}
+
+/** 报告里的时间只到分钟：秒与毫秒在这里没有信息量，反而让右侧标签变长。 */
+function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
 interface TestAnalysisProps {
@@ -93,7 +129,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   /** 「播放全部」是否在跑：整段循环与单条播放互斥，二者共用一个播放槽。 */
   const [isPlaying, setIsPlaying] = useState(false)
   const [expandedDimension, setExpandedDimension] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'dimensions' | 'conversation' | 'suggestions'>('dimensions')
+  const [activeTab, setActiveTab] = useState<TabKey>('dimensions')
 
   // 播放态必须在事件里同步读到：state 在同一个同步块里仍是渲染时的旧值，
   // 「再点一次暂停」这类判断晚一拍就会变成叠音或点不动，所以另存一份 ref。
@@ -282,102 +318,81 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   }
 
   // 获取评分等级 - 托福标准
+  // 只保留文案与等级：颜色由 scoreClass 统一给，等级自己不再各带一套色。
   const getScoreLevel = (score: number) => {
     // Level 4: 优秀 (90-100分) - 接近母语者水平
-    if (score >= 95) return { 
-      label: '卓越', 
+    if (score >= 95) return {
+      label: '卓越',
       level: 'Level 4',
       toefl: '26-30',
-      color: 'text-emerald-600', 
-      bg: 'bg-emerald-600',
       description: '接近母语者水平'
     }
-    if (score >= 90) return { 
-      label: '优秀', 
+    if (score >= 90) return {
+      label: '优秀',
       level: 'Level 4',
       toefl: '26-30',
-      color: 'text-emerald-500', 
-      bg: 'bg-emerald-500',
       description: '表达清晰流畅，语言使用准确多样'
     }
-    
+
     // Level 3: 良好 (75-89分)
-    if (score >= 85) return { 
-      label: '良好+', 
+    if (score >= 85) return {
+      label: '良好+',
       level: 'Level 3+',
       toefl: '23-25',
-      color: 'text-blue-500', 
-      bg: 'bg-blue-500',
       description: '表达基本清晰，有小瑕疵但不影响理解'
     }
-    if (score >= 80) return { 
-      label: '良好', 
+    if (score >= 80) return {
+      label: '良好',
       level: 'Level 3',
       toefl: '20-22',
-      color: 'text-blue-500', 
-      bg: 'bg-blue-500',
       description: '表达基本清晰，内容较完整'
     }
-    if (score >= 75) return { 
-      label: '良好-', 
+    if (score >= 75) return {
+      label: '良好-',
       level: 'Level 3-',
       toefl: '20-22',
-      color: 'text-blue-400', 
-      bg: 'bg-blue-400',
       description: '基本能表达，但需要一定引导'
     }
-    
+
     // Level 2: 中等 (60-74分)
-    if (score >= 70) return { 
-      label: '中等+', 
+    if (score >= 70) return {
+      label: '中等+',
       level: 'Level 2+',
       toefl: '17-19',
-      color: 'text-amber-500', 
-      bg: 'bg-amber-500',
       description: '表达有限，错误影响部分理解'
     }
-    if (score >= 65) return { 
-      label: '中等', 
+    if (score >= 65) return {
+      label: '中等',
       level: 'Level 2',
       toefl: '17-19',
-      color: 'text-amber-500', 
-      bg: 'bg-amber-500',
       description: '表达不够清晰，内容不够完整'
     }
-    if (score >= 60) return { 
-      label: '中等-', 
+    if (score >= 60) return {
+      label: '中等-',
       level: 'Level 2-',
       toefl: '14-16',
-      color: 'text-amber-600', 
-      bg: 'bg-amber-600',
       description: '表达困难，需要大量引导'
     }
-    
+
     // Level 1: 薄弱 (40-59分)
-    if (score >= 50) return { 
-      label: '薄弱', 
+    if (score >= 50) return {
+      label: '薄弱',
       level: 'Level 1',
       toefl: '10-13',
-      color: 'text-orange-500', 
-      bg: 'bg-orange-500',
       description: '表达困难，错误严重影响理解'
     }
-    if (score >= 40) return { 
-      label: '薄弱-', 
+    if (score >= 40) return {
+      label: '薄弱-',
       level: 'Level 1-',
       toefl: '10-13',
-      color: 'text-orange-600', 
-      bg: 'bg-orange-600',
       description: '表达极度困难，内容严重缺失'
     }
-    
+
     // Level 0: 基础 (0-39分)
-    return { 
-      label: '基础', 
+    return {
+      label: '基础',
       level: 'Level 0',
       toefl: '0-9',
-      color: 'text-rose-500', 
-      bg: 'bg-rose-500',
       description: '几乎无法表达，无法参与对话'
     }
   }
@@ -389,9 +404,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       title: '内容完整性',
       score: analysis.dimensions.content,
       explanation: analysis.dimensions.contentExplanation,
-      icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
-      color: 'text-blue-500',
-      gradient: 'from-blue-500 to-cyan-400',
+      icon: 'cards',
       description: '评估回答的完整性和信息丰富度'
     },
     {
@@ -399,9 +412,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       title: '语法正确性',
       score: analysis.dimensions.grammar,
       explanation: analysis.dimensions.grammarExplanation,
-      icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
-      color: 'text-emerald-500',
-      gradient: 'from-emerald-500 to-teal-400',
+      icon: 'check',
       description: '评估语法结构和时态使用的准确性'
     },
     {
@@ -409,9 +420,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       title: '词汇丰富度',
       score: analysis.dimensions.vocabulary,
       explanation: analysis.dimensions.vocabularyExplanation,
-      icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
-      color: 'text-violet-500',
-      gradient: 'from-violet-500 to-purple-400',
+      icon: 'book',
       description: '评估词汇量和表达方式的多样性'
     },
     {
@@ -419,9 +428,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       title: '发音准确性',
       score: analysis.dimensions.pronunciation,
       explanation: analysis.dimensions.pronunciationExplanation,
-      icon: 'M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z',
-      color: 'text-amber-500',
-      gradient: 'from-amber-500 to-orange-400',
+      icon: 'mic',
       description: '评估发音清晰度和语音语调'
     },
     {
@@ -429,129 +436,142 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       title: '对话流畅度',
       score: analysis.dimensions.fluency,
       explanation: analysis.dimensions.fluencyExplanation,
-      icon: 'M13 10V3L4 14h7v7l9-11h-7z',
-      color: 'text-rose-500',
-      gradient: 'from-rose-500 to-pink-400',
+      icon: 'flame',
       description: '评估对话的连贯性和自然程度'
     },
   ]
 
   if (loading) {
     return (
-      <Loading
-        message="正在生成分析报告..."
-        subMessage="AI 正在分析您的对话表现，请稍候"
-        fullScreen
-        variant="purple"
-      />
+      <div className="flex flex-1 items-center justify-center px-6 py-16">
+        <Loading
+          message="正在生成分析报告..."
+          subMessage="AI 正在分析你的对话表现，请稍候"
+          size="md"
+          variant="purple"
+        />
+      </div>
     )
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4">
-        <div className="bg-white rounded-2xl shadow-xl p-8 text-center max-w-md">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 flex items-center justify-center">
-            <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <p className="text-red-500 mb-6">{error}</p>
-          <button
-            className="px-8 py-3 bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-xl font-medium hover:shadow-lg transition-shadow"
-            onClick={() => void fetchAnalysis()}
-          >
-            重新生成
-          </button>
-        </div>
+      <div className="flex flex-1 flex-col justify-center px-5 py-10">
+        <EmptyState
+          icon={<Icon name="alert" size={22} />}
+          title={error}
+          desc="报告没有生成成功，可以直接重试"
+          action={
+            <InkPill size="sm" onClick={() => void fetchAnalysis()}>
+              重新生成
+            </InkPill>
+          }
+        />
       </div>
     )
   }
 
   if (!analysis) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-        <div className="text-slate-500">分析结果不存在</div>
+      <div className="flex flex-1 items-center justify-center px-5 py-16 text-[12.5px] text-muted">
+        分析结果不存在
       </div>
     )
   }
 
   const dimensions = getDimensions(analysis)
   const overallLevel = getScoreLevel(analysis.overallScore)
+  const dimensionAverage = Math.round(
+    dimensions.reduce((sum, dim) => sum + dim.score, 0) / Math.max(dimensions.length, 1),
+  )
+  const playableCount = analysis.transcript.filter((msg) => msg.audioUrl).length
 
   return (
-    <div className="flex-1 bg-gradient-to-br from-slate-50 via-white to-slate-100">
-      {/* 顶部总体评分卡片 */}
-      <div className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 opacity-90" />
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.08%22%3E%3Cpath%20d%3D%22M36%2034v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6%2034v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6%204V0H4v4H0v2h4v4h2V6h4V4H6z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E')] opacity-30" />
-
-        <div className="relative px-6 pt-12 pb-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center text-white"
-          >
-            <h1 className="text-lg font-medium opacity-90 mb-2">测试完成</h1>
-            <div className="flex items-center justify-center gap-3 mb-2">
-              <span className="text-6xl font-bold">{analysis.overallScore}</span>
-              <span className="text-2xl opacity-60">/100</span>
+    /**
+     * 根节点自己滚。
+     *
+     * 报告挂在对话页那一列里（外层是 h-[100dvh] 的定高列，不滚），改造前这里是
+     * `flex-1` + 一个 fixed 底栏：内容比视口长时既滚不动也没有滚动条——Tab 下面
+     * 的建议其实是「在屏幕外但拿不到」。现在滚动宿主就是报告本身，底栏交给 ActionDock。
+     */
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-canvas pb-[104px]">
+      {/* 报告头：只读一次的数字（总分），其余读数排一行在下 */}
+      <section className="px-5 pt-3">
+        <Paper pad="none" className="overflow-hidden">
+          <div className="px-5 pb-4 pt-5">
+            <p className="kicker">测试完成</p>
+            <div className="mt-2 flex items-end gap-2">
+              <span className="serif num text-[52px] leading-[0.9] tracking-[-1.5px] text-ink">
+                {analysis.overallScore}
+              </span>
+              <span className="num pb-1 text-[12px] text-faint">/ 100</span>
+              <Chip tone="paper" className="mb-1 ml-auto">{overallLevel.label}</Chip>
             </div>
-            <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/20 backdrop-blur-sm`}>
-              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-              <span className="text-sm font-medium">{overallLevel.label}</span>
-            </div>
-            <p className="mt-3 text-sm opacity-70">
-              基于 {rounds} 轮对话的综合评估
+            <p className="mt-2.5 text-[11.5px] leading-[1.55] text-muted">
+              基于 {rounds} 轮对话的综合评估 · {overallLevel.description}
             </p>
-          </motion.div>
-        </div>
-      </div>
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-[var(--hairline)] border-t border-[var(--hairline)]">
+            <StatBlock className="px-3 py-3" label="综合评级" value={overallLevel.level} detail={overallLevel.label} />
+            <StatBlock className="px-3 py-3" label="对话轮次" value={rounds} unit="轮" />
+            <StatBlock
+              className="px-3 py-3"
+              label="维度均分"
+              value={dimensionAverage}
+              unit="分"
+              detail={dimensionAverage >= SCORE_PASS ? '五项达标' : '仍可提升'}
+            />
+          </div>
+        </Paper>
+      </section>
 
-      {/* Tab 导航 */}
-      <div className="sticky top-0 z-10 bg-white/80 backdrop-blur-md border-b border-slate-200">
-        <div className="flex">
-          {[
-            { key: 'dimensions', label: '维度分析', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
-            { key: 'conversation', label: '对话记录', icon: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' },
-            { key: 'suggestions', label: '改进建议', icon: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z' },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 text-sm font-medium transition-all ${
-                activeTab === tab.key
-                  ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={tab.icon} />
-              </svg>
-              {tab.label}
-            </button>
-          ))}
+      {/* Tab 导航：贴在滚动容器顶部；选中态是墨色下划线，不用浅色底 */}
+      <div className="sticky top-0 z-10 mt-3 bg-canvas">
+        <div className="flex border-b border-[var(--hairline)] px-2">
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                aria-pressed={isActive}
+                className={
+                  'relative flex flex-1 items-center justify-center gap-1.5 pb-2.5 pt-3 text-[12.5px] transition-colors ' +
+                  (isActive ? 'text-ink' : 'text-muted')
+                }
+              >
+                <Icon name={tab.icon} size={15} />
+                {tab.label}
+                {isActive && (
+                  <span
+                    aria-hidden
+                    className="absolute -bottom-px left-4 right-4 h-[2px] rounded-full bg-[var(--ink)]"
+                  />
+                )}
+              </button>
+            )
+          })}
         </div>
       </div>
 
       {/* 内容区域 */}
-      <div className="px-4 py-6 pb-28">
+      <div className="px-5 pb-6 pt-4">
         <AnimatePresence mode="wait">
           {/* 维度分析 Tab */}
           {activeTab === 'dimensions' && (
             <motion.div
               key="dimensions"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="space-y-4"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="space-y-2.5"
             >
-              {/* 雷达图概览卡片 */}
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-                <h3 className="text-lg font-semibold text-slate-800 mb-4">能力雷达</h3>
-                <div className="relative h-48 flex items-center justify-center">
-                  {/* 简化的雷达图 */}
-                  <svg viewBox="0 0 200 180" className="w-full h-full max-w-xs">
+              {/* 雷达图：网格用发丝线，数据面用墨色 5% 淡面——五个维度不各占一个颜色 */}
+              <Paper pad="none" className="px-4 pb-2 pt-3.5">
+                <SectionHead title="能力雷达" meta={`${dimensions.length} 个维度`} />
+                <div className="relative flex h-[196px] items-center justify-center">
+                  <svg viewBox="0 0 200 180" className="h-full w-full max-w-[290px]">
                     {/* 背景网格 */}
                     {[20, 40, 60, 80, 100].map((level) => (
                       <polygon
@@ -562,7 +582,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           return `${100 + r * Math.cos(angle)},${90 + r * Math.sin(angle)}`
                         }).join(' ')}
                         fill="none"
-                        stroke="#e2e8f0"
+                        stroke="var(--hairline)"
                         strokeWidth="1"
                       />
                     ))}
@@ -576,7 +596,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           y1="90"
                           x2={100 + 70 * Math.cos(angle)}
                           y2={90 + 70 * Math.sin(angle)}
-                          stroke="#e2e8f0"
+                          stroke="var(--hairline)"
                           strokeWidth="1"
                         />
                       )
@@ -588,12 +608,12 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                         const r = (d.score / 100) * 70
                         return `${100 + r * Math.cos(angle)},${90 + r * Math.sin(angle)}`
                       }).join(' ')}
-                      fill="url(#gradient)"
-                      fillOpacity="0.3"
-                      stroke="url(#gradient)"
-                      strokeWidth="2"
+                      fill="var(--ink)"
+                      fillOpacity="0.05"
+                      stroke="var(--ink)"
+                      strokeWidth="1.4"
                     />
-                    {/* 数据点 */}
+                    {/* 数据点：只分达标 / 未达标两种颜色 */}
                     {dimensions.map((d, i) => {
                       const angle = (i * 72 - 90) * (Math.PI / 180)
                       const r = (d.score / 100) * 70
@@ -602,20 +622,17 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           key={i}
                           cx={100 + r * Math.cos(angle)}
                           cy={90 + r * Math.sin(angle)}
-                          r="4"
-                          fill="white"
-                          stroke={d.color.replace('text-', '#') === '#text-blue-500' ? '#3b82f6' :
-                                  d.color.replace('text-', '#') === '#text-emerald-500' ? '#10b981' :
-                                  d.color.replace('text-', '#') === '#text-violet-500' ? '#8b5cf6' :
-                                  d.color.replace('text-', '#') === '#text-amber-500' ? '#f59e0b' : '#f43f5e'}
-                          strokeWidth="2"
+                          r="3.4"
+                          fill="var(--card)"
+                          stroke={scoreStroke(d.score)}
+                          strokeWidth="1.8"
                         />
                       )
                     })}
                     {/* 标签 */}
                     {dimensions.map((d, i) => {
                       const angle = (i * 72 - 90) * (Math.PI / 180)
-                      const r = 85
+                      const r = 86
                       return (
                         <text
                           key={i}
@@ -623,84 +640,82 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           y={90 + r * Math.sin(angle)}
                           textAnchor="middle"
                           dominantBaseline="middle"
-                          className="text-xs fill-slate-500"
+                          fontSize="9"
+                          fill="var(--muted)"
                         >
                           {d.title.slice(0, 2)}
                         </text>
                       )
                     })}
-                    <defs>
-                      <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#3b82f6" />
-                        <stop offset="100%" stopColor="#8b5cf6" />
-                      </linearGradient>
-                    </defs>
                   </svg>
                 </div>
-              </div>
+              </Paper>
 
               {/* 维度详情卡片 */}
               {dimensions.map((dim, index) => {
                 const level = getScoreLevel(dim.score)
                 const isExpanded = expandedDimension === dim.key
+                const toggle = () => setExpandedDimension(isExpanded ? null : dim.key)
 
                 return (
-                  <motion.div
-                    key={dim.key}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                    className={`bg-white rounded-2xl shadow-sm border transition-all cursor-pointer overflow-hidden ${
-                      isExpanded ? 'border-blue-300 shadow-md' : 'border-slate-100 hover:border-slate-200'
-                    }`}
-                    onClick={() => setExpandedDimension(isExpanded ? null : dim.key)}
-                  >
-                    {/* 卡片头部 */}
-                    <div className="p-5">
-                      <div className="flex items-center gap-4">
-                        {/* 图标 */}
-                        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${dim.gradient} flex items-center justify-center shadow-lg`}>
-                          <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={dim.icon} />
-                          </svg>
-                        </div>
+                  <Paper key={dim.key} pad="none" className="overflow-hidden">
+                    {/* 整卡可点：改造前是 div + onClick（键盘不可达），这里补 role/tabIndex/键盘处理 */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={isExpanded}
+                      onClick={toggle}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          toggle()
+                        }
+                      }}
+                      className="cursor-pointer px-4 pb-2.5 pt-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--line-strong)]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[var(--chip)] text-[var(--ink)]">
+                          <Icon name={dim.icon} size={17} />
+                        </span>
 
-                        {/* 标题和描述 */}
-                        <div className="flex-1">
-                          <h4 className="font-semibold text-slate-800">{dim.title}</h4>
-                          <p className="text-xs text-slate-500 mt-0.5">{dim.description}</p>
-                        </div>
+                        <span className="min-w-0 flex-1">
+                          <span className="serif block truncate text-[15px] leading-[1.25] tracking-[-0.15px] text-ink">
+                            {dim.title}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] leading-[1.4] text-muted">
+                            {dim.description}
+                          </span>
+                        </span>
 
-                        {/* 分数 */}
-                        <div className="text-right">
-                          <div className="flex items-baseline gap-1">
-                            <span className="text-2xl font-bold text-slate-800">{dim.score}</span>
-                            <span className="text-xs text-slate-400">分</span>
-                          </div>
-                          <span className={`text-xs font-medium ${level.color}`}>{level.label}</span>
-                        </div>
+                        <span className="shrink-0 text-right">
+                          <span className="flex items-baseline justify-end gap-0.5">
+                            <span className={'serif num text-[22px] leading-none ' + scoreClass(dim.score)}>
+                              {dim.score}
+                            </span>
+                            <span className="text-[10px] text-faint">分</span>
+                          </span>
+                          <span className={'mt-0.5 block text-[10px] font-medium ' + scoreClass(dim.score)}>
+                            {level.label}
+                          </span>
+                        </span>
 
-                        {/* 展开箭头 */}
-                        <svg
-                          className={`w-5 h-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
+                        <Icon
+                          name="chevron-down"
+                          size={15}
+                          className={
+                            'shrink-0 text-faint transition-transform ' + (isExpanded ? 'rotate-180' : '')
+                          }
+                        />
                       </div>
 
-                      {/* 进度条 */}
-                      <div className="mt-4">
-                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                          <motion.div
-                            className={`h-full rounded-full bg-gradient-to-r ${dim.gradient}`}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${dim.score}%` }}
-                            transition={{ duration: 1, delay: 0.3 + index * 0.1 }}
-                          />
-                        </div>
+                      {/* 进度条：1px 细条 + 达标色，不做阴影也不做渐变 */}
+                      <div className="mt-3 h-1 overflow-hidden rounded-full bg-[var(--chip)]">
+                        <motion.div
+                          className={'h-full rounded-full ' + scoreFillClass(dim.score)}
+                          initial={{ width: 0 }}
+                          animate={{ width: `${dim.score}%` }}
+                          transition={{ duration: 0.8, delay: 0.2 + index * 0.06 }}
+                        />
                       </div>
                     </div>
 
@@ -711,73 +726,66 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           initial={{ height: 0, opacity: 0 }}
                           animate={{ height: 'auto', opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}
-                          className="border-t border-slate-100 bg-slate-50/50"
+                          className="overflow-hidden border-t border-[var(--hairline)]"
                         >
-                          <div className="p-5">
-                            <h5 className="text-sm font-medium text-slate-700 mb-2">详细分析</h5>
+                          <div className="px-4 py-3.5">
+                            <span className="kicker">详细分析</span>
                             {dim.explanation && (
-                              <p className="text-sm text-slate-600 leading-relaxed mb-4">{dim.explanation}</p>
+                              <p className="mt-1.5 text-[12.5px] leading-[1.65] text-body">{dim.explanation}</p>
                             )}
-                            
+
                             {/* 发音评估详细维度展示 */}
                             {dim.key === 'pronunciation' && analysis.pronunciationDetails && (
-                              <div className="mt-4 space-y-3">
-                                <h6 className="text-xs font-medium text-slate-500">发音评估详情</h6>
-                                <div className="grid grid-cols-2 gap-3">
-                                  <div className="bg-white rounded-lg p-3 border border-slate-100">
-                                    <div className="text-xs text-slate-500 mb-1">准确度</div>
-                                    <div className="flex items-baseline gap-1">
-                                      <span className="text-lg font-bold text-blue-600">{analysis.pronunciationDetails.accuracyScore}</span>
-                                      <span className="text-xs text-slate-400">分</span>
+                              <div className="mt-4">
+                                <span className="kicker">发音评估详情</span>
+                                <div className="mt-2 grid grid-cols-2 gap-2">
+                                  {[
+                                    { label: '准确度', value: analysis.pronunciationDetails.accuracyScore },
+                                    { label: '流畅度', value: analysis.pronunciationDetails.fluencyScore },
+                                    { label: '韵律度', value: analysis.pronunciationDetails.prosodyScore },
+                                    { label: '完整度', value: analysis.pronunciationDetails.completenessScore },
+                                  ].map((item) => (
+                                    <div key={item.label} className="rounded-[12px] bg-[var(--chip)] px-3 py-2">
+                                      <p className="text-[10px] leading-[1.3] text-muted">{item.label}</p>
+                                      <p className="mt-0.5 flex items-baseline gap-0.5">
+                                        <span
+                                          className={'serif num text-[17px] leading-none ' + scoreClass(item.value)}
+                                        >
+                                          {item.value}
+                                        </span>
+                                        <span className="text-[9.5px] text-faint">分</span>
+                                      </p>
                                     </div>
-                                  </div>
-                                  <div className="bg-white rounded-lg p-3 border border-slate-100">
-                                    <div className="text-xs text-slate-500 mb-1">流畅度</div>
-                                    <div className="flex items-baseline gap-1">
-                                      <span className="text-lg font-bold text-green-600">{analysis.pronunciationDetails.fluencyScore}</span>
-                                      <span className="text-xs text-slate-400">分</span>
-                                    </div>
-                                  </div>
-                                  <div className="bg-white rounded-lg p-3 border border-slate-100">
-                                    <div className="text-xs text-slate-500 mb-1">韵律度</div>
-                                    <div className="flex items-baseline gap-1">
-                                      <span className="text-lg font-bold text-yellow-600">{analysis.pronunciationDetails.prosodyScore}</span>
-                                      <span className="text-xs text-slate-400">分</span>
-                                    </div>
-                                  </div>
-                                  <div className="bg-white rounded-lg p-3 border border-slate-100">
-                                    <div className="text-xs text-slate-500 mb-1">完整度</div>
-                                    <div className="flex items-baseline gap-1">
-                                      <span className="text-lg font-bold text-purple-600">{analysis.pronunciationDetails.completenessScore}</span>
-                                      <span className="text-xs text-slate-400">分</span>
-                                    </div>
-                                  </div>
+                                  ))}
                                 </div>
-                                
+
                                 {/* 问题单词列表 */}
                                 {analysis.pronunciationDetails.problemWords.length > 0 && (
-                                  <div className="mt-4">
-                                    <h6 className="text-xs font-medium text-slate-500 mb-2">需重点练习的单词</h6>
-                                    <div className="flex flex-wrap gap-2">
+                                  <div className="mt-3">
+                                    <span className="kicker">需重点练习的单词</span>
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
                                       {analysis.pronunciationDetails.problemWords.slice(0, 6).map((word, i) => (
-                                        <div 
+                                        <span
                                           key={i}
-                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white rounded-full border border-slate-200 text-xs"
+                                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1 text-[11px]"
                                         >
-                                          <span className="font-medium text-slate-700">{word.word}</span>
-                                          <span className={`font-bold ${
-                                            word.score >= 60 ? 'text-orange-500' : 'text-red-500'
-                                          }`}>
-                                            {word.score}分
+                                          <span className="font-medium text-body">{word.word}</span>
+                                          <span
+                                            className={
+                                              'num font-semibold ' +
+                                              (word.score >= 60 ? 'text-[var(--ok)]' : 'text-[var(--err)]')
+                                            }
+                                          >
+                                            {word.score}
                                           </span>
                                           {word.errorType && word.errorType !== 'None' && (
-                                            <span className="text-slate-400">
-                                              ({word.errorType === 'Mispronunciation' ? '发音错误' : 
-                                                word.errorType === 'Omission' ? '遗漏' : 
+                                            <span className="text-faint">
+                                              ({word.errorType === 'Mispronunciation' ? '发音错误' :
+                                                word.errorType === 'Omission' ? '遗漏' :
                                                 word.errorType === 'Insertion' ? '多余' : ''})
                                             </span>
                                           )}
-                                        </div>
+                                        </span>
                                       ))}
                                     </div>
                                   </div>
@@ -788,7 +796,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </motion.div>
+                  </Paper>
                 )
               })}
             </motion.div>
@@ -798,103 +806,71 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
           {activeTab === 'conversation' && (
             <motion.div
               key="conversation"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="space-y-2.5"
             >
-              {/* 播放控制 */}
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 mb-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-semibold text-slate-800">对话回放</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">共 {analysis.transcript.length} 条消息</p>
-                  </div>
-                  <button
-                    onClick={playFullConversation}
-                    disabled={!analysis.transcript.some(msg => msg.audioUrl)}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all ${
-                      isPlaying
-                        ? 'bg-rose-100 text-rose-600 hover:bg-rose-200'
-                        : 'bg-gradient-to-r from-blue-500 to-purple-500 text-white hover:shadow-lg hover:shadow-blue-500/25'
-                    } disabled:opacity-50 disabled:cursor-not-allowed`}
-                  >
-                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                      {isPlaying ? (
-                        <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-                      ) : (
-                        <path d="M8 5v14l11-7z" />
-                      )}
-                    </svg>
-                    {isPlaying ? '暂停' : '播放全部'}
-                  </button>
+              {/* 播放控制：次要动作 = 纸面胶囊（墨色胶囊留给底部唯一主行动） */}
+              <Paper pad="none" className="flex items-center justify-between px-4 py-3">
+                <div>
+                  <h3 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">对话回放</h3>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    共 {analysis.transcript.length} 条消息
+                    {playableCount > 0 ? ` · ${playableCount} 条可听` : ' · 无可播放音频'}
+                  </p>
                 </div>
-              </div>
+                <button
+                  type="button"
+                  onClick={playFullConversation}
+                  disabled={playableCount === 0}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-3.5 py-2 text-[11.5px] text-body transition-colors disabled:opacity-40"
+                >
+                  <Icon name={isPlaying ? 'pause' : 'play'} size={13} />
+                  {isPlaying ? '暂停' : '播放全部'}
+                </button>
+              </Paper>
 
-              {/* 对话列表 */}
-              <div className="space-y-3">
-                {analysis.transcript.map((message, index) => (
-                  <motion.div
-                    // key 用内容身份而不是下标：报告重新排序或追加时，下标会让 React
-                    // 复用同一个 DOM 节点，表现为「高亮跟着行号走」而内容已经换人。
-                    key={messageOwnerId(message)}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    className={`flex ${message.role === 'assistant' ? 'justify-start' : 'justify-end'}`}
-                  >
-                    <div className={`max-w-[85%] ${message.role === 'assistant' ? 'mr-auto' : 'ml-auto'}`}>
-                      {/* 头像和名称 */}
-                      <div className={`flex items-center gap-2 mb-1 ${message.role === 'assistant' ? '' : 'flex-row-reverse'}`}>
-                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${
-                          message.role === 'assistant'
-                            ? 'bg-gradient-to-br from-blue-500 to-cyan-400 text-white'
-                            : 'bg-gradient-to-br from-emerald-500 to-teal-400 text-white'
-                        }`}>
-                          {message.role === 'assistant' ? 'AI' : '我'}
-                        </div>
-                        <span className="text-xs text-slate-400">
-                          {new Date(message.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-
-                      {/* 消息内容 */}
-                      <div className={`relative group ${message.role === 'assistant' ? 'pr-10' : 'pl-10'}`}>
-                        <div className={`inline-block px-4 py-3 rounded-2xl text-sm leading-relaxed ${
-                          message.role === 'assistant'
-                            ? 'bg-white border border-slate-200 text-slate-700 rounded-tl-sm'
-                            : 'bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-tr-sm'
-                        }`}>
-                          {message.content}
-                        </div>
-
-                        {/* 播放按钮 */}
-                        {message.audioUrl && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              playMessageAudio(message)
-                            }}
-                            className={`absolute top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-                              message.role === 'assistant' ? '-right-10' : '-left-10'
-                            } ${
-                              playingOwner === messageOwnerId(message)
-                                ? 'bg-rose-100 text-rose-500'
-                                : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                            }`}
-                          >
-                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                              {playingOwner === messageOwnerId(message) ? (
-                                <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-                              ) : (
-                                <path d="M8 5v14l11-7z" />
-                              )}
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
+              {/* 对话列表：沿用聊天气泡，报告不再自己画一套「头像 + 圆角块」 */}
+              <div className="space-y-2.5 pt-1">
+                {analysis.transcript.map((message, index) => {
+                  const owner = messageOwnerId(message)
+                  const isThisPlaying = playingOwner === owner
+                  return (
+                    <motion.div
+                      // key 用内容身份而不是下标：报告重新排序或追加时，下标会让 React
+                      // 复用同一个 DOM 节点，表现为「高亮跟着行号走」而内容已经换人。
+                      key={owner}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: Math.min(index, 8) * 0.04 }}
+                    >
+                      <ChatBubble
+                        role={message.role === 'assistant' ? 'assistant' : 'user'}
+                        text={message.content}
+                        label={
+                          (message.role === 'assistant' ? 'AI 助手' : '我') + ' · ' + formatTime(message.timestamp)
+                        }
+                        actions={
+                          message.audioUrl ? (
+                            <CircleButton
+                              size="xs"
+                              ariaLabel={isThisPlaying ? '暂停这条语音' : '播放这条语音'}
+                              onClick={() => playMessageAudio(message)}
+                              className={
+                                isThisPlaying
+                                  ? 'border-[var(--peach-soft)] bg-[var(--peach-tint)] text-[var(--ember-ink)]'
+                                  : undefined
+                              }
+                            >
+                              <Icon name={isThisPlaying ? 'pause' : 'play'} size={12} />
+                            </CircleButton>
+                          ) : undefined
+                        }
+                      />
+                    </motion.div>
+                  )
+                })}
               </div>
             </motion.div>
           )}
@@ -903,94 +879,46 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
           {activeTab === 'suggestions' && (
             <motion.div
               key="suggestions"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="space-y-4"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="space-y-2.5"
             >
-              {/* 对话流程分析 */}
-              <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl border border-amber-100 p-5">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center flex-shrink-0">
-                    <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-amber-900 mb-1">整体评价</h4>
-                    <p className="text-sm text-amber-800 leading-relaxed">{analysis.conversationFlow}</p>
+              {/* 整体评价：一整段话，用左侧一条余烬线标记「这是结论」，不做色块 */}
+              <Paper pad="none" className="border-l-2 border-l-[var(--ember)] px-4 py-3.5">
+                <div className="flex items-start gap-2.5">
+                  <Icon name="spark" size={15} className="mt-0.5 shrink-0 text-[var(--ember-ink)]" />
+                  <div className="min-w-0">
+                    <h4 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">整体评价</h4>
+                    <p className="mt-1.5 text-[12.5px] leading-[1.65] text-body">{analysis.conversationFlow}</p>
                   </div>
                 </div>
-              </div>
+              </Paper>
 
-              {/* 建议列表 */}
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-                <h4 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                  <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  提升建议
-                </h4>
-                <div className="space-y-3">
-                  {analysis.suggestions.map((suggestion, index) => (
-                    <motion.div
-                      key={index}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.1 }}
-                      className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-blue-50 transition-colors"
-                    >
-                      <div className="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 flex items-center justify-center flex-shrink-0 text-white text-xs font-bold">
-                        {index + 1}
-                      </div>
-                      <p className="text-sm text-slate-700 leading-relaxed">{suggestion}</p>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
+              <SectionHead title="提升建议" meta={`${analysis.suggestions.length} 条`} className="pt-1.5" />
+              <PaperList>
+                {analysis.suggestions.map((suggestion, index) => (
+                  <div key={index} className="flex items-start gap-3 px-4 py-3">
+                    <span className="serif num mt-[1px] w-4 shrink-0 text-[13px] leading-[1.5] text-faint">
+                      {index + 1}
+                    </span>
+                    <p className="text-[12.5px] leading-[1.65] text-body">{suggestion}</p>
+                  </div>
+                ))}
+              </PaperList>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* 底部按钮 */}
-      <div className="fixed bottom-[64px] left-0 right-0 bg-white border-t border-slate-200 p-4 safe-area-bottom">
-        <button
-          onClick={onComplete}
-          className="w-full py-3.5 bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-xl font-semibold shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all active:scale-[0.98]"
-        >
+      {/* 底部动作区：这一屏唯一的墨色胶囊，行为与改造前完全一致（onComplete 回场景总览）。
+          改造前是 `fixed bottom-[64px]`——本页所在路由是沉浸页（无底部导航、reserve=0），
+          那个 64px 会让按钮悬在半空，还会被长报告的内容压住。 */}
+      <ActionDock>
+        <InkPill wide onClick={onComplete}>
           完成测试
-        </button>
-      </div>
+        </InkPill>
+      </ActionDock>
     </div>
   )
-}
-
-// 生成模拟分析数据
-function generateMockAnalysis(conversation: Message[]): TestAnalysis {
-  return {
-    overallScore: 78,
-    dimensions: {
-      content: 82,
-      contentExplanation: '用户能够基本回答问题，但缺乏深入展开话题的能力。建议在回答时多提供细节和例子。',
-      grammar: 75,
-      grammarExplanation: '语法基础较好，但存在时态错误和主谓不一致的问题。建议加强时态练习。',
-      vocabulary: 70,
-      vocabularyExplanation: '词汇量中等，使用了一些场景相关词汇，但重复较多。建议学习更多同义词和高级表达。',
-      pronunciation: 85,
-      pronunciationExplanation: '发音基本清晰，个别单词重音位置有误。建议多听原声材料模仿。',
-      fluency: 76,
-      fluencyExplanation: '对话基本流畅，有少量犹豫和停顿。建议通过大量练习提高反应速度。',
-    },
-    transcript: conversation,
-    audioUrl: 'https://example.com/audio/full_conversation.mp3',
-    suggestions: [
-      '注意动词时态的正确使用，特别是过去时和现在完成时的区别',
-      '尝试使用更多连接词如 "however", "therefore", "meanwhile" 使对话更流畅',
-      '扩充词汇量，使用更丰富的表达方式，避免重复使用简单词汇',
-      '注意发音的准确性，特别是元音发音和单词重音',
-      '练习更自然的对话节奏和语调，可以通过跟读原声材料来提高',
-    ],
-    conversationFlow: '对话整体流畅，能够基本表达自己的想法，但在某些话题上可以更深入展开。建议增加对话的互动性，主动提问和回应对方的问题。',
-  }
 }

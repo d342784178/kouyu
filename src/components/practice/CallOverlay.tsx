@@ -6,7 +6,7 @@
  * 所有权边界：会话由页面持有（useVoiceCall 在 route 组件里），本组件不 start、不 hangup、
  * 不订阅适配器。它只接收状态与动作，因此 StrictMode 的 mount→cleanup→mount 不会误杀通话。
  *
- * 视觉语言取自练习页：`#4F7CF0 → #7B5FE8` 主渐变、`#1F2937/#6B7280` 文本层级；
+ * 视觉语言取自练习页：`var(--ember) → var(--ember-ink)` 主渐变、`var(--ink)/var(--muted)` 文本层级；
  * 深色半透明 + 模糊压住页面，注意力收敛到声波与字幕。
  *
  * 键位：Esc 挂断，空格切换字幕。所有可操作元素都是原生 button，Tab 可遍历。
@@ -76,7 +76,7 @@ function VoiceBars({ level, active, speaking }: { level: number; active: boolean
         return (
           <motion.span
             key={index}
-            className={`w-1.5 rounded-full ${speaking ? 'bg-white' : 'bg-white/[0.85]'}`}
+            className={`w-1.5 rounded-full ${speaking ? 'bg-[var(--card)]' : 'bg-card/85'}`}
             animate={
               live
                 ? { height: target, opacity: 0.55 + weight * 0.45 }
@@ -185,7 +185,7 @@ export default function CallOverlay({
         // 安全区只在根容器统一避让一次，这里不再叠加，避免真机上双重留白。
         style={{ paddingTop: '1.25rem' }}
       >
-        <div className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm tabular-nums text-white/80">
+        <div className="flex items-center gap-2 rounded-full bg-card/10 px-3 py-1.5 text-sm tabular-nums text-white/80">
           <Timer className="h-4 w-4" aria-hidden="true" />
           <span aria-label={`通话时长 ${formatElapsed(elapsedMs)}`}>{formatElapsed(elapsedMs)}</span>
         </div>
@@ -194,7 +194,7 @@ export default function CallOverlay({
           onClick={onToggleSubtitles}
           aria-pressed={subtitlesOn}
           aria-label={subtitlesOn ? '关闭字幕（空格）' : '打开字幕（空格）'}
-          className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white/80 transition-colors hover:bg-white/[0.15] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          className="flex items-center gap-1.5 rounded-full bg-card/10 px-3 py-1.5 text-sm text-white/80 transition-colors hover:bg-card/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
           <Captions className="h-4 w-4" aria-hidden="true" />
           <span>{subtitlesOn ? '字幕开' : '字幕关'}</span>
@@ -217,7 +217,7 @@ export default function CallOverlay({
             aria-hidden="true"
           />
           <motion.div
-            className="relative flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[#4F7CF0] to-[#7B5FE8] shadow-[0_18px_50px_-12px_rgba(79,124,240,0.75)]"
+            className="relative flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[var(--ember)] to-[var(--ember-ink)] shadow-float"
             animate={speaking ? { scale: [1, 1.04, 1] } : { scale: 1 }}
             transition={speaking ? { duration: 0.7, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
           >
@@ -236,7 +236,7 @@ export default function CallOverlay({
               state === 'reconnecting' || degraded
                 ? 'bg-amber-400'
                 : speaking
-                  ? 'bg-[#9FB6FF]'
+                  ? 'bg-[var(--ember)]'
                   : 'bg-emerald-400'
             }`}
             animate={state === 'thinking' || state === 'connecting' ? { opacity: [0.3, 1, 0.3] } : { opacity: 1 }}
@@ -249,7 +249,7 @@ export default function CallOverlay({
               {[0, 1, 2].map((i) => (
                 <motion.span
                   key={i}
-                  className="h-1 w-1 rounded-full bg-white/70"
+                  className="h-1 w-1 rounded-full bg-card/70"
                   animate={{ opacity: [0.2, 1, 0.2] }}
                   transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.16 }}
                 />
@@ -291,14 +291,14 @@ export default function CallOverlay({
                 <button
                   type="button"
                   onClick={onUseTyping}
-                  className="h-9 flex-1 rounded-full bg-white text-sm font-medium text-[#1F2937] transition-colors hover:bg-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  className="h-9 flex-1 rounded-full bg-[var(--card)] text-sm font-medium text-[var(--ink)] transition-colors hover:bg-card/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
                   改用打字
                 </button>
                 <button
                   type="button"
                   onClick={onHangup}
-                  className="h-9 rounded-full border border-white/20 px-4 text-sm text-white/80 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  className="h-9 rounded-full border border-white/20 px-4 text-sm text-white/80 transition-colors hover:bg-card/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   挂断
                 </button>
@@ -312,7 +312,7 @@ export default function CallOverlay({
               exit={{ opacity: 0 }}
               // 字幕区沿用练习页的气泡语言：AI 左、自己右，与页面同一套 ChatBubble。
               // 淡色底衬托深色 Overlay：气泡本体是白/渐变，这里给一层半透明承载面。
-              className="mt-1 w-full max-w-sm flex-1 min-h-0 overflow-y-auto rounded-2xl bg-white/[0.04] p-3"
+              className="mt-1 w-full max-w-sm flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/[0.04] p-3"
               data-testid="call-subtitles"
             >
               <div className="space-y-4 text-left">
@@ -361,7 +361,7 @@ export default function CallOverlay({
             type="button"
             onClick={onUseTyping}
             aria-label="切回打字，保留通话"
-            className="flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm text-white/85 transition-colors hover:bg-card/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
             切回打字
           </button>
@@ -372,7 +372,7 @@ export default function CallOverlay({
             onClick={onHangup}
             whileTap={{ scale: 0.94 }}
             aria-label="挂断通话（Esc）"
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EF4444] text-white shadow-[0_14px_36px_-8px_rgba(239,68,68,0.8)] transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1220]"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--err)] text-white shadow-float transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ember-ink)]"
           >
             <PhoneOff className="h-6 w-6" aria-hidden="true" />
           </motion.button>

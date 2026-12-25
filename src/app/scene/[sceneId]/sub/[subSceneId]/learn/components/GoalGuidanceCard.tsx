@@ -3,7 +3,7 @@
 /**
  * 目标引导卡（L2 纯展示，只服务 AI 页）。
  * 不订阅 flow、不发请求、不看 phase/streaming；行为全部由 props 决定。
- * 视觉对齐原型：16px 圆角、#DDE7FB 描边、中性阴影、#3563E9 小字、无 chip/进度点。
+ * 视觉对齐原型：16px 圆角、var(--hairline) 描边、中性阴影、var(--ember-ink) 小字、无 chip/进度点。
  */
 import { motion } from 'framer-motion'
 import type { GoalFocus } from '@/lib/chat/flow/goal-turn-data'
@@ -25,11 +25,11 @@ export default function GoalGuidanceCard({
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="w-full rounded-[16px] border border-[#DDE7FB] bg-white px-4 pt-[15px] pb-4 shadow-[0_1px_2px_rgba(22,35,58,.03),0_8px_20px_rgba(22,35,58,.05)]"
+      className="w-full rounded-[16px] border border-[var(--hairline)] bg-[var(--card)] px-4 pt-[15px] pb-4 shadow-paper"
       data-goal-guidance-card
     >
       <div className="flex items-center justify-between gap-[10px]">
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold leading-none tracking-[0.02em] text-[#3563E9]">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold leading-none tracking-[0.02em] text-[var(--ember-ink)]">
           <svg
             width="12"
             height="12"
@@ -46,20 +46,20 @@ export default function GoalGuidanceCard({
           </svg>
           <span>下一个目标</span>
         </span>
-        <span className="shrink-0 whitespace-nowrap text-[11.5px] font-medium leading-none tabular-nums text-[#8A93A4]">
+        <span className="shrink-0 whitespace-nowrap text-[11.5px] font-medium leading-none tabular-nums text-[var(--faint)]">
           已完成 {coveredCount} / {total}
         </span>
       </div>
-      <p className="mt-2 text-[16px] font-semibold leading-[1.55] tracking-[-0.005em] text-[#16233A]">
+      <p className="mt-2 text-[16px] font-semibold leading-[1.55] tracking-[-0.005em] text-[var(--ink)]">
         {nextFocus.hint}
       </p>
-      <p className="mt-[7px] flex items-start gap-[5px] text-[12px] leading-[1.55] text-[#667085]">
+      <p className="mt-[7px] flex items-start gap-[5px] text-[12px] leading-[1.55] text-[var(--muted)]">
         <svg
           width="12"
           height="12"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#A3ADBD"
+          stroke="var(--ember)"
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"

@@ -73,12 +73,12 @@ export default function UndoLastTurnControl({
 
   const triggerClass =
     variant === 'summary'
-      ? 'text-xs font-medium text-[#4F7CF0] underline-offset-2 hover:underline disabled:text-gray-300'
+      ? 'text-xs font-medium text-[var(--ember)] underline-offset-2 hover:underline disabled:text-gray-300'
       : variant === 'notice'
-        ? 'text-xs font-medium text-[#6B7280] underline-offset-2 hover:text-[#4F7CF0] hover:underline disabled:text-gray-300'
+        ? 'text-xs font-medium text-[var(--muted)] underline-offset-2 hover:text-[var(--ember)] hover:underline disabled:text-gray-300'
         // 与 MessageAction 的 neutral 同尺寸同圆角：同一行里不允许出现两种按钮语法。
         // 只有图标 + aria-label（名字在按钮上显式给出），动作行里塞四个字会把气泡撑到换行。
-        : 'flex h-7 w-7 items-center justify-center rounded-full bg-gray-50 text-gray-500 transition-colors hover:bg-gray-100 hover:text-[#4F7CF0] disabled:cursor-not-allowed disabled:text-gray-300'
+        : 'flex h-7 w-7 items-center justify-center rounded-full bg-[var(--chip)] text-gray-500 transition-colors hover:bg-gray-100 hover:text-[var(--ember)] disabled:cursor-not-allowed disabled:text-gray-300'
 
   return (
     <>
@@ -107,7 +107,7 @@ export default function UndoLastTurnControl({
           aria-modal="true"
           aria-label="确认撤销上一轮"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--card)] p-5 shadow-float">
             {/* 多轮撤销必须把「会一起消失几轮」写进标题：用户点的是第 2 轮的按钮，
                 但第 3–5 轮也会一起没——不写清楚就是一次意外删除。 */}
             <h2 className="text-base font-semibold text-gray-900">
@@ -126,7 +126,7 @@ export default function UndoLastTurnControl({
                 type="button"
                 autoFocus
                 onClick={() => setConfirming(false)}
-                className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--chip)]"
               >
                 取消
               </button>
@@ -137,7 +137,7 @@ export default function UndoLastTurnControl({
                   setConfirming(false)
                   onConfirm(targetTurn)
                 }}
-                className="flex-1 rounded-xl bg-[#EF4444] py-2.5 text-sm font-semibold text-white hover:bg-red-600"
+                className="flex-1 rounded-xl bg-[var(--err)] py-2.5 text-sm font-semibold text-white hover:bg-red-600"
               >
                 撤销
               </button>

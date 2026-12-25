@@ -76,8 +76,10 @@ describe('示范对话气泡与 AI 对话页共用外壳', () => {
 
   it('双语译文沿用气泡内分隔样式，左右说话人配色由 surface 决定', () => {
     expect(source).toContain("surface={me ? 'user' : 'tone'}")
-    expect(source).toContain('border-gray-200/70 text-[#6B7280]')
-    expect(source).toContain('border-white/25 text-white/80')
+    // 译文分隔线与颜色只能走 token（原型 .bubble .zh / .bubble.me .zh）：
+    // 之前写的是 border-gray-200/70 与 border-white/25，是旧配色遗留的裸灰/裸白
+    expect(source).toContain("border-[var(--hairline)] text-[var(--muted)]")
+    expect(source).toContain('border-[rgba(107,74,52,0.14)] text-[#8A6448]')
   })
 })
 
@@ -106,14 +108,18 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     expect(source).toContain('useSyncExternalStore(subscribePlayback, getPlaybackSnapshot')
   })
 
-  it('渲染结果：只有带预生成 audioUrl 的句子在气泡下方有音频按钮', () => {
+  it('渲染结果：每句气泡下方都有音频按钮，没有预生成录音的那句是禁用态', () => {
     const html = renderDialogue()
-    // 4 句台词里 3 句有预生成录音 → 3 个入口；audioUrl=null 的学习者回应不渲染按钮
-    expect(count(html, 'aria-label="播放这句示范音频"')).toBe(3)
-    expect(count(html, 'aria-pressed="false"')).toBe(3)
+    // 4 句台词 → 4 个入口。v1.98 起不再按「有没有 audioUrl」决定渲染与否：
+    // 原型 `.bubble-actions` 每句一个圆钮，缺音频时整行消失会让气泡间距忽长忽短；
+    // 没有录音的句子给禁用态（仍在无障碍树里，只是按不动）。
+    expect(count(html, 'aria-label="播放这句示范音频"')).toBe(4)
+    expect(count(html, 'aria-pressed="false"')).toBe(4)
     const line1 = html.slice(html.indexOf('data-line-index="1"'), html.indexOf('data-line-index="2"'))
     expect(line1).toContain(LINE_TEXT[1])
-    expect(line1).not.toContain('<button')
+    // 这一句没有预生成录音：按钮存在但禁用，并带可读的说明
+    expect(line1).toContain('这句还没有示范录音')
+    expect(line1).toMatch(/<button[^>]*disabled/)
     // 不做实时 TTS 合成：没有按文本合成音频的入口
     expect(source).not.toContain('ensureSpeechUrl')
     expect(source).not.toContain('generateSpeech')
@@ -130,6 +136,6 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
   it('按钮排在气泡外壳之外（气泡容器闭合后才出现 actions 行）', () => {
     const html = renderDialogue()
     // BubbleShell 的 actions 行紧跟在气泡 div 之后，且与气泡同侧对齐
-    expect(html).toMatch(/rounded-2xl[^>]*>.*?<\/div><div class="flex items-center gap-1\.5 mt-1\.5 flex-wrap justify-start">/)
+    expect(html).toMatch(/rounded-\[18px\][^>]*>.*?<\/div><div class="flex items-center gap-1\.5 px-0\.5 mt-1\.5 flex-wrap justify-start">/)
   })
 })
