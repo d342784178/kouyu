@@ -418,20 +418,13 @@ export default function DialogueClient({
                   </div>
                 )}
               </div>
-              {/* 底部渐隐：提示还能继续滚动，不拦截指针与内部滚动。 */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[34px]"
-                style={{ background: 'linear-gradient(180deg, rgba(255,253,250,0) 0%, var(--card) 100%)' }}
-              />
+              {/* 底部渐隐：与全局悬浮底栏共用 .bottom-fade，不拦截指针与内部滚动 */}
+              <div aria-hidden="true" className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0" />
             </div>
           </section>
         </div>
 
-        <footer
-          className="flex flex-none items-center gap-2 px-4 pb-[14px] pt-2"
-          data-dialogue-dock
-        >
+        <footer className="relative z-[5] flex flex-none items-center px-4 pb-[14px] pt-2" data-dialogue-dock>
           {/* 原型 .reader-dock .dock：左侧 44px 播放圆钮 + 右侧墨胶囊（胶囊内不带三角） */}
           <div className="dock reader-dock w-full">
           {phase === 'idle' ? (

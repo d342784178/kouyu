@@ -50,12 +50,14 @@ export default function BottomNav() {
   }
 
   return (
-    <nav className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-50">
+    <nav className="nav-float pointer-events-none fixed inset-x-0 bottom-0 z-50">
       {/* 渐隐层不在这里：它必须画在「页面贴底动作区」之下、又在滚动内容之上，
           而 <nav> 是 z-50 的定位祖先，放进来就永远盖住动作区（墨胶囊会被洗成灰）。
           现在它挂在外壳层（AppShell 的 .nav-fade，z-40），见 globals.css。 */}
       <div className="relative mx-auto flex h-[calc(var(--bottom-nav-h)-1px)] max-w-[430px] items-center px-4">
-        <div className="pointer-events-auto flex h-[62px] flex-1 items-center justify-between gap-[6px] rounded-full border border-white/90 bg-card/[0.92] p-[6px] shadow-float backdrop-blur-[12px]">
+        {/* 与示范/精学/输入底栏共用 globals.css 的 .dock（半透明纸白 + 16px 模糊）；
+            外层 nav 已留 14px 离底间距，胶囊真正悬在页面的晨光与雾团之上。 */}
+        <div className="dock pointer-events-auto flex-1 justify-between">
           {NAV_ITEMS.map(({ path, label, icon }) => {
             const active = isActive(path)
             return (

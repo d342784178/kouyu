@@ -22,13 +22,16 @@ export interface ActionDockProps {
 
 export default function ActionDock({ children, className }: ActionDockProps) {
   return (
-    <div className="bottom-above-nav safe-bottom pointer-events-none fixed inset-x-0 z-[45] mx-auto w-full max-w-[430px]">
+    <div className="bottom-above-nav pointer-events-none fixed inset-x-0 z-[45] mx-auto w-full max-w-[430px]">
       <div
         aria-hidden
         className="bottom-fade absolute inset-x-0 bottom-0 -z-10"
       />
-      <div className={['pointer-events-auto px-5 pb-3.5', className].filter(Boolean).join(' ')}>
-        {children}
+      <div className="px-4">
+        {/* 与 BottomNav / 示范 / 精学 / 输入底栏同一枚悬浮玻璃胶囊 */}
+        <div className={['dock reader-dock pointer-events-auto', className].filter(Boolean).join(' ')}>
+          {children}
+        </div>
       </div>
     </div>
   )

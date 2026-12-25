@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.111
+> 版本: v1.114
 > 最后更新: 2026-12-25
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2782,7 +2782,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 原型依据 | 实现约定 |
 |----|----------|----------|
-| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.92);border-radius:999px;background:rgba(255,253,250,.92);backdrop-filter:blur(12px);box-shadow:var(--shadow-float)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何真源（v1.109 由示范页落地，v1.110 接入 06 精学页，替代页面内重复 Tailwind）；`InputDock` 的纸壳与示范页/精学页底栏共用；两侧 44px 圆钮，中间主胶囊 `flex-1`。收束态（`notice`）不套这个壳 |
+| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:rgba(255,253,250,.45);backdrop-filter:blur(16px);box-shadow:var(--shadow-dock)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何与玻璃真源（v1.109 示范页、v1.110 精学页、v1.112 底部导航接入）；`InputDock` 与示范/精学/导航共用；真半透明，页面晨光与雾团可透过胶囊。收束态（`notice`）不套这个壳 |
 | dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
 | 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页/精学页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
 | 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
@@ -2829,7 +2829,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 值 | 原型出处 |
 |----|----|----------|
-| 底部导航 | 外壳 `left/right 16`、`bottom 14`；胶囊 `h 62` / `p 6` / `radius 999` / `bg rgba(255,253,250,.92)` / `border 1px rgba(255,255,255,.92)`；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600`）；图标 19 | `.dock-row` / `.dock` / `.tab` |
+| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `bg rgba(255,253,250,.45)` / `border 1px rgba(255,255,255,.65)` / `blur(16px)` / `shadow-dock`）；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600`）；图标 19 | `.nav-float` / `.dock` |
 | 学习流程面包屑 | `grid-template-columns: 34px 1fr`（**不是** `44px 1fr 44px`）——中间要放「子场景 / 当前句子」整行，留空尾列会把它压成省略号；圆形返回键 34、图标 15、`box-shadow: none` | `.rail-crumb` |
 | 场景卡片（封面轨） | `248 × 158`、`radius 18`、轨 `gap 12` + `margin 0 -16` + `padding 2 16 6` + 右侧 3% 渐隐 | `.cover-rail` / `.cover-card` |
 | 示范对话段间距 | 气泡之间 `14`，气泡不套卡 | `.body` 上的直接子元素 |
@@ -2841,7 +2841,8 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | token | 用在哪 | 为什么是它 |
 |-------|--------|------------|
 | `--shadow-paper`（`shadow-paper`） | 一切卡片、纸面、列表、浮层内的控件 | 6/18 的一层极淡暖灰影，作用只是把纸从帆布上「抬」起来 |
-| `--shadow-float`（`shadow-float`） | 贴底动作区、底部导航、弹层、toast | 需要离开页面平面时才用；同一屏出现两个 float 会让「谁在最上」失去唯一答案 |
+| `--shadow-float`（`shadow-float`） | 弹层、抽屉、toast | 需要离开页面平面时才用；同一屏出现两个 float 会让「谁在最上」失去唯一答案 |
+| `--shadow-dock` | 所有底部悬浮胶囊 `.dock`（含底部导航） | 接触影 + 抬升影 + 顶边内高光三层；单层 `shadow-float` 压在四段 `.bottom-fade` 上高度感被洗白，不要再退回单层 |
 | `--shadow-pill`（`shadow-pill`） | **只给墨色主行动胶囊** | 影子是「墨在纸上的一点厚度」（`rgba(28,26,23,.13)`），不是光晕；与 float 的暖灰不同源，混用会让贴底按钮看起来像浮起的卡片 |
 
 四个**状态描边环**（`0 0 0 Npx <半透明色>`，录音中的余烬环、通话挂断的危险环等）不是投影，而是「正在发生」的信号，保留并就地写在组件里；除此之外页面与组件不得再出现裸露的 `shadow-[…]`，也不要再在 JS 里写投影字符串常量——三档都在 `globals.css`，用 `var(--shadow-*)` 引用。
@@ -2901,7 +2902,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 契约 | 说明 |
 |------|------|
-| 唯一事实源 | `--bottom-nav-h: 3.875rem`(62px，v1.86；原 5rem/80px) / `--bottom-nav-safe: env(safe-area-inset-bottom)` / `--bottom-reserve = 两者之和`（`src/styles/globals.css:46-48`）。in-flow 内容用 `main` 的 `pb-[var(--bottom-reserve)]` 让位；`position: fixed` 的底栏用 `bottom-[var(--bottom-reserve)]`（`.bottom-above-nav`），**不写 `bottom-0`** |
+| 唯一事实源 | `--bottom-nav-h: 3.875rem`(62px，v1.86；原 5rem/80px) / `--bottom-nav-safe: env(safe-area-inset-bottom)` / `--float-gap: 14px` / `--bottom-reserve = 导航高度 + 14px 悬浮缝 + 8px 呼吸留白 + 安全区`（v1.113 再加 8px，避免最后一行紧贴胶囊上沿）。in-flow 内容用 `main` 的 `pb-[var(--bottom-reserve)]` 让位；固定悬浮动作栏用 `bottom: var(--bottom-dock-bottom)`（`.bottom-above-nav`：有导航时 `62 + 2×14 + 安全区`，与导航胶囊隔开 14px；沉浸页 `14 + 安全区`），**不写 `bottom-0`，也不叠 `safe-bottom` 以免双算** |
 | 导航盒高必须等于 token | 导航内层 `h-[calc(var(--bottom-nav-h)-1px)]` + `box-border`，`nav` 本身只有 `border-t`。v1.82 之前导航高由内容撑出（1+16+60=77px）而 token 写 80px，全站因此长期存在 3px 灰缝，各页只能自己拿白底板盖——那是糊症状。改导航内边距 / 图标尺寸 / 字号时，盒高不变（内容居中），所以不会再漂 |
 | 紧凑档只装三件东西（v1.86） | 62px 里放「21px 图标 + 10.5px 一行文字（`gap-0.5`）+ 2px 底部活动点」：`py-1` 外层 + 每项 `gap-0.5 px-3 py-1.5`。真机 360×645 上原 80px 导航吃掉 12% 屏高，而内容只需 45px，所以收下 18px。**要加第四件东西（角标、副标题、第二行）就必须同时改 token 与本表**，不允许再让内容反推高度（`tests/unit/components/bottom-nav.test.ts` 钉住 token 值 ≤ 4.5rem） |
 | 层叠顺序（v1.90 修正） | 滚动内容 < `.nav-fade` 渐隐带（`AppShell`，z-40）< `ActionDock` 贴底动作区（z-45）< 底部导航（z-50） | 渐隐带原来挂在 `<nav>` 里面：`<nav>` 是 fixed + z-50 的定位祖先，它画的 136px 渐隐永远盖住页面贴底动作区，`/phrase-detail` 实测把墨胶囊洗成 `rgb(86,84,81)`（纯墨应为 `rgb(28,26,23)`）。同时 `PageShell` 根节点不能有 `isolate`——那会把 fixed 子元素关进 z-index:auto 的层叠上下文，动作区的 z-45 直接失效。两条必须一起满足 |
@@ -3128,6 +3129,9 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |
 | v1.110 | 2026-12-25 | 06 精学屏按原型 `.words` / `.reader-dock` 收口：词区 `mt-[9px]`、`words-head` 改 10px `--tertiary` 整行（原误用 11.5/650 墨色 `SectionHead`）、词 chip 喇叭图标改 `Icon name="speaker"` 12px `--tertiary`；`.alt-line` 分隔线由 `border-t` 改 `border-b`（对齐原型 `.alt-line{border-bottom}`）；底栏去掉不透明 `bg-[var(--canvas)]` 白条，改 `.bottom-fade` 136px 渐隐 + `.dock reader-dock` 悬浮胶囊，让底部晨光与雾团透出 | AI |
 | v1.111 | 2026-12-25 | 修流式录音「点停止后没反应」：`commitStreaming()` 在 `finalTranscriptRef` 为空时不再 `finish()`/abort 在途 SSE——服务端 `endSession` 排空分片与端点检测常慢于 `STOP_COMMIT_GRACE_MS`(250ms)，此前会丢掉即将到达的 `final`；改由 `onDone` 统一提交迟到文本或报「未检测到语音，请重试」。新增 `speech-recognition-stop.test.ts` 三条回归守卫。另将 `BackButton` 的返回箭头对齐原型 `#i-back`（15/20px、1.55、`--ink`），`.circle-btn--sm` 颜色改 `--ink` | AI |
+| v1.112 | 2026-12-25 | 底部导航改为真悬浮透明玻璃：`.nav-float` 离底 14px + 安全区，`.dock` 统一 `bg rgba(255,253,250,.45)` / `border rgba(255,255,255,.65)` / `blur(16px)`，`BottomNav` 复用 `.dock` 替代页面内手写 92% 不透明胶囊；`--bottom-reserve` 纳入 14px 悬浮缝；`.bottom-fade` 改四段渐隐（底部 14px 收实遮字、胶囊区透出晨光与雾团） | AI |
+| v1.114 | 2026-12-25 | 悬浮胶囊新增专属 `--shadow-dock`（`0 2px 5px rgba(90,70,50,.12)` 接触影 + `0 14px 30px -8px rgba(90,70,50,.20)` 抬升影 + `inset 0 1px 0 rgba(255,255,255,.72)` 顶边高光），`.dock` 用它替换 `shadow-float`，提升离开渐隐层的立体感；同步文档 v1.114 | AI |
+| v1.113 | 2026-12-25 | 全站导航与操作栏统一悬浮：`ActionDock`、`test` 底栏、`InputDock`、练习页两条 sticky 操作栏、示范页底栏全部收口 `.dock` + `.bottom-fade`，消除剩余贴底白条；新增 `--bottom-dock-bottom` 与 `--float-gap`，`--bottom-reserve` 加 8px 呼吸留白避免正文被遮挡；同步 `bottom-nav.test.ts` 让位公式 | AI |
 | v1.109 | 2026-12-25 | 示范对话页音频按钮与原型计算样式逐项对齐：`Icon` 的 `play`/`speaker` 路径照抄原型 `#i-play`/`#i-volume`、线宽 1.55；气泡下方 26px 圆钮图标 12px/1.55；`.dock` / `.reader-dock` / `.reader-dock .ink-pill` 与 `.dock .circle-btn` 的颜色收进 `globals.css` 作为唯一真源（62px 胶囊、半透明纸白+白边+12px 模糊、gap 6、44px 播放圆钮 20px 图标色 `--text-body`、右侧 50px/13px/600 墨胶囊色 `--canvas`），示范页底栏改组合公共类，不再页面内另写一份几何与配色 | AI |
 | v1.107 | 2026-12-25 | P1 复用收口（全量审查后）：抽 `BottomToast`（4 处撤销/提示统一）、`PhraseAudioButton`（4 处词表/例句圆钮）与 `AudioStateGlyph`（3 份播放四态字形归一）；`TurnDots` 加 `mode="current"` 供开放对话复用；`Haze` 加 `detail` 档并替换场景大纲/短语详情内联雾团；`BackButton`/`SectionHead` 复用 `CircleButton`/`Icon`，`Chip` 支持 `tone="done"`、`id`；删 4 个零引用死文件与 profile 页 5 个死按钮；5 处状态光环改语义类 `.ring-recording`/`.ring-complete`/`.mic-orb-glow*`，17 处 `shadow-sm/lg/xl/2xl` 收敛到三档；修 `Icon.tsx` 顶层 JSX 在 Vitest 下 `React is not defined`；同步 BottomNav/AudioButton/CircularProgress 文档 | AI |
 | v1.106 | 2026-12-25 | 全量改动审查后的 P0 修复：`CallOverlay` 三处 `bg-[var(--card)]/[0.85]` 等 Tailwind v3 零产出语法改 `bg-card/85`、`hover:bg-card/15`、`bg-card/[0.04]`；`:root` 补 11 个 `-rgb` 通道并把 `tailwind.config.js` 的 `ok/err/muted/faint/body/tick/haze-*` 改为 `rgb(var(--x-rgb) / <alpha-value>)`（修 `border-ok/20` 透明度静默失效）；`AIDialogueStage` 去掉 `bg-[var(--chip)]` 不透明底色，让 08 屏洗色可见 | AI |

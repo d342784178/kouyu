@@ -613,13 +613,15 @@ export default function TestClientComponent() {
         )}
       </div>
       
-      {/* 底部操作按钮 */}
-      <div id="bottom-actions" className="fixed bottom-above-nav left-0 right-0 bg-[var(--card)] border-t border-border-light p-6">
+      {/* 底部操作按钮：与全站悬浮底栏同源的玻璃胶囊，不再是一条贴底白底 */}
+      <div id="bottom-actions" className="bottom-above-nav fixed inset-x-0 z-[45] mx-auto w-full max-w-[430px] px-4">
+        <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
+        <div className="dock reader-dock">
         {!testCompleted ? (
           currentQuestion < totalQuestions - 1 ? (
             <button 
               id="next-btn" 
-              className="w-full py-4 bg-[var(--ink)] text-[var(--on-ink)] rounded-xl font-semibold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"
+              className="ink-pill disabled:bg-[var(--line-strong)] disabled:text-[var(--tick)] disabled:shadow-none disabled:cursor-not-allowed"
               onClick={handleNextQuestion}
               disabled={!isQuestionAnswered()}
             >
@@ -628,7 +630,7 @@ export default function TestClientComponent() {
           ) : (
             <button 
               id="submit-btn" 
-              className="w-full py-4 bg-success text-white rounded-xl font-semibold text-lg"
+              className="ink-pill bg-[var(--ok)]"
               onClick={handleSubmitTest}
               disabled={!isQuestionAnswered()}
             >
@@ -638,12 +640,13 @@ export default function TestClientComponent() {
         ) : (
           <button 
             id="finish-btn" 
-            className="w-full py-4 bg-[var(--ink)] text-[var(--on-ink)] rounded-xl font-semibold text-lg"
+            className="ink-pill"
             onClick={handleFinishTest}
           >
             完成测试
           </button>
         )}
+        </div>
       </div>
     </div>
   )

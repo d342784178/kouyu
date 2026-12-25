@@ -313,7 +313,7 @@ export default function ReviewStage({
       {/* 底栏走 ActionDock：学习流程里导航整条不渲染，--bottom-reserve 归零，
           动作区自己落到底部，不用每页再算一遍 bottom 偏移 */}
       <ActionDock>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-1 items-center gap-3">
           {retryIds.length > 0 && (
             <button
               type="button"

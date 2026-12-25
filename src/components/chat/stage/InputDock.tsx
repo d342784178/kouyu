@@ -78,8 +78,8 @@ export default function InputDock({
       <div
         className={
           notice
-            ? 'rounded-[24px] bg-[var(--card)] p-1.5 shadow-float'
-            : 'dock relative flex h-[62px] items-center gap-1.5 rounded-full border border-white/[.92] bg-[rgba(255,253,250,.92)] p-1.5 shadow-float backdrop-blur-[12px]'
+            ? 'rounded-[24px] bg-card/70 p-1.5 shadow-float backdrop-blur-[16px]'
+            : 'dock relative'
         }
       >
         {!notice && leadingAction && <div className="shrink-0">{leadingAction}</div>}

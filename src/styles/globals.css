@@ -95,6 +95,13 @@
   /* ---- 投影（只有两档，不要再自己写 rgba(0,0,0,…)） ---- */
   --shadow-paper: 0 6px 18px rgba(90, 70, 50, 0.06);
   --shadow-float: 0 10px 24px rgba(90, 70, 50, 0.1);
+  /* 底部悬浮胶囊专属：贴地接触影 + 扩散抬升影 + 玻璃顶边高光。
+     胶囊离底 14px 且底下是渐隐层，单层 float 会被洗白看不出高度；
+     两层暖灰影分别负责「离开纸面」和「悬在半空」，内高光负责玻璃厚度。 */
+  --shadow-dock:
+    0 2px 5px rgba(90, 70, 50, 0.12),
+    0 14px 30px -8px rgba(90, 70, 50, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
   /* 第三档只给墨色主行动：投影是「墨在纸上的一点厚度」，不是光晕。
      它比 float 小得多、颜色也是墨而不是暖灰，混用会让贴底按钮看起来像浮起的卡片。 */
   --shadow-pill: 0 8px 18px rgba(28, 26, 23, 0.13);
@@ -121,7 +128,13 @@
    */
   --bottom-nav-h: 3.875rem;
   --bottom-nav-safe: env(safe-area-inset-bottom, 0px);
-  --bottom-reserve: calc(var(--bottom-nav-h) + var(--bottom-nav-safe));
+  --float-gap: 14px;
+  /* 离底悬浮缝 14px + 胶囊高 62px + 8px 呼吸留白：让位必须把这段都算进去，
+     否则滚动内容会从胶囊下方露出，或最后一行紧贴胶囊上沿被视觉遮挡。 */
+  --bottom-reserve: calc(var(--bottom-nav-h) + var(--float-gap) + 8px + var(--bottom-nav-safe));
+  /* 固定悬浮动作栏的下沿：有导航时再让出 14px 与导航胶囊隔开；
+     沉浸页无导航时直接离底 14px + 安全区。 */
+  --bottom-dock-bottom: calc(var(--bottom-nav-h) + 2 * var(--float-gap) + var(--bottom-nav-safe));
 }
 
 /*
@@ -132,6 +145,7 @@
  */
 :root[data-chrome='immersive'] {
   --bottom-reserve: 0px;
+  --bottom-dock-bottom: calc(var(--float-gap) + var(--bottom-nav-safe));
 }
 
 body {
@@ -151,13 +165,18 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* 底部悬浮导航的离底留白：安全区之外再留 14px（原型 .dock-row bottom:14），
+   让胶囊真正悬在页面底色上，而不是贴着屏幕下沿的一条白底栏。 */
+.nav-float {
+  padding-bottom: calc(var(--float-gap) + var(--bottom-nav-safe));
+}
+
 /*
  * 页面级「固定底部操作条」：贴在全局导航之上，而不是压在导航身上。
- * 偏移量直接复用 --bottom-reserve，和 main 的 padding-bottom 同一个数：
- * 只要导航高度变了，两者一起变，不会出现「内容让了、按钮没让」。
+ * 偏移量读 --bottom-dock-bottom（已含安全区），不再叠加 safe-bottom 以免双算。
  */
 .bottom-above-nav {
-  bottom: var(--bottom-reserve);
+  bottom: var(--bottom-dock-bottom);
 }
 
 /* ============================================================
@@ -374,11 +393,11 @@ body {
     gap: 8px;
     height: 62px;
     padding: 6px;
-    border: 1px solid rgb(255 255 255 / 0.92);
+    border: 1px solid rgb(255 255 255 / 0.65);
     border-radius: 999px;
-    background: rgb(var(--card-rgb) / 0.92);
-    box-shadow: var(--shadow-float);
-    backdrop-filter: blur(12px);
+    background: rgb(var(--card-rgb) / 0.45);
+    box-shadow: var(--shadow-dock);
+    backdrop-filter: blur(16px);
   }
 
   .reader-dock {
@@ -552,7 +571,15 @@ body {
   /* 底部渐隐带唯一真源：AppShell 的导航渐隐与 ActionDock 的遮罩共用 */
   .bottom-fade {
     height: 136px;
-    background: linear-gradient(to top, var(--canvas) 42%, rgba(250, 248, 245, 0));
+    /* 半透明渐隐：胶囊区透出页面晨光与雾团，仅最底 14px（悬浮缝）收实以遮住
+       从胶囊下方露出的滚动文字。原先到 42% 就全不透明，整个底栏成了一条白底。 */
+    background: linear-gradient(
+      to top,
+      rgb(250 248 245 / 0.96) 0%,
+      rgb(250 248 245 / 0.94) 10%,
+      rgb(250 248 245 / 0.55) 40%,
+      rgb(250 248 245 / 0) 100%
+    );
   }
 
   /* ---- 刻度：细刻度铺满 + 每段一根主刻度 + 余烬指针标「现在」 ---- */

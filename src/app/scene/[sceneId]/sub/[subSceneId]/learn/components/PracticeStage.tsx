@@ -423,8 +423,9 @@ function ListeningView({
 
       {/* mt-auto 把操作栏推到容器底：sticky 只在滚动时生效，内容不足一屏时
           它会停在内容后面，看起来像悬在半空。 */}
-      <div className="sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
-        <div className="flex items-center gap-2 rounded-full bg-[var(--card)] p-1.5 shadow-float">
+      <div className="relative sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
+        <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
+        <div className="dock">
         {!feedback ? (
           <button type="button" onClick={skip} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[var(--hairline)] bg-[var(--card)] px-3 text-[13px] font-semibold leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px">
             跳过这题
@@ -889,8 +890,9 @@ function OpenOutputView({
 
       {/* 操作栏与听力题同一套：次要动作靠左、主按钮撑满剩余宽度。
           答错时「先跳过」降为文字——它是退路，不该和「提交修改」一样大。 */}
-      <div className="sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
-        <div className="flex items-center gap-2 rounded-full bg-[var(--card)] p-1.5 shadow-float">
+      <div className="relative sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
+        <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
+        <div className="dock">
         {!feedback ? null : correct ? (
           <span className="text-[12.5px] text-[var(--ok)]">已达成这一题的目标</span>
         ) : (
