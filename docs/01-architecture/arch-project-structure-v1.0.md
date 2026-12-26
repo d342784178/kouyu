@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.66
+> 版本: v3.67
 > 最后更新: 2026-12-26  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -173,6 +173,7 @@ kouyu/
 |------|------|------|
 | useAudioPlayback | 全局唯一音频播放逻辑层：两种来源（录音地址 / 文本合成）、跨组件互斥、`loading`/`playing` 阶段、失败可重试；配套 `useAudioProgress` 提供进度 | `useAudioPlayback.ts` |
 | usePrefetchOnIntent | 用户表达跳转意图（hover / touchstart / focus）时预热目标路由，不触碰历史栈协议；配合根 `loading.tsx` 只预取骨架 | `usePrefetchOnIntent.ts` |
+| useSheetDrag | 底部抽屉抓手条下拉关闭手势（pointer capture、只向下、88px 或 0.6px/ms 阈值、未过阈值回弹），四个带抓手条的抽屉共用；判定纯函数与阈值在 L0 `src/lib/sheet/drag.ts` | `useSheetDrag.ts` |
 | useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM | `useSpeechRecognition.ts` |
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 | useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
@@ -633,6 +634,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 | v3.28 | 2026-12-17 | 大纲页学习路线排版优化（保持既有蓝紫渐变/白卡风格）：双语子场景名称拆为「中文主标题 + 英文副标题」两行，避免单行 truncate 把中英一起截断；状态由序号圆承载（完成=绿勾/当前=蓝底数字/未开始=灰底数字），去掉三个并列状态徽章；继续学习按钮文案去掉英文，改为「开始第 N 节 · 中文名」单行 | AI |
 | v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
 | v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
+| v3.67 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts`（88px / 0.6px/ms 判定）与 L1 `src/hooks/useSheetDrag.ts`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 全部接入下拉关闭（抓手条不再只是装饰）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作为遮罩唯一真源，替换跟读页橙褐色 `bg-ember-ink/45` 与词卡冷蓝模糊底；新增 `tests/unit/lib/sheet-drag.test.ts` 与 `tests/unit/components/sheet-drag.test.ts`；对应 `ui-shared-components` v1.119 | AI |
 | v3.66 | 2026-12-26 | 架构评审整改（P-15 / P-05）：新增 `src/lib/route/visual.ts`（L0 路由视觉契约，glow / 沉浸态 / 骨架预设单一真源），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页与骨架里的第二份映射；`src/lib/db/cache.ts` 的 `cachedCatalog` 补同 key 跨请求在途 Promise 去重并移除 `scenes.ts` 的 `React.cache`；修场景页横向轨 wrapper 回归与 `error.tsx` 只记 digest；新增 `catalog-cache.test.ts`；对应 `ui-shared-components` v1.118 | AI |
 | v3.65 | 2026-12-26 | 页面跳转流畅度优化：新增 `src/app/loading.tsx`（唯一根加载边界，pathname 驱动）、`src/app/error.tsx`（可重试失败态）、`src/components/ui/RouteLoading.tsx`（L2 纯呈现骨架）与 `src/hooks/usePrefetchOnIntent.ts`；`lib/db/scenes.ts` 用 `getSceneOverviewScene` 取代 `getSceneMetadata` 并新增 `getSceneBasicInfo`，`lib/db/sub-scenes.ts` 的语言资源计数纳入 `cachedCatalog`；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`；对应 `ui-shared-components` v1.116 | AI |
 | v3.64 | 2026-12-23 | 视觉层收敛：新增 `src/app/_shared/shell/AppShell.tsx`（页面外壳 + 沉浸页判定，唯一 `BottomNav` 挂载点从 layout 移入它）与 `src/components/ui/` 的 15 个视觉原语（PageShell/PageHead/TopBar/BackButton/InkPill/CircleButton/Chip/Paper/PaperList/SectionHead/StatBlock/TimeScale/ActionDock/EmptyState/Icon）；`src/styles/globals.css` 的 `:root` 成为颜色唯一真源，`tailwind.config.js` 旧色阶降为过渡层；44 个文件的 771 处硬编码 hex 已改为 token 引用 | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.118
+> 版本: v1.119
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2466,7 +2466,7 @@ export interface WordCardProps {
 }
 ```
 
-`WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩 `rgba(17,24,39,.38)` + `blur(1.5px)`、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`）。
+`WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩用 `BOTTOM_SHEET_SCRIM_CLASS`（`bg-black/40`，普通透明黑，不染橙、不模糊）、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4（触摸热区 24px，`touch-action:none`）、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、**抓手条下拉关闭**（`useSheetDrag`，88px 或 0.6px/ms）、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`；拖拽位移挂在内层 div，与外层入场动画不抢同一个 `y`）。
 
 `WordCard` 只接数据与回调，**不自己查词、不自己发请求**。信息层级：词头（24px）+ 音标 + 英/美按钮 → 标签行（雅思 / 短语 / 柯林斯★ / BNC）→ 中文义项（最多 4 条，多条带序号）→ 英文释义 `<details>` **默认折叠**（功能词的英文释义极长，`of` 有十余条，展开会淹没中文）→ 例句（最多 2 条，可发音）→ 来源 → 主按钮「加入复习册 / 已在复习册」。
 
@@ -2570,7 +2570,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 阶段派生 | `starting`（正在打开麦克风）/ `recording`（正在听你读 + `LiveWaveform` + 实时识别文本）/ `processing`（正在评分）/ `result` / `error`，全部由 `verdict` / `errorMessage` / `isRecording` / `isRecognizing` / `isAssessing` 派生，不另设状态机 |
 | 结果呈现 | 148px `ScoreRing`（通过 `#2E9E6B` / 未通过 `#D9662E`，44px 分数 + 右上角 ✓ / ! 徽标）+ `verdict.title` / `comment` + 三维度 `ScoreBar`（准确度蓝 / 流畅度绿 / 完整度紫）+ 「再练这几个词」橙色标签（`weakWords`）+ 有录音时「听我的录音 / 暂停」 |
 | 底部动作 | `recording`：「说完了，评分」（`stopRecording`）；`result` 通过：「再读一遍」+ 主按钮 `nextLabel`（→ `onNext(assessment)`）；`result` 未通过：「听示范」+「再试一次」+ 可选 `skipLabel`（→ `onSkip`）；`error`：「关闭」+ 支持时「重试」 |
-| 关闭契约 | `stop()` 示范音 + `pauseRecording()` + `onClose()`；`Escape` 关闭；打开时锁 `body` 滚动（关闭恢复），portal 到 `body`、`z-[60]`（低于 `WordSheet` 的 `z-70`、高于 tabbar），底部抽屉 `rounded-t-[24px]` + `max-h-[92dvh]` |
+| 关闭契约 | `stop()` 示范音 + `pauseRecording()` + `onClose()`；`Escape` 关闭；**抓手条下拉关闭**（`useSheetDrag(close)`，走同一条 `close` 停音停录）；遮罩 `BOTTOM_SHEET_SCRIM_CLASS`（`bg-black/40`，普通透明黑，不用橙褐色）；打开时锁 `body` 滚动（关闭恢复），portal 到 `body`、`z-[60]`（低于 `WordSheet` 的 `z-70`、高于 tabbar），底部抽屉 `rounded-t-[24px]` + `max-h-[92dvh]` |
 
 ### 结果口径 `practice-result.ts`（v1.67 新增，L0）
 
@@ -3129,6 +3129,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.119 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts` 与 L1 `useSheetDrag`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 四抽屉抓手条均可下拉关闭（原 `ReplyIntentSheet` 内联手势也归入同一机制）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作遮罩唯一真源，替换跟读页 `bg-ember-ink/45` 橙褐遮罩与词卡冷蓝模糊底；新增 `sheet-drag.test.ts` 两份契约守卫 | AI |
 | v1.118 | 2026-12-26 | 按架构评审 P-15 抽 L0 `src/lib/route/visual.ts` 作为路由视觉契约唯一真源（glow / 沉浸态 / 骨架预设），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页 `glow="gX"` 与骨架硬编码 `g2`；`RouteLoading` 预设 `dialogue` 改 `immersive` 以覆盖 4 类沉浸路由；`error.tsx` 只记 digest；`route-loading.test.ts` 改为契约单一真源守卫 | AI |
 | v1.117 | 2026-12-26 | `resolveRouteLoading()` 补齐顶层页 glow 映射（`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4），与各自 `PageShell glow` 一一对应，消除切换完成帧的色温跳变；`route-loading.test.ts` 补顶层映射断言 | AI |
 | v1.116 | 2026-12-26 | 页面跳转流畅度优化：新增 L2 `RouteLoading`（4 预设与目标页 glow/高度对齐）与唯一根 `app/loading.tsx`（pathname 驱动，避免双骨架闪烁）、根 `app/error.tsx`（可重试失败态）；`getSceneOverviewScene` 以 `React.cache(cachedCatalog(...))` 统一场景大纲与 SEO 读取并删除 `getSceneMetadata`，`getLanguageResourceCountsBySceneId` / `getSceneBasicInfo` 纳入目录缓存；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`，主 CTA 改 `<Link>` / `usePrefetchOnIntent` 预热。新增 `tests/unit/components/route-loading.test.ts` 与 `tests/unit/lib/scene-overview-scene.test.ts` | AI |

@@ -21,21 +21,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Loader2, Send, Volume2, X } from 'lucide-react'
 import type { ReplyAngle, ReplyExample, ReplyIntent } from '@/lib/chat/reply-intent'
-
-/**
- * 拖动关闭的位移阈值（px）。
- *
- * 取 88 而不是「一半高度」：抽屉最高 85vh，一半在手机上要滑 300px 以上，
- * 单手握持时拇指够不到——那样等于这条通道不存在。
- */
-const DRAG_CLOSE_DISTANCE = 88
-/**
- * 拖动关闭的速度阈值（px/ms）。
- *
- * 只有位移阈值会让「快速一甩」失效：甩 60px 只用了 40ms，用户明确表达了关闭，
- * 却因为没滑够 88px 弹回去。位移与速度取其一即可关闭。
- */
-const DRAG_CLOSE_VELOCITY = 0.6
+import { useSheetDrag } from '@/hooks/useSheetDrag'
+import { BOTTOM_SHEET_SCRIM_CLASS } from '@/components/ui/BottomSheet'
 
 /**
  * 入场 / 退场时长（ms）。
@@ -373,44 +360,8 @@ export default function ReplyIntentSheet({
     )
   }
 
-  // ── 下拉关闭 ────────────────────────────────────────────────────────────
-  // 顶部只有一根视觉拖拽条时，手势在用户脑子里是「可以拉」，手指拉下去却什么都没发生——
-  // 那比不画这根条更糟。这里把它接成真的关闭通道：位移跟手、松手判定、不过阈值回弹。
-  const [dragY, setDragY] = useState(0)
-  const [dragging, setDragging] = useState(false)
-  const dragStartRef = useRef<{ y: number; at: number } | null>(null)
-
-  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    // 标题行里有 X 按钮：从按钮上按下不是拖拽，否则「点关闭」会先被判成一次 0px 拖动。
-    if ((e.target as HTMLElement).closest('button')) return
-    dragStartRef.current = { y: e.clientY, at: Date.now() }
-    setDragging(true)
-    // 捕获指针：手指滑出这条 30px 高的拖拽条（几乎必然）后事件仍回到这里。
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-
-  const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current
-    if (!start) return
-    // 只跟手向下：向上拖没有对应语义（抽屉没有更大的展开态），别让面板浮起来。
-    setDragY(Math.max(0, e.clientY - start.y))
-  }
-
-  const handleDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current
-    if (!start) return
-    dragStartRef.current = null
-    setDragging(false)
-    const dy = Math.max(0, e.clientY - start.y)
-    const velocity = dy / Math.max(1, Date.now() - start.at)
-    if (dy >= DRAG_CLOSE_DISTANCE || velocity >= DRAG_CLOSE_VELOCITY) {
-      // 走同一条关闭路径：从「已经拖下去的位置」继续滑出屏幕，
-      // 而不是先弹回 0 再滑走（那会看到一帧回弹，手感很假）。
-      requestClose()
-      return
-    }
-    setDragY(0)
-  }
+  // 下拉关闭：与其余带抓手条的抽屉共用同一套手感与阈值（useSheetDrag）
+  const { dragY, dragging, handlers, dragAreaStyle } = useSheetDrag(requestClose)
 
   if (typeof document === 'undefined') return null
 
@@ -447,7 +398,7 @@ export default function ReplyIntentSheet({
     >
       {/* 遮罩：与 UndoLastTurnControl 同款 bg-black/40；入场淡入、退场淡出、下拉时随位移变淡。 */}
       <div
-        className="absolute inset-0 bg-black/40"
+        className={'absolute inset-0 ' + BOTTOM_SHEET_SCRIM_CLASS}
         aria-hidden
         style={{
           opacity: backdropOpacity,
@@ -468,12 +419,8 @@ export default function ReplyIntentSheet({
         {/* 拖拽区：视觉条 + 标题行。触摸区比那根 4px 的条大得多，才够得着。 */}
         <div
           className="shrink-0 cursor-grab select-none active:cursor-grabbing"
-          // touch-action:none 是拖拽能生效的前提：默认值会让浏览器把竖直手势判成滚动。
-          style={{ touchAction: 'none' }}
-          onPointerDown={handleDragStart}
-          onPointerMove={handleDragMove}
-          onPointerUp={handleDragEnd}
-          onPointerCancel={handleDragEnd}
+          style={dragAreaStyle}
+          {...handlers}
           data-testid="reply-intent-drag"
         >
           <div className="flex justify-center pb-1 pt-3" aria-hidden>

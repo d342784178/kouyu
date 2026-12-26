@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSheetDrag } from '@/hooks/useSheetDrag'
+import { BOTTOM_SHEET_SCRIM_CLASS } from '@/components/ui/BottomSheet'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { sceneAudioSource, useAudioPlayback, type AudioButtonState } from '@/hooks/useAudioPlayback'
@@ -304,6 +306,9 @@ export function SpeakingPracticeSheet({
     onClose()
   }, [playback, pauseRecording, onClose])
 
+  // 抓手条接同一套下拉关闭手势（close 会一并停掉示范音与录音）
+  const { dragY, dragging, handlers, dragAreaStyle } = useSheetDrag(close)
+
   const start = useCallback(async () => {
     if (!aliveRef.current) return
     setAssessment(null)
@@ -429,7 +434,7 @@ export function SpeakingPracticeSheet({
     <div className="fixed inset-0 z-[60]" data-practice-sheet>
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 bg-ember-ink/45 backdrop-blur-[2px]"
+        className={'absolute inset-0 ' + BOTTOM_SHEET_SCRIM_CLASS}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.18 }}
@@ -445,9 +450,22 @@ export function SpeakingPracticeSheet({
         animate={{ y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
       >
-        <div className="flex flex-none justify-center pt-2">
-          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[var(--hairline)]" />
-        </div>
+        {/* 内层承接拖拽位移：外层 motion.section 负责入场，两者不抢同一个 y */}
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          style={{
+            transform: `translateY(${dragY}px)`,
+            transition: dragging ? 'none' : 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)',
+          }}
+        >
+          <div
+            className="flex flex-none cursor-grab select-none justify-center pb-2 pt-3 active:cursor-grabbing"
+            style={dragAreaStyle}
+            {...handlers}
+            data-testid="speaking-sheet-drag"
+          >
+            <span aria-hidden="true" className="h-1 w-9 rounded-full bg-[var(--hairline)]" />
+          </div>
 
         <header className="flex flex-none items-start gap-3 px-5 pb-2 pt-2">
           <div className="min-w-0 flex-1">
@@ -644,6 +662,7 @@ export function SpeakingPracticeSheet({
             {skipLabel || '先跳过'}
           </button>
         )}
+        </div>
       </motion.section>
     </div>,
     document.body

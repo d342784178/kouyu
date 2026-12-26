@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2 } from 'lucide-react'
-import { BOTTOM_SHEET_PANEL_BASE_CLASS } from '@/components/ui/BottomSheet'
+import { BOTTOM_SHEET_PANEL_BASE_CLASS, BOTTOM_SHEET_SCRIM_CLASS } from '@/components/ui/BottomSheet'
+import { useSheetDrag } from '@/hooks/useSheetDrag'
 import type { BetterExpression, UtteranceAnalysis, WordFeedback, PhonemeFeedback } from '@/types'
 import { useTeacherSpeech } from '@/lib/scene-learning/useTeacherSpeech'
 import { playAudioUrl } from '@/lib/scene-learning/speech-player'
@@ -230,13 +231,15 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
     alternativesAttempt,
   ])
 
+  const { dragY, dragging, handlers, dragAreaStyle } = useSheetDrag(onClose)
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="absolute inset-0 z-30 flex items-end bg-black/40"
+      className={'absolute inset-0 z-30 flex items-end ' + BOTTOM_SHEET_SCRIM_CLASS}
     >
       {/* 从下往上的抽屉 */}
       <motion.div
@@ -247,10 +250,23 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
         onClick={(e) => e.stopPropagation()}
         className={BOTTOM_SHEET_PANEL_BASE_CLASS + ' flex flex-col bg-[var(--chip)] max-h-[88%]'}
       >
-        {/* 拖拽指示条 */}
-        <div className="flex justify-center pt-2.5 pb-0.5 shrink-0">
-          <div className="w-10 h-1 rounded-full bg-gray-300" />
-        </div>
+        {/* 内层承接拖拽位移，与外层 motion.div 的入场动画互不抢 y */}
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          style={{
+            transform: `translateY(${dragY}px)`,
+            transition: dragging ? 'none' : 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)',
+          }}
+        >
+          {/* 拖拽区：视觉条 + 足够大的触摸热区 */}
+          <div
+            className="flex shrink-0 cursor-grab select-none justify-center pb-2 pt-3 active:cursor-grabbing"
+            style={dragAreaStyle}
+            {...handlers}
+            data-testid="utterance-sheet-drag"
+          >
+            <div className="w-10 h-1 rounded-full bg-gray-300" />
+          </div>
         {/* 顶部栏 */}
       <div className="flex items-center justify-between px-4 py-3 bg-[var(--card)] border-b border-gray-100 shrink-0">
         <button
@@ -648,6 +664,7 @@ export default function UtteranceAnalysisSheet({ analysis, onClose, sceneGoal, c
           返回对话
         </button>
       </div>
+        </div>
       </motion.div>
     </motion.div>
   )
