@@ -10,9 +10,9 @@ import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { AudioStateGlyph } from '@/components/ui/AudioButton'
 import Icon from '@/components/ui/Icon'
 import { useBackGuard } from '@/hooks/useBackGuard'
-import { StudyFlowHeader, type StudySegmentState } from './StudyFlowBar'
+import { StudyFlowHeader } from './StudyFlowBar'
 import { useHistoryBack } from '@/hooks/useHistoryBack'
-import type { QAPair } from '@/types'
+import type { QAPair, SceneHeaderInfo } from '@/types'
 import {
   advanceSentence,
   buildCompletionView,
@@ -747,6 +747,8 @@ interface LearningStageProps {
   sceneName?: string
   /** 来源场景 id，透传给点词（复习册按场景筛选用） */
   sceneId?: string
+  /** 场景大纲同源页头信息（眉标 + 标题） */
+  sceneHeader: SceneHeaderInfo
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
@@ -787,6 +789,7 @@ export default function LearningStage({
   onProceed,
   sceneName,
   sceneId,
+  sceneHeader,
 }: LearningStageProps) {
   const filterKey = failedQaIds.join(',')
   const cards = useMemo(
@@ -880,12 +883,7 @@ export default function LearningStage({
   if (cards.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-learn-stage>
-        <StudyFlowHeader
-          current="learn"
-          subSceneName={sceneName ?? ''}
-          qapairTitle=""
-          onBack={goBack}
-        />
+        <StudyFlowHeader scene={sceneHeader} onBack={goBack} />
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
           <p className="text-sm text-gray-400">暂无问答对内容</p>
         </div>
@@ -897,9 +895,6 @@ export default function LearningStage({
   const currentCard = cards[safeIndex]
   const isLast = safeIndex === cards.length - 1
 
-  const segments: StudySegmentState[] = cards.map((_, index) =>
-    finished || index < safeIndex ? 'done' : index === safeIndex ? 'current' : 'upcoming'
-  )
   /** 完成页迷你清单：你问取目标句；你答取第一条可回应句（旧数据回退 followUps[0]）。 */
   const learnedSentences = cards
     .map((card) =>
@@ -911,13 +906,7 @@ export default function LearningStage({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-learn-stage>
-      <StudyFlowHeader
-        current="learn"
-        subSceneName={sceneName ?? ''}
-        qapairTitle={finished ? '' : currentCard.triggerTextCn}
-        dots={{ states: segments }}
-        onBack={goBack}
-      />
+      <StudyFlowHeader scene={sceneHeader} onBack={goBack} />
 
       {failedQaIds.length > 0 && (
         <div className="mx-[22px] mt-2 flex flex-none items-center gap-2 rounded-[14px] bg-[var(--peach-tint)] px-3.5 py-2.5">

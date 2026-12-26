@@ -19,6 +19,7 @@ import {
 import { StudyFlowHeader } from '../learn/components/StudyFlowBar'
 import { useHistoryBack } from '@/hooks/useHistoryBack'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
+import type { SceneHeaderInfo } from '@/types'
 
 /** 音频播完到下一句出现的停顿；气泡不做「打字指示」，下一句直接出现并开播 */
 const GAP_MS = 220
@@ -35,7 +36,7 @@ type LineVisual = 'playing' | 'played' | 'upcoming'
 interface DialogueClientProps {
   sceneId: string
   subSceneId: string
-  subSceneName: string
+  scene: SceneHeaderInfo
   goal: string
   lines: DemoDialogueAudioLine[]
 }
@@ -127,7 +128,7 @@ function DemoArrowRightIcon() {
 export default function DialogueClient({
   sceneId,
   subSceneId,
-  subSceneName,
+  scene,
   lines,
 }: DialogueClientProps) {
   const router = useRouter()
@@ -315,12 +316,7 @@ export default function DialogueClient({
           容器不创建上下文时会被自身不透明背景盖住；加 isolate 又会困住 fixed 面板 */}
       <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${glow}`} />
       <div className="relative z-[1] mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
-        <StudyFlowHeader
-          current="demo"
-          subSceneName={subSceneName}
-          qapairTitle={lines[Math.min(cursor, Math.max(0, lines.length - 1))]?.qaTitleCn ?? ''}
-          onBack={goBack}
-        />
+        <StudyFlowHeader scene={scene} onBack={goBack} />
 
         {/* 原型 .body 的内边距是 10px 20px 0：左右 20（不是 16），顶部 10 */}
         {/* 原型 .body = 10px 20px 0，示范页用 .tight 再收到 6px 顶距 */}

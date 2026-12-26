@@ -28,13 +28,13 @@ import type {
   ListeningQuestion,
   ControlledOutputQuestion,
   FreeOutputQuestion,
-  QAPair,
+  SceneHeaderInfo,
 } from '@/types'
 import { findVocabularyHints, type VocabularyHint } from '@/lib/scene-learning/word-hint'
 import { derivePracticeScore, MIN_PASS_RATE, nextQuestionIndex } from '@/lib/scene-learning/practice-score'
 import { PRACTICE_TYPE_LABEL } from '@/lib/scene-learning/practice-labels'
 import { humanizeJudgeText, knownSlotLabels, roleFacts, scaffoldSlotLabel, slotLabelForLearner } from '@/lib/scene-learning/practice-guidance'
-import { StudyFlowHeader, type StudyFlowDots } from './StudyFlowBar'
+import { StudyFlowHeader } from './StudyFlowBar'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { useHistoryBack } from '@/hooks/useHistoryBack'
@@ -51,8 +51,8 @@ interface PracticeStageProps {
   sceneId?: string
   /** 本节词表：用于在题面上标「本题会用到」，把学过的词拉回练习 */
   vocabulary?: VocabularyHint[]
-  /** 本节问答对：用于把当前题目的 qaId 回查成页头第二级中文标题 */
-  qaPairs?: Pick<QAPair, 'id' | 'triggerTextCn'>[]
+  /** 场景大纲同源页头信息（眉标 + 标题） */
+  sceneHeader: SceneHeaderInfo
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
@@ -969,7 +969,7 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], qaPairs }: PracticeStageProps) {
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], sceneHeader }: PracticeStageProps) {
   const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
   const [queue, setQueue] = useState<PracticeQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -1093,28 +1093,8 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     scrollRef.current?.scrollTo({ top: 0 })
   }, [failedQuestions])
 
-  // 二级点阵跟随真实答题队列：已答题变完成，当前题拉长，未答题保持浅灰；
-  // 结果页队列已全部答完，点阵全落成已完成。
-  const flowDots: StudyFlowDots | undefined =
-    queue.length > 0
-      ? {
-          states: queue.map((_, i) => (i < index ? 'done' : i === index ? 'current' : 'upcoming')),
-        }
-      : undefined
-  // 第二级标题跟着当前题走：题面来自哪个 qa_pair，就显示哪一句的中文标题；
-  // 加载中 / 出错 / 空队列时没有当前题，只显示子场景。
-  const headerQuestion = queue[Math.min(index, queue.length - 1)]
-  const qapairTitle = headerQuestion
-    ? qaPairs?.find((pair) => pair.id === headerQuestion.qaId)?.triggerTextCn ?? ''
-    : ''
   const flowHeader = (
-    <StudyFlowHeader
-      current="practice"
-      subSceneName={sceneName ?? ''}
-      qapairTitle={qapairTitle}
-      dots={flowDots}
-      onBack={goBack}
-    />
+    <StudyFlowHeader scene={sceneHeader} onBack={goBack} />
   )
 
   if (isLoading) {

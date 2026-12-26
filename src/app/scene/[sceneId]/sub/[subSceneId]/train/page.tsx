@@ -47,7 +47,7 @@ export default function PracticePage({ params }: PracticePageProps) {
             sceneName={data.subScene.name}
             sceneId={data.subScene.sceneId}
             vocabulary={vocabularyHints}
-            qaPairs={data.qaPairs}
+            sceneHeader={data.scene}
           />
         </div>
       )}

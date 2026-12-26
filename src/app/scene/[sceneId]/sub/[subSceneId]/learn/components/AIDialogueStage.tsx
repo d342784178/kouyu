@@ -40,7 +40,7 @@ import type { UiMessage } from '@/lib/chat/types'
 import { ConversationStage, InputDock, MessageList } from '@/components/chat/stage'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import type { QAPairResult, LearningOutcome, QAPairResultStatus } from '@/lib/scene-learning/outcome'
-import type { QAPair, UtteranceAnalysis } from '@/types'
+import type { QAPair, SceneHeaderInfo, UtteranceAnalysis } from '@/types'
 import GoalGuidanceLiveRegion, {
   buildGoalGuidanceAnnouncement,
 } from './GoalGuidanceLiveRegion'
@@ -74,6 +74,8 @@ interface AIDialogueStageProps {
   /** 来源场景 id，收藏单词时存下（复习册按场景筛选用） */
   sceneId?: string
   qaPairs: QAPair[]
+  /** 场景大纲同源页头信息（眉标 + 标题） */
+  sceneHeader: SceneHeaderInfo
   onProceed: (outcome: LearningOutcome, dialogueHistory: { qaId: string; userText: string; passed: boolean }[], utteranceAnalyses: UtteranceAnalysis[], sceneGoal: string) => void
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
@@ -127,7 +129,7 @@ function DialogueSummary({ summaryText, coverage, onProceed, undoAvailability, u
   )
 }
 
-export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, onProceed, active = true }: AIDialogueStageProps) {
+export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPairs, sceneHeader, onProceed, active = true }: AIDialogueStageProps) {
   const sceneGoal = '顺利完成「' + sceneName + '」场景的交际任务'
   const rubric = useMemo(() => buildRubric(qaPairs), [qaPairs])
   /**
@@ -635,31 +637,16 @@ export default function AIDialogueStage({ subSceneId, sceneName, sceneId, qaPair
   const guidanceAnnouncement = guidanceHealthy
     ? buildGoalGuidanceAnnouncement(guidance)
     : ''
-  // 第二级标题跟着当前对话焦点走：指引插件点名「下一句要练哪条」时用那条的
-  // 中文标题；还没开始（idle）时用第一条；其余状态（完成 / 不可用）只显示子场景。
-  const headerQaId =
-    guidanceHealthy && guidance.kind === 'next'
-      ? guidance.nextFocus.id
-      : guidanceHealthy && guidance.kind === 'idle'
-        ? qaPairs[0]?.id
-        : undefined
-  const qapairTitle = headerQaId
-    ? qaPairs.find((pair) => pair.id === headerQaId)?.triggerTextCn ?? ''
-    : ''
   return (
     <ConversationStage
       className="flex-1 relative"
       headerSlot={
-        <StudyFlowHeader
-          current="dialogue"
-          subSceneName={sceneName}
-          qapairTitle={qapairTitle}
-          onBack={goBack}
-        />
+        <div className="relative">
+          <StudyFlowHeader scene={sceneHeader} onBack={goBack} />
+          {/* 目标清单触发器仍落在页头右栏空位，但不再改变 TopBar 的内容与高度 */}
+          <div id="sub-scene-header-slot" className="absolute right-4 top-1/2 z-[3] -translate-y-1/2" />
+        </div>
       }
-      // 目标清单不再占消息区上方的一行：它 portal 进页头右栏的空位。
-      // 页头是四个阶段共用的框架，账本属于第三阶段——用 portal 让两边互不知情，
-      // 好过为了画一个触发器把业务状态提升到页面层。
       inputSlot={!isComplete && coverageHealthy ? (
         <InputDock
           // 回合点：原型 `.turn-dots` 在输入区上方，走到第几轮点亮第几条。

@@ -229,6 +229,15 @@ export interface SubSceneDetailResponse {
   totalSubScenes: number
   /** 当前子场景在场景中的位置（1-based） */
   currentIndex: number
+  /** 所属场景的页头信息（与场景大纲页 TopBar 同源） */
+  scene: SceneHeaderInfo
+}
+
+/** 学习页 / 场景大纲页共用的页头场景信息（眉标 + 标题的唯一来源） */
+export interface SceneHeaderInfo {
+  name: string
+  category: string
+  topicName: string | null
 }
 
 /**

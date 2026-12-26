@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import DialogueClient from './DialogueClient'
 import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
-import { getSceneById } from '@/lib/db/scenes'
+import { getSceneOverviewScene } from '@/lib/db/scenes'
 import { buildSubSceneAudioDialogue, toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 
 export async function generateMetadata({
@@ -28,7 +28,7 @@ export default async function DialoguePage({
   const [subScene, qaPairs, scene] = await Promise.all([
     getSubSceneById(subSceneId),
     getQAPairsBySubSceneId(subSceneId),
-    getSceneById(sceneId),
+    getSceneOverviewScene(sceneId),
   ])
 
   // 子场景不属于这个场景时按不存在处理，防止靠猜 URL 串到别的场景内容
@@ -40,7 +40,7 @@ export default async function DialoguePage({
     <DialogueClient
       sceneId={sceneId}
       subSceneId={subSceneId}
-      subSceneName={subScene.name}
+      scene={{ name: scene.name, category: scene.category, topicName: scene.topicName }}
       goal={toSubSceneGoal(subScene.description)}
       lines={lines}
     />

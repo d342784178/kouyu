@@ -15,6 +15,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { DictionaryContext } from '@/components/dict/dictionary-context'
+import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
 vi.mock('next/navigation', () => ({
@@ -46,13 +48,25 @@ const LINES: DemoDialogueAudioLine[] = [
 
 const renderDialogue = () =>
   renderToStaticMarkup(
-    createElement(DialogueClient, {
-      sceneId: 'travel.airport.1',
-      subSceneId: 'travel.airport.1_sub_1',
-      subSceneName: '机场值机',
-      goal: '完成值机',
-      lines: LINES,
-    }),
+    createElement(
+      DictionaryContext.Provider,
+      {
+        value: {
+          status: 'ready',
+          error: null,
+          snapshot: {},
+          t: (_type: string, key: string) => key,
+          retry: () => {},
+        } as unknown as DictionaryValue,
+      },
+      createElement(DialogueClient, {
+        sceneId: 'travel.airport.1',
+        subSceneId: 'travel.airport.1_sub_1',
+        scene: { name: '机场值机与行李托运', category: 'travel', topicName: '机场与航班' },
+        goal: '完成值机',
+        lines: LINES,
+      }),
+    ),
   )
 
 const count = (html: string, needle: string) => html.split(needle).length - 1

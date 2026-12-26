@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.24
-> 最后更新: 2026-12-22
+> 版本: v2.25
+> 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1831,6 +1831,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.25 | 2026-12-26 | `GET /api/sub-scenes/[subSceneId]` 响应新增 `scene: { name, category, topicName }`（取自与大纲页同源的 `getSceneOverviewScene`），供所有学习阶段页头与场景大纲页保持一致；所属场景不存在时返回 404 `Scene not found` | AI |
 | v2.23 | 2026-12-21 | 练习题 GET 契约补充（不改表结构）：① 响应顶层新增 `dialogueMode`（由 `qa_pairs.dialogue_mode` 带出）；② `speakerText` / `speakerTextCn` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」返回；③ 同步数据库设计 v2.16 的练习题按交际动作出题与呈现规则 | AI |
 | v2.24 | 2026-12-22 | 练习判定口径补充（响应形状不变）：`completed` 从「所有必答槽位传达到」改为「交际动作完成 且 槽位齐全」；只丢一个事实词（`London.` / `CA839` / `two`）不算完成动作，简短但能独立成立的回应仍可算。同步数据库设计 v2.17 的 T1–T5 题型设计与 T2 呈现规则 | AI |
 | v2.22 | 2026-12-20 | 目标驱动对话 `done` 增量终态字段：① 新增 `goalAchieved` / `exhausted`（始终下发）与 `finishReason`（仅 `isComplete === true`，`achieved` 优先于 `exhausted`）；② `nextFocus` 明确无下一目标时下发 `null`，旧服务端可缺省，客户端不得回退旧目标；③ 说明客户端不再用 rubric / 轮次数自行重算终态，`isComplete` 仅供旧客户端兼容；done 字段表与终态语义同步 | AI |
@@ -1930,7 +1931,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### GET /api/sub-scenes/[subSceneId]
 
-获取子场景详情，包含 `qaPairs` 列表（逐句资源已内联在每条 qa 上）和位置信息。
+获取子场景详情，包含 `qaPairs` 列表（逐句资源已内联在每条 qa 上）、位置信息和所属场景页头信息。
 
 #### 路径参数
 
@@ -1979,7 +1980,12 @@ interface GuidedRoleplayEvaluateRequest {
     }
   ],
   "totalSubScenes": 3,
-  "currentIndex": 1
+  "currentIndex": 1,
+  "scene": {
+    "name": "机场值机与行李托运",
+    "category": "travel",
+    "topicName": "机场与航班"
+  }
 }
 ```
 
@@ -1990,12 +1996,14 @@ interface GuidedRoleplayEvaluateRequest {
 - **`user_responds`**：`triggerText` 是对方台词；`alternatives` 是学习者 1–2 条可回应的完整说法（旧数据 `alternatives` 为空时消费方回退 `followUps`）；新数据的 `followUps` 是对方听到回答后的反应。
 - **`user_asks`**：`triggerText` 是学习者主句；`alternatives` 是 1–2 条换一种说法的完整句（不允许只把原句挖槽换地名）；`followUps` 是对方可能的回答。
 - `totalSubScenes` / `currentIndex`（1-based）由同场景全部子场景计算，用于学习流程进度。
+- `scene`（`SceneHeaderInfo`：`{ name, category, topicName }`）与 `GET /api/scenes/[id]/overview` 的场景大纲页同源，由 `getSceneOverviewScene(subScene.sceneId)` 派生；学习阶段页头据此渲染「分类 / 主题 + 场景名」，与大纲页 `TopBar` 完全一致。`category` 是字典 key，`topicName` 可为空。
 
 #### 错误码
 
 | 状态码 | 说明 |
 |--------|------|
 | 404 | 子场景不存在（`{ "error": "Sub-scene not found" }`） |
+| 404 | 所属场景不存在（`{ "error": "Scene not found" }`） |
 | 500 | 服务器内部错误（`{ "error": "Internal server error" }`） |
 
 ---

@@ -20,6 +20,8 @@ export interface TopBarProps {
   /** 右侧动作（设置圆钮、筛选圆钮） */
   trailing?: ReactNode
   className?: string
+  /** 允许调用方标记页头（例如学习流程统一页头契约），不改变视觉 */
+  [dataAttr: `data-${string}`]: string | undefined
 }
 
 export default function TopBar({
@@ -29,9 +31,11 @@ export default function TopBar({
   title,
   trailing,
   className,
+  ...rest
 }: TopBarProps) {
   return (
     <div
+      {...rest}
       className={[
         'relative z-[2] grid grid-cols-[44px_1fr_44px] items-center gap-2 px-4 pb-0.5 pt-2.5',
         className,

@@ -15,6 +15,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { DictionaryContext } from '@/components/dict/dictionary-context'
+import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { QAPair } from '@/types'
 import LearningStage from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage'
 
@@ -59,13 +61,26 @@ const respond = {
 
 const renderStage = (qaPairs: QAPair[]) =>
   renderToStaticMarkup(
-    createElement(LearningStage, {
-      qaPairs,
-      subSceneId: 'sub1',
-      sceneName: '问路',
-      sceneId: 'transit.street.1',
-      onProceed: () => {},
-    }),
+    createElement(
+      DictionaryContext.Provider,
+      {
+        value: {
+          status: 'ready',
+          error: null,
+          snapshot: {},
+          t: (_type: string, key: string) => key,
+          retry: () => {},
+        } as unknown as DictionaryValue,
+      },
+      createElement(LearningStage, {
+        qaPairs,
+        subSceneId: 'sub1',
+        sceneName: '问路',
+        sceneId: 'transit.street.1',
+        sceneHeader: { name: '机场值机与行李托运', category: 'travel', topicName: '机场与航班' },
+        onProceed: () => {},
+      }),
+    ),
   )
 
 const count = (html: string, needle: string) => html.split(needle).length - 1

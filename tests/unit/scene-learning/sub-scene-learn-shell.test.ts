@@ -1,7 +1,7 @@
 /**
  * 子场景学习外壳只负责加载/错误/内容三态与高度口径。
  *
- * 页头已经归各阶段共享的 StudyFlowHeader 所有（面包屑 + 四阶段轨 + 只读点阵），
+ * 页头已经归各阶段共享的 StudyFlowHeader 所有（与大纲页 TopBar 同源），
  * 外壳不再持有步骤条、场景标题或目标槽位，避免练习阶段再出现一套旧页头。
  */
 import React, { createElement } from 'react'
@@ -63,6 +63,19 @@ describe('SubSceneLearnShell 只负责内容状态与高度', () => {
     expect(readStage('train/page.tsx')).not.toContain('<StudyFlowHeader')
     expect(readStage('train/page.tsx')).not.toContain('AIDialogueStage')
     expect(readStage('train/page.tsx')).not.toContain('ReviewStage')
+
+    for (const file of [
+      'demo/DialogueClient.tsx',
+      'learn/components/LearningStage.tsx',
+      'learn/components/PracticeStage.tsx',
+      'learn/components/AIDialogueStage.tsx',
+      'dialogue/page.tsx',
+    ]) {
+      const source = readStage(file)
+      expect(source, file).not.toContain('qapairTitle=')
+      expect(source, file).not.toContain('dots=')
+      expect(source, file).toMatch(/scene=\{[a-zA-Z.]+\}|<StudyFlowHeader scene=/)
+    }
   })
 
   it('旧的步骤条、页头壳与旧导出不再被页面引用', () => {

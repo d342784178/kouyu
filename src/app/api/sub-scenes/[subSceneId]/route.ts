@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSubSceneById, getQAPairsBySubSceneId, getSubScenesBySceneId } from '@/lib/db/sub-scenes'
+import { getSceneOverviewScene } from '@/lib/db/scenes'
 import type { SubSceneDetailResponse } from '@/types'
 
 // 禁用 Next.js 数据缓存
@@ -23,11 +24,15 @@ export async function GET(
       return NextResponse.json({ error: 'Sub-scene not found' }, { status: 404 })
     }
 
-    // 并行获取问答对列表和同场景所有子场景
-    const [qaPairs, allSubScenes] = await Promise.all([
+    // 并行获取问答对列表、同场景所有子场景、页头所需的场景信息（与大纲页同源）
+    const [qaPairs, allSubScenes, scene] = await Promise.all([
       getQAPairsBySubSceneId(subSceneId),
       getSubScenesBySceneId(subScene.sceneId),
+      getSceneOverviewScene(subScene.sceneId),
     ])
+    if (!scene) {
+      return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
+    }
 
     // 计算当前子场景在场景中的位置（1-based）
     const currentIndex = allSubScenes.findIndex(s => s.id === subSceneId) + 1
@@ -38,6 +43,7 @@ export async function GET(
       qaPairs,
       totalSubScenes,
       currentIndex,
+      scene: { name: scene.name, category: scene.category, topicName: scene.topicName },
     }
 
     return NextResponse.json(response, {

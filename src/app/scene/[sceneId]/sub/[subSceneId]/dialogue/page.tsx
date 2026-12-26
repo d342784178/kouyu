@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import AIDialogueStage from '../learn/components/AIDialogueStage'
 import ReviewStage from '../learn/components/ReviewStage'
@@ -65,13 +65,6 @@ function DialogueSession({ sceneId, subSceneId }: { sceneId: string; subSceneId:
     fallback: `/scene/${sceneId}/overview`,
   })
 
-  // 复盘页头的第二级标题：取最后一次作答对应的问答对中文标题。
-  const reviewQapairTitle = useMemo(() => {
-    const lastQaId = dialogueHistory[dialogueHistory.length - 1]?.qaId
-    if (!lastQaId) return ''
-    return data?.qaPairs.find((pair) => pair.id === lastQaId)?.triggerTextCn ?? ''
-  }, [dialogueHistory, data?.qaPairs])
-
   return (
     <SubSceneLearnShell
       data={data}
@@ -90,6 +83,7 @@ function DialogueSession({ sceneId, subSceneId }: { sceneId: string; subSceneId:
               sceneName={data.subScene.name}
               sceneId={data.subScene.sceneId}
               qaPairs={data.qaPairs}
+              sceneHeader={data.scene}
               active={view === 'dialogue'}
               onProceed={(outcome, history, analyses, goal) => {
                 setLearningOutcome(outcome)
@@ -110,9 +104,7 @@ function DialogueSession({ sceneId, subSceneId }: { sceneId: string; subSceneId:
             {learningOutcome && (
               <>
                 <StudyFlowHeader
-                  current="dialogue"
-                  subSceneName={data.subScene.name}
-                  qapairTitle={reviewQapairTitle}
+                  scene={data.scene}
                   onBack={goBack}
                 />
                 <div className="min-h-0 flex-1 overflow-y-auto">

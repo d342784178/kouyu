@@ -1,6 +1,6 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.11
+> 版本: v1.12
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -506,15 +506,15 @@ grep -n "onReplay\|onTranslate" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/
 ### Q24: AI 对话页找不到「本次目标」了（或者它跑到了别处）
 
 **问题描述:**
-改造后「本次目标」不再是消息区上方的一张卡片，收起态只显示一个「🎯 0 / 3」的圆形触发器，位置在页头右栏（与「场景 1 / 5」同一行）。按旧习惯在消息区上方找，会以为功能被删了。
+改造后「本次目标」不再是消息区上方的一张卡片，收起态只显示一个「目标 0 / 3」的胶囊触发器，位置在页头右栏空位（与大纲页同款两行标题并排，不撑高页头）。按旧习惯在消息区上方找，会以为功能被删了。
 
 **这是设计变更，不是缺陷。** 根因：这张卡回答的是「还差什么」，答案多数轮次不变，却按块级元素独占约 64px 高度，把消息区挤成一条缝——而页头右栏那一大片本来是空白。
 
 **排查顺序:**
 
 ```bash
-# 1) 触发器是否真的被 portal 进页头插槽（不依赖肉眼）
-grep -n "sub-scene-header-slot" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/page.tsx"
+# 1) 触发器是否真的被 portal 进页头右栏插槽（不依赖肉眼）
+grep -n "sub-scene-header-slot" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx"
 grep -n "slotId=" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx"
 
 # 2) 浏览器里确认 DOM 归属
@@ -526,7 +526,7 @@ grep -n "slotId=" "src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AID
 
 **三种典型误判:**
 
-1. **按可见文字找**。收起态可见文字只有「🎯 0 / 3」，语义在 `aria-label`（`本次目标，已覆盖 0 / 3，点击展开清单`）上。`getByText('本次目标')` 永远等不到，`getByRole('button', { name: /本次目标/ })` 才能命中。
+1. **按可见文字找**。收起态可见文字只有「目标 0 / 3」，语义在 `aria-label`（`本次目标，已覆盖 0 / 3，点击展开清单`）上。`getByText('本次目标')` 永远等不到，`getByRole('button', { name: /本次目标/ })` 才能命中。
 2. **点开发现没有遮罩**，以为点外面不会关。关闭靠 `document` 级 `pointerdown` 与 `Escape`，不是全屏透明层——透明层会吃掉页面上的一次点击（点消息区以为在滚动，实际只是关掉了浮层）。
 3. **以为展开会撑开页头**。展开是 `absolute` 浮层，覆盖在消息区之上，消息区的 `y` 坐标不应变化。若发现展开后消息区整体下移，说明有人把它改回了内联展开——那是回退，不是新标准。
 
@@ -798,6 +798,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.12 | 2026-12-26 | Q24 同步学习页页头统一后的槽位位置：触发器仍 portal 进 `#sub-scene-header-slot`，但该容器现位于 `AIDialogueStage.tsx` 的 `headerSlot` 右栏（绝对定位，不撑高与大纲页同款的 `TopBar`）；可见文案「目标 0 / N」 | AI |
 | v1.11 | 2026-12-26 | 按评审整改更新两条排查口径：`cachedCatalog` 补同 key 跨请求在途去重（取消 `React.cache` 依赖）；骨架与目标页视觉契约收敛到 L0 `src/lib/route/visual.ts` | AI |
 | v1.10 | 2026-12-26 | 补全「点击导航后先看到骨架」项的 `resolveRouteLoading()` 顶层页 glow 映射（`scene`/`phrase-library` g2、`vocab-book` g3、`profile` g4） | AI |
 | v1.9 | 2026-12-26 | Q27 扩面：`scene-overview-scene` / `language-resource-counts` / `scene-basic-info` 纳入 `cachedCatalog`，补 `React.cache` 请求内去重说明；新增「点击导航后先看到骨架」排查项（根 `loading.tsx` 与 `error.tsx` 契约） | AI |
