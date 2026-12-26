@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.119
+> 版本: v1.120
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2786,6 +2786,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 件 | 原型依据 | 实现约定 |
 |----|----------|----------|
 | 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:transparent;backdrop-filter:blur(16px);box-shadow:var(--shadow-dock)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何与玻璃真源（v1.109 示范页、v1.110 精学页、v1.112 底部导航接入）；`InputDock` 与示范/精学/导航共用；真半透明，页面晨光与雾团可透过胶囊。收束态（`notice`）不套这个壳 |
+| 底部渐隐层 `.bottom-fade` | 原型 `.dock-fade{height:136px;bottom:0;position:absolute;background:linear-gradient(0deg,rgba(250,248,245,.14),transparent)}` | `globals.css` 的 `.bottom-fade` 是全部 5 处底部胶囊共用的渐隐真源，最大 alpha ≤ 0.14（v1.120 由 0.42 降到 0.14/0.05）：只做轻雾过渡，不得在浅色晨光上形成实底白横带；悬浮栏一律 `absolute`/`fixed` 覆盖滚动区，滚动容器用 `pb-[88px]` 让位，不让 footer 占文档流切断词 chip |
 | dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
 | 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页/精学页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
 | 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
@@ -3129,6 +3130,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.120 | 2026-12-26 | 底部操作栏真悬浮收口：精学页 `LearningStage` footer 由流内 `relative flex-none` 改 `absolute inset-x-0 bottom-0`，滚动区 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方；`.bottom-fade` 最大 alpha 由 0.42 降到 0.14/0.05，消除晨光上的纸白横带（全站 5 处 dock 同步受益）；`bottom-nav.test.ts` 渐隐 alpha 断言收紧到 ≤0.2 并补 footer 绝对定位守卫 | AI |
 | v1.119 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts` 与 L1 `useSheetDrag`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 四抽屉抓手条均可下拉关闭（原 `ReplyIntentSheet` 内联手势也归入同一机制）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作遮罩唯一真源，替换跟读页 `bg-ember-ink/45` 橙褐遮罩与词卡冷蓝模糊底；新增 `sheet-drag.test.ts` 两份契约守卫 | AI |
 | v1.118 | 2026-12-26 | 按架构评审 P-15 抽 L0 `src/lib/route/visual.ts` 作为路由视觉契约唯一真源（glow / 沉浸态 / 骨架预设），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页 `glow="gX"` 与骨架硬编码 `g2`；`RouteLoading` 预设 `dialogue` 改 `immersive` 以覆盖 4 类沉浸路由；`error.tsx` 只记 digest；`route-loading.test.ts` 改为契约单一真源守卫 | AI |
 | v1.117 | 2026-12-26 | `resolveRouteLoading()` 补齐顶层页 glow 映射（`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4），与各自 `PageShell glow` 一一对应，消除切换完成帧的色温跳变；`route-loading.test.ts` 补顶层映射断言 | AI |

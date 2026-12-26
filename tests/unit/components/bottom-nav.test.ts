@@ -53,9 +53,23 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
     expect(dock).toMatch(/background:\s*transparent;/)
     expect(dock).toContain('backdrop-filter: blur(16px)')
     const fade = css.slice(css.indexOf('  .bottom-fade {'), css.indexOf('  /* ---- 刻度'))
-    // 底部渐隐只允许在悬浮缝里轻收文字，最大 alpha 不得超过 0.5
+    // 底部渐隐只允许在悬浮缝里轻收文字，最大 alpha 不得超过 0.2
+    // （0.42 曾在浅色晨光上洗出一条实底白横带，看起来像不悬浮的贴底栏）
     for (const alpha of fade.matchAll(/rgb\(250 248 245 \/ ([\d.]+)\)/g)) {
-      expect(Number(alpha[1])).toBeLessThanOrEqual(0.5)
+      expect(Number(alpha[1])).toBeLessThanOrEqual(0.2)
     }
+  })
+
+  it('精学页底栏绝对定位浮在滚动区上，滚动内容可从胶囊后穿过且末尾可滚出', () => {
+    const learn = read(
+      'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
+    )
+    expect(learn).toContain('className="relative flex min-h-0 flex-1 flex-col" data-learn-stage')
+    expect(learn).toMatch(
+      /<footer\s+className="absolute inset-x-0 bottom-0 z-\[5\] flex items-center px-4 pb-\[calc\(var\(--float-gap\)\+var\(--bottom-nav-safe\)\)\] pt-2"/,
+    )
+    expect(learn).not.toContain('flex flex-none items-center px-4 pb-[14px] pt-2')
+    // 滚动容器补底部 padding，最后一行可以滚到胶囊上方，不被永久遮挡
+    expect(learn).toContain('overflow-y-auto overflow-x-hidden pb-[88px]')
   })
 })

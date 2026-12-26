@@ -526,7 +526,7 @@ function SentenceCard({
   const alternativeSentences = card.sentences.filter((sentence) => sentence.role === 'alternative')
   return (
     <section
-      className="scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+      className="scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-[88px]"
       aria-label={`第 ${index + 1} / ${total} 句精学内容`}
       data-mode={card.mode}
     >
@@ -910,7 +910,7 @@ export default function LearningStage({
     .filter((sentence) => sentence.trim().length > 0)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-learn-stage>
+    <div className="relative flex min-h-0 flex-1 flex-col" data-learn-stage>
       <StudyFlowHeader
         current="learn"
         subSceneName={sceneName ?? ''}
@@ -940,7 +940,7 @@ export default function LearningStage({
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pb-4 pt-[2px]">
+          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pt-[2px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={currentCard.id}
@@ -964,12 +964,13 @@ export default function LearningStage({
           </div>
 
           {/*
-            底栏按原型 .dock-fade + .reader-dock .dock 装配：透明渐隐带之上浮一枚
-            62px 纸白胶囊（左 44px 返回圆钮 + 右侧 flex:1 墨胶囊）。
-            不再给整条 footer 铺不透明底色——那会把底下的晨光与雾团切出一条白色横带。
+            底栏按原型 .dock-row{position:absolute;bottom:14} 浮在滚动区之上：
+            absolute 脱离文档流，滚动内容从透明玻璃胶囊背后穿过；SentenceCard 的
+            pb-[88px] 让最后一行能滚到胶囊上方，不会被永久遮住。
+            不再给整条 footer 铺底色，也不让渐隐带洗成实底白条。
           */}
           <footer
-            className="relative z-[5] flex flex-none items-center px-4 pb-[14px] pt-2"
+            className="absolute inset-x-0 bottom-0 z-[5] flex items-center px-4 pb-[calc(var(--float-gap)+var(--bottom-nav-safe))] pt-2"
             data-learn-dock
           >
             {/* 原型 .dock-fade：136px 向上渐隐到画布，不是一条不透明的白色底栏；
