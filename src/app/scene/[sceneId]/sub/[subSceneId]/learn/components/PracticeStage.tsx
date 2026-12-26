@@ -531,6 +531,8 @@ function OpenOutputView({
     onError: (msg: string) => setErrorMsg(msg),
     lang: 'en-US',
   })
+  // 每次点击录音递增，给一次性涟漪换 key 重放动画；不 remount 按钮，保住焦点。
+  const [tapKey, setTapKey] = useState(0)
 
   useEffect(() => {
     if (!isSupported && browserCompatibility.unsupportedReason) setTyping(true)
@@ -780,24 +782,55 @@ function OpenOutputView({
           />
         ) : (
           <div className="flex w-full flex-col items-center gap-[9px]">
-            <button
-              type="button"
-              aria-label={isRecording ? '停止录音' : '开始录音'}
-              onClick={() => (isRecording ? stopRecording() : startRecording())}
-              disabled={submitting}
-              className={
-                'grid h-[84px] w-[84px] flex-none place-items-center rounded-full transition-colors disabled:opacity-50 ' +
-                (isRecording
-                  ? 'bg-[var(--ember)] text-white mic-orb-glow--recording'
-                  : 'bg-[var(--ink)] text-[var(--on-ink)] mic-orb-glow')
-              }
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                <line x1="12" y1="19" x2="12" y2="23" />
-              </svg>
-            </button>
+            <div className="relative grid h-[84px] w-[84px] flex-none place-items-center">
+              {isRecording && (
+                <span
+                  aria-hidden
+                  className="recording-animation pointer-events-none absolute inset-[-7px] rounded-full bg-[rgba(240,122,59,.14)]"
+                />
+              )}
+              <button
+                type="button"
+                aria-label={isRecording ? '停止录音' : '开始录音'}
+                onClick={() => {
+                  setTapKey((k) => k + 1)
+                  if (isRecording) stopRecording()
+                  else startRecording()
+                }}
+                disabled={submitting}
+                className={
+                  'relative grid h-[84px] w-[84px] place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-150 active:scale-[.94] disabled:opacity-50 ' +
+                  (isRecording
+                    ? 'bg-[var(--ember)] text-white mic-orb-glow--recording'
+                    : 'bg-[var(--ink)] text-[var(--on-ink)] mic-orb-glow')
+                }
+              >
+                {tapKey > 0 && (
+                  <span
+                    key={tapKey}
+                    aria-hidden
+                    className="mic-tap pointer-events-none absolute inset-[-4px] rounded-full border-2 border-[var(--ember)]"
+                  />
+                )}
+                {isRecording ? (
+                  <span className="flex h-6 items-end gap-[3px]" aria-hidden="true">
+                    {[0, 0.16, 0.32].map((delay) => (
+                      <span
+                        key={delay}
+                        className="audio-eq-bar w-[3px] rounded-full bg-current"
+                        style={{ height: '100%', animationDelay: `${delay}s` }}
+                      />
+                    ))}
+                  </span>
+                ) : (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                  </svg>
+                )}
+              </button>
+            </div>
             <p className="text-[10.5px] text-[var(--faint)]">
               {isRecording ? '正在录音，说完点一下停止' : '点一下，说出你的回答'}
             </p>

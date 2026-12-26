@@ -436,6 +436,37 @@ body {
     backdrop-filter: blur(16px);
   }
 
+  /* 全局底部导航：在玻璃胶囊的 dock 影上再叠 paper 三层暖灰影，
+     让它在浅色晨光上像一张浮起的纸卡；背景仍保持透明，不把背后的晨光洗成实底。 */
+  .nav-float .dock {
+    box-shadow: var(--shadow-paper), var(--shadow-dock);
+  }
+
+  /* 导航 tab 的按压反馈：与 .card-press / .ink-pill 同一套 0.16s 收缩语法。
+     选中墨胶囊带 --shadow-pill（与全站 .ink-pill 一致），按下时影收平、scale .96；
+     未选中 tab 按下轻染 chip。用独立 scale 属性避免被内联 transform 覆盖。 */
+  .nav-tab {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: scale 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .nav-tab:active {
+    scale: 0.96;
+  }
+
+  .nav-tab[data-active='true'] {
+    box-shadow: var(--shadow-pill);
+  }
+
+  .nav-tab[data-active='true']:active {
+    box-shadow: none;
+  }
+
+  .nav-tab:not([data-active='true']):active {
+    background-color: var(--chip);
+  }
+
   .reader-dock {
     justify-content: flex-start;
     gap: 6px;
@@ -804,6 +835,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .audio-eq-bar,
   .recording-animation,
+  .mic-tap,
   .animate-fadeIn,
   .animate-slideIn {
     animation: none;
@@ -927,6 +959,19 @@ body {
 .ring-complete { box-shadow: 0 0 0 3px rgba(147, 217, 184, 0.22); }
 .mic-orb-glow { box-shadow: 0 14px 26px rgba(28, 26, 23, 0.18), 0 0 0 7px rgba(240, 122, 59, 0.10); }
 .mic-orb-glow--recording { box-shadow: 0 14px 26px rgba(240, 122, 59, 0.24), 0 0 0 7px rgba(240, 122, 59, 0.14); }
+
+/* 点录音的一次性涟漪：按下沿胶囊外缘扩出一圈余烬环并淡出，
+   与 .ink-pill:active / .card-press 的收缩同时发生，确认「点到了」。
+   用独立 scale 属性，不碰按钮上的 transform。 */
+@keyframes mic-tap {
+  0% { scale: 0.92; opacity: 0.7; }
+  60% { scale: 1.16; opacity: 0.3; }
+  100% { scale: 1.28; opacity: 0; }
+}
+
+.mic-tap {
+  animation: mic-tap 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
 
 /* 准备练习的过渡球（原型 .loading-orb）：三色柔光 + 余烬投影。
    渐变与投影属于视觉基线，不放页面内联样式，避免三处等待态各自漂移。 */

@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { motion } from 'framer-motion'
 import Icon from './ui/Icon'
 import type { IconName } from './ui/Icon'
 
@@ -14,6 +13,8 @@ import type { IconName } from './ui/Icon'
  *   「图标下方小圆点」这一层——选中态本身已经是最大的一块墨，再叠一个点
  *   就是同一件事说两遍。
  * - 胶囊浮在内容之上，底部有 136px 渐隐（内容滚到下面不会硬切在胶囊背后）。
+  * - 胶囊叠 paper + dock 影呈现纸卡高度；整枚 tab 按压收缩（.nav-tab），
+  *   选中墨胶囊的 --shadow-pill 在按下时收平，与全站 .ink-pill / .card-press 同语。
  *
  * 空间契约（不要动）：
  * - 外层 <nav> 只负责定位（fixed + z-50 + 安全区 padding），不设高度；
@@ -65,18 +66,15 @@ export default function BottomNav() {
                 key={path}
                 href={path}
                 aria-current={active ? 'page' : undefined}
+                data-active={active ? 'true' : 'false'}
                 className={[
-                  'inline-flex h-[50px] min-w-[50px] items-center justify-center gap-[6px] rounded-full px-[11px] transition-colors',
+                  'nav-tab inline-flex h-[50px] min-w-[50px] items-center justify-center gap-[6px] rounded-full px-[11px]',
                   active ? 'bg-ink text-on-ink' : 'text-muted',
                 ].join(' ')}
               >
-                <motion.span
-                  whileTap={{ scale: 0.92 }}
-                  transition={{ duration: 0.1 }}
-                  className="inline-flex"
-                >
+                <span className="inline-flex">
                   <Icon name={icon} size={19} strokeWidth={active ? 1.9 : 1.6} />
-                </motion.span>
+                </span>
                 {/*
                   原型只有激活项带文字：`.tab.active` 里才有 <span>，其余三枚是纯图标。
                   未选中时把名字放进 sr-only——读屏要念得出来，视觉上必须干净。

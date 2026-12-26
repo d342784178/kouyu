@@ -60,6 +60,17 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
     }
   })
 
+  it('底部导航有纸卡阴影与整枚 tab 按压反馈，不新增投影档位', () => {
+    const css = read('src/styles/globals.css')
+    expect(css).toMatch(/\.nav-float \.dock\s*\{\s*box-shadow:\s*var\(--shadow-paper\), var\(--shadow-dock\);/)
+    expect(css).toMatch(/\.nav-tab:active\s*\{\s*scale:\s*0\.96;/)
+    expect(css).toContain(".nav-tab[data-active='true']:active")
+    const nav = read('src/components/BottomNav.tsx')
+    expect(nav).toContain('nav-tab')
+    expect(nav).toContain("data-active={active ? 'true' : 'false'}")
+    expect(nav).not.toContain('whileTap')
+  })
+
   it('精学页底栏绝对定位浮在滚动区上，滚动内容可从胶囊后穿过且末尾可滚出', () => {
     const learn = read(
       'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
