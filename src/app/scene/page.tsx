@@ -32,10 +32,21 @@ interface Topic {
 const PAGE_SIZE = 20
 
 /** 横向滑动里的主题卡：真实场景封面 + 底部压暗，标题与场景数都压在画面上 */
-function TopicCard({ topic, index, onOpen }: { topic: Topic; index: number; onOpen: () => void }) {
+function TopicCard({
+  topic,
+  index,
+  onOpen,
+  intentProps,
+}: {
+  topic: Topic
+  index: number
+  onOpen: () => void
+  intentProps: ReturnType<ReturnType<typeof usePrefetchOnIntent>>
+}) {
   return (
     <motion.button
       type="button"
+      {...intentProps}
       onClick={onOpen}
       aria-label={topic.name + '，' + topic.sceneCount + ' 个场景'}
       initial={{ opacity: 0, y: 14 }}
@@ -180,7 +191,7 @@ export default function SceneLearningList() {
   const labelOf = (key: string) => t('scene-category', key)
 
   return (
-    <PageShell glow="g2">
+    <PageShell>
       <PageHead title="场景学习" sub="按主题探索，AI 陪练对话" />
 
       <div className="mt-1">
@@ -232,16 +243,13 @@ export default function SceneLearningList() {
                   className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5 scrollbar-hide"
                 >
                   {section.topics.map((topic, index) => (
-                    <div
+                    <TopicCard
                       key={topic.id}
-                      {...prefetchOnIntent('/topic/' + encodeURIComponent(topic.id))}
-                    >
-                      <TopicCard
                       topic={topic}
                       index={index}
+                      intentProps={prefetchOnIntent('/topic/' + encodeURIComponent(topic.id))}
                       onOpen={() => router.push('/topic/' + encodeURIComponent(topic.id))}
                     />
-                    </div>
                   ))}
                 </div>
               </section>

@@ -1,6 +1,6 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.10
+> 版本: v1.11
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 20分钟
@@ -208,9 +208,9 @@ export const sql = neon(process.env.DATABASE_URL || '', {
 
 页面与路由一律 `import { sql } from '@/lib/db'`，不再各自 `neon()`。注意：写成 `neonConfig.fetchOptions = ...` 无效——`fetchOptions` 只接受传给 `neon(...)` 的客户端级参数。
 
-**目录数据的 TTL 缓存（v1.7，v1.9 扩面）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题以及场景大纲元数据（`scene-overview-scene`）、语言资源条数（`language-resource-counts`）、场景基础信息（`scene-basic-info`）这类目录只读数据由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。`unstable_cache` 不做 in-flight 去重，同一请求内并发调用（`generateMetadata` 与页面组件）需再套 `React.cache`（`getSceneOverviewScene` 即此形态），冷缓存才只打一次 SQL。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
+**目录数据的 TTL 缓存与在途去重（v1.7，v1.9 扩面，v1.11 补在途去重）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题以及场景大纲元数据（`scene-overview-scene`）、语言资源条数（`language-resource-counts`）、场景基础信息（`scene-basic-info`）这类目录只读数据由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。`unstable_cache` 自身不合并冷缓存的并发请求，所以 `cachedCatalog` 另有一层按 `keyParts + args` 的模块级 in-flight Promise 去重（`finally` 释放、失败不缓存 Promise），`generateMetadata` 与页面组件并发调用或冷缓存并发只打一次 SQL，不再另套 `React.cache`。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
 
-**点击导航后先看到骨架、稍后才出内容：** 全站只有根 `src/app/loading.tsx`（`usePathname()` → `RouteLoading`），骨架与目标页同 `glow` / 高度；Neon HTTP 冷连接仍可能带来 1–5 s 真等待，骨架只消除「点了没反应」的真空期，不消除网络延迟。若骨架与目标页色温不一致，检查 `resolveRouteLoading()` 的 `glow` 映射（topic g4 / overview g1 / demo g2；顶层 `/` g1、`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4）与目标页的 `PageShell glow`。服务端读失败会由根 `src/app/error.tsx` 接住并给出重试按钮，不应在页面里 catch 成 `notFound()` 或空数组。
+**点击导航后先看到骨架、稍后才出内容：** 全站只有根 `src/app/loading.tsx`（`usePathname()` → `resolveRouteLoading()` → `RouteLoading`），骨架与目标页同 `glow` / 高度；Neon HTTP 冷连接仍可能带来 1–5 s 真等待（间歇 `ECONNRESET` 会拖到 ~30s），骨架只消除「点了没反应」的真空期，不消除网络延迟。若骨架与目标页色温或高度不一致，检查 L0 单一真源 `src/lib/route/visual.ts` 的 `resolveRouteVisual()`（glow / immersive / skeletonPreset），以及消费方 `AppShell`、`PageShell`、`SubSceneLearnShell`、`RouteLoading` 是否都从中派生，不得在页面或骨架里另写 `glow="gX"` / `page-glow--gX`。服务端读失败会由根 `src/app/error.tsx` 接住并给出重试按钮，不应在页面里 catch 成 `notFound()` 或空数组。
 
 ---
 
@@ -798,6 +798,7 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.11 | 2026-12-26 | 按评审整改更新两条排查口径：`cachedCatalog` 补同 key 跨请求在途去重（取消 `React.cache` 依赖）；骨架与目标页视觉契约收敛到 L0 `src/lib/route/visual.ts` | AI |
 | v1.10 | 2026-12-26 | 补全「点击导航后先看到骨架」项的 `resolveRouteLoading()` 顶层页 glow 映射（`scene`/`phrase-library` g2、`vocab-book` g3、`profile` g4） | AI |
 | v1.9 | 2026-12-26 | Q27 扩面：`scene-overview-scene` / `language-resource-counts` / `scene-basic-info` 纳入 `cachedCatalog`，补 `React.cache` 请求内去重说明；新增「点击导航后先看到骨架」排查项（根 `loading.tsx` 与 `error.tsx` 契约） | AI |
 | v1.8 | 2026-12-18 | Q20 与组件路径同步子场景路由收敛：旧 `/scene/{id}` 已由 `next.config.js` 重定向到 `overview`，示范对话/逐句学习/练习与开放练习分别迁到 `sub/[subSceneId]/*`、`open-practice/*` | AI |

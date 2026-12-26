@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { BubbleShell } from '@/components/chat/ChatBubble'
 import MessageAction from '@/components/chat/MessageAction'
 import CircleButton from '@/components/ui/CircleButton'
@@ -9,6 +9,7 @@ import Icon from '@/components/ui/Icon'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
 import { getAudioUrl } from '@/lib/audioUrl'
+import { resolveRouteVisual } from '@/lib/route/visual'
 import {
   getPlaybackSnapshot,
   playAudioUrl,
@@ -130,6 +131,7 @@ export default function DialogueClient({
   lines,
 }: DialogueClientProps) {
   const router = useRouter()
+  const glow = resolveRouteVisual(usePathname() ?? '/').glow
   const goBack = useHistoryBack()
   const [phase, setPhase] = useState<Phase>('idle')
   const [cursor, setCursor] = useState(0)
@@ -311,7 +313,7 @@ export default function DialogueClient({
       {/* 示范对话的晨光是 g2（雾青），与精学 g3 / 练习 g1 区分阶段色温。
           光层 z-0、内容 z-1（不用负 z-index）：负值只在最近的层叠上下文里生效，
           容器不创建上下文时会被自身不透明背景盖住；加 isolate 又会困住 fixed 面板 */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 z-0 page-glow page-glow--g2" />
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${glow}`} />
       <div className="relative z-[1] mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
         <StudyFlowHeader
           current="demo"

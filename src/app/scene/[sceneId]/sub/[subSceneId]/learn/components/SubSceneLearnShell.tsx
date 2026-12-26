@@ -7,7 +7,8 @@ import InkPill from '@/components/ui/InkPill'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Haze } from '@/components/ui/Haze'
 import type { HazeVariant } from '@/components/ui/Haze'
-import type { PageGlowVariant } from '@/components/ui/PageShell'
+import { usePathname } from 'next/navigation'
+import { resolveRouteVisual, type PageGlowVariant } from '@/lib/route/visual'
 import type { SubSceneDetailResponse } from '@/types'
 
 function LoadingSkeleton() {
@@ -53,21 +54,18 @@ export function useSubSceneDetail(subSceneId: string) {
 }
 
 export default function SubSceneLearnShell({
-  data, isLoading, error, onRetry, glow = 'g3', haze, children,
+  data, isLoading, error, onRetry, glow, haze, children,
 }: {
   data: SubSceneDetailResponse | null
   isLoading: boolean
   error: string | null
   onRetry: () => void
-  /**
-   * 晨光变体。四个阶段各自一档（原型 05 示范对话 g2 / 06 逐句精学 g3 /
-   * 07 练习 g1 / 08 AI 对话 g2）：同一条学习路线里色温随阶段变化，
-   * 读者一眼能分辨「换阶段了」。默认 g3（精学），由各阶段页面注入自己的号。
-   */
+  /** 晨光变体：缺省按当前路由从 @/lib/route/visual 派生（四阶段色温随阶段变化） */
   glow?: PageGlowVariant
   haze?: HazeVariant
   children: ReactNode
 }) {
+  const resolvedGlow = glow ?? resolveRouteVisual(usePathname() ?? '/').glow
   return (
     // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
     // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
@@ -80,7 +78,7 @@ export default function SubSceneLearnShell({
         给容器加 `isolate` 能修好光层，却会把页面里的 `position: fixed`
         （跟读面板、语法浮层）关进局部层叠上下文。z-0/z-1 两档都不越界，两个问题一起解决。
       */}
-      <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${glow}`} />
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${resolvedGlow}`} />
       {haze && <Haze variant={haze} />}
       <div className="relative z-[1] max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
         {isLoading && <LoadingSkeleton />}

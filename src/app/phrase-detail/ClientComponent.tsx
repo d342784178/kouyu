@@ -290,7 +290,7 @@ export default function PhraseDetailClient() {
   // 如果出错，显示错误状态
   if (error || !phrase) {
     return (
-      <PageShell glow="g1">
+      <PageShell>
         <div id="main-content">
           <TopBar onBack={() => router.back()} kicker="短语库" title="短语详情" />
           <div className="px-5 pt-6">
@@ -326,7 +326,7 @@ export default function PhraseDetailClient() {
   }
 
   return (
-    <PageShell glow="g1">
+    <PageShell>
       <div id="main-content">
         {/* 二级页页头：返回圆钮 + 居中两行标题。收藏/分享下移到短语纸面的右上角，
             它们是对「这条短语」的动作，放进页头会变成三个图标挤在一行。 */}

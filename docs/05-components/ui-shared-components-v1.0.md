@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.117
+> 版本: v1.118
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2773,9 +2773,9 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
 | `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
 | `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
-| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同布局的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'generic'\|'topic'\|'overview'\|'dialogue'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；四类预设与目标页 glow 对齐：主题详情 `g4`、场景大纲 `g1`、示范对话 `g2`，顶层页 `/` 与 `/phrase-detail` 为 `g1`、`/scene` 与 `/phrase-library` 为 `g2`、`/vocab-book` 为 `g3`、`/profile` 为 `g4` | 逐页新增 `loading.tsx` 或骨架自带 `motion.` / 网络请求：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者拖慢骨架本身 |
+| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同布局的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'generic'\|'topic'\|'overview'\|'immersive'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；glow / 形态 / 沉浸态全部来自 L0 `@/lib/route/visual` 的 `resolveRouteVisual()`，骨架不自带第二份映射 | 逐页新增 `loading.tsx`、骨架自带 `motion.` / 网络请求或写死某一档 `page-glow--gX`：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者与真实页漂移 |
 
-**路由加载与错误边界（v1.116 新增）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`）。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
+**路由加载与错误边界（v1.116 新增，v1.118 收口单一真源）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`，只记录 `error.digest`）。`glow` / `immersive` / `skeletonPreset` 的唯一真源是 L0 `src/lib/route/visual.ts`（`resolveRouteVisual`）：`AppShell`（导航显隐）、`PageShell`（默认 glow）、`SubSceneLearnShell`、`DialogueClient` 与 `RouteLoading` 全部从这一份派生，页面不再传 `glow="gX"`、沉浸骨架的高度与色温随同一 `immersive` 标志切换。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
 
 **三条硬性约束（v1.89 起）**
 
@@ -3129,6 +3129,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.118 | 2026-12-26 | 按架构评审 P-15 抽 L0 `src/lib/route/visual.ts` 作为路由视觉契约唯一真源（glow / 沉浸态 / 骨架预设），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页 `glow="gX"` 与骨架硬编码 `g2`；`RouteLoading` 预设 `dialogue` 改 `immersive` 以覆盖 4 类沉浸路由；`error.tsx` 只记 digest；`route-loading.test.ts` 改为契约单一真源守卫 | AI |
 | v1.117 | 2026-12-26 | `resolveRouteLoading()` 补齐顶层页 glow 映射（`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4），与各自 `PageShell glow` 一一对应，消除切换完成帧的色温跳变；`route-loading.test.ts` 补顶层映射断言 | AI |
 | v1.116 | 2026-12-26 | 页面跳转流畅度优化：新增 L2 `RouteLoading`（4 预设与目标页 glow/高度对齐）与唯一根 `app/loading.tsx`（pathname 驱动，避免双骨架闪烁）、根 `app/error.tsx`（可重试失败态）；`getSceneOverviewScene` 以 `React.cache(cachedCatalog(...))` 统一场景大纲与 SEO 读取并删除 `getSceneMetadata`，`getLanguageResourceCountsBySceneId` / `getSceneBasicInfo` 纳入目录缓存；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`，主 CTA 改 `<Link>` / `usePrefetchOnIntent` 预热。新增 `tests/unit/components/route-loading.test.ts` 与 `tests/unit/lib/scene-overview-scene.test.ts` | AI |
 | v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |

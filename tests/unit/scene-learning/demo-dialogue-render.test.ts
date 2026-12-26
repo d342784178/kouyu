@@ -19,6 +19,7 @@ import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/scene/s-coffee/sub/sub-1/demo',
 }))
 
 import DialogueClient from '@/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient'

@@ -78,7 +78,6 @@ function DialogueSession({ sceneId, subSceneId }: { sceneId: string; subSceneId:
       isLoading={isLoading}
       error={error}
       onRetry={retry}
-      glow="g2"
     >
       {data && (
         <>

@@ -409,7 +409,7 @@ export default function SceneOverviewClient({
   const kicker = [t('scene-category', scene.category), scene.topicName].filter(Boolean).join(' / ')
 
   return (
-    <PageShell glow="g1">
+    <PageShell>
       <TopBar onBack={handleBack} kicker={kicker} title={scene.name} />
 
       {/* 学习流程内导航整条不渲染（--bottom-reserve=0），这里自己补一点收尾留白 */}

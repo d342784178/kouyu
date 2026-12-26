@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
 import BottomNav from '@/components/BottomNav'
+import { resolveRouteVisual } from '@/lib/route/visual'
 
 /**
  * 全站外壳：把「导航在不在」这件事集中到一处判断。
@@ -26,23 +27,9 @@ import BottomNav from '@/components/BottomNav'
  * 索引链路，导航保留——它们需要「我在哪」的定位感。
  */
 
-/** 学习流程：导航整条隐藏的路由 */
-const IMMERSIVE_ROUTES: RegExp[] = [
-  // 场景大纲：学习流程的入口，页内自己给出「开始 / 继续」
-  /^\/scene\/[^/]+\/overview(\/|$)/,
-  // 环节正文：示范 / 精学 / 练习 / 对话 / 复盘
-  /^\/scene\/[^/]+\/sub\/[^/]+(\/|$)/,
-  // 开放对话：角色选择 / 通话，一直是沉浸式
-  /^\/scene\/[^/]+\/open-practice(\/|$)/,
-]
-
-export function isImmersiveRoute(pathname: string): boolean {
-  return IMMERSIVE_ROUTES.some((pattern) => pattern.test(pathname))
-}
-
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const immersive = isImmersiveRoute(pathname ?? '/')
+  const immersive = resolveRouteVisual(pathname ?? '/').immersive
 
   // useLayoutEffect 而不是 useEffect：路由切换后要先改变量再让浏览器绘制，
   // 否则会看到内容「先按有导航的高度排版、再跳一下」。

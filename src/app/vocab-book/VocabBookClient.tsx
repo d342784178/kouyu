@@ -84,7 +84,7 @@ export default function VocabBookClient() {
   }
 
   return (
-    <PageShell glow="g3">
+    <PageShell>
       {/* 原型 .index-head 只有「眉标 + 标题」两行。这一行「共 N 个词，来自 N 个场景」
           和下面的读数三格（已收藏单词 / 来自 N 个场景）是同一批数说两遍，整行去掉；
           删后把读数上边距收到 8px（= 原型 .body.tight 6 + .stat-trio 2），

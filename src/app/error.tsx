@@ -19,10 +19,11 @@ export default function ErrorBoundary({
   error: Error & { digest?: string }
   reset: () => void
 }) {
-  console.error('[route-error]', error)
+  // 原始错误可能含 SQL / 连接串，生产下 Next 只传 digest；只记录 digest
+  console.error('[route-error]', error?.digest)
 
   return (
-    <PageShell glow="g1">
+    <PageShell>
       <div className="px-5 pt-10">
         <EmptyState
           title="这一页暂时没加载出来"

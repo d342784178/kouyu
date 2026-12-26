@@ -1,7 +1,7 @@
 /**
  * 场景大纲页与 generateMetadata 共用一条目录读取：
- * cachedCatalog 只做跨请求 TTL 缓存，不做 in-flight 去重；
- * 必须再由 React.cache 包一层，才能在同一请求的并发调用里只打一次 SQL。
+ * cachedCatalog 同时提供跨请求 TTL 与同 key 在途去重，
+ * 并发调用只打一次 SQL，无需再包 React.cache。
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -14,29 +14,11 @@ vi.mock('@/lib/db/index', () => ({
 vi.mock('next/cache', () => ({
   unstable_cache: <A extends unknown[], R>(load: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
-      // 模拟冷缓存：没有 in-flight 去重时，两次并发调用会各打一次 SQL
+      // 模拟冷缓存：unstable_cache 本身不合并并发请求，去重由 cachedCatalog 负责
       await new Promise((resolve) => setTimeout(resolve, 5))
       return load(...args)
     },
 }))
-
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react')
-  const inflight = new Map<string, Promise<unknown>>()
-  return {
-    ...actual,
-    cache: <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
-      (...args: A): Promise<R> => {
-        const key = JSON.stringify(args)
-        let pending = inflight.get(key)
-        if (!pending) {
-          pending = fn(...args).finally(() => inflight.delete(key))
-          inflight.set(key, pending)
-        }
-        return pending as Promise<R>
-      },
-  }
-})
 
 const row = {
   id: 's-coffee',

@@ -178,7 +178,7 @@ export default function PhraseLibraryClient() {
   
   return (
     // 短语库属索引链路，导航保留；晨光按原型用 g2（雾青）。
-    <PageShell glow="g2">
+    <PageShell>
       <div id="main-content">
       {/* 页头：原型 12 屏用的是 .page-top —— 返回圆钮 + 居中 17px 衬线标题 + 右侧筛选圆钮，
           不是索引页那种 31px 左对齐大标题（.index-head）。短语库是「从首页点进来的一层」，

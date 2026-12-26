@@ -34,7 +34,7 @@ export function PreparingState({
 
 export default function PreparingPractice(props: PreparingStateProps) {
   return (
-    <PageShell glow="g1" haze="home">
+    <PageShell haze="home">
       <PreparingState {...props} />
     </PageShell>
   )

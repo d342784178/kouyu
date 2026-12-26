@@ -1,15 +1,14 @@
-import PageShell, { type PageGlowVariant } from './PageShell'
+import type { PageGlowVariant, RouteLoadingPreset } from '@/lib/route/visual'
+import PageShell from './PageShell'
 
 /**
  * 路由切换骨架：点击后立刻给出与目标页同色温、同布局的占位，消除「点了没反应」的真空期。
  *
  * 为什么是 L2 纯呈现件：骨架不决定去哪、不请求数据、不持有播放状态；
- * 路由到骨架的映射由 app/loading.tsx 这个薄适配层负责，两者职责分开。
- * 形态按预设固定而不是逐页新增一份：骨架与目标页 glow / 高度一旦漂移，
+ * 路由 → glow / 形态 / 沉浸态的映射由 L0 契约 @/lib/route/visual 单一持有，
+ * app/loading.tsx 只做薄适配。骨架与目标页 glow / 高度一旦漂移，
  * 等待结束的那一帧就会跳一下，用户感知到的反而是「更卡」。
  */
-
-export type RouteLoadingPreset = 'generic' | 'topic' | 'overview' | 'dialogue'
 
 export interface RouteLoadingProps {
   glow?: PageGlowVariant
@@ -100,16 +99,17 @@ export default function RouteLoading({
   preset = 'generic',
   label = '页面加载中',
 }: RouteLoadingProps) {
-  // 沉浸页（示范对话等）不用 PageShell：真实页自己持有满屏高度容器与页内光层，
+  // 沉浸页（学习流程、开放对话）不用 PageShell：真实页自己持有满屏高度容器与页内光层，
   // 骨架若套一层 min-h-screen，切换完成的那一帧会出现高度与底色的跳变。
-  if (preset === 'dialogue') {
+  // glow 与目标页同源派生，不再硬编码某一档。
+  if (preset === 'immersive') {
     return (
       <div
         role="status"
         aria-label={label}
         className="relative flex h-[calc(100dvh-var(--bottom-reserve))] flex-col overflow-hidden bg-[var(--canvas)]"
       >
-        <div aria-hidden className="pointer-events-none absolute inset-0 z-0 page-glow page-glow--g2" />
+        <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${glow}`} />
         <div className="relative z-[1] mx-auto flex min-h-0 w-full max-w-[430px] flex-1 flex-col">
           <HeaderBones />
           <div className="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-3">

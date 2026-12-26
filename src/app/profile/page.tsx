@@ -59,7 +59,7 @@ export default function Profile() {
   ]
 
   return (
-    <PageShell glow="g4" haze="home">
+    <PageShell haze="home">
       {/* 头像 + 名字：原型 .profile-head（56 圆钮渐变底 + 22 衬线名 + 11 副行），
           不是索引页那种 31px 大标题——「我的」是个人信息页，标题跟着人走，不跟着页面走 */}
       <div className="relative z-[1] flex items-center gap-3 px-5 pt-4">

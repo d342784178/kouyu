@@ -24,7 +24,6 @@ export default function LearnPage({ params, searchParams }: LearnPageProps) {
       isLoading={isLoading}
       error={error}
       onRetry={retry}
-      glow="g3"
       haze="reader"
     >
       {data && (

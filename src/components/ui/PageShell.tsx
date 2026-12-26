@@ -1,4 +1,8 @@
+'use client'
+
+import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { resolveRouteVisual, type PageGlowVariant } from '@/lib/route/visual'
 import { Haze, type HazeVariant } from './Haze'
 
 /**
@@ -8,13 +12,14 @@ import { Haze, type HazeVariant } from './Haze'
  * `max-w-[430px] mx-auto px-4`，三处细节各自漂移（有的带 max-w、有的自己写 pb-20）。
  * 晨光只有四套变体，用变体号表达，不允许页面自己写渐变——
  * 同一款产品里出现两种色温，看起来就像两个产品。
+ *
+ * glow 默认从 L0 路由视觉契约（@/lib/route/visual）派生，页面不再各写一份
+ * 「路由 → glow」映射；仅在需要同一路由内临时覆写时才传 glow。
  */
 
-export type PageGlowVariant = 'g1' | 'g2' | 'g3' | 'g4'
-
 export interface PageShellProps {
-  /** 晨光变体：g1 晨桃 / g2 雾青 / g3 暮蓝 / g4 麦金。按页面固定分配，不要随机 */
-  glow: PageGlowVariant
+  /** 晨光变体：缺省按当前路由从 @/lib/route/visual 派生 */
+  glow?: PageGlowVariant
   children: ReactNode
   /** 雾团变体：首页用 home（只铺上游 600px），二级页 hero 用 hero，读屏用 reader。不传则不铺 */
   haze?: HazeVariant
@@ -24,6 +29,7 @@ export interface PageShellProps {
 }
 
 export default function PageShell({ glow, haze, children, bare, className }: PageShellProps) {
+  const resolvedGlow = glow ?? resolveRouteVisual(usePathname() ?? '/').glow
   return (
     /**
      * 根节点**不能**加 `isolate`：那会把页面里的 `position: fixed` 贴底动作区
@@ -40,7 +46,7 @@ export default function PageShell({ glow, haze, children, bare, className }: Pag
           光晕 `inset:0` 挂在**视口**上，滚动时洗色不动。写成 absolute 会把光晕拉到
           整篇文档的高度，radial 层被纵向抻长——同一套渐变，长页面（大纲 / 短语详情）
           读出来就是另一种色温，这正是「整页背景渐变和原型不一样」的来源。 */}
-      <div aria-hidden className={`pointer-events-none fixed inset-0 z-0 page-glow page-glow--${glow}`} />
+      <div aria-hidden className={`pointer-events-none fixed inset-0 z-0 page-glow page-glow--${resolvedGlow}`} />
       {haze && <Haze variant={haze} />}
       {bare ? (
         children

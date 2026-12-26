@@ -161,7 +161,7 @@ export default function Home() {
       : '/scene'
 
   return (
-    <PageShell glow="g1">
+    <PageShell>
       {/* 问候 + 日期 + 头像：日期是这一屏的「今天」锚点，比任何标语都具体 */}
       <PageHead titleSize="date"
         kicker={now ? greetingFor(now.getHours()) : '你好'}

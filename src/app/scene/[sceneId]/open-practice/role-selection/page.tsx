@@ -130,7 +130,7 @@ export default function RoleSelectionPage() {
 
   if (error || !practiceContent || !questionAnalysis) {
     return (
-      <PageShell glow="g3">
+      <PageShell>
         <TopBar onBack={handleBack} kicker={practiceContent?.scene.name} title="角色选择" />
         <div className="px-5 pt-4">
           <EmptyState
@@ -149,7 +149,7 @@ export default function RoleSelectionPage() {
   }
 
   return (
-    <PageShell glow="g3">
+    <PageShell>
       {/* 场景名做 kicker、阶段名做标题：原来两行都挤在返回箭头右边，标题比正文还小 */}
       <TopBar onBack={handleBack} kicker={practiceContent.scene.name} title="角色选择" />
       <RoleSelectionView

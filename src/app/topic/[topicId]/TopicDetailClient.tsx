@@ -50,7 +50,7 @@ export default function TopicDetailClient({ data }: { data: TopicData; topicId: 
   const goBack = () => router.push('/scene')
 
   return (
-    <PageShell glow="g4">
+    <PageShell>
       <TopBar
         onBack={goBack}
         kicker={t('scene-category', topic.category)}

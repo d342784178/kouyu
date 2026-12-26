@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.65
+> 版本: v3.66
 > 最后更新: 2026-12-26  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -53,9 +53,10 @@ kouyu/
 │   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
 │   │   ├── dict/                 # dictionary-context（字典 context + useDict()，未挂载即抛错）
 │   │   ├── practice/             # 语音能力 UI：CallOverlay（通话全屏层）、SpeakingPracticeSheet（公共跟读面板 L2）
-│   │   └── ui/                   # 无业务语义的原子件（BackButton）
+│   │   └── ui/                   # 无业务语义的原子件（BackButton、PageShell、RouteLoading 骨架）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
+│   │   ├── route/                # 路由视觉契约 L0（glow / 沉浸态 / 骨架预设单一真源 visual.ts）
 │   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
 │   │   ├── dictionary/           # 枚举字典 L0（类型白名单、translate 回退链、snapshot 分组、分类/难度样式）
 │   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
@@ -632,6 +633,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 | v3.28 | 2026-12-17 | 大纲页学习路线排版优化（保持既有蓝紫渐变/白卡风格）：双语子场景名称拆为「中文主标题 + 英文副标题」两行，避免单行 truncate 把中英一起截断；状态由序号圆承载（完成=绿勾/当前=蓝底数字/未开始=灰底数字），去掉三个并列状态徽章；继续学习按钮文案去掉英文，改为「开始第 N 节 · 中文名」单行 | AI |
 | v3.27 | 2026-12-17 | 修正复审 G1/G2：`pnpm db:migrate:file` 示例去掉多余的 `--`（`scripts/apply-migration.mjs` 也已兼容开头的 `--`）；执行器失败分支可正确报告「第 N 条失败 + 前序不回滚」；`drizzle/0006_dictionaries.down.sql` 注释与回滚机制对齐（备份表不参与还原、执行前自行导出） | AI |
 | v3.26 | 2026-12-17 | 评审修复补齐结构索引：新增 `src/lib/dictionary/filter.ts`（`parseCategoryFilter`，topics/scenes 路由共用）、`dictionary/types.ts` 承载 `DictionaryValue` 契约；`db/dictionary.ts` 说明补在途去重/byType 复用缓存/缺失告警；配置文件索引新增随仓库入库的 `scripts/apply-migration.mjs`（`db:migrate:file`）与 `scripts/check-dictionary-consistency.mjs`（`check:dictionary`） | AI |
+| v3.66 | 2026-12-26 | 架构评审整改（P-15 / P-05）：新增 `src/lib/route/visual.ts`（L0 路由视觉契约，glow / 沉浸态 / 骨架预设单一真源），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页与骨架里的第二份映射；`src/lib/db/cache.ts` 的 `cachedCatalog` 补同 key 跨请求在途 Promise 去重并移除 `scenes.ts` 的 `React.cache`；修场景页横向轨 wrapper 回归与 `error.tsx` 只记 digest；新增 `catalog-cache.test.ts`；对应 `ui-shared-components` v1.118 | AI |
 | v3.65 | 2026-12-26 | 页面跳转流畅度优化：新增 `src/app/loading.tsx`（唯一根加载边界，pathname 驱动）、`src/app/error.tsx`（可重试失败态）、`src/components/ui/RouteLoading.tsx`（L2 纯呈现骨架）与 `src/hooks/usePrefetchOnIntent.ts`；`lib/db/scenes.ts` 用 `getSceneOverviewScene` 取代 `getSceneMetadata` 并新增 `getSceneBasicInfo`，`lib/db/sub-scenes.ts` 的语言资源计数纳入 `cachedCatalog`；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`；对应 `ui-shared-components` v1.116 | AI |
 | v3.64 | 2026-12-23 | 视觉层收敛：新增 `src/app/_shared/shell/AppShell.tsx`（页面外壳 + 沉浸页判定，唯一 `BottomNav` 挂载点从 layout 移入它）与 `src/components/ui/` 的 15 个视觉原语（PageShell/PageHead/TopBar/BackButton/InkPill/CircleButton/Chip/Paper/PaperList/SectionHead/StatBlock/TimeScale/ActionDock/EmptyState/Icon）；`src/styles/globals.css` 的 `:root` 成为颜色唯一真源，`tailwind.config.js` 旧色阶降为过渡层；44 个文件的 771 处硬编码 hex 已改为 token 引用 | AI |
 | v3.25 | 2026-12-17 | 枚举字典化：新增 `src/lib/dictionary/*`（L0 类型/翻译/快照/样式）、`src/lib/db/dictionary.ts`（60s 缓存，失败上抛）、`src/hooks/useDictionary.ts`（L1）、`src/components/dict/dictionary-context.ts`（L2）、`src/app/_shared/dict/DictionaryProvider.tsx`（L4 装配件，零 fetch）、`src/app/api/dictionaries/route.ts`；根 layout 变 async 预取字典快照；删除 `api/scenes/categories/route.ts`；新增校验脚本 `scripts/check-dictionary-consistency.mjs` | AI |

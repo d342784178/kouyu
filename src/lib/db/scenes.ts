@@ -8,7 +8,6 @@
  */
 import { sql as neonSql } from './index'
 import { cachedCatalog } from './cache'
-import { cache } from 'react'
 import type { Scene } from '@/types'
 
 // 数据库返回的原始场景数据类型
@@ -149,12 +148,10 @@ async function loadSceneOverviewScene(id: string): Promise<SceneOverviewScene | 
 }
 
 /**
- * cachedCatalog 负责跨请求 TTL 缓存；React.cache 负责同一次请求内的 in-flight 去重，
- * 使 generateMetadata 与页面组件并发调用时只打一次 SQL（unstable_cache 自身不合并并发请求）。
+ * cachedCatalog 同时提供跨请求 TTL 缓存与同 key 在途去重，
+ * 因此 generateMetadata 与页面组件并发调用时只打一次 SQL，无需再包 React.cache。
  */
-export const getSceneOverviewScene = cache(
-  cachedCatalog(['scene-overview-scene'], loadSceneOverviewScene)
-)
+export const getSceneOverviewScene = cachedCatalog(['scene-overview-scene'], loadSceneOverviewScene)
 
 /** 场景基础信息（API 目录查询用，失败上抛） */
 async function loadSceneBasicInfo(id: string) {
@@ -166,4 +163,4 @@ async function loadSceneBasicInfo(id: string) {
     | undefined) ?? null
 }
 
-export const getSceneBasicInfo = cache(cachedCatalog(['scene-basic-info'], loadSceneBasicInfo))
+export const getSceneBasicInfo = cachedCatalog(['scene-basic-info'], loadSceneBasicInfo)

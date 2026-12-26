@@ -820,7 +820,7 @@ export default function ChatPage() {
 
   if (error && !practiceContent) {
     return (
-      <PageShell glow="g4">
+      <PageShell>
         <TopBar onBack={handleBack} kicker="自主练习" title="对话练习" />
         <div className="px-5 pt-4">
           <EmptyState
@@ -845,7 +845,7 @@ export default function ChatPage() {
      * calc(100dvh - var(--bottom-reserve))，不用在内层再写一遍同样的算式。
      * 这一屏不滚动：消息区自己滚，输入区永远落在这一列的底部。
      */
-    <PageShell glow="g4" className="flex h-[100dvh] flex-col">
+    <PageShell className="flex h-[100dvh] flex-col">
       {/* 场景名做 kicker、本题主题做标题：原来两行都挤在返回箭头右边，标题比正文还小 */}
       {/* 原型 11 屏 .page-top：kicker「对话练习」+ 衬线场景名，右侧 X 与返回同义
           （都是离开这一轮对话回角色选择），不是新增一条退出路径。 */}
