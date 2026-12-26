@@ -442,25 +442,20 @@ body {
     box-shadow: var(--shadow-paper), var(--shadow-dock);
   }
 
-  /* 导航 tab 的按压反馈：与 .card-press / .ink-pill 同一套 0.16s 收缩语法。
-     选中墨胶囊带 --shadow-pill（与全站 .ink-pill 一致），按下时影收平、scale .96；
-     未选中 tab 按下轻染 chip。用独立 scale 属性避免被内联 transform 覆盖。 */
+  /* 导航 tab 的按压反馈：选中态与 .ink-pill 同一套 transform scale(.98)（保留 --shadow-pill），
+     不另立一套墨胶囊按压语法；未选中 tab 按下轻染 chip。 */
   .nav-tab {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: scale 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    transition: transform 0.16s ease, background-color 0.16s ease;
   }
 
   .nav-tab:active {
-    scale: 0.96;
+    transform: scale(0.98);
   }
 
   .nav-tab[data-active='true'] {
     box-shadow: var(--shadow-pill);
-  }
-
-  .nav-tab[data-active='true']:active {
-    box-shadow: none;
   }
 
   .nav-tab:not([data-active='true']):active {
@@ -785,6 +780,21 @@ body {
   animation: pulse-ring 1.5s infinite;
 }
 
+/* 点录音的一次性涟漪：按下沿胶囊外缘扩出一圈余烬环并淡出，
+   与 .ink-pill:active / .card-press 的收缩同时发生，确认「点到了」。
+   必须写在下方 prefers-reduced-motion 关闭清单之前，否则同权重后定义会覆盖 animation: none；
+   基态 opacity: 0 保证禁用动画后不会残留常驻环。 */
+@keyframes mic-tap {
+  0% { scale: 0.92; opacity: 0.7; }
+  60% { scale: 1.16; opacity: 0.3; }
+  100% { scale: 1.28; opacity: 0; }
+}
+
+.mic-tap {
+  opacity: 0;
+  animation: mic-tap 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -959,19 +969,6 @@ body {
 .ring-complete { box-shadow: 0 0 0 3px rgba(147, 217, 184, 0.22); }
 .mic-orb-glow { box-shadow: 0 14px 26px rgba(28, 26, 23, 0.18), 0 0 0 7px rgba(240, 122, 59, 0.10); }
 .mic-orb-glow--recording { box-shadow: 0 14px 26px rgba(240, 122, 59, 0.24), 0 0 0 7px rgba(240, 122, 59, 0.14); }
-
-/* 点录音的一次性涟漪：按下沿胶囊外缘扩出一圈余烬环并淡出，
-   与 .ink-pill:active / .card-press 的收缩同时发生，确认「点到了」。
-   用独立 scale 属性，不碰按钮上的 transform。 */
-@keyframes mic-tap {
-  0% { scale: 0.92; opacity: 0.7; }
-  60% { scale: 1.16; opacity: 0.3; }
-  100% { scale: 1.28; opacity: 0; }
-}
-
-.mic-tap {
-  animation: mic-tap 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
 
 /* 准备练习的过渡球（原型 .loading-orb）：三色柔光 + 余烬投影。
    渐变与投影属于视觉基线，不放页面内联样式，避免三处等待态各自漂移。 */

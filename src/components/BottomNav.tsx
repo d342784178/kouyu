@@ -13,8 +13,8 @@ import type { IconName } from './ui/Icon'
  *   「图标下方小圆点」这一层——选中态本身已经是最大的一块墨，再叠一个点
  *   就是同一件事说两遍。
  * - 胶囊浮在内容之上，底部有 136px 渐隐（内容滚到下面不会硬切在胶囊背后）。
-  * - 胶囊叠 paper + dock 影呈现纸卡高度；整枚 tab 按压收缩（.nav-tab），
-  *   选中墨胶囊的 --shadow-pill 在按下时收平，与全站 .ink-pill / .card-press 同语。
+  * - 胶囊叠 paper + dock 影呈现纸卡高度；整枚 tab 按压收缩（.nav-tab，
+  *   选中态与 .ink-pill 同为 transform scale(.98) 且保留 --shadow-pill，未选中轻染 chip）。
  *
  * 空间契约（不要动）：
  * - 外层 <nav> 只负责定位（fixed + z-50 + 安全区 padding），不设高度；

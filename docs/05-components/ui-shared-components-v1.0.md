@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.125
+> 版本: v1.126
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2825,7 +2825,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 值 | 原型出处 |
 |----|----|----------|
-| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `background:transparent` / `border 1px rgba(255,255,255,.65)` / `blur(16px)`），`.nav-float .dock` 叠 `var(--shadow-paper), var(--shadow-dock)` 增加纸卡层次；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600` + `--shadow-pill`）；图标 19；`.nav-tab` 按压 `scale .96` + 影收平/轻染 `chip` | `.nav-float` / `.dock` / `.nav-tab` |
+| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `background:transparent` / `border 1px rgba(255,255,255,.65)` / `blur(16px)`），`.nav-float .dock` 叠 `var(--shadow-paper), var(--shadow-dock)` 增加纸卡层次；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600` + `--shadow-pill`）；图标 19；`.nav-tab` 按压与 `.ink-pill` 同源（`transform scale .98`、保留 `--shadow-pill`），未选中轻染 `chip` | `.nav-float` / `.dock` / `.nav-tab` |
 | 学习流程面包屑 | `grid-template-columns: 34px 1fr`（**不是** `44px 1fr 44px`）——中间要放「子场景 / 当前句子」整行，留空尾列会把它压成省略号；圆形返回键 34、图标 15、`box-shadow: none` | `.rail-crumb` |
 | 场景卡片（封面轨） | `248 × 158`、`radius 18`、轨 `gap 12` + `margin 0 -16` + `padding 2 16 6` + 右侧 3% 渐隐 | `.cover-rail` / `.cover-card` |
 | 示范对话段间距 | 气泡之间 `14`，气泡不套卡 | `.body` 上的直接子元素 |
@@ -2849,7 +2849,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 **录音球的动效复用（v1.125）**
 
-练习页 84px 录音球（`PracticeStage`）不新造机制：录音时的呼吸晕复用 `.recording-animation`（`pulse-ring 1.5s`），球内三根跳动柱复用 `.audio-eq-bar`（`audio-eq 0.9s`、错峰 0.16s），点击一次性涟漪用 `.mic-tap`（`mic-tap 0.48s` 扩出淡出，`tapKey` 换 key 重放、不 remount 按钮），按下收缩用 `active:scale-[.94]`；四者都登记在 `prefers-reduced-motion: reduce` 的关闭清单里。对话输入条的 `RecordingWaveform` 与短语详情的 `.recording-animation` 各自按既有机制工作，不强行统一。
+练习页 84px 录音球（`PracticeStage`）不新造机制：录音时的呼吸晕复用 `.recording-animation`（`pulse-ring 1.5s`），球内三根跳动柱复用 `.audio-eq-bar`（`audio-eq 0.9s`、错峰 0.16s），点击一次性涟漪用 `.mic-tap`（`mic-tap 0.48s` 扩出淡出，`tapKey` 换 key 重放、不 remount 按钮），按下收缩用 `active:scale-[.94]`（静态按下变换，无持续动画）。前三者都登记在 `prefers-reduced-motion: reduce` 的关闭清单里；`.mic-tap` 规则必须写在该清单**之前**并设基态 `opacity: 0`，否则同权重后定义会覆盖 `animation: none` 且禁用动画后残留常驻环。对话输入条的 `RecordingWaveform` 与短语详情的 `.recording-animation` 各自按既有机制工作，不强行统一。
 
 **两个容易踩的 token 细节**
 
@@ -3130,10 +3130,11 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.122 | 2026-12-26 | `--shadow-paper` 由单层 `0 6px 18px rgba(90,70,50,.06)` 升级为三层轻暖灰影（接触 `.04` + 抬升 `.06` + 扩散 `.08`），全站纸卡统一立体感；补齐 `src/app/test/ClientComponent.tsx` 四张题目/结果卡与 `src/app/page.tsx` 三张加载骨架的 `shadow-paper`，13 条路由 Playwright 计算样式巡检无漏网卡片；不新增第四档投影 | AI |
-| v1.123 | 2026-12-26 | 新增 `.card-press` 统一可点纸卡按压反馈（`scale .985` + 纸影收平 + 轻染 `chip`，0.16s），接入 7 处整卡可点纸面并收口原先分散的 `whileTap`；不可点纸卡不加按压态 | AI |
+| v1.126 | 2026-12-26 | 架构师评审修正：`.mic-tap` 规则移到 `prefers-reduced-motion` 关闭清单之前并补基态 `opacity: 0`（修关闭规则被级联覆盖 + 禁用后残留常驻环）；`.nav-tab` 选中按压收敛为 `.ink-pill` 同源 `transform scale(.98)` 保留 `--shadow-pill`；`bottom-nav.test.ts` 补四档投影数量与 `.mic-tap` 规则顺序静态守卫 | AI |
+| v1.125 | 2026-12-26 | 底部导航加纸卡阴影（`--shadow-paper` + `--shadow-dock` 组合，不新增档位）与整枚 `.nav-tab` 按压反馈（移除图标上的 `motion.span whileTap`）；练习页录音球补录音呼吸晕、均衡器波形与点击涟漪，全部复用既有动画类并纳入 reduced-motion 清单 | AI |
 | v1.124 | 2026-12-26 | 评审修正：`.card-press:active` 收影改为只保留 `--tw-ring-offset-shadow` / `--tw-ring-shadow`，不再抹掉角色选择卡选中环；禁用守卫用 `:has` 覆盖后代按钮；补 `cursor: pointer` 规避 iOS Safari 祖先 `:active` quirk；`SceneCard` 退化为普通 `div`（移除空 `motion.div`）；文档与 `globals.css` 注释的投影档位统一为「四档」，并收窄按压契约对内联影封面卡与键盘按压的表述 | AI |
-| v1.125 | 2026-12-26 | 底部导航加纸卡阴影（`--shadow-paper` + `--shadow-dock` 组合，不新增档位）与整枚 `.nav-tab` 按压反馈（`.96` + 墨胶囊 `--shadow-pill` 收平 / 未选中染 `chip`，移除图标上的 `motion.span whileTap`）；练习页录音球补录音呼吸晕、均衡器波形与点击涟漪，全部复用既有动画类并纳入 reduced-motion 清单 | AI |
+| v1.123 | 2026-12-26 | 新增 `.card-press` 统一可点纸卡按压反馈（`scale .985` + 纸影收平 + 轻染 `chip`，0.16s），接入 7 处整卡可点纸面并收口原先分散的 `whileTap`；不可点纸卡不加按压态 | AI |
+| v1.122 | 2026-12-26 | `--shadow-paper` 由单层 `0 6px 18px rgba(90,70,50,.06)` 升级为三层轻暖灰影（接触 `.04` + 抬升 `.06` + 扩散 `.08`），全站纸卡统一立体感；补齐 `src/app/test/ClientComponent.tsx` 四张题目/结果卡与 `src/app/page.tsx` 三张加载骨架的 `shadow-paper`，13 条路由 Playwright 计算样式巡检无漏网卡片；不新增第四档投影 | AI |
 | v1.121 | 2026-12-26 | 学习页页头与场景大纲页完全统一：`GET /api/sub-scenes/[subSceneId]` 新增 `scene: { name, category, topicName }`（与大纲页 `getSceneOverviewScene` 同源），`StudyFlowHeader` 收敛为 `TopBar` 包装（44px 返回圆钮 + 眉标「分类 / 主题」+ 衬线场景名），删除 `FlowSteps` / `StageDots` / 子场景与 qapair 面包屑 / 四阶段轨；`demo` 服务端直接调用 `getSceneOverviewScene`，`learn` / `train` / `dialogue` 经 `data.scene` 透传；AI 目标触发器仍 portal 到页头右栏 `#sub-scene-header-slot`（绝对定位，不撑高 `TopBar`）；重写 `study-flow-header.test.ts` 为与 `TopBar` 逐像素一致守卫 | AI |
 | v1.120 | 2026-12-26 | 底部操作栏真悬浮收口：精学页 `LearningStage` footer 由流内 `relative flex-none` 改 `absolute inset-x-0 bottom-0`，滚动区 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方；`.bottom-fade` 最大 alpha 由 0.42 降到 0.14/0.05，消除晨光上的纸白横带（全站 5 处 dock 同步受益）；`bottom-nav.test.ts` 渐隐 alpha 断言收紧到 ≤0.2 并补 footer 绝对定位守卫 | AI |
 | v1.119 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts` 与 L1 `useSheetDrag`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 四抽屉抓手条均可下拉关闭（原 `ReplyIntentSheet` 内联手势也归入同一机制）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作遮罩唯一真源，替换跟读页 `bg-ember-ink/45` 橙褐遮罩与词卡冷蓝模糊底；新增 `sheet-drag.test.ts` 两份契约守卫 | AI |

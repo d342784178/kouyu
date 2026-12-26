@@ -60,15 +60,39 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
     }
   })
 
-  it('底部导航有纸卡阴影与整枚 tab 按压反馈，不新增投影档位', () => {
+  it('底部导航有纸卡阴影与 .ink-pill 同源按压，投影仍只有四档', () => {
     const css = read('src/styles/globals.css')
     expect(css).toMatch(/\.nav-float \.dock\s*\{\s*box-shadow:\s*var\(--shadow-paper\), var\(--shadow-dock\);/)
-    expect(css).toMatch(/\.nav-tab:active\s*\{\s*scale:\s*0\.96;/)
-    expect(css).toContain(".nav-tab[data-active='true']:active")
+    // 选中墨胶囊按压与 .ink-pill:active 同源（transform scale .98 + 保留 --shadow-pill），不另立语法
+    expect(css).toMatch(/\.nav-tab:active\s*\{\s*transform:\s*scale\(0\.98\);/)
+    expect(css).not.toContain(".nav-tab[data-active='true']:active")
+    // 投影档位唯一真源：:root 中恰好四个 --shadow-*，组合不是新档
+    const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
+    expect([...root.matchAll(/--shadow-[a-z]+:/g)].map((m) => m[0]).sort()).toEqual([
+      '--shadow-dock:',
+      '--shadow-float:',
+      '--shadow-paper:',
+      '--shadow-pill:',
+    ])
     const nav = read('src/components/BottomNav.tsx')
     expect(nav).toContain('nav-tab')
     expect(nav).toContain("data-active={active ? 'true' : 'false'}")
     expect(nav).not.toContain('whileTap')
+  })
+
+  it('录音球 .mic-tap 的 reduced-motion 关闭规则不会被级联覆盖，且无残留环', () => {
+    const css = read('src/styles/globals.css')
+    const reduceAt = css.indexOf('@media (prefers-reduced-motion: reduce)')
+    const micTapAt = css.indexOf('\n.mic-tap {')
+    expect(reduceAt).toBeGreaterThan(0)
+    expect(micTapAt).toBeGreaterThan(0)
+    // 同权重规则必须写在关闭清单之前，否则 animation: none 被后面的 .mic-tap 覆盖
+    expect(micTapAt).toBeLessThan(reduceAt)
+    const reduceBlock = css.slice(reduceAt, css.indexOf('\n}', reduceAt))
+    expect(reduceBlock).toContain('.mic-tap')
+    // 禁用动画后靠基态 opacity: 0 隐藏一次性涟漪，不留常驻橙环
+    expect(css.slice(micTapAt, micTapAt + 120)).toMatch(/\.mic-tap\s*\{\s*opacity:\s*0;/)
+    expect(css).toMatch(/\.audio-eq-bar,\s*\.recording-animation,\s*\.mic-tap/)
   })
 
   it('精学页底栏绝对定位浮在滚动区上，滚动内容可从胶囊后穿过且末尾可滚出', () => {
