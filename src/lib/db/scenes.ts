@@ -8,6 +8,7 @@
  */
 import { sql as neonSql } from './index'
 import { cachedCatalog } from './cache'
+import { cache } from 'react'
 import type { Scene } from '@/types'
 
 // 数据库返回的原始场景数据类型
@@ -86,17 +87,29 @@ export async function getAllSceneIds(): Promise<string[]> {
   }
 }
 
-async function loadSceneMetadata(id: string): Promise<{
-  title: string
+export interface SceneOverviewScene {
+  id: string
+  name: string
   description: string
   category: string
   difficulty: string
   tags: string[]
-} | null> {
+  topicId: string | null
+  topicName: string | null
+}
+
+/**
+ * 场景大纲页与 generateMetadata 共用的场景读取（单一真源）。
+ * 一条 SQL 同时覆盖 SEO 元数据与大纲页的场景信息，避免同一请求查两遍；
+ * 失败向上抛，由 error.tsx 呈现可重试失败态，不伪装成「场景不存在」。
+ */
+async function loadSceneOverviewScene(id: string): Promise<SceneOverviewScene | null> {
   const result = await neonSql`
-    SELECT name, description, category, difficulty, tags 
-    FROM scenes 
-    WHERE id = ${id}
+    SELECT s.id, s.name, s.description, s.category, s.difficulty, s.tags,
+           s.topic_id, t.name AS topic_name
+    FROM scenes s
+    LEFT JOIN topics t ON t.id = s.topic_id
+    WHERE s.id = ${id}
   `
 
   if (!result || result.length === 0) {
@@ -104,11 +117,14 @@ async function loadSceneMetadata(id: string): Promise<{
   }
 
   const data = result[0] as {
+    id: string
     name: string
     description: string
     category: string
     difficulty: string
     tags: string | string[]
+    topic_id: string | null
+    topic_name: string | null
   }
 
   let tags = data.tags
@@ -121,31 +137,33 @@ async function loadSceneMetadata(id: string): Promise<{
   }
 
   return {
-    title: data.name,
+    id: data.id,
+    name: data.name,
     description: data.description,
     category: data.category,
     difficulty: data.difficulty,
-    tags: (tags as string[]) || []
+    tags: (tags as string[]) || [],
+    topicId: data.topic_id,
+    topicName: data.topic_name,
   }
 }
-
-const cachedGetSceneMetadata = cachedCatalog(['scene-metadata'], loadSceneMetadata)
 
 /**
- * 获取场景元数据（用于SEO）
- * @param id - 场景ID
+ * cachedCatalog 负责跨请求 TTL 缓存；React.cache 负责同一次请求内的 in-flight 去重，
+ * 使 generateMetadata 与页面组件并发调用时只打一次 SQL（unstable_cache 自身不合并并发请求）。
  */
-export async function getSceneMetadata(id: string): Promise<{
-  title: string
-  description: string
-  category: string
-  difficulty: string
-  tags: string[]
-} | null> {
-  try {
-    return await cachedGetSceneMetadata(id)
-  } catch (error) {
-    console.error(`[getSceneMetadata] 获取场景 ${id} 元数据失败:`, error)
-    return null
-  }
+export const getSceneOverviewScene = cache(
+  cachedCatalog(['scene-overview-scene'], loadSceneOverviewScene)
+)
+
+/** 场景基础信息（API 目录查询用，失败上抛） */
+async function loadSceneBasicInfo(id: string) {
+  const result = await neonSql`
+    SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${id}
+  `
+  return (result?.[0] as
+    | { id: string; name: string; description: string; category: string; difficulty: string }
+    | undefined) ?? null
 }
+
+export const getSceneBasicInfo = cache(cachedCatalog(['scene-basic-info'], loadSceneBasicInfo))

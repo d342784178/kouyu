@@ -322,7 +322,7 @@ export default function DialogueClient({
 
         {/* 原型 .body 的内边距是 10px 20px 0：左右 20（不是 16），顶部 10 */}
         {/* 原型 .body = 10px 20px 0，示范页用 .tight 再收到 6px 顶距 */}
-        <div className="flex min-h-0 flex-1 flex-col px-5 pb-4 pt-1.5">
+        <div className="flex min-h-0 flex-1 flex-col px-5 pt-1.5">
           {/* 原型 05 的气泡直接铺在画布上：没有卡片、没有内边距，
               气泡自己的 .bubble 白底 + 细边就是唯一容器。 */}
           <section className="flex min-h-0 flex-1 flex-col" aria-label="整段示范对话内容">
@@ -332,7 +332,7 @@ export default function DialogueClient({
                 tabIndex={0}
                 aria-label={`示范对话全文，可滚动；共 ${rounds.length} 段 ${lines.length} 句`}
                 data-dialog-scroll
-                className="scrollbar-hide h-full overflow-y-auto rounded-lg pb-12 pt-[3px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[rgba(28,23,20,.35)]"
+                className="scrollbar-hide h-full overflow-y-auto rounded-lg pb-[104px] pt-[3px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[rgba(28,23,20,.35)]"
               >
                 {lines.length === 0 ? (
                   <div className="flex h-full items-center justify-center py-16 text-center">
@@ -418,15 +418,21 @@ export default function DialogueClient({
                   </div>
                 )}
               </div>
-              {/* 底部渐隐：与全局悬浮底栏共用 .bottom-fade，不拦截指针与内部滚动 */}
-              <div aria-hidden="true" className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0" />
             </div>
           </section>
         </div>
 
-        <footer className="relative z-[5] flex flex-none items-center px-4 pb-[14px] pt-2" data-dialogue-dock>
+        {/* 底栏绝对定位覆盖在滚动区上（原型 .dock-row{position:absolute;bottom:14}）：
+            滚动内容会从透明胶囊后穿过并被 136px 渐隐带柔和淡出，这才是「悬浮」。
+            原来 footer 占文档流，滚动区止于胶囊上沿，背后没有内容，透明也看不出来。 */}
+        <footer
+          className="absolute inset-x-0 bottom-0 z-[5] flex items-center px-4 pb-[calc(var(--float-gap)+var(--bottom-nav-safe))] pt-2"
+          data-dialogue-dock
+        >
+          {/* 渐隐带从底栏下沿向上铺 136px，盖住胶囊背后与滚动区末端 */}
+          <div aria-hidden="true" className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 z-0" />
           {/* 原型 .reader-dock .dock：左侧 44px 播放圆钮 + 右侧墨胶囊（胶囊内不带三角） */}
-          <div className="dock reader-dock w-full">
+          <div className="dock reader-dock relative z-[1] w-full">
           {phase === 'idle' ? (
             <>
               <CircleButton ariaLabel="播放这段对话" onClick={start}>

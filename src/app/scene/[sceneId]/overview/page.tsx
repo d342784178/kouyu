@@ -8,8 +8,7 @@ import {
 } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
-import { getSceneMetadata, getAllSceneIds } from '@/lib/db/scenes'
-import { sql as neonSql } from '@/lib/db'
+import { getSceneOverviewScene, getAllSceneIds } from '@/lib/db/scenes'
 import type { SceneInfo, SubSceneItem, SceneOverviewData } from './SceneOverviewClient'
 
 export const dynamic = 'force-dynamic'
@@ -27,7 +26,7 @@ export async function generateMetadata({
   params: { sceneId: string }
 }): Promise<Metadata> {
   const { sceneId } = params
-  const metadata = await getSceneMetadata(sceneId)
+  const metadata = await getSceneOverviewScene(sceneId)
 
   if (!metadata) {
     return {
@@ -36,7 +35,7 @@ export async function generateMetadata({
   }
 
   return {
-    title: `${metadata.title} - 场景大纲`,
+    title: `${metadata.name} - 场景大纲`,
     description: metadata.description,
   }
 }
@@ -44,8 +43,8 @@ export async function generateMetadata({
 async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData | null> {
   try {
     const user = await getCurrentUser()
-    const [sceneResult, subScenesResult, progressRows, resourceRows] = await Promise.all([
-      neonSql`SELECT s.id, s.name, s.description, s.category, s.difficulty, s.topic_id, t.name AS topic_name FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${sceneId}`,
+    const [sceneRow, subScenesResult, progressRows, resourceRows] = await Promise.all([
+      getSceneOverviewScene(sceneId),
       getSubScenesBySceneId(sceneId),
       getPracticeProgressBySceneId(sceneId, user.id),
       getLanguageResourceCountsBySceneId(sceneId),
@@ -53,28 +52,18 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
     const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))
 
-    if (!sceneResult || sceneResult.length === 0) {
+    if (!sceneRow) {
       return null
     }
 
-    const sceneData = sceneResult[0] as {
-      id: string
-      name: string
-      description: string
-      category: string
-      difficulty: string
-      topic_id: string | null
-      topic_name: string | null
-    }
-
     const scene: SceneInfo = {
-      id: sceneData.id,
-      name: sceneData.name,
-      description: sceneData.description,
-      category: sceneData.category,
-      difficulty: sceneData.difficulty,
-      topicId: sceneData.topic_id,
-      topicName: sceneData.topic_name,
+      id: sceneRow.id,
+      name: sceneRow.name,
+      description: sceneRow.description,
+      category: sceneRow.category,
+      difficulty: sceneRow.difficulty,
+      topicId: sceneRow.topicId,
+      topicName: sceneRow.topicName,
     }
 
     const subScenes: SubSceneItem[] = subScenesResult.map((s) => ({

@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.114
-> 最后更新: 2026-12-25
+> 版本: v1.117
+> 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -2773,6 +2773,9 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
 | `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
 | `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
+| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同布局的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'generic'\|'topic'\|'overview'\|'dialogue'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；四类预设与目标页 glow 对齐：主题详情 `g4`、场景大纲 `g1`、示范对话 `g2`，顶层页 `/` 与 `/phrase-detail` 为 `g1`、`/scene` 与 `/phrase-library` 为 `g2`、`/vocab-book` 为 `g3`、`/profile` 为 `g4` | 逐页新增 `loading.tsx` 或骨架自带 `motion.` / 网络请求：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者拖慢骨架本身 |
+
+**路由加载与错误边界（v1.116 新增）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`）。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
 
 **三条硬性约束（v1.89 起）**
 
@@ -2782,7 +2785,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 原型依据 | 实现约定 |
 |----|----------|----------|
-| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:rgba(255,253,250,.45);backdrop-filter:blur(16px);box-shadow:var(--shadow-dock)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何与玻璃真源（v1.109 示范页、v1.110 精学页、v1.112 底部导航接入）；`InputDock` 与示范/精学/导航共用；真半透明，页面晨光与雾团可透过胶囊。收束态（`notice`）不套这个壳 |
+| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:transparent;backdrop-filter:blur(16px);box-shadow:var(--shadow-dock)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何与玻璃真源（v1.109 示范页、v1.110 精学页、v1.112 底部导航接入）；`InputDock` 与示范/精学/导航共用；真半透明，页面晨光与雾团可透过胶囊。收束态（`notice`）不套这个壳 |
 | dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
 | 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页/精学页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
 | 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
@@ -2829,7 +2832,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 件 | 值 | 原型出处 |
 |----|----|----------|
-| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `bg rgba(255,253,250,.45)` / `border 1px rgba(255,255,255,.65)` / `blur(16px)` / `shadow-dock`）；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600`）；图标 19 | `.nav-float` / `.dock` |
+| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `background:transparent` / `border 1px rgba(255,255,255,.65)` / `blur(16px)` / `shadow-dock`）；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600`）；图标 19 | `.nav-float` / `.dock` |
 | 学习流程面包屑 | `grid-template-columns: 34px 1fr`（**不是** `44px 1fr 44px`）——中间要放「子场景 / 当前句子」整行，留空尾列会把它压成省略号；圆形返回键 34、图标 15、`box-shadow: none` | `.rail-crumb` |
 | 场景卡片（封面轨） | `248 × 158`、`radius 18`、轨 `gap 12` + `margin 0 -16` + `padding 2 16 6` + 右侧 3% 渐隐 | `.cover-rail` / `.cover-card` |
 | 示范对话段间距 | 气泡之间 `14`，气泡不套卡 | `.body` 上的直接子元素 |
@@ -3126,10 +3129,13 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.117 | 2026-12-26 | `resolveRouteLoading()` 补齐顶层页 glow 映射（`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4），与各自 `PageShell glow` 一一对应，消除切换完成帧的色温跳变；`route-loading.test.ts` 补顶层映射断言 | AI |
+| v1.116 | 2026-12-26 | 页面跳转流畅度优化：新增 L2 `RouteLoading`（4 预设与目标页 glow/高度对齐）与唯一根 `app/loading.tsx`（pathname 驱动，避免双骨架闪烁）、根 `app/error.tsx`（可重试失败态）；`getSceneOverviewScene` 以 `React.cache(cachedCatalog(...))` 统一场景大纲与 SEO 读取并删除 `getSceneMetadata`，`getLanguageResourceCountsBySceneId` / `getSceneBasicInfo` 纳入目录缓存；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`，主 CTA 改 `<Link>` / `usePrefetchOnIntent` 预热。新增 `tests/unit/components/route-loading.test.ts` 与 `tests/unit/lib/scene-overview-scene.test.ts` | AI |
 | v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |
 | v1.110 | 2026-12-25 | 06 精学屏按原型 `.words` / `.reader-dock` 收口：词区 `mt-[9px]`、`words-head` 改 10px `--tertiary` 整行（原误用 11.5/650 墨色 `SectionHead`）、词 chip 喇叭图标改 `Icon name="speaker"` 12px `--tertiary`；`.alt-line` 分隔线由 `border-t` 改 `border-b`（对齐原型 `.alt-line{border-bottom}`）；底栏去掉不透明 `bg-[var(--canvas)]` 白条，改 `.bottom-fade` 136px 渐隐 + `.dock reader-dock` 悬浮胶囊，让底部晨光与雾团透出 | AI |
 | v1.111 | 2026-12-25 | 修流式录音「点停止后没反应」：`commitStreaming()` 在 `finalTranscriptRef` 为空时不再 `finish()`/abort 在途 SSE——服务端 `endSession` 排空分片与端点检测常慢于 `STOP_COMMIT_GRACE_MS`(250ms)，此前会丢掉即将到达的 `final`；改由 `onDone` 统一提交迟到文本或报「未检测到语音，请重试」。新增 `speech-recognition-stop.test.ts` 三条回归守卫。另将 `BackButton` 的返回箭头对齐原型 `#i-back`（15/20px、1.55、`--ink`），`.circle-btn--sm` 颜色改 `--ink` | AI |
 | v1.112 | 2026-12-25 | 底部导航改为真悬浮透明玻璃：`.nav-float` 离底 14px + 安全区，`.dock` 统一 `bg rgba(255,253,250,.45)` / `border rgba(255,255,255,.65)` / `blur(16px)`，`BottomNav` 复用 `.dock` 替代页面内手写 92% 不透明胶囊；`--bottom-reserve` 纳入 14px 悬浮缝；`.bottom-fade` 改四段渐隐（底部 14px 收实遮字、胶囊区透出晨光与雾团） | AI |
+| v1.115 | 2026-12-26 | 悬浮胶囊背景由 45% 纸白改为真正 `transparent`（仅靠 `blur(16px)` + 白边 + `--shadow-dock` 定义玻璃边界）；`.bottom-fade` 三段最大 alpha 由 0.96 降到 0.42；示范页底栏改绝对定位覆盖滚动区、`pb-[104px]` 对齐原型 `.demo-scroll`，使滚动内容从透明胶囊后穿过；补 `bottom-nav.test.ts` 与 `demo-dialogue-render.test.ts` 源码守卫 | AI |
 | v1.114 | 2026-12-25 | 悬浮胶囊新增专属 `--shadow-dock`（`0 2px 5px rgba(90,70,50,.12)` 接触影 + `0 14px 30px -8px rgba(90,70,50,.20)` 抬升影 + `inset 0 1px 0 rgba(255,255,255,.72)` 顶边高光），`.dock` 用它替换 `shadow-float`，提升离开渐隐层的立体感；同步文档 v1.114 | AI |
 | v1.113 | 2026-12-25 | 全站导航与操作栏统一悬浮：`ActionDock`、`test` 底栏、`InputDock`、练习页两条 sticky 操作栏、示范页底栏全部收口 `.dock` + `.bottom-fade`，消除剩余贴底白条；新增 `--bottom-dock-bottom` 与 `--float-gap`，`--bottom-reserve` 加 8px 呼吸留白避免正文被遮挡；同步 `bottom-nav.test.ts` 让位公式 | AI |
 | v1.109 | 2026-12-25 | 示范对话页音频按钮与原型计算样式逐项对齐：`Icon` 的 `play`/`speaker` 路径照抄原型 `#i-play`/`#i-volume`、线宽 1.55；气泡下方 26px 圆钮图标 12px/1.55；`.dock` / `.reader-dock` / `.reader-dock .ink-pill` 与 `.dock .circle-btn` 的颜色收进 `globals.css` 作为唯一真源（62px 胶囊、半透明纸白+白边+12px 模糊、gap 6、44px 播放圆钮 20px 图标色 `--text-body`、右侧 50px/13px/600 墨胶囊色 `--canvas`），示范页底栏改组合公共类，不再页面内另写一份几何与配色 | AI |

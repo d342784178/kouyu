@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { sql as neonSql } from '@/lib/db'
+import { getSceneBasicInfo } from '@/lib/db/scenes'
 import {
   getSubScenesBySceneId,
   getPracticeProgressBySceneId,
@@ -26,19 +26,17 @@ export async function GET(
     const user = await getCurrentUser()
 
     // 并行获取场景信息和子场景列表
-    const [sceneResult, subScenes, progressRows, resourceRows] = await Promise.all([
-      neonSql`SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${id}`,
+    const [scene, subScenes, progressRows, resourceRows] = await Promise.all([
+      getSceneBasicInfo(id),
       getSubScenesBySceneId(id),
       getPracticeProgressBySceneId(id, user.id),
       getLanguageResourceCountsBySceneId(id),
     ])
 
     // 场景不存在时返回 404
-    if (!sceneResult || sceneResult.length === 0) {
+    if (!scene) {
       return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
     }
-
-    const scene = sceneResult[0]
 
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
     const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))

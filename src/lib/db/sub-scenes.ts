@@ -106,7 +106,12 @@ export interface SubSceneLanguageResourceCount {
  * 口径：qa_pairs.vocabulary 与 qa_pairs.alternatives 的 jsonb 数组长度之和，
  * 按 sub_scene_id 分组；没有 qa 的子场景不出现在结果里，调用方按 0 补齐。
  */
-export async function getLanguageResourceCountsBySceneId(
+export const getLanguageResourceCountsBySceneId = cachedCatalog(
+  ['language-resource-counts'],
+  loadLanguageResourceCountsBySceneId
+)
+
+async function loadLanguageResourceCountsBySceneId(
   sceneId: string
 ): Promise<SubSceneLanguageResourceCount[]> {
   try {

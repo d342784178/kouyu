@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.8
-> 最后更新: 2026-12-18
+> 版本: v1.10
+> 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -208,7 +208,9 @@ export const sql = neon(process.env.DATABASE_URL || '', {
 
 页面与路由一律 `import { sql } from '@/lib/db'`，不再各自 `neon()`。注意：写成 `neonConfig.fetchOptions = ...` 无效——`fetchOptions` 只接受传给 `neon(...)` 的客户端级参数。
 
-**目录数据的 TTL 缓存（v1.7）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题这类目录只读数据改由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
+**目录数据的 TTL 缓存（v1.7，v1.9 扩面）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题以及场景大纲元数据（`scene-overview-scene`）、语言资源条数（`language-resource-counts`）、场景基础信息（`scene-basic-info`）这类目录只读数据由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。`unstable_cache` 不做 in-flight 去重，同一请求内并发调用（`generateMetadata` 与页面组件）需再套 `React.cache`（`getSceneOverviewScene` 即此形态），冷缓存才只打一次 SQL。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
+
+**点击导航后先看到骨架、稍后才出内容：** 全站只有根 `src/app/loading.tsx`（`usePathname()` → `RouteLoading`），骨架与目标页同 `glow` / 高度；Neon HTTP 冷连接仍可能带来 1–5 s 真等待，骨架只消除「点了没反应」的真空期，不消除网络延迟。若骨架与目标页色温不一致，检查 `resolveRouteLoading()` 的 `glow` 映射（topic g4 / overview g1 / demo g2；顶层 `/` g1、`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4）与目标页的 `PageShell glow`。服务端读失败会由根 `src/app/error.tsx` 接住并给出重试按钮，不应在页面里 catch 成 `notFound()` 或空数组。
 
 ---
 
@@ -796,6 +798,8 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.10 | 2026-12-26 | 补全「点击导航后先看到骨架」项的 `resolveRouteLoading()` 顶层页 glow 映射（`scene`/`phrase-library` g2、`vocab-book` g3、`profile` g4） | AI |
+| v1.9 | 2026-12-26 | Q27 扩面：`scene-overview-scene` / `language-resource-counts` / `scene-basic-info` 纳入 `cachedCatalog`，补 `React.cache` 请求内去重说明；新增「点击导航后先看到骨架」排查项（根 `loading.tsx` 与 `error.tsx` 契约） | AI |
 | v1.8 | 2026-12-18 | Q20 与组件路径同步子场景路由收敛：旧 `/scene/{id}` 已由 `next.config.js` 重定向到 `overview`，示范对话/逐句学习/练习与开放练习分别迁到 `sub/[subSceneId]/*`、`open-practice/*` | AI |
 | v1.7 | 2026-12-18 | Q27 补「目录数据 TTL 缓存」：DB 层 no-store 不变，目录读取走 `cachedCatalog`（默认 60s、tag `catalog`），数据更新后自动过期刷新 | AI |
 | v1.6 | 2026-12-18 | 新增 Q27：页面数据比库/接口旧（Next.js fetch Data Cache 缓存了 SQL 查询，且跨部署保留）；修复是 `src/lib/db` 唯一客户端加 `fetchOptions.cache='no-store'`，页面/路由不得裸写 `neon()` | AI |

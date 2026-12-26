@@ -4,8 +4,6 @@ import { sql } from '@/lib/db'
 import { cachedCatalog } from '@/lib/db/cache'
 import TopicDetailClient from './TopicDetailClient'
 
-export const dynamic = 'force-dynamic'
-
 export async function generateMetadata({ params }: { params: { topicId: string } }): Promise<Metadata> {
   return { title: '主题详情 - 场景学习' }
 }

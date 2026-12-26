@@ -46,4 +46,16 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
     const css = read('src/styles/globals.css')
     expect(css).not.toContain(':has([data-merged-dock]) .bottom-nav-shadow')
   })
+
+  it('悬浮胶囊背景透明、渐隐带轻薄（不能把玻璃洗成实底白条）', () => {
+    const css = read('src/styles/globals.css')
+    const dock = css.slice(css.indexOf('  .dock {'), css.indexOf('  .reader-dock {'))
+    expect(dock).toMatch(/background:\s*transparent;/)
+    expect(dock).toContain('backdrop-filter: blur(16px)')
+    const fade = css.slice(css.indexOf('  .bottom-fade {'), css.indexOf('  /* ---- 刻度'))
+    // 底部渐隐只允许在悬浮缝里轻收文字，最大 alpha 不得超过 0.5
+    for (const alpha of fade.matchAll(/rgb\(250 248 245 \/ ([\d.]+)\)/g)) {
+      expect(Number(alpha[1])).toBeLessThanOrEqual(0.5)
+    }
+  })
 })

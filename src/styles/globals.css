@@ -395,7 +395,9 @@ body {
     padding: 6px;
     border: 1px solid rgb(255 255 255 / 0.65);
     border-radius: 999px;
-    background: rgb(var(--card-rgb) / 0.45);
+    /* 玻璃背景透明：由 backdrop-filter 模糊背后内容，边界靠白边 + --shadow-dock 定义。
+       任何纸白填充（哪怕是 45%）压在渐隐层上都会把胶囊洗成实底白条。 */
+    background: transparent;
     box-shadow: var(--shadow-dock);
     backdrop-filter: blur(16px);
   }
@@ -571,13 +573,12 @@ body {
   /* 底部渐隐带唯一真源：AppShell 的导航渐隐与 ActionDock 的遮罩共用 */
   .bottom-fade {
     height: 136px;
-    /* 半透明渐隐：胶囊区透出页面晨光与雾团，仅最底 14px（悬浮缝）收实以遮住
-       从胶囊下方露出的滚动文字。原先到 42% 就全不透明，整个底栏成了一条白底。 */
+    /* 轻薄渐隐：只在离底 14px 悬浮缝里稍收一点遮住穿过的文字，胶囊区几乎全透明，
+       让页面底色与滚动内容从透明玻璃胶囊后透出来（不是一条白底横带）。 */
     background: linear-gradient(
       to top,
-      rgb(250 248 245 / 0.96) 0%,
-      rgb(250 248 245 / 0.94) 10%,
-      rgb(250 248 245 / 0.55) 40%,
+      rgb(250 248 245 / 0.42) 0%,
+      rgb(250 248 245 / 0.25) 30%,
       rgb(250 248 245 / 0) 100%
     );
   }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
 import { motion } from 'framer-motion'
 import TopBar from '@/components/ui/TopBar'
 import PageShell from '@/components/ui/PageShell'
@@ -38,6 +39,7 @@ interface TopicData {
 export default function TopicDetailClient({ data }: { data: TopicData; topicId: string }) {
   const router = useRouter()
   const { t } = useDict()
+  const prefetchOnIntent = usePrefetchOnIntent()
   const { topic, scenes, nextSceneId } = data
   // 继续学习只指向有子场景的节点；避免主按钮把用户带到「暂无内容」的概览。
   const continueSceneId =
@@ -104,9 +106,7 @@ export default function TopicDetailClient({ data }: { data: TopicData; topicId: 
               <InkPill
                 size="sm"
                 glass
-                onClick={() => {
-                  if (continueSceneId) goScene(continueSceneId)
-                }}
+                href={'/scene/' + continueSceneId + '/overview'}
               >
                 继续学习
                 <Icon name="arrow-right" size={13} />
@@ -125,6 +125,7 @@ export default function TopicDetailClient({ data }: { data: TopicData; topicId: 
                 key={s.id}
                 type="button"
                 disabled={!playable}
+                {...(playable ? prefetchOnIntent('/scene/' + s.id + '/overview') : {})}
                 aria-disabled={!playable}
                 onClick={() => {
                   if (playable) goScene(s.id)

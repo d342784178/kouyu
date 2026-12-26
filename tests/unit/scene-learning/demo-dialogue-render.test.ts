@@ -138,4 +138,12 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     // BubbleShell 的 actions 行紧跟在气泡 div 之后，且与气泡同侧对齐
     expect(html).toMatch(/rounded-\[18px\][^>]*>.*?<\/div><div class="flex items-center gap-1\.5 px-0\.5 mt-1\.5 flex-wrap justify-start">/)
   })
+
+  it('底部渐隐带挂在 footer 上、覆盖胶囊背后（与精学屏一致，不能截在滚动区上沿）', () => {
+    // 挂在滚动容器里会在 footer 上沿截断，胶囊落在纯画布色横带上，看起来像贴底而非悬浮
+    const footer = source.slice(source.indexOf('<footer'), source.indexOf('</footer>'))
+    expect(footer).toContain('bottom-fade')
+    expect(footer).toContain('data-dialogue-dock')
+    expect(source.slice(0, source.indexOf('<footer'))).not.toContain('bottom-fade')
+  })
 })

@@ -8,6 +8,7 @@ import { useDict } from '@/components/dict/dictionary-context'
 import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
 import PageHead from '@/components/ui/PageHead'
 import PageShell from '@/components/ui/PageShell'
+import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
 import SectionHead from '@/components/ui/SectionHead'
 import EmptyState from '@/components/ui/EmptyState'
 import InkPill from '@/components/ui/InkPill'
@@ -104,6 +105,7 @@ export default function SceneLearningList() {
   // 首屏与加载更多各一套：reload 会让加载更多失效（递增 loadMoreSeq）。
   const requestSeqRef = useRef(0)
   const loadMoreSeqRef = useRef(0)
+  const prefetchOnIntent = usePrefetchOnIntent()
 
   // 分类只作为分区组织，不再提供顶部筛选：页面始终展示全部主题。
   // 分区顺序直接来自字典（按 sort_order 归并），文案也只有这一个来源。
@@ -230,12 +232,16 @@ export default function SceneLearningList() {
                   className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5 scrollbar-hide"
                 >
                   {section.topics.map((topic, index) => (
-                    <TopicCard
+                    <div
                       key={topic.id}
+                      {...prefetchOnIntent('/topic/' + encodeURIComponent(topic.id))}
+                    >
+                      <TopicCard
                       topic={topic}
                       index={index}
                       onOpen={() => router.push('/topic/' + encodeURIComponent(topic.id))}
                     />
+                    </div>
                   ))}
                 </div>
               </section>

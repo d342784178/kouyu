@@ -5,8 +5,6 @@ import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
 import { getSceneById } from '@/lib/db/scenes'
 import { buildSubSceneAudioDialogue, toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 
-export const dynamic = 'force-dynamic'
-
 export async function generateMetadata({
   params,
 }: {

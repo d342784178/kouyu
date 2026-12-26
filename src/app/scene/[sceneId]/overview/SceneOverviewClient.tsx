@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
 import { motion } from 'framer-motion'
 import { deriveSubSceneState, pickContinueTarget, type SubSceneState } from '@/lib/scene-learning/scene-progress'
 import { useDict } from '@/components/dict/dictionary-context'
@@ -115,14 +116,10 @@ function padOrder(order: number): string {
 function SceneHero({
   scene,
   subScenes,
-  onContinue,
-  onAIPractice,
   sceneId,
 }: {
   scene: SceneInfo
   subScenes: SubSceneItem[]
-  onContinue: (subSceneId: string) => void
-  onAIPractice: (sceneId: string) => void
   sceneId: string
 }) {
   const [descOpen, setDescOpen] = useState(false)
@@ -213,7 +210,11 @@ function SceneHero({
             <InkPill
               size="xs"
               className="max-w-full"
-              onClick={() => (allDone || !target ? onAIPractice(sceneId) : onContinue(target.id))}
+              href={
+                allDone || !target
+                  ? `/scene/${sceneId}/open-practice`
+                  : `/scene/${sceneId}/sub/${target.id}/demo`
+              }
             >
               <span className="min-w-0 truncate">{ctaLabel}</span>
             </InkPill>
@@ -268,11 +269,13 @@ function SubSceneRow({
   index,
   isCurrent,
   onClick,
+  intent,
 }: {
   subScene: SubSceneItem
   index: number
   isCurrent: boolean
   onClick: () => void
+  intent?: { onMouseEnter: () => void; onTouchStart: () => void; onFocus: () => void }
 }) {
   const state = stateOf(subScene)
   const isDone = state === 'done'
@@ -282,6 +285,7 @@ function SubSceneRow({
     <motion.button
       type="button"
       onClick={onClick}
+      {...intent}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
@@ -327,11 +331,18 @@ function SubSceneRow({
 // ============================================================
 // 子组件：综合演练入口
 // ============================================================
-function AIPracticeRow({ onClick }: { onClick: () => void }) {
+function AIPracticeRow({
+  onClick,
+  intent,
+}: {
+  onClick: () => void
+  intent?: { onMouseEnter: () => void; onTouchStart: () => void; onFocus: () => void }
+}) {
   return (
     <motion.button
       type="button"
       onClick={onClick}
+      {...intent}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.1 }}
@@ -375,6 +386,7 @@ export default function SceneOverviewClient({
 }) {
   const router = useRouter()
   const { t } = useDict()
+  const prefetchOnIntent = usePrefetchOnIntent()
   const { scene, subScenes } = data
 
   const target = useMemo(() => pickContinueTarget(subScenes), [subScenes])
@@ -405,8 +417,6 @@ export default function SceneOverviewClient({
         <SceneHero
           scene={scene}
           subScenes={subScenes}
-          onContinue={handleNavigateToSubScene}
-          onAIPractice={handleNavigateToAIPractice}
           sceneId={sceneId}
         />
 
@@ -426,13 +436,17 @@ export default function SceneOverviewClient({
                     index={index}
                     isCurrent={target?.id === subScene.id}
                     onClick={() => handleNavigateToSubScene(subScene.id)}
+                    intent={prefetchOnIntent(`/scene/${sceneId}/sub/${subScene.id}/demo`)}
                   />
                 ))}
               </PaperList>
             </div>
 
             <div className="mt-3">
-              <AIPracticeRow onClick={() => handleNavigateToAIPractice(sceneId)} />
+              <AIPracticeRow
+                onClick={() => handleNavigateToAIPractice(sceneId)}
+                intent={prefetchOnIntent(`/scene/${sceneId}/open-practice`)}
+              />
             </div>
           </>
         )}
