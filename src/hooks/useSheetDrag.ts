@@ -18,22 +18,26 @@ export function useSheetDrag(onClose: () => void, open = true) {
   const [dragging, setDragging] = useState(false)
   const dragStartRef = useRef<{ y: number; at: number } | null>(null)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
 
   useEffect(() => {
+    onCloseRef.current = onClose
     if (!open) {
       dragStartRef.current = null
       setDragging(false)
       setDragY(0)
     }
-  }, [open])
+  }, [onClose, open])
 
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button')) return
     dragStartRef.current = { y: e.clientY, at: Date.now() }
     setDragging(true)
     // 捕获指针：手指滑出抓手条（几乎必然）后事件仍回到这里
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // 合成事件或不支持捕获的环境里退化为普通冒泡，不阻断拖拽
+    }
   }
 
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
@@ -43,7 +47,13 @@ export function useSheetDrag(onClose: () => void, open = true) {
     setDragY(Math.max(0, e.clientY - start.y))
   }
 
-  const onPointerEnd = (e: PointerEvent<HTMLElement>) => {
+  const resetDrag = () => {
+    dragStartRef.current = null
+    setDragging(false)
+    setDragY(0)
+  }
+
+  const onPointerUp = (e: PointerEvent<HTMLElement>) => {
     const start = dragStartRef.current
     if (!start) return
     dragStartRef.current = null
@@ -64,8 +74,9 @@ export function useSheetDrag(onClose: () => void, open = true) {
     handlers: {
       onPointerDown,
       onPointerMove,
-      onPointerUp: onPointerEnd,
-      onPointerCancel: onPointerEnd,
+      onPointerUp,
+      // 系统取消手势（OS 接管 / 浏览器中断）不是用户松手，只复位不关闭
+      onPointerCancel: resetDrag,
     },
     /** touch-action:none 是拖拽能生效的前提：默认值会让浏览器把竖直手势判成滚动 */
     dragAreaStyle: { touchAction: 'none', userSelect: 'none' } as const,
