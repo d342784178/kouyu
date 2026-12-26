@@ -357,7 +357,7 @@ export default function TestClientComponent() {
       <div id="test-content" className="mx-6 mt-6">
         {/* 测试结果页 */}
         {testCompleted ? (
-          <div id="test-result" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
+          <div id="test-result" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6 shadow-paper">
             <div id="result-header" className="text-center mb-6">
               <div id="result-icon" className="w-16 h-16 bg-success rounded-full flex items-center justify-center mx-auto mb-4">
                 <i className="fas fa-check text-white text-2xl"></i>
@@ -411,7 +411,7 @@ export default function TestClientComponent() {
           <>
             {/* 听力题 */}
             {testData[currentQuestion].type === 'listening' && (
-              <div id="listening-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
+              <div id="listening-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6 shadow-paper">
                 <div id="question-header" className="flex items-center mb-4">
                   <div id="question-type-icon" className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-headphones text-blue-600 text-sm"></i>
@@ -480,7 +480,7 @@ export default function TestClientComponent() {
             
             {/* 发音题 */}
             {testData[currentQuestion].type === 'pronunciation' && (
-              <div id="pronunciation-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
+              <div id="pronunciation-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6 shadow-paper">
                 <div id="pronunciation-header" className="flex items-center mb-4">
                   <div id="pronunciation-icon" className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-microphone text-green-600 text-sm"></i>
@@ -546,7 +546,7 @@ export default function TestClientComponent() {
             
             {/* 情景选择题 */}
             {testData[currentQuestion].type === 'scenario' && (
-              <div id="scenario-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6">
+              <div id="scenario-question" className="bg-[var(--card)] rounded-[18px] border border-[var(--hairline)] p-6 shadow-paper">
                 <div id="scenario-header" className="flex items-center mb-4">
                   <div id="scenario-icon" className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center mr-3">
                     <i className="fas fa-map-marker-alt text-purple-600 text-sm"></i>

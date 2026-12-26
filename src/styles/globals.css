@@ -93,7 +93,13 @@
   --err-tint: #FBEAE3;
 
   /* ---- 投影（只有两档，不要再自己写 rgba(0,0,0,…)） ---- */
-  --shadow-paper: 0 6px 18px rgba(90, 70, 50, 0.06);
+  /* 纸面三层影：贴地接触影 + 中距抬升影 + 远端扩散影。
+     单层 6% 暖灰影在浅色晨光上几乎读不出来，卡片会显得贴平；
+     三层叠加让「纸浮在帆布上」的高度清晰可感，同时保持暖灰不发脏。 */
+  --shadow-paper:
+    0 1px 2px rgba(90, 70, 50, 0.04),
+    0 4px 10px -2px rgba(90, 70, 50, 0.06),
+    0 12px 26px -8px rgba(90, 70, 50, 0.08);
   --shadow-float: 0 10px 24px rgba(90, 70, 50, 0.1);
   /* 底部悬浮胶囊专属：贴地接触影 + 扩散抬升影 + 玻璃顶边高光。
      胶囊离底 14px 且底下是渐隐层，单层 float 会被洗白看不出高度；
@@ -277,6 +283,29 @@ body {
 
   .paper-lg {
     border-radius: 24px;
+  }
+
+  /*
+   * 可点纸卡的按压反馈：与 .ink-pill / .circle-btn 同一套 0.16s 收缩语法，
+   * 幅度更轻（0.985），按下时三层抬升影收平、底色轻染 chip，像把纸压回帆布。
+   * 用独立 scale 属性而不是 transform：Framer Motion 会在 motion 元素上写内联
+   * transform，普通 CSS transform 会被它盖掉，scale 则与之叠加互不冲突。
+   * :active 沿祖先链命中，所以「Paper 包 button」的结构只需标在外层 Paper 上。
+   */
+  .card-press {
+    -webkit-tap-highlight-color: transparent;
+    transition: scale 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  }
+
+  .card-press:active:not(:disabled):not([aria-disabled='true']) {
+    scale: 0.985;
+  }
+
+  .paper.card-press:active:not(:disabled):not([aria-disabled='true']),
+  .shadow-paper.card-press:active:not(:disabled):not([aria-disabled='true']),
+  .shadow-card.card-press:active:not(:disabled):not([aria-disabled='true']) {
+    background-color: var(--chip);
+    box-shadow: none;
   }
 
   /*

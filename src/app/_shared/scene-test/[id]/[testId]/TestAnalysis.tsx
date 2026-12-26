@@ -658,7 +658,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                 const toggle = () => setExpandedDimension(isExpanded ? null : dim.key)
 
                 return (
-                  <Paper key={dim.key} pad="none" className="overflow-hidden">
+                  <Paper key={dim.key} pad="none" className="card-press overflow-hidden">
                     {/* 整卡可点：改造前是 div + onClick（键盘不可达），这里补 role/tabIndex/键盘处理 */}
                     <div
                       role="button"

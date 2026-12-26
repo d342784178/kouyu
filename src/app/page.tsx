@@ -294,7 +294,7 @@ export default function Home() {
               ? [0, 1, 2].map((i) => (
                   <div
                     key={i}
-                    className="flex animate-pulse items-center gap-3 rounded-[18px] bg-card px-3 py-2.5"
+                    className="flex animate-pulse items-center gap-3 rounded-[18px] bg-card px-3 py-2.5 shadow-paper"
                   >
                     <div className="h-[46px] w-[46px] shrink-0 rounded-[13px] bg-chip" />
                     <div className="flex-1 space-y-2">
@@ -349,7 +349,7 @@ function HomeCover({ scene }: { scene: Scene }) {
 
   return (
     <div
-      className="relative h-[228px] w-[164px] overflow-hidden rounded-[16px]"
+      className="card-press relative h-[228px] w-[164px] overflow-hidden rounded-[16px]"
       style={{
         background: 'linear-gradient(180deg, #F3B58F 0%, #F7D2B8 43%, #FBE7D7 70%, #DCE6EE 100%)',
         boxShadow: '0 26px 52px rgba(240,122,59,.30), 0 10px 22px rgba(90,70,50,.17)',

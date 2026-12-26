@@ -52,8 +52,7 @@ function TopicCard({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.36, delay: Math.min(index, 5) * 0.045, ease: [0.22, 1, 0.36, 1] }}
-      whileTap={{ scale: 0.985 }}
-      className="group relative h-[158px] w-[248px] shrink-0 snap-start overflow-hidden rounded-[18px] bg-cover-holder text-left transition-shadow"
+      className="card-press group relative h-[158px] w-[248px] shrink-0 snap-start overflow-hidden rounded-[18px] bg-cover-holder text-left"
       style={{ boxShadow: '0 18px 32px -26px rgba(52,36,22,.62), inset 0 0 0 1px rgba(255,255,255,.18)' }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -159,7 +159,7 @@ export default function VocabBookClient() {
           // 是一张独立的操作单元，而不是同一份清册里的行。
           <div className="space-y-[9px]">
             {visible.map((item) => (
-              <Paper key={item.sw} pad="none" className="grid grid-cols-[1fr_auto] items-center gap-2 px-3.5 py-[13px]">
+              <Paper key={item.sw} pad="none" className="card-press grid grid-cols-[1fr_auto] items-center gap-2 px-3.5 py-[13px]">
                 <button
                   type="button"
                   onClick={() =>

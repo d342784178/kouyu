@@ -346,7 +346,7 @@ function AIPracticeRow({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.1 }}
-      className="grid w-full grid-cols-[1fr_12px] items-start gap-[9px] rounded-[18px] bg-card px-3.5 py-3 text-left shadow-paper active:bg-chip/60"
+      className="card-press grid w-full grid-cols-[1fr_12px] items-start gap-[9px] rounded-[18px] bg-card px-3.5 py-3 text-left shadow-paper"
     >
       <span className="min-w-0">
         <span className="block text-[12.5px] font-semibold text-ink">综合演练</span>

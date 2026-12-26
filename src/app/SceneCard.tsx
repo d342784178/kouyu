@@ -58,8 +58,7 @@ export default function SceneCard({ scene }: SceneCardProps) {
   return (
     <Link href={`/scene/${scene.id}/overview`} className="block">
       <motion.div
-        whileTap={{ scale: 0.99 }}
-        className="grid grid-cols-[50px_1fr_12px] items-center gap-[11px] rounded-[18px] bg-card px-3 py-[10px] shadow-paper"
+        className="card-press grid grid-cols-[50px_1fr_12px] items-center gap-[11px] rounded-[18px] bg-card px-3 py-[10px] shadow-paper"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img

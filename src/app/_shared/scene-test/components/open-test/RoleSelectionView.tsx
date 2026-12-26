@@ -86,7 +86,7 @@ export default function RoleSelectionView({
               key={role.id}
               pad="none"
               className={
-                'relative transition-colors ' +
+                'card-press relative ' +
                 (isSelected
                   ? // 原型用「暖染」表达选中：从浅桃色渐变回纸白，不用描边框。
                     // 用 arbitrary background-image 叠在 .paper 的底色上，不去改 Paper 的 props 面。
