@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useAudioPlayback, useAudioProgress, type AudioSource } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
@@ -90,6 +90,8 @@ export default function PhraseDetailClient() {
   const [phrase, setPhrase] = useState<Phrase | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  /** 音频不可用/播放失败的页内轻提示，不阻塞、不弹 alert */
+  const [notice, setNotice] = useState<string | null>(null)
 
   const [pronunciationType, setPronunciationType] = useState('british')
   const [isRecording, setIsRecording] = useState(false)
@@ -144,29 +146,30 @@ export default function PhraseDetailClient() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
 
-  // 从 API 获取短语详情
-  useEffect(() => {
-    async function fetchPhrase() {
-      try {
-        setIsLoading(true)
-        const response = await fetch(`/api/phrases/${phraseId}`)
-        if (!response.ok) {
-          throw new Error('Failed to fetch phrase details')
-        }
-        const data = await response.json()
-        console.log('Fetched phrase:', data)
-        setPhrase(data)
-        setError(null)
-      } catch (err) {
-        setError('获取短语详情失败，请稍后重试')
-        console.error('Error fetching phrase:', err)
-      } finally {
-        setIsLoading(false)
+  // 从 API 获取短语详情；提取为可复用入口，失败态重试不整页刷新
+  const fetchPhrase = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      const response = await fetch(`/api/phrases/${phraseId}`)
+      if (!response.ok) {
+        throw new Error('Failed to fetch phrase details')
       }
+      const data = await response.json()
+      console.log('Fetched phrase:', data)
+      setPhrase(data)
+      setError(null)
+      setNotice(null)
+    } catch (err) {
+      setError('获取短语详情失败，请稍后重试')
+      console.error('Error fetching phrase:', err)
+    } finally {
+      setIsLoading(false)
     }
-
-    fetchPhrase()
   }, [phraseId])
+
+  useEffect(() => {
+    fetchPhrase()
+  }, [fetchPhrase])
 
   // 检查掌握状态
   useEffect(() => {
@@ -305,7 +308,7 @@ export default function PhraseDetailClient() {
                   <button
                     type="button"
                     className="ink-pill ink-pill--sm"
-                    onClick={() => window.location.reload()}
+                    onClick={fetchPhrase}
                   >
                     重试
                   </button>
@@ -348,6 +351,16 @@ export default function PhraseDetailClient() {
             </span>
           }
         />
+
+        {notice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="mx-5 mt-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--peach-tint)] px-3 py-2 text-[12px] leading-[1.5] text-[var(--ember-ink)]"
+          >
+            {notice}
+          </p>
+        )}
 
         <div className="px-5 pb-4 pt-2">
           {/* 短语基本信息：一张纸装下「怎么说 / 什么意思 / 属于哪类 / 学到哪了」 */}
@@ -470,9 +483,10 @@ export default function PhraseDetailClient() {
                         label={rowIsPlaying ? `暂停${label}发音` : `播放${label}发音`}
                         onClick={() => {
                           if (!source) {
-                            alert('当前短语暂无音频')
+                            setNotice('当前短语暂无音频')
                             return
                           }
+                          setNotice(null)
                           if (pronunciationType !== key) setPronunciationType(key)
                           playback.toggle(source)
                         }}
@@ -697,12 +711,13 @@ export default function PhraseDetailClient() {
                       onClick={async () => {
                         if (!example.audioUrl) {
                           console.log('No audio URL available for this example');
-                          alert('当前示例暂无音频');
+                          setNotice('当前示例暂无音频');
                           return;
                         }
 
                         const audioElement = exampleAudioRefs.current[example.id];
                         if (!audioElement) return;
+                        setNotice(null);
 
                         try {
                           // 如果正在加载，不执行操作
@@ -724,7 +739,7 @@ export default function PhraseDetailClient() {
                           }
                         } catch (error) {
                           console.error('Error playing example audio:', error);
-                          alert('音频播放失败，请稍后重试');
+                          setNotice('音频播放失败，请稍后重试');
                         } finally {
                           setExampleLoadingStates(prev => ({ ...prev, [example.id]: false }));
                         }

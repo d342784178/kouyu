@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+// 仅 /test 页面仍使用 12 个 fas fa-* 图标，局部引入避免全站加载 FontAwesome CSS
+import '@fortawesome/fontawesome-free/css/all.min.css'
+import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useAudioPlayback, useAudioProgress } from '@/hooks/useAudioPlayback'
 import Loading, { LoadingSpinner } from '@/components/Loading'
@@ -47,6 +49,8 @@ export default function TestClientComponent() {
   const [phrase, setPhrase] = useState<Phrase | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  /** 音频不可用的页内轻提示，不弹 alert */
+  const [notice, setNotice] = useState<string | null>(null)
   
   // 测试数据
   const [testData, setTestData] = useState<TestQuestion[]>([])
@@ -80,28 +84,29 @@ export default function TestClientComponent() {
   const isPlaying = audioState === 'playing'
   const isAudioLoading = audioState === 'loading'
   
-  // 获取短语数据
-  useEffect(() => {
-    async function fetchPhrase() {
-      try {
-        setIsLoading(true)
-        const response = await fetch(`/api/phrases/${phraseId}`)
-        if (!response.ok) {
-          throw new Error('Failed to fetch phrase details')
-        }
-        const data = await response.json()
-        setPhrase(data)
-        setError(null)
-      } catch (err) {
-        setError('获取短语数据失败，请稍后重试')
-        console.error('Error fetching phrase:', err)
-      } finally {
-        setIsLoading(false)
+  // 获取短语数据；提取为可复用入口，失败态重试不整页刷新
+  const fetchPhrase = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      const response = await fetch(`/api/phrases/${phraseId}`)
+      if (!response.ok) {
+        throw new Error('Failed to fetch phrase details')
       }
+      const data = await response.json()
+      setPhrase(data)
+      setError(null)
+      setNotice(null)
+    } catch (err) {
+      setError('获取短语数据失败，请稍后重试')
+      console.error('Error fetching phrase:', err)
+    } finally {
+      setIsLoading(false)
     }
-    
-    fetchPhrase()
   }, [phraseId])
+
+  useEffect(() => {
+    fetchPhrase()
+  }, [fetchPhrase])
   
   // 获取测试数据
   useEffect(() => {
@@ -283,7 +288,7 @@ export default function TestClientComponent() {
           icon={<Icon name="alert" size={20} />}
           title="加载失败"
           desc={error || '未找到短语信息'}
-          action={<div className="flex flex-wrap items-center justify-center gap-3"><InkPill size="sm" onClick={() => window.location.reload()}>重试</InkPill>
+          action={<div className="flex flex-wrap items-center justify-center gap-3"><InkPill size="sm" onClick={fetchPhrase}>重试</InkPill>
           <button type="button" onClick={handleBack} className="text-[12px] text-muted underline underline-offset-2 hover:text-ink">返回短语详情</button></div>}
         />
       </div>
@@ -429,9 +434,10 @@ export default function TestClientComponent() {
                       className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto transition-all ${isAudioLoading ? 'bg-gray-300' : 'bg-primary hover:bg-primary/90'}`}
                       onClick={() => {
                         if (!audioSource) {
-                          alert('当前短语暂无音频');
+                          setNotice('当前短语暂无音频');
                           return;
                         }
+                        setNotice(null);
                         playback.toggle(audioSource)
                       }}
                       disabled={!audioSource}
@@ -445,6 +451,11 @@ export default function TestClientComponent() {
                     <p id="audio-text" className="text-center text-sm text-[var(--muted)] mt-3">
                       {isAudioLoading ? '加载中...' : (isPlaying ? '播放中...' : '点击播放音频')}
                     </p>
+                    {notice && (
+                      <p role="status" aria-live="polite" className="mt-2 text-center text-xs text-[var(--err)]">
+                        {notice}
+                      </p>
+                    )}
                   </div>
                   
                   {/* 选项列表 */}

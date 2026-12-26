@@ -130,16 +130,25 @@ function LiveWaveform({ level }: { level: number }) {
     <span className="flex h-8 items-center gap-[4px]" aria-hidden="true">
       {pattern.map((seed, i) => {
         const height = 6 + 20 * Math.min(1, seed * (0.4 + normalized * 0.75))
+        // .audio-eq-bar 的呼吸动画占用 transform，故外层承载电平 scaleY，
+        // 竖条固定 26px 基准高度并保留 CSS 动画变量，两者叠加且都不触发 layout。
         return (
           <span
             key={i}
-            className="audio-eq-bar block w-[4px] rounded-full bg-[var(--ember)]"
+            className="block"
             style={{
-              height: `${height.toFixed(1)}px`,
+              transform: `scaleY(${(height / 26).toFixed(3)})`,
+              transformOrigin: 'center',
+            }}
+          >
+            <span
+              className="audio-eq-bar block h-[26px] w-[4px] rounded-full bg-[var(--ember)]"
+              style={{
               animationDelay: `${-i * 110}ms`,
               animationDuration: `${760 + (i % 4) * 90}ms`,
             }}
-          />
+            />
+          </span>
         )
       })}
     </span>

@@ -53,6 +53,8 @@ interface PracticeStageProps {
   vocabulary?: VocabularyHint[]
   /** 场景大纲同源页头信息（眉标 + 标题） */
   sceneHeader: SceneHeaderInfo
+  /** /train 首屏由 Server Component 注入的题目，注入后不再发练习拉取请求 */
+  initialQuestions?: PracticeQuestion[]
   /** 已废弃：页头不再展示场景序号；保留可选仅为兼容旧调用方 */
   subSceneIndex?: number
   totalSubScenes?: number
@@ -1002,13 +1004,14 @@ function passedSummary(q: PracticeQuestion, answer: string | undefined): string 
   return said
 }
 
-export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], sceneHeader }: PracticeStageProps) {
-  const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>([])
-  const [queue, setQueue] = useState<PracticeQuestion[]>([])
+export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneId, vocabulary = [], sceneHeader, initialQuestions }: PracticeStageProps) {
+  const [allQuestions, setAllQuestions] = useState<PracticeQuestion[]>(initialQuestions ?? [])
+  const [queue, setQueue] = useState<PracticeQuestion[]>(initialQuestions ?? [])
   const [index, setIndex] = useState(0)
   const [results, setResults] = useState<Record<string, Verdict>>({})
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!initialQuestions)
   const [error, setError] = useState<string | null>(null)
+  const [retryTick, setRetryTick] = useState(0)
   /**
    * 完成态只有一个真源：index 走完队列。
    *
@@ -1039,10 +1042,12 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
   })
 
   useEffect(() => {
+    if (initialQuestions) return
     let cancelled = false
     const load = async () => {
       try {
         setIsLoading(true)
+        setError(null)
         const res = await fetch(`/api/sub-scenes/${subSceneId}/practice`)
         if (!res.ok) throw new Error('load failed')
         const data: { questions: PracticeQuestion[] } = await res.json()
@@ -1059,7 +1064,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     return () => {
       cancelled = true
     }
-  }, [subSceneId])
+  }, [subSceneId, initialQuestions, retryTick])
 
   const audio: AudioControls = useMemo(
     () => ({
@@ -1151,7 +1156,7 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
             icon={<Icon name="alert" size={20} />}
             title="加载失败"
             desc={error}
-            action={<InkPill size="sm" onClick={() => window.location.reload()}>重新加载</InkPill>}
+            action={<InkPill size="sm" onClick={() => setRetryTick((n) => n + 1)}>重新加载</InkPill>}
           />
         </div>
       </div>

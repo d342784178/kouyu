@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v2.35
-> 最后更新: 2026-12-22
+> 版本: v2.37
+> 最后更新: 2026-12-27
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -107,6 +107,8 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.37 | 2026-12-27 | 同步评审修补与 HC-002 契约回填：`api-endpoints` v2.27 补 `/api/dictionaries?fresh=1` 绕开 CDN 与 `/review` 200/503 口径、`ui-shared-components` v1.128 补 `useDictionary` 重试通道、`ops-troubleshooting` v1.14 补字典超时不取消底层 fetch 的限制、`human-confirmations` v1.3 与 `arch-review-contract` v2.3 / `arch-review-checklist` v1.4 完成 HC-002 回填；`ReviewStage` 显式失败态与重试、404 归因保留、复盘建议顺序稳定；不新增文档，文档清单不变 | AI |
+| v2.36 | 2026-12-26 | 同步本轮性能/体验优化：`arch-project-structure` v3.70、`arch-tech-stack` v1.5、`api-endpoints` v2.26、`ui-shared-components` v1.127、`human-confirmations` v1.2（HC-002 确认）、`ops-troubleshooting` v1.13（DYNAMIC_SERVER_USAGE 排查口径）；首页与 `/train` 改 SSR 首屏取数、目录缓存与纯目录短 CDN 缓存同口径、字典超时静态中文兜底、LLM 流式与取消信号、波形 `scaleY` 与电平节流；不新增文档，文档清单不变 | AI |
 | v2.35 | 2026-12-22 | 同步示范对话「只播预生成音频、不做实时 TTS」更正：`ui-shared-components` 升至 v1.88（删除 `ensureSpeechUrl` / `preparing` / 下一句 TTS 预热；无 `audioUrl` 的句子停留后跳过且不渲染音频按钮；测试断言 3 个按钮 + 源码禁止实时合成）、`arch-project-structure` 升至 v3.63（`/demo` 路由说明同步）；文档清单不变 | AI |
 | v2.34 | 2026-12-22 | 同步示范对话页音频轮播去噪：`ui-shared-components` 升至 v1.87（气泡内撤掉「播放中」状态条与打字指示、每句音频按钮改挂 `BubbleShell` `actions` 插槽并复用 `MessageAction tone="audio"`、无录音句按文本现合成）、`arch-project-structure` 升至 v3.62（`/demo` 路由说明同步）；文档清单不变 | AI |
 | v2.33 | 2026-12-20 | 同步对话流内核与引导卡试点落地：设计文档状态由「设计草案（待实施）」改为「Slice 0/1 已实施、Slice 2/3 待评估」并补实施偏差与变更日志；`api-endpoints` v2.22（done 增 `goalAchieved/exhausted/finishReason`、`nextFocus` 可空语义）、`ui-shared-components` v1.71（flow 内核/插件、L1 新 Hook、L3 贡献与观察包装、引导卡）、`arch-project-structure` v3.49（新目录/文件职责）；文档清单登记说明同步 | AI |

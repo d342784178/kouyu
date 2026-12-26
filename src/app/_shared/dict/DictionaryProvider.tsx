@@ -11,8 +11,8 @@ import type { DictionarySnapshot } from '@/lib/dictionary/types'
  * 零 fetch、零缓存：数据由 layout（Server Component）预取后经 initial 传入，
  * 钩子只负责状态与重试。这样首帧就是中文，不会先闪一遍英文 key。
  *
- * 状态处理：layout 预取失败时传 initialError，这里渲染一条可重试的横幅。
- * 不静默——字典挂了页面还能看，但必须让人知道"现在显示的是兜底 key"（ARCH-019）。
+ * 状态处理：layout 预取超时/失败时传 initialError 与构建期静态中文快照，这里渲染一条可重试的横幅。
+ * 不静默——字典挂了页面还能看，但必须让人知道"现在显示的是静态兜底文案"（ARCH-019 / HC-002）。
  * 横幅在 status !== 'ready' 的整个期间都保留：重试中显示「正在重新加载」并禁用按钮，
  * 不会出现「点了重试横幅先消失、然后什么都不发生」的假反馈；失败时附带 error 原因。
  * 横幅用 fixed 顶部细条，不占文档流，避免在没有字典的极端情况下挤坏布局。
@@ -44,7 +44,7 @@ export function DictionaryProvider({
             <span>正在重新加载分类文案…</span>
           ) : (
             <span>
-              分类文案加载失败，当前显示的是备用键名
+              分类文案加载失败，当前显示的是静态兜底文案
               {dict.error ? `（${dict.error}）` : ''}
             </span>
           )}

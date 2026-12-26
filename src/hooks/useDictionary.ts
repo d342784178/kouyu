@@ -37,7 +37,8 @@ export function useDictionary(initial: { snapshot: DictionarySnapshot; error: st
     setError(null)
     void (async () => {
       try {
-        const res = await fetch('/api/dictionaries', { cache: 'no-store' })
+        // fresh=1 让路由返回 no-store，绕开 CDN 的 s-maxage=300 / SWR 旧条目
+        const res = await fetch('/api/dictionaries?fresh=1', { cache: 'no-store' })
         if (!res.ok) {
           const body = await res.json().catch(() => null)
           throw new Error(body?.code || ('HTTP ' + res.status))

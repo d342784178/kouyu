@@ -8,17 +8,13 @@ import {
 } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
-import { getSceneOverviewScene, getAllSceneIds } from '@/lib/db/scenes'
+import { getSceneOverviewScene } from '@/lib/db/scenes'
 import type { SceneInfo, SubSceneItem, SceneOverviewData } from './SceneOverviewClient'
 
+// 进度按用户隔离（getPracticeProgressBySceneId），本页必须动态渲染；
+// 不能再声明 generateStaticParams——它与 force-dynamic 互斥，构建期会触发
+// Next 的动态 bailout（DYNAMIC_SERVER_USAGE），此前还被误记成数据库故障。
 export const dynamic = 'force-dynamic'
-
-export async function generateStaticParams() {
-  const sceneIds = await getAllSceneIds()
-  return sceneIds.map((sceneId) => ({
-    sceneId,
-  }))
-}
 
 export async function generateMetadata({
   params,

@@ -183,7 +183,7 @@ export default function SceneLearningList() {
       const { scrollY, innerHeight } = window; const { scrollHeight } = document.documentElement
       if (scrollY + innerHeight >= scrollHeight - 200) loadMore()
     }
-    window.addEventListener('scroll', onScroll)
+    window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [loadMore, hasMore, isLoadingMore, loadMoreError])
 

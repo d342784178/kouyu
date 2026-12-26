@@ -19,3 +19,25 @@ export const db = drizzle(sql, { schema })
 
 // 导出 schema
 export * from './schema'
+
+/**
+ * 识别 Next 构建期的动态渲染 bailout。
+ *
+ * `no-store` fetch 在静态预渲染阶段会抛 `DYNAMIC_SERVER_USAGE`，Drizzle 又把它包成
+ * `DrizzleQueryError` 并放在 `cause` 链上；若只看顶层 digest，会把正常控制流误报成
+ * 数据库故障并污染构建日志（P-18）。
+ */
+export function isDynamicServerUsage(error: unknown): boolean {
+  const queue: unknown[] = [error]
+  for (let visited = 0; visited < 12 && queue.length > 0; visited += 1) {
+    const current = queue.shift()
+    if (!current || typeof current !== 'object') continue
+    if ('digest' in current && (current as { digest?: unknown }).digest === 'DYNAMIC_SERVER_USAGE') {
+      return true
+    }
+    const record = current as { cause?: unknown; sourceError?: unknown }
+    if (record.cause) queue.push(record.cause)
+    if (record.sourceError) queue.push(record.sourceError)
+  }
+  return false
+}

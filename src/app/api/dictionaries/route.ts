@@ -13,6 +13,8 @@ import { isDictionaryType } from '@/lib/dictionary/types'
  */
 export async function GET(request: NextRequest) {
   const type = request.nextUrl.searchParams.get('type')
+  /** 告警条「重试」显式带 fresh=1：绕开 CDN 旧条目，真实回源校验字典是否恢复 */
+  const fresh = request.nextUrl.searchParams.get('fresh') === '1'
 
   if (type !== null && !isDictionaryType(type)) {
     return NextResponse.json(
@@ -30,7 +32,10 @@ export async function GET(request: NextRequest) {
         headers: {
           // 只读全局配置：允许 CDN 缓存 5 分钟，过期后台刷新 1 天。
           // 迁移后最长 5 分钟生效，够用；比 no-store 每页多一个 RTT 划算。
-          'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
+          // ?fresh=1 是告警条的重试通道，必须绕开 CDN，否则 DB 仍故障时重试会命中旧缓存假装恢复。
+          'Cache-Control': fresh
+            ? 'no-store, no-cache, must-revalidate'
+            : 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
         },
       }
     )

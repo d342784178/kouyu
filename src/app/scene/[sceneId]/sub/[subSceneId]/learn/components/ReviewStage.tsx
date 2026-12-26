@@ -123,6 +123,8 @@ export default function ReviewStage({
   const router = useRouter()
   const [highlights, setHighlights] = useState<ReviewHighlight[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [retryTick, setRetryTick] = useState(0)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [activeAnalysis, setActiveAnalysis] = useState<UtteranceAnalysis | null>(null)
   const [practiceData, setPracticeData] = useState<PracticeAttemptsResponse | null>(null)
@@ -154,21 +156,24 @@ export default function ReviewStage({
     let cancelled = false
     const fetchAll = async () => {
       setIsLoading(true)
+      setReviewError(null)
       try {
         const body: ReviewRequest = { sceneGoal, dialogueHistory }
         const res = await fetch('/api/sub-scenes/' + subSceneId + '/review', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         })
-        if (!res.ok) throw new Error('review API failed')
+        if (!res.ok) throw new Error('review API failed: ' + res.status)
         const data: ReviewResponse = await res.json()
         if (!cancelled) setHighlights(data.highlights || [])
       } catch (err) {
-        console.warn('[ReviewStage] 建议获取失败，降级展示:', err)
+        console.warn('[ReviewStage] 建议获取失败:', err)
+        // 503 是显式失败，不能回落成「这一轮没有收集到建议」（P-18 / ARCH-019）
+        if (!cancelled) setReviewError('复盘建议加载失败，请稍后重试')
       } finally { if (!cancelled) setIsLoading(false) }
     }
     fetchAll()
     return () => { cancelled = true }
-  }, [subSceneId, sceneGoal, dialogueHistory])
+  }, [subSceneId, sceneGoal, dialogueHistory, retryTick])
 
   const issueList = highlights.filter((h) => h.kind !== 'polish')
   const polishList = highlights.filter((h) => h.kind === 'polish')
@@ -286,6 +291,13 @@ export default function ReviewStage({
 
       {isLoading ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-[20px] bg-[var(--chip)]" />)}</div>
+      ) : reviewError ? (
+        <Paper pad="none" className="px-5 py-8 text-center">
+          <p className="text-[13px] text-ink">{reviewError}</p>
+          <div className="mt-3 flex justify-center">
+            <InkPill size="sm" onClick={() => setRetryTick((n) => n + 1)}>重试</InkPill>
+          </div>
+        </Paper>
       ) : highlights.length === 0 ? (
         <Paper pad="none" className="px-5 py-8 text-center">
           <p className="text-[13px] text-ink">这一轮没有收集到建议</p>

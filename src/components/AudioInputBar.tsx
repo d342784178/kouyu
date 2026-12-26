@@ -43,13 +43,15 @@ function RecordingWaveform({ isRecording, audioLevel }: { isRecording: boolean; 
         const maxHeight = 16
         const barLevel = normalizedLevel * (1 - Math.abs(i - 2) * 0.15)
         const targetHeight = baseHeight + (maxHeight - baseHeight) * barLevel
+        // 固定 16px 高度，逐帧只改 scaleY（合成层），不再触发布局
+        const scale = targetHeight / maxHeight
 
         return (
           <motion.div
             key={i}
-            className="w-0.5 bg-[var(--card)] rounded-full"
+            className="h-4 w-0.5 bg-[var(--card)] rounded-full"
             animate={{
-              height: audioLevel !== undefined ? targetHeight : [4, 16, 4],
+              scaleY: audioLevel !== undefined ? scale : [0.25, 1, 0.25],
             }}
             transition={{
               duration: 0.5,
@@ -57,7 +59,7 @@ function RecordingWaveform({ isRecording, audioLevel }: { isRecording: boolean; 
               delay: i * 0.1,
               ease: "easeInOut"
             }}
-            style={audioLevel !== undefined ? { height: targetHeight } : undefined}
+            style={{ transformOrigin: 'center' }}
           />
         )
       })}

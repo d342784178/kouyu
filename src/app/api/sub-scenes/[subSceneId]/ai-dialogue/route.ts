@@ -135,14 +135,18 @@ export async function POST(
 
     // 判定一次性、生成流式，两者并行；生成的每个 token 实时推给客户端打字机，
     // 判定结果先算好，等生成流结束后一起发结构化 done 事件。
-    return createSSEResponse(async (write) => {
+    // request.signal 经 createSSEResponse 透传：客户端断开时中止两路上游 LLM（P-06/P-18）。
+    return createSSEResponse(async (write, signal) => {
       const judgePromise = callLLMForScene('question-evaluation', [
         { role: 'system' as const, content: judgeSystemText },
         { role: 'user' as const, content: judgeUserText },
-      ], 0, 500).then((r) => {
+      ], 0, 500, signal).then((r) => {
         console.log('[ai-dialogue] 判定耗时 ' + (Date.now() - t0) + 'ms')
         return r
-      }).catch(() => null)
+      }).catch((err) => {
+        if (!signal.aborted) console.warn('[ai-dialogue] 判定失败，按未评估处理:', err)
+        return null
+      })
 
       let generatedText = ''
       const generatePromise = callLLMStreamForScene('dialogue-generation', [
@@ -151,13 +155,14 @@ export async function POST(
       ], (chunk) => {
         generatedText += chunk
         write.sendText('delta', chunk)
-      }, 0.7, 200).then(() => {
+      }, 0.7, 200, signal).then(() => {
         console.log('[ai-dialogue] 生成耗时 ' + (Date.now() - t0) + 'ms')
       }).catch((err) => {
-        console.error('[ai-dialogue] 生成流失败:', err)
+        if (!signal.aborted) console.error('[ai-dialogue] 生成流失败:', err)
       })
 
       const [judgeResult] = await Promise.all([judgePromise, generatePromise])
+      if (signal.aborted) return
 
       const parsed = extractJsonObject<{
         covered?: unknown
@@ -220,7 +225,7 @@ export async function POST(
       evaluation,
     }
     write.send('done', response)
-    })
+    }, { signal: request.signal })
   } catch (error) {
     console.error('[POST /api/sub-scenes/' + subSceneId + '/ai-dialogue] 处理失败:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

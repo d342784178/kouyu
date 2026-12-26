@@ -6,7 +6,7 @@
  * 这里保留各函数原有的「失败返回 null / 空数组」对外语义，但缓存只包裹会抛错的 load 函数，
  * 因此查询失败不会被当成结果缓存下来。
  */
-import { sql as neonSql } from './index'
+import { sql as neonSql, isDynamicServerUsage } from './index'
 import { cachedCatalog } from './cache'
 import type { Scene } from '@/types'
 
@@ -81,7 +81,10 @@ export async function getAllSceneIds(): Promise<string[]> {
   try {
     return await cachedGetAllSceneIds()
   } catch (error) {
-    console.error('[getAllSceneIds] 获取场景ID列表失败:', error)
+    // Next 构建期的动态 bailout 不是数据库故障，只是控制流
+    if (!isDynamicServerUsage(error)) {
+      console.error('[getAllSceneIds] 获取场景ID列表失败:', error)
+    }
     return []
   }
 }
@@ -164,3 +167,63 @@ async function loadSceneBasicInfo(id: string) {
 }
 
 export const getSceneBasicInfo = cachedCatalog(['scene-basic-info'], loadSceneBasicInfo)
+
+/** 场景目录分页：count 与 rows 并行，纯目录读取进 cachedCatalog */
+export interface ScenesPageData {
+  data: {
+    id: string
+    name: string
+    category: string
+    description: string
+    difficulty: string
+    duration: number | null
+    tags: string | string[] | null
+    createdAt: string | null
+    updatedAt: string | null
+  }[]
+  pagination: { page: number; pageSize: number; totalCount: number; totalPages: number; hasMore: boolean }
+}
+
+async function loadScenesPage(
+  category: string | null,
+  search: string | null,
+  page: number,
+  pageSize: number
+): Promise<ScenesPageData> {
+  const offset = (page - 1) * pageSize
+  const searchPattern = search ? '%' + search + '%' : null
+
+  const [countResult, rawScenes] = await Promise.all([
+    category
+      ? searchPattern
+        ? neonSql`SELECT COUNT(*) as count FROM scenes WHERE category = ${category} AND (name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern})`
+        : neonSql`SELECT COUNT(*) as count FROM scenes WHERE category = ${category}`
+      : searchPattern
+        ? neonSql`SELECT COUNT(*) as count FROM scenes WHERE name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern}`
+        : neonSql`SELECT COUNT(*) as count FROM scenes`,
+    category
+      ? searchPattern
+        ? neonSql`SELECT * FROM scenes WHERE category = ${category} AND (name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern}) ORDER BY name LIMIT ${pageSize} OFFSET ${offset}`
+        : neonSql`SELECT * FROM scenes WHERE category = ${category} ORDER BY name LIMIT ${pageSize} OFFSET ${offset}`
+      : searchPattern
+        ? neonSql`SELECT * FROM scenes WHERE name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern} ORDER BY category, name LIMIT ${pageSize} OFFSET ${offset}`
+        : neonSql`SELECT * FROM scenes ORDER BY category, name LIMIT ${pageSize} OFFSET ${offset}`,
+  ])
+
+  const totalCount = parseInt(String((countResult[0] as { count?: unknown } | undefined)?.count || '0'), 10)
+  const data = (rawScenes as Record<string, unknown>[]).map((scene) => ({
+    id: scene.id as string,
+    name: scene.name as string,
+    category: scene.category as string,
+    description: scene.description as string,
+    difficulty: scene.difficulty as string,
+    duration: (scene.duration as number | null) ?? null,
+    tags: (scene.tags as string | string[] | null) ?? null,
+    createdAt: (scene.created_at as string | null) ?? null,
+    updatedAt: (scene.updated_at as string | null) ?? null,
+  }))
+  const totalPages = Math.ceil(totalCount / pageSize)
+  return { data, pagination: { page, pageSize, totalCount, totalPages, hasMore: page < totalPages } }
+}
+
+export const getScenesPage = cachedCatalog(['scenes-page'], loadScenesPage)

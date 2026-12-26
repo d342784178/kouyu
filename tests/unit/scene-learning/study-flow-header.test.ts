@@ -105,7 +105,12 @@ describe('StudyFlowHeader 与场景大纲页 TopBar 一致', () => {
       path.join(process.cwd(), 'src/app/api/sub-scenes/[subSceneId]/route.ts'),
       'utf8',
     )
-    expect(api).toContain('getSceneOverviewScene(subScene.sceneId)')
-    expect(api).toContain('scene: { name: scene.name, category: scene.category, topicName: scene.topicName }')
+    const sharedSource = readFileSync(
+      path.join(process.cwd(), 'src/lib/db/sub-scene-detail.ts'),
+      'utf8',
+    )
+    expect(api).toContain('getSubSceneDetail')
+    expect(sharedSource).toContain('getSceneOverviewScene(subScene.sceneId)')
+    expect(sharedSource).toContain('scene: { name: scene.name, category: scene.category, topicName: scene.topicName }')
   })
 })

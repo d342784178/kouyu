@@ -11,15 +11,38 @@
  *    避免缓存失效瞬间的并发请求把 DB 打穿，也避免 byType 绕过缓存。
  */
 import { asc } from 'drizzle-orm'
-import { db } from './index'
+import { db, isDynamicServerUsage } from './index'
 import { dictionaries } from './schema'
 import type { DictionaryEntry, DictionarySnapshot, DictionaryType } from '@/lib/dictionary/types'
 import { groupEntries } from '@/lib/dictionary/snapshot'
 
-/** 统一上抛点：保留原始错误栈，同时补上"哪个查询失败了" */
+/** 统一上抛点：保留原始错误栈，同时补上"哪个查询失败了"；构建期动态 bailout 不算故障（P-18） */
 function fail(scope: string, error: unknown): never {
-  console.error('[' + scope + '] 数据库访问失败:', error)
+  if (!isDynamicServerUsage(error)) console.error('[' + scope + '] 数据库访问失败:', error)
   throw error instanceof Error ? error : new Error(scope + ' 失败')
+}
+
+/** 查询超时上界（L0）：Neon 冷连接实测可到 2–3s，4000ms 既留足冷启动余量又封堵悬挂 */
+const DICTIONARY_TIMEOUT_MS = 4_000
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      reject(new Error(`[dictionary] 预取超时 ${ms}ms`))
+    }, ms)
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value) },
+      (error) => {
+        clearTimeout(timer)
+        // drizzle/neon-http 的查询不支持逐请求 signal：超时不能取消底层 fetch，
+        // 至少把随后浮现的真实错误记下来，避免只看到「超时」而丢归因（P-18）。
+        if (timedOut) console.error('[dictionary] 超时后底层查询返回错误:', error)
+        reject(error)
+      }
+    )
+  })
 }
 
 const CACHE_TTL_MS = 60_000
@@ -48,17 +71,20 @@ function toEntry(row: {
 
 async function loadAllDictionaryEntries(): Promise<DictionaryEntry[]> {
   try {
-    const rows = await db
-      .select({
-        type: dictionaries.type,
-        key: dictionaries.key,
-        zh: dictionaries.zh,
-        en: dictionaries.en,
-        sortOrder: dictionaries.sortOrder,
-        extra: dictionaries.extra,
-      })
-      .from(dictionaries)
-      .orderBy(asc(dictionaries.type), asc(dictionaries.sortOrder), asc(dictionaries.key))
+    const rows = await withTimeout(
+      db
+        .select({
+          type: dictionaries.type,
+          key: dictionaries.key,
+          zh: dictionaries.zh,
+          en: dictionaries.en,
+          sortOrder: dictionaries.sortOrder,
+          extra: dictionaries.extra,
+        })
+        .from(dictionaries)
+        .orderBy(asc(dictionaries.type), asc(dictionaries.sortOrder), asc(dictionaries.key)),
+      DICTIONARY_TIMEOUT_MS
+    )
     const entries = rows.map(toEntry)
     cache = { at: Date.now(), entries }
     return entries

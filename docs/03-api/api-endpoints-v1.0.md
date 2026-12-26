@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.25
-> 最后更新: 2026-12-26
+> 版本: v2.27
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -100,6 +100,11 @@ interface Pagination {
 }
 ```
 
+### 缓存与共享取数（L0）
+
+- 纯目录接口 `GET /api/scenes`、`GET /api/topics`、`GET /api/topics/[id]` 的成功响应统一带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`，与服务端 `cachedCatalog`（`CATALOG_CACHE_TTL_SECONDS=60`，tag `catalog`，同 key 在途去重）同口径；含用户进度的 `GET /api/scenes/[id]/sub-scenes` 仍 `no-store`，不跨用户共享。
+- 多条路径复用同一 L0 取数，消除双份 SQL：`/api/topics` 与 `/api/topics/[id]` 分别共用 `getTopicsPage` / `getTopicData`（与 `app/topic/[topicId]/page.tsx`），`/api/scenes` 共用 `getScenesPage`，`/api/sub-scenes/[subSceneId]` 与 `/api/sub-scenes/[subSceneId]/practice` 共用 `getSubSceneDetail` / `getSubScenePractice`（与 `/train` Server Component 首屏注入）。
+
 ---
 
 ## 主题API
@@ -140,6 +145,8 @@ interface Pagination {
 > `category` 是字典 key，不是展示文案；前端用 `useDict().t('scene-category', category)` 翻译。`pagination` 实际返回 `page`/`pageSize`/`totalCount`/`hasMore`。
 >
 > 错误码：`category` 非字典 key 且不是 `all`/省略时返回 400 `{ error, code: 'INVALID_CATEGORY', details: { category } }`（不静默返回空数组）；数据库/查询失败返回 500 `{ error, code: 'TOPICS_LOAD_FAILED' }`。
+>
+> 成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`；取数走 L0 `getTopicsPage`（count 与 rows 并行，统一 `cachedCatalog` 60s TTL）。
 
 ### GET /api/topics/[id]
 
@@ -172,6 +179,7 @@ interface Pagination {
 
 > **字段值域**：`topic.category` 为字典 `scene-category` 的 key，`scenes[].difficulty` 为字典 `scene-difficulty` 的 key，接口只返回 key、不返回中文。
 > **响应不再包含 `breadcrumb`**：面包屑是展示层结构，原实现把已翻译中文直接写进 `name`，前端无法区分 key 与文案；现由前端用 `t('scene-category', topic.category)` + `topic.name` 自行拼装。
+> **共享取数与缓存**：与 `app/topic/[topicId]/page.tsx` 共用 L0 `getTopicData`（topic / scenes / subCounts 三条 SQL 并行，统一 `cachedCatalog`）；成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`。
 
 #### 错误码
 
@@ -230,6 +238,8 @@ interface Pagination {
 > 字段值域：`scene.category` 为字典 `scene-category` 的 key，`scene.difficulty` 为字典 `scene-difficulty` 的 key，前端用 `useDict().t()` 解析展示文案。
 >
 > 错误码：`category` 非法（非字典 key 且不是 `all`/空串/省略）返回 400 `INVALID_CATEGORY` + `details.category`；查询失败返回 500 `SCENES_LOAD_FAILED`。
+>
+> 取数走 L0 `getScenesPage`（count 与 rows 并行 + `cachedCatalog`），成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`。
 
 ---
 
@@ -244,6 +254,7 @@ interface Pagination {
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `type` | string | 否 | - | 字典类型白名单：`scene-category`（场景分类）/ `scene-difficulty`（场景难度，初/中/高三档）。省略返回全部条目；非法值返回 400，不静默给空数组 |
+| `fresh` | string | 否 | - | 传 `1` 时响应头改为 `no-store`，绕开 CDN 缓存；供字典告警条的「重试」使用，避免 DB 仍故障时命中旧缓存假装恢复 |
 
 #### 响应示例
 
@@ -260,7 +271,7 @@ interface Pagination {
 
 #### 缓存
 
-`Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400`；布局层（`layout.tsx`）每次 SSR 预取一次快照（数据层另有 60 秒进程内缓存：只缓存成功结果、并发请求共享同一个在途 Promise 去重，`?type=` 也复用全量缓存），首帧即拿到全部文案；预取失败时降级为空快照 + 顶部告警条可重试（重试中横幅保留并显示「正在重新加载」）。
+`Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400`；带 `?fresh=1` 时改为 `no-store, no-cache, must-revalidate`。布局层（`layout.tsx`）每次 SSR 预取一次快照（数据层另有 60 秒进程内缓存 + 4000ms 超时上界：只缓存成功结果、并发请求共享同一个在途 Promise 去重，`?type=` 也复用全量缓存），首帧即拿到全部文案；预取超时/失败时降级为构建期静态中文快照（`staticFallbackSnapshot()`，HC-002，DB 仍是唯一真源）+ 顶部告警条可重试（重试请求带 `fresh=1`，重试中横幅保留并显示「正在重新加载」）。
 
 #### 错误码
 
@@ -1797,6 +1808,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
 | 429 | 请求过频 | AI 释义单设备超 20 次/分钟 |
 | 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
+| 503 | 下游加载/分析失败 | 练习题加载失败（`PRACTICE_LOAD_FAILED`）、复盘分析全量失败（`REVIEW_LOAD_FAILED`） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
 
 ### 错误响应格式
@@ -1831,6 +1843,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.27 | 2026-12-27 | 评审修补：`/api/dictionaries` 增 `?fresh=1` 绕开 CDN 旧条目（告警条重试通道），刷新缓存口径与静态中文兜底说明；`/api/sub-scenes/[subSceneId]` 恢复 `Scene not found` 与 `Sub-scene not found` 两种 404 归因；`/api/sub-scenes/[subSceneId]/review` 对齐 200（含全部 qaId 不匹配）与 503 口径、明确建议按对话原序返回 | AI |
+| v2.26 | 2026-12-26 | 同步纯目录缓存与共享 L0 取数：`/api/scenes`、`/api/topics`、`/api/topics/[id]` 增 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`（与 `cachedCatalog` 60s 同口径；用户进度接口仍 `no-store`）；`/api/sub-scenes/[subSceneId]`、`/practice` 改为复用 L0 取数；`GET /practice` 失败改 503 `PRACTICE_LOAD_FAILED`；`POST /ai-dialogue` 接入 `request.signal` 取消与流式行缓冲/超时；`POST /review` 改并发 3 + `request.signal`，全量失败返 503 `REVIEW_LOAD_FAILED`、子场景不存在返 404 `REVIEW_SUBSCENE_NOT_FOUND` | AI |
 | v2.25 | 2026-12-26 | `GET /api/sub-scenes/[subSceneId]` 响应新增 `scene: { name, category, topicName }`（取自与大纲页同源的 `getSceneOverviewScene`），供所有学习阶段页头与场景大纲页保持一致；所属场景不存在时返回 404 `Scene not found` | AI |
 | v2.23 | 2026-12-21 | 练习题 GET 契约补充（不改表结构）：① 响应顶层新增 `dialogueMode`（由 `qa_pairs.dialogue_mode` 带出）；② `speakerText` / `speakerTextCn` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」返回；③ 同步数据库设计 v2.16 的练习题按交际动作出题与呈现规则 | AI |
 | v2.24 | 2026-12-22 | 练习判定口径补充（响应形状不变）：`completed` 从「所有必答槽位传达到」改为「交际动作完成 且 槽位齐全」；只丢一个事实词（`London.` / `CA839` / `two`）不算完成动作，简短但能独立成立的回应仍可算。同步数据库设计 v2.17 的 T1–T5 题型设计与 T2 呈现规则 | AI |
@@ -1933,6 +1947,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 获取子场景详情，包含 `qaPairs` 列表（逐句资源已内联在每条 qa 上）、位置信息和所属场景页头信息。
 
+> 取数与 `/learn`、`/train` 共用 L0 `getSubSceneDetail`（P-15）；`/train` 的 Server Component 并行取齐详情与题目随首屏下发，本接口仍保留 `no-store` 响应头供客户端重试通道使用。
+
 #### 路径参数
 
 | 参数 | 类型 | 说明 |
@@ -2012,6 +2028,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 读取子场景的练习题，**直接返回库里的题目**，不再运行时拼题。
 
+> 取数与 `/train` 首屏共用 L0 `getSubScenePractice`（台词以 `qa_pairs` 为准，join 取值覆盖 `content` 快照）；响应头 `no-store`，失败返回 503 `PRACTICE_LOAD_FAILED` 且不带 `questions` 字段，避免客户端把「查不到题」误判成「没有题」。
+
 > **口径变化（V5）**：题目离线生成后存 `practice_questions`，本接口只做读取。V5 之前这里有一层「改名垫片」（把 `fill_blank` 的 `responseTemplate` 改成 `template`、`speakerText` 改成 `triggerText`），那是旧数据字段名不统一的历史产物，垫片已整段删除——新表的字段名就是最终名。
 
 #### 路径参数
@@ -2082,7 +2100,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | 说明 |
 |--------|------|
-| 500 | 读取练习题失败（响应体为 `{ error, questions: [] }`，前端按空列表降级） |
+| 503 | 读取练习题失败（`{ error: '练习题加载失败，请重试', code: 'PRACTICE_LOAD_FAILED' }`；不再返回 200 空列表） |
 
 ---
 
@@ -2143,6 +2161,8 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 > `evaluation` 的结构见「统一评估结果」一节：本接口只会填出 `passed` / `feedback` 中的「是否达成目的」部分，`detail.grammarCorrect` / `natural` 与 `feedback.betterExpression` 恒为空——它们属于单句分析。
 >
 > **终态字段（v2.22 增量）**：`goalAchieved` / `exhausted` 始终下发，分别表示「目标达成」与「轮次用尽」；`finishReason` 只在 `isComplete === true` 时出现，取值 `achieved` / `exhausted`，两者同时为真时 `achieved` 优先。`nextFocus` 在成功回合中：有下一目标为 `{id,hint}`，没有下一目标为 `null`，旧服务端可能缺省；客户端不把缺省解释成「沿用上一张卡」。`isComplete` 保留给旧客户端兼容，新客户端不得用 rubric / 轮次数自行重算终态。
+>
+> **取消与流式可靠性（v2.26）**：`createSSEResponse` 透传 `{ signal: request.signal }`，客户端断开时判定与生成两路上游 LLM 都收到取消信号；`callLLMStream` 用 `decoder.decode(value, { stream: true })` + 跨 chunk 行缓冲 + 尾部 flush，解析失败留日志，首字节 15s / 读取空闲 30s 超时并入 fetch signal，不再静默丢 token。
 
 | 事件 | data 格式 | 说明 |
 |------|-----------|------|
@@ -2161,7 +2181,7 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 
 ### POST /api/sub-scenes/[subSceneId]/review
 
-对话复盘后处理：对**全部**对话条目生成建议，而不是只处理未通过条目。`passed=false` → `kind: "issue"`（指出最主要的问题并给更地道的说法）；`passed=true` → `kind: "polish"`（正向提示，给在此场景下更自然、更得体的说法）。每条 LLM 调用相互独立，单条失败只跳过该条（不写入 `highlights`），不影响其他条目；整个请求异常时降级返回 `{ "highlights": [] }`。
+对话复盘后处理：对**全部**对话条目生成建议，而不是只处理未通过条目。`passed=false` → `kind: "issue"`（指出最主要的问题并给更地道的说法）；`passed=true` → `kind: "polish"`（正向提示，给在此场景下更自然、更得体的说法）。每条 LLM 调用相互独立，单条失败只跳过该条（不写入 `highlights`），不影响其他条目；LLM 调用并发上限 3 且接入 `request.signal`（客户端断开即停止）。**全量失败不再 200 空 `highlights`**，返回 503 `REVIEW_LOAD_FAILED` 让复盘页显式提示重试（P-18）。
 
 #### 学习者参考句口径（服务端提示词）
 
@@ -2238,5 +2258,6 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 
 | 状态码 | 响应体 | 说明 |
 |--------|--------|------|
-| 404 | `{ "error": "Sub-scene not found" }` | 子场景不存在 |
-| 200 | `{ "highlights": [] }` | `dialogueHistory` 为空、全部条目被跳过（qaId 不匹配或 LLM 单条失败）或外层异常降级；HTTP 仍为 200，不影响复盘页展示 |
+| 404 | `{ "error": "Sub-scene not found", "code": "REVIEW_SUBSCENE_NOT_FOUND" }` | 子场景不存在 |
+| 503 | `{ "error": "复盘分析失败，请重试", "code": "REVIEW_LOAD_FAILED" }` | 存在有效条目但 LLM 全部失败（含单条失败逐条跳过后的全量空结果）或外层处理异常；复盘页据此展示失败态与重试，不伪装成「没有建议」 |
+| 200 | `{ "highlights": [] }` | `dialogueHistory` 为空、全部 `qaId` 不匹配（没有有效条目）或客户端取消（`request.signal.aborted`）；HTTP 仍为 200，不影响复盘页展示 |

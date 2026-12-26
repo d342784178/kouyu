@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.126
-> 最后更新: 2026-12-26
+> 版本: v1.128
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -25,6 +25,8 @@
 - [L1 能力 Hook](#l1-能力-hook)
 - [L0 纯能力层（scene-learning）](#l0-纯能力层scene-learning)
 - [单词查词与复习册（v1.43 新增，已接入）](#单词查词与复习册v143-新增已接入)
+- [SSR 首屏注入与请求代际守卫（v1.127 新增，已接入）](#ssr-首屏注入与请求代际守卫v1127-新增已接入)
+- [枚举字典层（v1.60 新增，已接入）](#枚举字典层v160-新增已接入)
 - [全局基础组件](#全局基础组件)
 - [分层边界](#分层边界)
 - [已知重复与迁移中目标](#已知重复与迁移中目标)
@@ -360,6 +362,8 @@ export default function AudioInputBar(props: AudioInputBarProps): JSX.Element
 
 **弹性约束（v1.8 修）**：输入框必须 `flex-1 min-w-0`，圆形按钮必须 `shrink-0`。改造前输入框写的是 `flex-1 w-64`（固定 256px 底宽）且按钮没有 `shrink-0`，窄屏下总宽超出容器，被压缩的是**按钮**——48px 的正圆被挤成椭圆，看起来像「键盘按钮变形」。语音态的主按钮同理：原来靠 `px-24`（左右各 96px）撑宽度，等于把按钮宽度写死，窄屏直接溢出；现在改成 `flex-1 max-w-[260px] px-6`。这类 bug 只在 320–390px 宽度上出现，桌面浏览器全屏看不出来，所以不要用「我这儿是好的」当依据。
 
+**波形渲染（v1.127）**：`audioLevel` 驱动录音波形时只改 `transform: scaleY(...)`（合成层），不逐帧改 `height` 触发布局；`audioLevel` 发布已由 `useSpeechRecognition` 节流到 ~15Hz（见第 16 条）。
+
 **何时复用它**
 - 任何「语音 + 键盘」二选一的对话输入区。
 - 需要通话入口、轮次提示时，**包在外层插槽里**（`InputDock` 的 `leading / voiceEntry`），不要往本组件的 props 里塞布尔开关。
@@ -404,6 +408,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 **行为要点（改动前必须知道）**
 - 状态文案只保留 7 种（`STATUS_TEXT`）：`idle/connecting → 正在接通`、`listening/userSpeaking → 正在听`、`thinking → 思考中`、`speaking → 说话中`、`reconnecting → 重连中`、`closing/ended → 正在挂断`、`degraded → 连接受限`。新增状态必须同时补这张表，否则类型检查会失败——这是有意为之。
 - 字幕区**只读 `messages`**：`assistantText` 只用于判断「回复是否已开始出字」（`streamingStarted`），不参与渲染。原因：delta 阶段正文已经写进 `messages` 的临时消息，再读 `assistantText` 会让同一条回复出现两个气泡。
+- 表现层去噪（v1.127）：去掉全屏 `backdrop-blur-2xl`（避免每帧合成整屏背景模糊）；电平波形统一固定基准高度 + `transform: scaleY` 合成层变换；字幕跟随新消息只对字幕容器改 `scrollTop = scrollHeight`，不拽动整页滚动。
 - 键位：Esc 挂断、空格切换字幕，均在 capture 阶段拦截（避免按钮聚焦时空格被当成点击）。
 - `zIndex: 100` 是内联样式：全局 tabbar 是 `z-50` 且后渲染，必须压过它。
 
@@ -414,7 +419,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 **反例**
 - 不要在 Overlay 内部 `useVoiceCall()` 或 `adapter.start()`：会话会被卸载路径误杀，且无法与文字练习共享同一份 `conversation-store`。
 - 不要在 Overlay 里放「继续语音」入口：`onUseTyping` 会立刻卸载 Overlay，那个按钮永远不可达。继续语音的入口在页面的输入栏（`inputMode === 'text'` 时）。
-- 不要自己 `scrollIntoView` 到字幕底部之外的地方，也不要改字幕容器为 `flex-col-reverse`——底部锚点 `subtitlesEndRef` 与滚动逻辑是一对。
+- 不要用 `scrollIntoView` 滚字幕，也不要改字幕容器为 `flex-col-reverse`——底部锚点 `subtitlesEndRef` 只用来定位 `[data-testid="call-subtitles"]` 容器，再由 `el.scrollTop = el.scrollHeight` 只滚容器自身。
 
 ---
 
@@ -870,6 +875,8 @@ onResultRef.current(trimmed)                                        // 后：文
 | 普通识别模式 | 其余情况 | `POST /api/speech/recognize`（FormData: audio + sampleRate）；成功后 `onResult(result.transcript)` + `onAudioCaptured`；`isRecognizing` 为 `true` |
 
 补充：只要注册了 `onAudioCaptured`，即使 `enablePronunciationAssessment` 为 false 也会走服务端流式（`needsAudioRef`），因为拿整段 PCM 需要服务端流式路径。所以「要不要音频」与「要不要就地评估」是**两个独立开关**——AI 对话正是「要音频、不要就地评估」。
+
+**电平发布节流（v1.127）**：`audioLevel` 只驱动波形，60Hz 逐帧 `setState` 会穿透整棵消息树；现节流到 ~15Hz（60ms 间隔），不新增 `AudioContext` / `getUserMedia`（仍复用同一路 `MediaStream`）。三个波形消费方（`AudioInputBar`、`SpeakingPracticeSheet`、`CallOverlay`）统一以 `transform: scaleY` 呈现。
 
 **何时复用它**
 - 任何要麦克风的地方。**对话类页面不要再直调本 hook**——它们已经统一经 `useVoiceTurn`（本 hook 现在的唯一内部调用点：`useVoiceTurn.ts:209`）。当前直调 3 处：`PracticeStage.tsx:473`、`components/practice/SpeakingPracticeSheet.tsx:315`、`test-speech/page.tsx:50`。逐句精学的跟读一律经公共面板（`SpeakingPracticeSheet`），页面不再直调。
@@ -2567,6 +2574,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `SpeakingPracticeTrigger({ onClick, label = '跟读练习', className?, disabled? })` | 句内轻量胶囊按钮（v1.68：`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#C9DAFF] bg-[#EEF4FF] px-3.5 text-[13px] font-semibold text-[#3563E9]` + `MicIcon size 14` + `data-practice-trigger`，带 hover / active / disabled 态）。只负责「把面板叫出来」，不做录音；放在哪一句旁由页面决定。v1.70 起学习页改用页面内 `PracticeControls`，该导出仅为兼容保留，`src` 与 `tests` 已无消费者 |
 | `SpeakingPracticeSheet(props)` | `subSceneId` / `qaId` / `answerIndex`（保留给埋点与上报，hook 不需要）、`sentence` / `sentenceCn?` / `demoAudioUrl?`、`stepLabel?`（如「第 2 / 3 句」）、`passThreshold = 60`、`onPassed?(result)`、`onNext?(result)`、`onSkip?`、`onClose`、`nextLabel = '下一句'`、`skipLabel?` |
 | 打开即开录 | 挂载 320ms 后自动 `startRecording()`；用 ref 取最新的 `isSupported` / `startRecording`，避免 `useSpeechRecognition` 首帧 `isSupported=false` 造成误判，`startedRef` 防重入。不支持麦克风时直接进 error 态 |
+| 波形渲染 | `.audio-eq-bar` 呼吸动画占用 `transform` 时，由外层承载实时 `scaleY` 电平；固定 26px 基准高度，逐帧只改合成层，不触发布局 |
 | 阶段派生 | `starting`（正在打开麦克风）/ `recording`（正在听你读 + `LiveWaveform` + 实时识别文本）/ `processing`（正在评分）/ `result` / `error`，全部由 `verdict` / `errorMessage` / `isRecording` / `isRecognizing` / `isAssessing` 派生，不另设状态机 |
 | 结果呈现 | 148px `ScoreRing`（通过 `#2E9E6B` / 未通过 `#D9662E`，44px 分数 + 右上角 ✓ / ! 徽标）+ `verdict.title` / `comment` + 三维度 `ScoreBar`（准确度蓝 / 流畅度绿 / 完整度紫）+ 「再练这几个词」橙色标签（`weakWords`）+ 有录音时「听我的录音 / 暂停」 |
 | 底部动作 | `recording`：「说完了，评分」（`stopRecording`）；`result` 通过：「再读一遍」+ 主按钮 `nextLabel`（→ `onNext(assessment)`）；`result` 未通过：「听示范」+「再试一次」+ 可选 `skipLabel`（→ `onSkip`）；`error`：「关闭」+ 支持时「重试」 |
@@ -2671,6 +2679,20 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 ---
 
 ---
+## SSR 首屏注入与请求代际守卫（v1.127 新增，已接入）
+
+首页 `/` 与练习题页 `/train` 改为 Server Component 取数 + 客户端展示两段式：页面 `page.tsx` 调 L0 目录取数（`getHomeData` / `getTrainData`），随首屏把结果注入客户端组件（`HomeClient.tsx` / `TrainClient.tsx`），消除「挂载 → effect → 串行 HTTP」瀑布。
+
+| 契约 | 位置 | 口径 |
+|------|------|------|
+| `useSubSceneDetail(subSceneId, initialData?)` | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx` | 返回 `{ data, isLoading, error, retry }`；`initialData` 非空时用它初始化 `data` 且 `isLoading=false`，首帧跳过 HTTP，仅显式 `retry()` 走 `/api/sub-scenes/[subSceneId]`；`requestIdRef` 单调递增作**请求代际守卫**（P-21 / ARCH-035），`subSceneId` 变化或卸载时旧请求晚到响应一律丢弃，不覆盖当前子场景 |
+| `PracticeStage.initialQuestions?: PracticeQuestion[]` | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/PracticeStage.tsx` | 非空时直接作为题目与队列初值、`isLoading=false` 并跳过客户端拉取；错误重试改 `retryTick` 本地重试，不再整页 `location.reload()`；`phrase-detail` / `test` 的 `ClientComponent` 同步去掉 `alert` / `location.reload()` |
+| `TrainClient` 装配 | `src/app/scene/[sceneId]/sub/[subSceneId]/train/TrainClient.tsx` | 接 `train/page.tsx`（Server Component，调 `getTrainData` 并行取齐 `detail` 与 `questions`）的 `initial`，把 `initial?.detail` 传 `useSubSceneDetail`、`initial?.questions` 传 `PracticeStage`；词提示仍由 `collectVocabularyHints(data?.qaPairs ?? [])` 派生 |
+
+**不变量**：SSR 注入的 `initialData` / `initialQuestions` 只避免首帧请求，不改变失败可重试契约；显式重试仍走 API 并经代际守卫校验；客户端组件不得改从 `window` 或全局对象读取服务端数据。
+
+---
+
 ## 枚举字典层（v1.60 新增，已接入）
 
 分类/难度等枚举的「key → 展示文案」唯一真源在数据库 `dictionaries` 表；前端只认 key，展示时统一查字典。该层不是 UI 组件，但按 L0/L1/L2/L4 分层复用，禁止在页面里另写中文映射表或模块级缓存。
@@ -2679,19 +2701,21 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 |----|------|----------------|
 | L0 | `src/lib/dictionary/types.ts` | 白名单与类型：`DICTIONARY_TYPES`、`CATEGORY_KEYS`、`SCENE_DIFFICULTY_KEYS`、`isCategoryKey` / `isSceneDifficultyKey` / `isDictionaryType`；对外契约 `DictionaryValue`（`status` / `error` / `snapshot` / `t(type, key, lang?)` / `retry`）只在此定义，L1/L2 共用，不承载任何中文文案 |
 | L0 | `src/lib/dictionary/translate.ts` | `translate(snapshot, type, key, lang)`：回退链 目标语言 → zh → key；缺 key `console.warn`（生产每 key 一次）。纯函数、无 React |
-| L0 | `src/lib/dictionary/snapshot.ts` | `emptySnapshot()`、`groupEntries(entries)`（按 type 分组并保序） |
+| L0 | `src/lib/dictionary/snapshot.ts` | `emptySnapshot()`、`groupEntries(entries)`（按 type 分组并保序）、`staticFallbackSnapshot()`（迁移 0006 的 9 行构建期静态中文种子；仅 layout 预取超时/失败兜底，DB 仍是唯一真源，HC-002 已确认接受字典变更延迟到下次构建） |
 | L0 | `src/lib/dictionary/presentation.ts` | `categoryStyle(key)` / `difficultyStyle(key)`：emoji 与配色样式收口，跳过未知 key 给默认样式，不含文案 |
 | L0 | `src/lib/dictionary/filter.ts` | `parseCategoryFilter(raw)`：`null`/空串/`all` → 不过滤；合法 key → 该 key；其余返回 `ok:false`，由 `/api/topics`、`/api/scenes` 路由返回 400 `INVALID_CATEGORY`（不静默返回空数组） |
-| L0 数据层 | `src/lib/db/dictionary.ts` | `getDictionarySnapshot()` / `listDictionaryEntries()` / `listDictionaryEntriesByType()` / `resolveDictionaryText()`：60 秒进程内缓存（只缓存成功、失败下次重试、并发共享 inflight Promise）、byType 复用全量缓存；读失败一律上抛；`resolveDictionaryText` 缺项/空文案告警后回退 null |
-| L1 | `src/hooks/useDictionary.ts` | `useDictionary({ snapshot, error })` → `DictionaryValue`；`status` 三态 `loading` / `ready` / `error`；`retry()` 拉取 `/api/dictionaries` 并 `groupEntries`，inFlight ref 去重，失败保留 error，不复用旧快照以外的第二份缓存 |
+| L0 数据层 | `src/lib/db/dictionary.ts` | `getDictionarySnapshot()` / `listDictionaryEntries()` / `listDictionaryEntriesByType()` / `resolveDictionaryText()`：60 秒进程内缓存（只缓存成功、失败下次重试、并发共享 inflight Promise）、byType 复用全量缓存；查询加 4000ms 超时上界（Neon 冷连接可到 2–3s 不误判健康 DB）；读失败一律上抛；`resolveDictionaryText` 缺项/空文案告警后回退 null；`digest === 'DYNAMIC_SERVER_USAGE'` 不包装成数据库故障日志 |
+| L1 | `src/hooks/useDictionary.ts` | `useDictionary({ snapshot, error })` → `DictionaryValue`；`status` 三态 `loading` / `ready` / `error`；`retry()` 拉取 `/api/dictionaries?fresh=1`（绕开 CDN 旧条目）并 `groupEntries`，inFlight ref 去重，失败保留 error，不复用旧快照以外的第二份缓存 |
 | L2 | `src/components/dict/dictionary-context.ts` | `DictionaryContext` 默认值 `null`；`useDict()` 未挂 Provider 时抛错（不静默降级）；`export type DictionaryContextValue = DictionaryValue` |
-| L4 | `src/app/_shared/dict/DictionaryProvider.tsx` | 唯一挂载点：接收 layout 服务端预取的 `initialSnapshot`/`initialError`，零 fetch、零缓存；`status !== 'ready'` 全程渲染 `role="alert"` 顶部黄条——error 显示「分类文案加载失败，当前显示的是备用键名（错误码）」+「重试」，loading 显示「正在重新加载分类文案…」并禁用按钮；被 `layout.tsx` 包住全站 |
+| L4 | `src/app/_shared/dict/DictionaryProvider.tsx` | 唯一挂载点：接收 layout 服务端预取的 `initialSnapshot`/`initialError`，零 fetch、零缓存；`status !== 'ready'` 全程渲染 `role="alert"` 顶部黄条——error 显示「分类文案加载失败，当前显示的是静态兜底文案（错误码）」+「重试」，loading 显示「正在重新加载分类文案…」并禁用按钮；被 `layout.tsx` 包住全站 |
+
+`layout.tsx` 的 `loadDictionary()` 在预取超时/失败时返回 `{ snapshot: staticFallbackSnapshot(), error: 'DICTIONARY_LOAD_FAILED' }`（原始错误含 SQL 片段只进服务端日志）；首帧即中文文案，不再闪英文 key，但告警横幅仍可见可重试（ARCH-019 / HC-002）。
 
 **不变量**
 
-1. 页面/组件只写 `t(type, key)`（非 React 处用 `translate`），不得出现中文分类/难度映射表或裸 key 直接展示给用户；异常兜底返回 key 是最后一道保护，不是正常展示。
-2. 展示文案只存 `dictionaries` 表；代码里的 `CATEGORY_KEYS`/`SCENE_DIFFICULTY_KEYS` 只是防手滑的类型白名单。
-3. 字典加载失败必须可见、可重试（ARCH-019）：Provider 横幅保留到恢复 `ready`；消费页（如 `/scene` 主题列表）自己的接口失败也要有显式错误与重试，不能把失败显示成空数据。
+1. 页面/组件只写 `t(type, key)`（非 React 处用 `translate`），不得出现中文分类/难度映射表或裸 key 直接展示给用户；`translate` 回退到 key 仍是最后一道保护，不是正常展示（首帧异常兜底已由 `staticFallbackSnapshot()` 顶上）。
+2. 展示文案只存 `dictionaries` 表；`staticFallbackSnapshot()` 与迁移 0006 的 9 行种子一致，仅作故障兜底、不是文案真源，代价是字典变更最长延迟到下次构建；代码里的 `CATEGORY_KEYS`/`SCENE_DIFFICULTY_KEYS` 只是防手滑的类型白名单。
+3. 字典加载失败必须可见、可重试（ARCH-019）：Provider 横幅保留到恢复 `ready`，文案明确「当前显示的是静态兜底文案」；消费页（如 `/scene` 主题列表）自己的接口失败也要有显式错误与重试，不能把失败显示成空数据。
 4. 告警条只展示稳定机器码（如 `DICTIONARY_LOAD_FAILED`），原始错误（可能含 SQL）只进服务端日志。
 5. 值域隔离：`scene-difficulty` 只用于 `scenes.difficulty`；语音练习 `easy/medium/hard` 与短语难度不纳入本字典。
 
@@ -3130,6 +3154,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.128 | 2026-12-27 | `useDictionary.retry()` 改拉 `/api/dictionaries?fresh=1`，绕开 CDN 5 分钟缓存，避免 DB 仍故障时重试命中旧条目把告警条误关 | AI |
+| v1.127 | 2026-12-26 | 同步性能/体验优化：字典层 4000ms 超时 + `staticFallbackSnapshot()` 构建期静态中文兜底（HC-002，告警改「当前显示的是静态兜底文案」，DB 仍唯一真源）；新增「SSR 首屏注入与请求代际守卫」节（`useSubSceneDetail(subSceneId, initialData?)` 请求代际守卫 P-21/ARCH-035、`PracticeStage.initialQuestions` 跳过客户端拉取与本地重试、`TrainClient` 首屏注入）；`audioLevel` 节流 ~15Hz（60ms）、`AudioInputBar` / `SpeakingPracticeSheet` / `CallOverlay` 波形统一 `transform: scaleY`、`CallOverlay` 去全屏 `backdrop-blur-2xl` 且字幕改 `scrollTop`；`scene/page.tsx` 滚动监听改 passive | AI |
 | v1.126 | 2026-12-26 | 架构师评审修正：`.mic-tap` 规则移到 `prefers-reduced-motion` 关闭清单之前并补基态 `opacity: 0`（修关闭规则被级联覆盖 + 禁用后残留常驻环）；`.nav-tab` 选中按压收敛为 `.ink-pill` 同源 `transform scale(.98)` 保留 `--shadow-pill`；`bottom-nav.test.ts` 补四档投影数量与 `.mic-tap` 规则顺序静态守卫 | AI |
 | v1.125 | 2026-12-26 | 底部导航加纸卡阴影（`--shadow-paper` + `--shadow-dock` 组合，不新增档位）与整枚 `.nav-tab` 按压反馈（移除图标上的 `motion.span whileTap`）；练习页录音球补录音呼吸晕、均衡器波形与点击涟漪，全部复用既有动画类并纳入 reduced-motion 清单 | AI |
 | v1.124 | 2026-12-26 | 评审修正：`.card-press:active` 收影改为只保留 `--tw-ring-offset-shadow` / `--tw-ring-shadow`，不再抹掉角色选择卡选中环；禁用守卫用 `:has` 覆盖后代按钮；补 `cursor: pointer` 规避 iOS Safari 祖先 `:active` quirk；`SceneCard` 退化为普通 `div`（移除空 `motion.div`）；文档与 `globals.css` 注释的投影档位统一为「四档」，并收窄按压契约对内联影封面卡与键盘按压的表述 | AI |

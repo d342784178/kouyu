@@ -238,6 +238,14 @@ export function useSpeechRecognition({
   }
   const [error, setError] = useState<string | null>(null)
   const [audioLevel, setAudioLevel] = useState(0)
+  /** 电平只驱动波形：60Hz 逐帧 setState 会穿透整棵消息树，节流到 ~15Hz（P-15） */
+  const lastAudioLevelAtRef = useRef(0)
+  function publishAudioLevel(level: number) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - lastAudioLevelAtRef.current < 60) return
+    lastAudioLevelAtRef.current = now
+    setAudioLevel(level)
+  }
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>({
     state: 'unknown',
     canRequest: true
@@ -863,7 +871,7 @@ export function useSpeechRecognition({
       // 复用已经打开的那路流：再调一次 getUserMedia 可能拿到另一个设备，
       // 而且会多占一路麦克风。复用后轨道由 cleanup() 统一停。
       audioLevelDetectorRef.current = await createAudioLevelDetector((level) => {
-        setAudioLevel(level)
+        publishAudioLevel(level)
       }, mediaStreamRef.current || undefined)
 
       // 设置最大录音时长
@@ -938,7 +946,7 @@ export function useSpeechRecognition({
 
       // 启动音频电平检测
       audioLevelDetectorRef.current = await createAudioLevelDetector((level) => {
-        setAudioLevel(level)
+        publishAudioLevel(level)
       }, stream)
 
       // 启动语音识别
@@ -1020,7 +1028,7 @@ export function useSpeechRecognition({
       setPermissionStatus({ state: 'granted', canRequest: false })
 
       audioLevelDetectorRef.current = await createAudioLevelDetector((level) => {
-        setAudioLevel(level)
+        publishAudioLevel(level)
       }, stream)
 
       // 新会话换新的中止句柄：旧连接的 abort 不会波及本次

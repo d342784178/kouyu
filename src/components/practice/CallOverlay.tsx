@@ -73,20 +73,25 @@ function VoiceBars({ level, active, speaking }: { level: number; active: boolean
     <div className="flex h-16 items-center justify-center gap-1.5" aria-hidden="true">
       {BAR_WEIGHTS.map((weight, index) => {
         const target = 8 + (level / 100) * 52 * weight
+        // 固定 64px（h-16）基准高度，逐帧只改 scaleY，避免每帧重排
         return (
           <motion.span
             key={index}
-            className={`w-1.5 rounded-full ${speaking ? 'bg-[var(--card)]' : 'bg-card/85'}`}
+            className={`h-16 w-1.5 rounded-full ${speaking ? 'bg-[var(--card)]' : 'bg-card/85'}`}
             animate={
               live
-                ? { height: target, opacity: 0.55 + weight * 0.45 }
-                : { height: [8 + weight * 6, 16 + weight * 22, 8 + weight * 6], opacity: [0.35, 0.7, 0.35] }
+                ? { scaleY: target / 64, opacity: 0.55 + weight * 0.45 }
+                : {
+                    scaleY: [(8 + weight * 6) / 64, (16 + weight * 22) / 64, (8 + weight * 6) / 64],
+                    opacity: [0.35, 0.7, 0.35],
+                  }
             }
             transition={
               live
                 ? { duration: 0.12, ease: 'easeOut' }
                 : { duration: 2.2 + index * 0.18, repeat: Infinity, ease: 'easeInOut', delay: index * 0.12 }
             }
+            style={{ transformOrigin: 'center' }}
           />
         )
       })}
@@ -139,7 +144,9 @@ export default function CallOverlay({
   // 字幕跟随最新一条：新气泡出现时滚到底部，否则用户说话时看不到自己的字。
   useEffect(() => {
     if (!subtitlesOn) return
-    subtitlesEndRef.current?.scrollIntoView({ block: 'end' })
+    // 只滚字幕容器自身，避免 scrollIntoView 拽动整页
+    const el = subtitlesEndRef.current?.closest<HTMLElement>('[data-testid="call-subtitles"]')
+    if (el) el.scrollTop = el.scrollHeight
   }, [subtitlesOn, messages, partialText, assistantText])
 
   const speaking = state === 'speaking'
@@ -158,7 +165,7 @@ export default function CallOverlay({
       transition={{ duration: 0.24 }}
       data-state={state}
       data-call-state={state}
-      className="fixed inset-0 flex flex-col overflow-hidden overscroll-none text-white backdrop-blur-2xl"
+      className="fixed inset-0 flex flex-col overflow-hidden overscroll-none text-white"
       style={{
         backgroundColor: 'rgba(11, 18, 32, 0.95)',
         // 用内联 z-index：全局 tabbar 是 z-50 且后渲染，必须确保通话层压过它。

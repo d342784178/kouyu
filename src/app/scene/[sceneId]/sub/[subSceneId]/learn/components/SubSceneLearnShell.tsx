@@ -4,7 +4,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import Icon from '@/components/ui/Icon'
 import InkPill from '@/components/ui/InkPill'
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Haze } from '@/components/ui/Haze'
 import type { HazeVariant } from '@/components/ui/Haze'
 import { usePathname } from 'next/navigation'
@@ -28,27 +28,47 @@ function ErrorView({ message, onRetry }: { message: string; onRetry: () => void 
   )
 }
 
-export function useSubSceneDetail(subSceneId: string) {
-  const [data, setData] = useState<SubSceneDetailResponse | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+/**
+ * 子场景详情读取（retry 通道）。
+ *
+ * 带请求代际守卫（P-21 / ARCH-035）：subSceneId 变化或组件卸载时，
+ * 旧请求的晚到响应不得覆盖当前子场景；initialData 由 Server Component 注入时
+ * 跳过首帧请求，只在显式重试时走 HTTP。
+ */
+export function useSubSceneDetail(subSceneId: string, initialData?: SubSceneDetailResponse | null) {
+  const [data, setData] = useState<SubSceneDetailResponse | null>(initialData ?? null)
+  const [isLoading, setIsLoading] = useState(!initialData)
   const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
+  const skipInitialFetchRef = useRef(Boolean(initialData))
 
   const fetchData = useCallback(async () => {
+    const requestId = ++requestIdRef.current
     try {
       setIsLoading(true)
       setError(null)
       const res = await fetch('/api/sub-scenes/' + subSceneId)
+      if (requestId !== requestIdRef.current) return
       if (!res.ok) { setError('加载失败，请重试'); return }
       const json: SubSceneDetailResponse = await res.json()
+      if (requestId !== requestIdRef.current) return
       setData(json)
     } catch {
+      if (requestId !== requestIdRef.current) return
       setError('网络错误，请检查连接后重试')
     } finally {
-      setIsLoading(false)
+      if (requestId === requestIdRef.current) setIsLoading(false)
     }
   }, [subSceneId])
 
-  useEffect(() => { fetchData() }, [fetchData])
+  useEffect(() => {
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false
+      return
+    }
+    fetchData()
+    return () => { requestIdRef.current += 1 }
+  }, [fetchData])
 
   return { data, isLoading, error, retry: fetchData }
 }

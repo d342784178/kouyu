@@ -1,10 +1,14 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server'
-import { sql as neonSql } from '@/lib/db'
+import { getScenesPage } from '@/lib/db/scenes'
 import { parseCategoryFilter } from '@/lib/dictionary/filter'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
+
+/** 纯目录接口：短 CDN 缓存与 cachedCatalog 的 60s TTL 同口径，避免双真源漂移 */
+const CATALOG_HEADERS = {
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30',
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,128 +22,9 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       )
     }
-    const category = filter.category
     const search = searchParams.get('search')
-    const offset = (page - 1) * pageSize
-    
-    let totalCount = 0
-    try {
-      if (category) {
-        if (search) {
-          const searchPattern = '%' + search + '%'
-          const countResult = await neonSql`
-            SELECT COUNT(*) as count FROM scenes 
-            WHERE category = ${category} 
-            AND (
-              name ILIKE ${searchPattern} OR 
-              description ILIKE ${searchPattern} OR 
-              tags::text ILIKE ${searchPattern}
-            )
-          `
-          totalCount = parseInt(countResult[0]?.count || '0', 10)
-        } else {
-          const countResult = await neonSql`SELECT COUNT(*) as count FROM scenes WHERE category = ${category}`
-          totalCount = parseInt(countResult[0]?.count || '0', 10)
-        }
-      } else {
-        if (search) {
-          const searchPattern = '%' + search + '%'
-          const countResult = await neonSql`
-            SELECT COUNT(*) as count FROM scenes 
-            WHERE name ILIKE ${searchPattern} OR 
-                  description ILIKE ${searchPattern} OR 
-                  tags::text ILIKE ${searchPattern}
-          `
-          totalCount = parseInt(countResult[0]?.count || '0', 10)
-        } else {
-          const countResult = await neonSql`SELECT COUNT(*) as count FROM scenes`
-          totalCount = parseInt(countResult[0]?.count || '0', 10)
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching scenes count:', error)
-      return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
-    }
-    
-    let rawScenes
-    try {
-      if (category) {
-        if (search) {
-          const searchPattern = '%' + search + '%'
-          rawScenes = await neonSql`
-            SELECT * FROM scenes 
-            WHERE category = ${category} 
-            AND (
-              name ILIKE ${searchPattern} OR 
-              description ILIKE ${searchPattern} OR 
-              tags::text ILIKE ${searchPattern}
-            )
-            ORDER BY name 
-            LIMIT ${pageSize} OFFSET ${offset}
-          `
-        } else {
-          rawScenes = await neonSql`
-            SELECT * FROM scenes 
-            WHERE category = ${category}
-            ORDER BY name 
-            LIMIT ${pageSize} OFFSET ${offset}
-          `
-        }
-      } else {
-        if (search) {
-          const searchPattern = '%' + search + '%'
-          rawScenes = await neonSql`
-            SELECT * FROM scenes 
-            WHERE name ILIKE ${searchPattern} OR 
-                  description ILIKE ${searchPattern} OR 
-                  tags::text ILIKE ${searchPattern}
-            ORDER BY category, name 
-            LIMIT ${pageSize} OFFSET ${offset}
-          `
-        } else {
-          rawScenes = await neonSql`
-            SELECT * FROM scenes 
-            ORDER BY category, name 
-            LIMIT ${pageSize} OFFSET ${offset}
-          `
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching scenes from database:', error)
-      return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
-    }
-    
-    const scenes = rawScenes.map((scene: any) => ({
-      id: scene.id,
-      name: scene.name,
-      category: scene.category,
-      description: scene.description,
-      difficulty: scene.difficulty,
-      duration: scene.duration,
-      tags: scene.tags,
-      createdAt: scene.created_at,
-      updatedAt: scene.updated_at
-    }))
-    
-    const totalPages = Math.ceil(totalCount / pageSize)
-    
-    return NextResponse.json({
-      data: scenes,
-      pagination: {
-        page,
-        pageSize,
-        totalCount,
-        totalPages,
-        hasMore: page < totalPages
-      }
-    }, { 
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-      }
-    })
+    const result = await getScenesPage(filter.category, search, page, pageSize)
+    return NextResponse.json(result, { status: 200, headers: CATALOG_HEADERS })
   } catch (error) {
     console.error('Error fetching scenes:', error)
     return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })

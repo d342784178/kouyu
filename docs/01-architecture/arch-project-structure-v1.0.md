@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v3.69
+> 版本: v3.70
 > 最后更新: 2026-12-26  
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -38,6 +38,7 @@ kouyu/
 │   │   ├── scene/                # 场景：page（列表）/ [sceneId]/overview（详情）
 │   │   │   │                     #   / [sceneId]/sub/[subSceneId]/demo|learn|train|dialogue（示范对话/逐句精学/练习题/AI对话+复盘）
 │   │   │   │                     #   / [sceneId]/open-practice（场景级开放练习：入口/role-selection/chat）
+│   │   │   │                     #   train/ 下 page.tsx（RSC 调 getTrainData）+ TrainClient.tsx（展示与交互）
 │   │   ├── phrase-library/       # 短语库页
 │   │   ├── phrase-detail/        # 短语详情页（?id= 查询参数，非动态段）
 │   │   ├── profile/              # 个人中心
@@ -47,7 +48,8 @@ kouyu/
 │   │   ├── layout.tsx            # 根布局
 │   │   ├── loading.tsx           # 唯一根加载骨架（pathname → RouteLoading 预设）
 │   │   ├── error.tsx             # 全局路由错误边界（可重试失败态）
-│   │   ├── page.tsx              # 首页
+│   │   ├── page.tsx              # 首页（Server Component，调 getHomeData 随首屏下发）
+│   │   ├── HomeClient.tsx        # 首页纯展示客户端件（本机日期 + 问候 + 场景卡）
 │   │   └── SceneCard.tsx         # 首页场景卡片（仅首页使用）
 │   ├── components/               # 公共组件
 │   │   ├── chat/                 # 对话 UI：ChatBubble 基础件 + message/（L2 语义）+ stage/（L3 容器）+ ReplyIntentSheet（意图分析抽屉）
@@ -56,9 +58,10 @@ kouyu/
 │   │   └── ui/                   # 无业务语义的原子件（BackButton、PageShell、RouteLoading 骨架）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
+│   │   ├── db/                   # L0 数据层：唯一 DB 客户端、目录缓存 cachedCatalog、home / topics / scenes / sub-scene-detail / dictionary 取数
 │   │   ├── route/                # 路由视觉契约 L0（glow / 沉浸态 / 骨架预设单一真源 visual.ts）
 │   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
-│   │   ├── dictionary/           # 枚举字典 L0（类型白名单、translate 回退链、snapshot 分组、分类/难度样式）
+│   │   ├── dictionary/           # 枚举字典 L0（类型白名单、translate 回退链、snapshot 分组与 staticFallbackSnapshot、分类/难度样式）
 │   │   ├── conversation/         # 难度归一与语速档位（difficulty-classifier）
 │   │   └── scene-learning/       # 场景模块的 L0：底层语音与练习能力（播放、队列、SSE、会话真源…）
 │   │                             #   + 纯派生/映射逻辑（进度派生、示范对话、词回链、主题封面 topic-cover）
@@ -106,13 +109,13 @@ kouyu/
 
 | 路径 | 说明 | 组件类型 |
 |------|------|----------|
-| `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航 | Client Component |
+| `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航。`page.tsx` 为 Server Component，调 L0 `getHomeData`（`cachedCatalog(['home-data'])`，一条带 `sub_scene_count` 的 SQL 选 hero + 一条查 hero 环节）随首屏下发，替代原客户端 `/api/scenes?pageSize=20` + 20 个 `/api/scenes/[id]/sub-scenes` 探测（21 个 HTTP → 2 次 SQL）；`HomeClient.tsx` 只做展示与本机日期 | Server + Client Component |
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
-| `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话 | Server + Client Component |
+| `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话；进度按用户隔离故 `export const dynamic = 'force-dynamic'`，已删除与之互斥的 `generateStaticParams`（避免构建期 `DYNAMIC_SERVER_USAGE` 被误记成数据库故障） | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
 | `/scene/[sceneId]/sub/[subSceneId]/demo` | 子场景示范对话：整段台词全量可见，气泡复用公共 `BubbleShell`（与 AI 对话页 `ChatBubble` 同一外壳，无头像，标签「对方」/「我」，左白底 / 右蓝紫渐变），不再淡化或发光；每句有预生成 `audioUrl` 的句子音频入口挂在气泡下方 `actions` 插槽（`MessageAction tone="audio"`，播放中显示暂停图标），气泡内不再有「播放中」状态条或三点打字指示（v1.87）；**只播预生成音频、不做实时 TTS**，没有 `audioUrl` 的句子按阅读节奏停留后跳过、不渲染音频按钮（v1.88，缺失录音走数据回填）；顶部统一页头 `StudyFlowHeader`（与场景大纲页 `TopBar` 完全一致，`scene` 来自服务端 `getSceneOverviewScene`）；返回键与浏览器后退走同一条路径：第一轮未播完直接回上一阶段，已进入后续轮次由 `useBackGuard` 弹「退出示范对话？」确认 | Server + Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/learn` | 子场景逐句精学：每句一张卡（v1.67 起 `user_asks` 以「我该怎么说」为主 + 「对方可能这样答」只作听觉参考 + 换一种说法；`user_responds` 先「对方说」再「我可以怎么答」，首选回应做成跟读目标；两种模式都把「这句的词」收成轻量胶囊，点词弹 `WordSheet`）；v1.70 起每句英文下方是一行听读工具条 `PracticeControls`（无底色喇叭 icon 播该句示范音 + 「麦克风 icon + 跟读」文字按钮，主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全覆盖），点「跟读」打开公共跟读面板 `SpeakingPracticeSheet`（自动开录 → 评分），**跟读结果暂不保存**、每次重开面板从零开始；底部固定「圆形返回 + 蓝色主按钮」（非末句「下一句」、末句「完成本节」），不随通过态变形，并与全局 80px `BottomNav` 分层共存；完成态「去练习」进入同子场景 `train`；`?retry=<qaIds>` 从复盘定向重练；纯逻辑在 `learning-stage-model.ts`、结果口径在 `lib/scene-learning/practice-result.ts`；统一页头由 `LearningStage` 自画（v1.82 起四阶段轨与句点阵**同一行**，页头 116→86px），底部动作条与全局 `BottomNav` 合成一块白色面板（`data-merged-dock`，导航上投影让位），外壳只提供高度与加载态 | Client Component |
-| `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景**练习题页**（v3.58 拆页）：只承载 `PracticeStage`（`data-train-panel="practice"`）；`train/page.tsx` 用 `collectVocabularyHints(qaPairs)` 汇总词提示；页头由 `PracticeStage` 自画（`current="practice"`，面包屑第二级回查当前题 `triggerTextCn`）；页头返回键经 `useHistoryBack()` 注入的 `onBack` 触发浏览器回退，练习题内按题推进是二级导航：第 1 题直接回上一阶段，已推进（`index > 0`）弹「返回上一阶段？」；点「跳过练习」确认或完成后的 `onProceed` 用 `router.push` 进入同子场景 `dialogue`（一级导航，由浏览器压历史）；`PracticeStage` 以 `key={subSceneId}` 隔离换子场景；深链 / 新标签直达（无上一页）时返回 / 确认离开走 `useBackGuard` 的 `fallback` → `window.location.replace('/scene/[sceneId]/overview')` | Client Component |
+| `/scene/[sceneId]/sub/[subSceneId]/train` | 子场景**练习题页**（v3.58 拆页）：只承载 `PracticeStage`（`data-train-panel="practice"`）；`train/page.tsx` 为 Server Component，调 L0 `getTrainData`（`getSubSceneDetail` 与 `getSubScenePractice` 并行）把详情与题目随首屏注入 `TrainClient.tsx`，后者经 `useSubSceneDetail(subSceneId, initial?.detail)` 与 `PracticeStage.initialQuestions` 跳过客户端「详情 → 题目」串行瀑布；词提示仍由 `TrainClient` 用 `collectVocabularyHints(qaPairs)` 汇总；页头由 `PracticeStage` 自画（`current="practice"`，面包屑第二级回查当前题 `triggerTextCn`）；页头返回键经 `useHistoryBack()` 注入的 `onBack` 触发浏览器回退，练习题内按题推进是二级导航：第 1 题直接回上一阶段，已推进（`index > 0`）弹「返回上一阶段？」；点「跳过练习」确认或完成后的 `onProceed` 用 `router.push` 进入同子场景 `dialogue`（一级导航，由浏览器压历史）；`PracticeStage` 以 `key={subSceneId}` 隔离换子场景；深链 / 新标签直达（无上一页）时返回 / 确认离开走 `useBackGuard` 的 `fallback` → `window.location.replace('/scene/[sceneId]/overview')` | Server + Client Component |
 | `/scene/[sceneId]/sub/[subSceneId]/dialogue` | 子场景 **AI 对话 + 复盘页**（v3.58 新增）：同页两个视图 `view: 'dialogue' \| 'review'`，不压历史条目、只切显隐；`dialogue` 视图挂 `AIDialogueStage`（`active={view === 'dialogue'}`、二级单位「轮」、`armed = userTurnCount > 0`，`active=false` 时 `stopSpeech`），页头经 `ConversationStage.headerSlot` 由 `AIDialogueStage` 画（与大纲页同款 `TopBar`，目标触发器 portal 到页头右栏 `#sub-scene-header-slot`）；对话达标点「查看详细反馈」触发 `onProceed`，写入学习结果/失败题/对话历史/utterance 分析后 `setView('review')`；`review` 视图由 `dialogue/page.tsx` 渲染 `StudyFlowHeader`（`scene={data.scene}`）+ `ReviewStage`，并挂同页复盘守卫 `useBackGuard({ active: view === 'review', armed: true })`：后退弹「退出复盘？/留在复盘/退出」（与对话守卫互斥共用同一条同 URL 哨兵），确认退回练习题页 `/train`；复盘「完成学习」→ `/scene/[sceneId]/overview`，「重新练习」→ `learn?retry=<failedQaIds>`；页面以 `key={subSceneId}` 重置会话状态；返回键经 `useHistoryBack()` 注入 `onBack`；深链 / 新标签直达时对话守卫与复盘守卫的 `fallback` 均指向 `/scene/[sceneId]/overview` | Client Component |
 | `/scene/[sceneId]/open-practice` | 场景级开放练习入口（跳转角色选择） | Client Component |
 | `/scene/[sceneId]/open-practice/chat` | 开放式对话练习（`TestAnalysis` + open-test 视图） | Client Component |
@@ -122,7 +125,7 @@ kouyu/
 | `/phrase-detail` | 短语详情（id 走查询参数） | Server + Client Component |
 | `/profile` | 个人中心 | Client Component |
 | `/topic/[topicId]` | 话题详情 | Server + Client Component |
-| `/test` | 测试入口（含 role-play 模型自测台） | Server + Client Component |
+| `/test` | 测试入口（含 role-play 模型自测台）；FontAwesome CSS 从根 `layout.tsx` 局部化到 `src/app/test/ClientComponent.tsx`，不再全站加载 | Server + Client Component |
 | `/test-speech` | 语音能力自测页 | Client Component |
 
 > `src/app/scene-test/` **不是路由**（没有 `page.tsx`），已迁至 `src/app/_shared/scene-test/`：
@@ -137,16 +140,16 @@ kouyu/
 | UtteranceAnalysisSheet | 单句分析底部抽屉（表达/发音 tab，含"学习更多地道表达"三态卡片） | `scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet.tsx` |
 | CoverageMenu | 目标清单：收起态是页头右栏触发器，展开为浮层（createPortal 注入 #sub-scene-header-slot，不占消息区高度） | scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx |
 | GoalGuidanceCard / GoalGuidanceLiveRegion / GoalGuidanceContribution | 目标引导卡（L2 纯展示，无业务状态）、常驻 `aria-live` 播报、AI 对话页的 L3 贡献常量（`id: goal-guidance`，只在最新已提交目标存在时渲染） | scene/[sceneId]/sub/[subSceneId]/learn/components/{GoalGuidanceCard,GoalGuidanceLiveRegion,GoalGuidanceContribution}.tsx |
-| SubSceneLearnShell | 子场景学习流程共用壳：只负责数据加载/重试、加载/错误态、`h-[calc(100dvh-var(--bottom-reserve))]` 高度约束与 `max-w-[430px]` 画布；不再画 `StageProgressBar` / `SubSceneHeader`，也不再接收 `variant` / `showHeader` / `currentStage`。页头由各阶段自画共享 `StudyFlowHeader` | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
+| SubSceneLearnShell | 子场景学习流程共用壳：只负责数据加载/重试、加载/错误态、`h-[calc(100dvh-var(--bottom-reserve))]` 高度约束与 `max-w-[430px]` 画布；不再画 `StageProgressBar` / `SubSceneHeader`，也不再接收 `variant` / `showHeader` / `currentStage`。页头由各阶段自画共享 `StudyFlowHeader`。导出 `useSubSceneDetail(subSceneId, initialData?)`：带请求代际守卫（`requestIdRef`，P-21 / ARCH-035），`initialData` 由 Server Component 注入时跳过首帧请求、仅显式重试走 HTTP | scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx |
 | StudyFlowBar | L2 纯呈现件（不直接触碰 `window.history`）：`StudyFlowHeader({ scene, onBack, className? })` 直接包装公共 `TopBar`（44px 返回圆钮 + 眉标「分类 / 主题」+ 衬线场景名，与大纲页逐像素一致），`scene: SceneHeaderInfo` 来自 `GET /api/sub-scenes/[subSceneId]` 的 `scene` 字段；返回键调用必填 `onBack`，由调用方注入 `useHistoryBack()` 的 `goBack` | scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx |
-| SpeakingPracticeSheet | L2 公共跟读面板：`SpeakingPracticeSheet`（portal 底部抽屉，打开即自动录音，结束展示评分 / 逐词反馈 / 下一句；`onPassed` 可选，v1.70 学习页不传、不保存结果），结论口径走 L0 `buildPracticeVerdict`。`SpeakingPracticeTrigger` 为 v1.68 句内胶囊导出，v1.70 起学习页改用 `LearningStage` 内 `PracticeControls`，该导出仅兼容保留、无生产消费者 | `practice/SpeakingPracticeSheet.tsx` |
+| SpeakingPracticeSheet | L2 公共跟读面板：`SpeakingPracticeSheet`（portal 底部抽屉，打开即自动录音，结束展示评分 / 逐词反馈 / 下一句；`onPassed` 可选，v1.70 学习页不传、不保存结果），结论口径走 L0 `buildPracticeVerdict`；波形条高度统一走外层 `transform: scaleY` 合成层，不逐帧触发重排。`SpeakingPracticeTrigger` 为 v1.68 句内胶囊导出，v1.70 起学习页改用 `LearningStage` 内 `PracticeControls`，该导出仅兼容保留、无生产消费者 | `practice/SpeakingPracticeSheet.tsx` |
 | ChatBubble | 对话气泡**基础件**（含 Typing/Interim 气泡；四色 tone）。不承载业务，也不导出动作按钮 | `chat/ChatBubble.tsx` |
 | MessageAction | 动作按钮原子件（一个名字 + 一种色调 + 三态）；`chat/message/MessageAction.tsx` 只是 re-export 垫片 | `chat/MessageAction.tsx` |
 | AiMessage / UserMessage | L2 语义组件：AI 分支（翻译 / 重听 / 译文展开 / tone / 💡 意图分析入口）与用户分支（分析四态 / 播放录音） | `chat/message/{AiMessage,UserMessage}.tsx` |
 | ReplyIntentSheet | 意图分析底部抽屉（一句话说清「这条回复在等什么」+ 四个固定角度的可借鉴英文句，点击复制） | `chat/ReplyIntentSheet.tsx` |
 | MessageList / ChatSurface / InputDock / ConversationStage | L3 组合容器：消息列表装配（角色分派 + 重听状态 + 动作属性包 + 额外动作）；滚动容器 + 空态 + 列表；输入栏插槽；整屏骨架 | `chat/stage/index.ts` 具名导出 |
 | flow-contributions | L3 对话流界面贡献协议：`resolveFlowContributions` 按 order/when 解析、稳定空数组；`ChatSurface` 用稳定内容包装渲染贡献并作为 `observeRef` | `chat/stage/flow-contributions.ts` |
-| CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话） | `practice/CallOverlay.tsx` |
+| CallOverlay | 语音通话全屏沉浸层（纯展示，不持有会话）；去掉全屏 `backdrop-blur-2xl`，波形统一 `transform: scaleY`，字幕跟随新消息只改容器 `scrollTop`（不 `scrollIntoView` 拽动整页） | `practice/CallOverlay.tsx` |
 | BackButton | 页面返回按钮（无业务语义，只收 `onClick`） | `ui/BackButton.tsx` |
 | ClickableText / ClickableSentence | 全站唯一「可点词的句子」入口：tokenize + 下划线（active/booked）+ 禁用态，12 个渲染点共用 | `vocab/ClickableText.tsx`, `vocab/ClickableSentence.tsx` |
 | WordSheet / WordCard | 词卡底部抽屉外壳 + 词卡本体（四态判别联合：loading/ready/notfound/error） | `vocab/WordSheet.tsx`, `vocab/WordCard.tsx` |
@@ -162,7 +165,7 @@ kouyu/
 | chat/MessagePanels | 两个消息抽屉（句子分析 / 💡 意图）的统一挂载：外层 `AnimatePresence` + 按 id 建实例 + 关闭回调透传；只装配，不持状态、不发请求、不碰播放 | `app/_shared/chat/MessagePanels.tsx` |
 | audio/GlobalAudioController | 全局音频互斥：拦截 `HTMLMediaElement.prototype.play`，任何媒体开始播放时暂停其他媒体。**持有播放实现**，因此不能在 `components/`（L2 语义组件不得持有播放实现），只能作装配件挂根布局 | `app/_shared/audio/GlobalAudioController.tsx` |
 | vocab/VocabHost | 词卡唯一挂载点：调一次 `useVocabHost`，Provider 包住 children 并渲染唯一的 `WordSheet`/`WordCard`；跨页共享同一份收藏集合（复习册页也读它，不自己再调 `useVocabBook`） | `app/_shared/vocab/VocabHost.tsx` |
-| dict/DictionaryProvider | 枚举字典唯一挂载点：接 layout 服务端预取的 `initialSnapshot` / `initialError`，零 fetch；`status==='error'` 时渲染顶部告警条 + 重试按钮；所有 `useDict()` 消费方都在其内 | `app/_shared/dict/DictionaryProvider.tsx` |
+| dict/DictionaryProvider | 枚举字典唯一挂载点：接 layout 服务端预取的 `initialSnapshot` / `initialError`，零 fetch；预取超时/失败时以 `staticFallbackSnapshot()` 顶上中文快照，`status !== 'ready'` 全程渲染顶部告警条「当前显示的是静态兜底文案」+ 重试按钮；所有 `useDict()` 消费方都在其内 | `app/_shared/dict/DictionaryProvider.tsx` |
 
 | shell/AppShell | 页面外壳：挂全局 `BottomNav` + 按路由前缀判定沉浸页（`/sub/**`、`/test**`），沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"`。它读 `usePathname()`，天然是页面域装配件，所以放 app 层而不是 `components/` | `app/_shared/shell/AppShell.tsx` |
 > 对话类 UI 的分层与复用约定见 [公共组件与共享能力清单](../05-components/ui-shared-components-v1.0.md)。改造对话/语音相关页面**先读那份**，不要照抄页面里的内联实现。
@@ -174,7 +177,7 @@ kouyu/
 | useAudioPlayback | 全局唯一音频播放逻辑层：两种来源（录音地址 / 文本合成）、跨组件互斥、`loading`/`playing` 阶段、失败可重试；配套 `useAudioProgress` 提供进度 | `useAudioPlayback.ts` |
 | usePrefetchOnIntent | 用户表达跳转意图（hover / touchstart / focus）时预热目标路由，不触碰历史栈协议；配合根 `loading.tsx` 只预取骨架 | `usePrefetchOnIntent.ts` |
 | useSheetDrag | 底部抽屉抓手条下拉关闭手势（pointer capture、只向下、88px 或 0.6px/ms 阈值、未过阈值回弹），四个带抓手条的抽屉共用；判定纯函数与阈值在 L0 `src/lib/sheet/drag.ts` | `useSheetDrag.ts` |
-| useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM | `useSpeechRecognition.ts` |
+| useSpeechRecognition | 语音识别管理。三条引擎路径由「本次是否需要音频 / 是否需要 hook 出分」决定：整段评估录音、服务端流式、浏览器原生（原生给不出 PCM，只在不收音频时使用）。支持 onAudioCaptured 同步回传 PCM；`audioLevel` 发布节流到 ~15Hz（60ms），不新增 `AudioContext` / `getUserMedia` | `useSpeechRecognition.ts` |
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 | useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
 | useConversationStore | 订阅 `conversation-store` 的 `useSyncExternalStore` 适配 | `lib/scene-learning/conversation/use-conversation-store.ts` |
@@ -191,14 +194,18 @@ kouyu/
 |------|------|------|
 | db/index.ts | 数据库连接 | `db/index.ts` |
 | db/schema.ts | 数据库表结构 | `db/schema.ts` |
-| db/scenes.ts | 场景数据获取 | `db/scenes.ts` |
-| db/dictionary.ts | 字典数据访问（60s 进程内缓存，只缓存成功、并发共享在途 Promise 去重、失败下次重试；`listDictionaryEntriesByType` 复用全量缓存；`resolveDictionaryText` 缺项/空文案告警后回退 null） | `db/dictionary.ts` |
+| db/cache.ts | 目录数据 TTL 读缓存 `cachedCatalog`（`unstable_cache`，默认 60s / `CATALOG_CACHE_TTL_SECONDS`，tag `catalog`，同 key 在途去重；DB 客户端仍 no-store） | `db/cache.ts` |
+| db/home.ts | 首页 L0 取数：`getHomeData = cachedCatalog(['home-data'], loadHomeData)`；一条带 `sub_scene_count` 的 SQL 选 hero + 一条查 hero 环节，首页 21 个 HTTP → 2 次 SQL，随 SSR 首屏到达 | `db/home.ts` |
+| db/topics.ts | 主题 L0 取数：`getTopicsPage`（count + rows 并行）、`getTopicData`（3 条 SQL 并行），`/api/topics`、`/api/topics/[id]` 与 `app/topic/[topicId]/page.tsx` 共用，消除双份 SQL（P-15） | `db/topics.ts` |
+| db/scenes.ts | 场景数据获取：`getScenesPage`（count + rows 并行 + `cachedCatalog`）、`getSceneOverviewScene`、`getAllSceneIds`；`getAllSceneIds` 对 `digest === 'DYNAMIC_SERVER_USAGE'` 不再包装成数据库故障日志 | `db/scenes.ts` |
+| db/sub-scene-detail.ts | 子场景详情与练习题 L0 取数：`getSubSceneDetail`、`getSubScenePractice`、`getTrainData`（详情与题目并行）；`/api/sub-scenes/[subSceneId]`、`/api/sub-scenes/[subSceneId]/practice` 与 `/train` SSR 共用 | `db/sub-scene-detail.ts` |
+| db/dictionary.ts | 字典数据访问（60s 进程内缓存，只缓存成功、并发共享在途 Promise 去重、失败下次重试；查询加 4000ms 超时上界，Neon 冷连接可到 2–3s 不误判健康 DB；`listDictionaryEntriesByType` 复用全量缓存；`resolveDictionaryText` 缺项/空文案告警后回退 null；`digest === 'DYNAMIC_SERVER_USAGE'` 不包装成数据库故障日志） | `db/dictionary.ts` |
 | dictionary/types.ts | 字典 L0 类型与白名单（`DICTIONARY_TYPES` / `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS`）及对外契约 `DictionaryValue`，不含中文文案 | `dictionary/types.ts` |
 | dictionary/filter.ts | `parseCategoryFilter(raw)`：列表接口 `category` 参数解析（省略/空串/`all` 不过滤、合法 key 通过、其余 ok:false 由路由返回 400 `INVALID_CATEGORY`）；`/api/topics` 与 `/api/scenes` 共用 | `dictionary/filter.ts` |
 | dictionary/translate.ts | `translate(snapshot, type, key, lang)` 回退链 目标语言→zh→key；缺 key 告警（生产每 key 一次） | `dictionary/translate.ts` |
-| dictionary/snapshot.ts | `emptySnapshot()` 与 `groupEntries(entries)`（按 type 分组并保序） | `dictionary/snapshot.ts` |
+| dictionary/snapshot.ts | `emptySnapshot()`、`groupEntries(entries)`（按 type 分组并保序）与 `staticFallbackSnapshot()`（迁移 0006 的 9 行构建期静态中文种子；仅 layout 预取超时/失败兜底，DB 仍是唯一真源，HC-002） | `dictionary/snapshot.ts` |
 | dictionary/presentation.ts | 分类/难度的展示样式 `categoryStyle(key)` / `difficultyStyle(key)`（emoji、渐变、颜色），文案不在此处 | `dictionary/presentation.ts` |
-| llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移） | `llm.ts` |
+| llm.ts | LLM 调用封装（多场景模型 + EOL 自动迁移）；`callLLMStream` 用 `decoder.decode(value, { stream: true })` + 跨 chunk 行缓冲 + 尾部 flush + 解析失败日志，首字节 15s / 读取空闲 30s 超时并入 fetch signal；`callLLM` / `callLLMForScene` 支持可选 `AbortSignal` | `llm.ts` |
 | chat/types.ts | 界面消息唯一真源 `UiMessage` + `TurnResult`；只在此做来源字段映射，不 import `src/app/**` | `chat/types.ts` |
 | chat/transports.ts | 对话协议适配器（`openTestTransport` / `goalDialogueTransport`）；`isEnd` 与 `isComplete` 语义不同，不可合并 | `chat/transports.ts` |
 | chat/flow/* | 对话流内核（L0，无 React/组件依赖）：`types` 契约、`registry` 注册表、`runtime` 回合事务/撤销/插件隔离、`goal-turn-data` done 归一化；`flow/plugins/{coverage,goal-guidance}` 两个同步 reducer 插件 | `chat/flow/` |
@@ -351,6 +358,11 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | 文件 | 说明 |
 |------|------|
 | `src/lib/llm.ts` | GLM-4 API 调用封装 |
+| `src/lib/db/home.ts` | 首页 L0 取数 `getHomeData`（`cachedCatalog(['home-data'])`）：带 `sub_scene_count` 的目录 SQL 选 hero + 单条 hero 环节查询；与 `src/app/HomeClient.tsx` 配合消除首页 21 个 HTTP 请求 |
+| `src/lib/db/topics.ts` | 主题 L0 取数 `getTopicsPage` / `getTopicData`（count+rows / 3 条 SQL 并行，统一 `cachedCatalog`）；API 与 `app/topic/[topicId]/page.tsx` 共用单一真源 |
+| `src/lib/db/sub-scene-detail.ts` | 子场景详情与练习 L0 取数 `getSubSceneDetail` / `getSubScenePractice` / `getTrainData`，供详情与练习 API 及 `/train` Server Component 共用 |
+| `src/lib/dictionary/snapshot.ts` | `staticFallbackSnapshot()` 构建期静态中文快照（迁移 0006 的 9 行种子，仅 layout 预取失败兜底，DB 仍唯一真源） |
+| `src/app/scene/[sceneId]/sub/[subSceneId]/train/TrainClient.tsx` | `/train` 客户端装配：接 `page.tsx`（Server Component）注入的 `initial.detail` / `initial.questions`，经 `useSubSceneDetail(subSceneId, initial?.detail)` 与 `PracticeStage.initialQuestions` 跳过首屏取数瀑布 |
 | `src/lib/audioUrl.ts` | 音频 URL 构建工具 |
 | `src/hooks/useAudioPlayback.ts` | 音频播放逻辑层（全局互斥 + 阶段 + 失败重试） |
 | `src/hooks/useBackGuard.ts` | L1 浏览器后退守卫（v1.79，v3.58 修订，v3.59 兜底）：`useBackGuard({ active, armed, onLeave?, fallback? })` 压同 URL 哨兵后以 `history.length - 1` 记录 `base`（哨兵下方历史条目数）、`popstate` 时按 `armed` 拦截或放行、取消补压哨兵（沿用首次 `base`）、确认先清理再离开；`base <= 1`（深链 / 新标签直达）且有 `fallback` 时 `window.location.replace(fallback)` 到子场景列表页，否则 `history.back()`；当前 URL（`at`）进 effect 依赖，同实例 query 变化时重挂哨兵；示范对话 / 精学 / 练习 / AI 对话 / 复盘（dialogue 页）共用 |
@@ -596,6 +608,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 | v3.69 | 2026-12-26 | 学习页页头与场景大纲页完全统一（对应 `ui-shared-components` v1.121 / API v2.25）：`GET /api/sub-scenes/[subSceneId]` 新增 `scene` 字段，`StudyFlowBar.tsx` 收敛为 `TopBar` 包装（删除 `FlowSteps` / `StageDots` / 子场景与 qapair 面包屑），`demo/page.tsx` 改 `getSceneOverviewScene`，`learn` / `train` / `dialogue` 透传 `data.scene`，AI 目标槽位移入 `AIDialogueStage.headerSlot` 右栏绝对定位容器；同步 `study-flow-header.test.ts` / `demo-dialogue-render.test.ts` / `learning-stage-render.test.ts` | AI |
+| v3.70 | 2026-12-26 | 同步本轮性能/体验优化：新增 L0 `src/lib/db/{home,topics,sub-scene-detail}.ts` 与 `src/lib/dictionary/snapshot.ts` 的 `staticFallbackSnapshot()`；首页 `/` 与 `/train` 改为 Server Component 取数 + `HomeClient.tsx` / `TrainClient.tsx` 展示，首页 21 HTTP → 2 SQL、详情与题目并行首屏注入；`getScenesPage` / `getTopicsPage` / `getTopicData` 统一 `cachedCatalog` 与并行查询；`layout.tsx` 移除全站 FontAwesome CSS（局部化到 `/test`）、字典超时 4000ms 与静态中文兜底；`overview/page.tsx` 删除与 `force-dynamic` 互斥的 `generateStaticParams` 且 `DYNAMIC_SERVER_USAGE` 不再记数据库故障；`llm.ts` 流式行缓冲/超时/取消信号、波形 `scaleY` 与 `audioLevel` 节流；目录树、页面路由表、组件表、hooks 表、核心工具与关键文件索引同步 | AI |
 | v3.60 | 2026-12-22 | 移动端纵向空间落地（用户 m08442→m08542）：新增 `src/lib/scene-learning/topic-cover.ts`（`resolveTopicCover`，主题封面兜底链唯一真源；`app/scene/page.tsx` 删除本地副本改复用，`topic/[topicId]/page.tsx` 下发 `coverImage`）；`StudyFlowHeader` 四阶段轨与点阵合并为一行（`#sub-scene-header-slot` 由绝对定位改为行内流式）、`FlowSteps` 连线可压缩；精学页 `footer` 与 `BottomNav` 合成一块面板（`globals.css` 增 `:has([data-merged-dock])` 让位规则 + 白底板补 3px 口径差）；对应 `ui-shared-components` v1.82 | AI |
 | v3.63 | 2026-12-22 | 示范对话音频只播预生成：`DialogueClient` 撤销 v1.87 的实时 TTS 兜底（删除 `ensureSpeechUrl` / `preparing` / 下一句预热），无 `audioUrl` 的句子按 `SILENT_READ_MS` 停留后跳过且不渲染音频按钮；`/demo` 路由说明同步，对应 `ui-shared-components` v1.88；无新增文件 | AI |
 | v3.62 | 2026-12-22 | 示范对话页音频轮播去噪（对应 `ui-shared-components` v1.87）：`DialogueClient` 删除气泡内「播放中」状态条与三点打字指示，音频入口改走 `BubbleShell` 的 `actions` 插槽（`MessageAction tone="audio"`，与 AI 对话页重听同款），无预生成录音的句子按文本 `ensureSpeechUrl` 现合成；`/demo` 路由说明同步，无新增文件 | AI |

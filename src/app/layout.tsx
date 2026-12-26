@@ -6,10 +6,8 @@ import GlobalAudioController from './_shared/audio/GlobalAudioController'
 import VocabHost from './_shared/vocab/VocabHost'
 import DictionaryProvider from './_shared/dict/DictionaryProvider'
 import { getDictionarySnapshot } from '@/lib/db/dictionary'
-import { emptySnapshot } from '@/lib/dictionary/snapshot'
-
-// 引入Font Awesome CSS
-import '@fortawesome/fontawesome-free/css/all.min.css'
+import { isDynamicServerUsage } from '@/lib/db'
+import { staticFallbackSnapshot } from '@/lib/dictionary/snapshot'
 
 export const metadata: Metadata = {
   title: '语习集',
@@ -28,16 +26,19 @@ export const viewport: Viewport = {
 
 /**
  * 字典在服务端预取后传给 DictionaryProvider：首帧直接是中文文案，不会先闪一遍 key。
- * 预取失败不阻断整站（字典挂了其他功能不一定要跟着 500），但必须把失败显式交出去：
- * 页面用兜底 key，Provider 顶部给可重试的告警条（ARCH-019）。
+ * 预取超时/失败不阻断整站，改用构建期静态快照顶上（HC-002：接受字典变更延迟到下次构建），
+ * 但必须把失败显式交出去，Provider 顶部保留可重试的告警条（ARCH-019）。
  */
 async function loadDictionary(): Promise<{ snapshot: Awaited<ReturnType<typeof getDictionarySnapshot>>; error: string | null }> {
   try {
     return { snapshot: await getDictionarySnapshot(), error: null }
   } catch (error) {
-    console.error('[layout] 字典预取失败，首帧将使用 key 兜底:', error)
+    // 构建期动态渲染 bailout 是 Next 控制流而非故障：静态预渲染时靠静态中文快照出页
+    if (!isDynamicServerUsage(error)) {
+      console.error('[layout] 字典预取失败，首帧将使用静态中文快照兜底:', error)
+    }
     // 只把稳定机器码交给 UI：原始错误含 SQL 片段，不能出现在告警条里（细节留在服务端日志）
-    return { snapshot: emptySnapshot(), error: 'DICTIONARY_LOAD_FAILED' }
+    return { snapshot: staticFallbackSnapshot(), error: 'DICTIONARY_LOAD_FAILED' }
   }
 }
 

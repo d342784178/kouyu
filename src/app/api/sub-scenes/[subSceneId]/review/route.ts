@@ -7,6 +7,9 @@ import type { ReviewRequest, ReviewResponse, ReviewHighlight, FollowUp } from '@
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
+/** 复盘 LLM 并发上限：避免长对话一次扇出 N 个 60s 请求打满上游（P-06/P-18） */
+const REVIEW_CONCURRENCY = 3
+
 /**
  * POST /api/sub-scenes/[subSceneId]/review
  *
@@ -14,13 +17,14 @@ export const revalidate = 0
  * 而不是按分数决定谁配得到建议。因此本接口对全部对话条目生成建议：
  * - 未通过的条目：kind=issue，指出问题并给更地道的说法
  * - 已通过的条目：kind=polish，给出更自然、更得体的替代表达
- * LLM 失败时逐条降级跳过，不影响其他条目。
+ * 单条 LLM 失败时降级跳过，但全量失败必须返回可识别错误，不伪装成「没有建议」（P-18）。
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: { subSceneId: string } }
 ) {
   const { subSceneId } = params
+  const signal = request.signal
 
   try {
     const body: ReviewRequest = await request.json()
@@ -28,7 +32,7 @@ export async function POST(
 
     const subScene = await getSubSceneById(subSceneId)
     if (!subScene) {
-      return NextResponse.json({ error: 'Sub-scene not found' }, { status: 404 })
+      return NextResponse.json({ error: 'Sub-scene not found', code: 'REVIEW_SUBSCENE_NOT_FOUND' }, { status: 404 })
     }
 
     const entries = Array.isArray(dialogueHistory) ? dialogueHistory : []
@@ -38,10 +42,11 @@ export async function POST(
 
     const qaPairs = await getQAPairsBySubSceneId(subSceneId)
     const qaPairMap = new Map(qaPairs.map((qa) => [qa.id, qa]))
+    const validEntries = entries.filter((entry) => qaPairMap.has(entry.qaId))
 
-    const highlightPromises = entries.map(async (entry): Promise<ReviewHighlight | null> => {
+    const analyzeEntry = async (entry: (typeof entries)[number]): Promise<ReviewHighlight | null> => {
       const qa = qaPairMap.get(entry.qaId)
-      if (!qa) return null
+      if (!qa || signal.aborted) return null
 
       const followUps: FollowUp[] = Array.isArray(qa.followUps) ? (qa.followUps as FollowUp[]) : []
       const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
@@ -80,7 +85,7 @@ export async function POST(
           { role: 'user' as const, content: userText },
         ]
 
-        const llmResult = await callLLMForScene('question-evaluation', messages, 0.5, 220)
+        const llmResult = await callLLMForScene('question-evaluation', messages, 0.5, 220, signal)
         const parsed = extractJsonObject<{ issue?: string; betterExpression?: string }>(llmResult.content, 'betterExpression')
         if (!parsed?.betterExpression) return null
 
@@ -93,16 +98,39 @@ export async function POST(
           passed: entry.passed,
         }
       } catch (err) {
-        console.warn('[review] qaId=' + entry.qaId + ' LLM 分析失败，跳过:', err)
+        if (!signal.aborted) console.warn('[review] qaId=' + entry.qaId + ' LLM 分析失败，跳过:', err)
         return null
       }
-    })
+    }
 
-    const results = await Promise.all(highlightPromises)
-    const highlights: ReviewHighlight[] = results.filter((h): h is ReviewHighlight => h !== null)
+    // 固定大小 worker 池，按序消费 validEntries；结果写回固定槽位，保持对话顺序稳定。
+    const slots: (ReviewHighlight | null)[] = new Array(validEntries.length).fill(null)
+    let cursor = 0
+    const workers = Array.from(
+      { length: Math.min(REVIEW_CONCURRENCY, validEntries.length) },
+      async () => {
+        while (cursor < validEntries.length && !signal.aborted) {
+          const index = cursor++
+          slots[index] = await analyzeEntry(validEntries[index])
+        }
+      }
+    )
+    await Promise.all(workers)
+    const highlights = slots.filter((h): h is ReviewHighlight => h !== null)
+
+    if (validEntries.length > 0 && highlights.length === 0 && !signal.aborted) {
+      return NextResponse.json(
+        { error: '复盘分析失败，请重试', code: 'REVIEW_LOAD_FAILED' },
+        { status: 503 }
+      )
+    }
+
     return NextResponse.json({ highlights } as ReviewResponse, { status: 200 })
   } catch (error) {
-    console.error('[POST /api/sub-scenes/' + subSceneId + '/review] 处理失败，降级返回空结果:', error)
-    return NextResponse.json({ highlights: [] } as ReviewResponse, { status: 200 })
+    console.error('[POST /api/sub-scenes/' + subSceneId + '/review] 处理失败:', error)
+    return NextResponse.json(
+      { error: '复盘分析失败，请重试', code: 'REVIEW_LOAD_FAILED' },
+      { status: 503 }
+    )
   }
 }

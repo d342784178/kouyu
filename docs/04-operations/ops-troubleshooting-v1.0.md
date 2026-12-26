@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.12
-> 最后更新: 2026-12-26
+> 版本: v1.14
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -637,6 +637,8 @@ Error: Build failed
 2. **检查构建日志**
    - 在 Vercel 控制台查看详细错误
    - 检查 TypeScript 错误
+   - 若日志出现 `digest === 'DYNAMIC_SERVER_USAGE'`，那是 Next.js 构建期动态渲染 bailout（控制流），**不是数据库故障**：`src/lib/db/dictionary.ts` 与 `src/lib/db/scenes.ts` 已不再把它包装成数据库错误日志；按用户隔离的路由（如 `/scene/[sceneId]/overview`）不得同时声明 `generateStaticParams` 与 `force-dynamic`
+   - 若首屏字典预取超时/失败，页面会用构建期静态中文快照（`staticFallbackSnapshot()`）顶上并展示可重试告警条 `DICTIONARY_LOAD_FAILED`；字典查询超时上界 4000ms（drizzle/neon-http 不支持逐请求 signal，超时仅让首帧尽快兜底、不取消底层 fetch，后续真实错误会单独记日志），字典变更最长延迟到下次构建生效
 
 3. **常见修复**
    ```bash
@@ -798,6 +800,8 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.14 | 2026-12-27 | Q14 补字典超时边界（drizzle/neon-http 不支持逐请求 signal，超时不取消底层 fetch，后续真实错误单独记日志）与告警重试 `?fresh=1` 绕开 CDN 旧条目口径 | AI |
+| v1.13 | 2026-12-26 | Q14 构建日志补 `DYNAMIC_SERVER_USAGE` 不是数据库故障的排查口径（及 `force-dynamic` 与 `generateStaticParams` 互斥）与字典 4000ms 超时 / 静态中文兜底告警说明 | AI |
 | v1.12 | 2026-12-26 | Q24 同步学习页页头统一后的槽位位置：触发器仍 portal 进 `#sub-scene-header-slot`，但该容器现位于 `AIDialogueStage.tsx` 的 `headerSlot` 右栏（绝对定位，不撑高与大纲页同款的 `TopBar`）；可见文案「目标 0 / N」 | AI |
 | v1.11 | 2026-12-26 | 按评审整改更新两条排查口径：`cachedCatalog` 补同 key 跨请求在途去重（取消 `React.cache` 依赖）；骨架与目标页视觉契约收敛到 L0 `src/lib/route/visual.ts` | AI |
 | v1.10 | 2026-12-26 | 补全「点击导航后先看到骨架」项的 `resolveRouteLoading()` 顶层页 glow 映射（`scene`/`phrase-library` g2、`vocab-book` g3、`profile` g4） | AI |
