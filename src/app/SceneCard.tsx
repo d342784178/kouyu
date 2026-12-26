@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { motion } from 'framer-motion'
 import { useDict } from '@/components/dict/dictionary-context'
 import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
 import Icon from '@/components/ui/Icon'
@@ -57,7 +56,7 @@ export default function SceneCard({ scene }: SceneCardProps) {
 
   return (
     <Link href={`/scene/${scene.id}/overview`} className="block">
-      <motion.div
+      <div
         className="card-press grid grid-cols-[50px_1fr_12px] items-center gap-[11px] rounded-[18px] bg-card px-3 py-[10px] shadow-paper"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -82,7 +81,7 @@ export default function SceneCard({ scene }: SceneCardProps) {
           </div>
         </div>
         <Icon name="chevron-right" size={12} className="text-faint" />
-      </motion.div>
+      </div>
     </Link>
   )
 }

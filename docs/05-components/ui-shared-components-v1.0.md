@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.123
+> 版本: v1.124
 > 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2832,7 +2832,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 首页快捷三格 | `grid 3` / `gap 8` / `mt 12`；格子 `radius 16` / `padding 10 4` / `gap 5` / `font 10`；**字形用 emoji（16px / line-height 1）**，不是线描图标 | `.quick-row` / `.quick` |
 | 首页头像 | 纸白圆 + 墨字（`bg card` + `border hairline` + `shadow-paper`），不是实心墨圆 | `.circle.aa` |
 
-**投影只有三档（v1.92 收口）**
+**投影共四档（v1.92 收口三档，后补 `--shadow-dock` 为第四档）**
 
 | token | 用在哪 | 为什么是它 |
 |-------|--------|------------|
@@ -2841,11 +2841,11 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `--shadow-dock` | 所有底部悬浮胶囊 `.dock`（含底部导航） | 接触影 + 抬升影 + 顶边内高光三层；单层 `shadow-float` 压在四段 `.bottom-fade` 上高度感被洗白，不要再退回单层 |
 | `--shadow-pill`（`shadow-pill`） | **只给墨色主行动胶囊** | 影子是「墨在纸上的一点厚度」（`rgba(28,26,23,.13)`），不是光晕；与 float 的暖灰不同源，混用会让贴底按钮看起来像浮起的卡片 |
 
-四个**状态描边环**（`0 0 0 Npx <半透明色>`，录音中的余烬环、通话挂断的危险环等）不是投影，而是「正在发生」的信号，保留并就地写在组件里；除此之外页面与组件不得再出现裸露的 `shadow-[…]`，也不要再在 JS 里写投影字符串常量——三档都在 `globals.css`，用 `var(--shadow-*)` 引用。
+四个**状态描边环**（`0 0 0 Npx <半透明色>`，录音中的余烬环、通话挂断的危险环等）不是投影，而是「正在发生」的信号，保留并就地写在组件里；除此之外页面与组件不得再出现裸露的 `shadow-[…]`，也不要再在 JS 里写投影字符串常量——四档都在 `globals.css`，用 `var(--shadow-*)` 引用。
 
 **可点纸卡的按压反馈 `.card-press`（v1.123）**
 
-与 `.ink-pill:active`（`scale .98`）、`.circle-btn:active`（`scale .94`）共用同一套 0.16s 收缩语法，卡片幅度更轻（`scale .985`），按下时纸影收平、底色轻染 `--chip`，像把纸压回帆布；不新增第四档投影。实现位于 `src/styles/globals.css` 的 `.paper` 段后：用独立 `scale` 属性而非 `transform`，避免被 Framer Motion 写入的内联 `transform` 覆盖；`:active` 沿祖先链命中，所以「`Paper` 包 `button`」的结构只需标在外层 `Paper` 上。凡整卡可点的纸面（首页推荐场景行、首页当前场景封面、主题封面卡、综合演练卡、生词本词条卡、角色选择卡、分析报告维度卡）统一挂 `card-press`，并去掉原先分散的 `whileTap`；不可点的纸卡（首页读数卡、快捷三格、加载骨架）不得挂。
+与 `.ink-pill:active`（`scale .98`）、`.circle-btn:active`（`scale .94`）共用同一套 0.16s 收缩语法，卡片幅度更轻（`scale .985`）；不新增投影档位。带 `.paper` / `shadow-paper` / `shadow-card` 的纸面卡按下时抬升影收平、底色轻染 `--chip`（保留 `--tw-ring-shadow` 选中环），内联投影封面卡（首页当前场景封面、主题封面卡）只做收缩；按压反馈只针对指针/触摸，键盘可达性由既有 `focus-visible` 承担。实现位于 `src/styles/globals.css` 的 `.paper` 段后：用独立 `scale` 属性而非 `transform`，避免被 Framer Motion 写入的内联 `transform` 覆盖；`:active` 沿祖先链命中，所以「`Paper` 包 `button`」的结构只需标在外层 `Paper` 上，禁用守卫用 `:has` 覆盖后代按钮，`cursor: pointer` 规避 iOS Safari 对非直接可点祖先不触发 `:active` 的 quirk。凡整卡可点的纸面（首页推荐场景行、首页当前场景封面、主题封面卡、综合演练卡、生词本词条卡、角色选择卡、分析报告维度卡）统一挂 `card-press`，并去掉原先分散的 `whileTap`；不可点的纸卡（首页读数卡、快捷三格、加载骨架）不得挂。
 
 **两个容易踩的 token 细节**
 
@@ -3128,6 +3128,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 |------|------|----------|------|
 | v1.122 | 2026-12-26 | `--shadow-paper` 由单层 `0 6px 18px rgba(90,70,50,.06)` 升级为三层轻暖灰影（接触 `.04` + 抬升 `.06` + 扩散 `.08`），全站纸卡统一立体感；补齐 `src/app/test/ClientComponent.tsx` 四张题目/结果卡与 `src/app/page.tsx` 三张加载骨架的 `shadow-paper`，13 条路由 Playwright 计算样式巡检无漏网卡片；不新增第四档投影 | AI |
 | v1.123 | 2026-12-26 | 新增 `.card-press` 统一可点纸卡按压反馈（`scale .985` + 纸影收平 + 轻染 `chip`，0.16s），接入 7 处整卡可点纸面并收口原先分散的 `whileTap`；不可点纸卡不加按压态 | AI |
+| v1.124 | 2026-12-26 | 评审修正：`.card-press:active` 收影改为只保留 `--tw-ring-offset-shadow` / `--tw-ring-shadow`，不再抹掉角色选择卡选中环；禁用守卫用 `:has` 覆盖后代按钮；补 `cursor: pointer` 规避 iOS Safari 祖先 `:active` quirk；`SceneCard` 退化为普通 `div`（移除空 `motion.div`）；文档与 `globals.css` 注释的投影档位统一为「四档」，并收窄按压契约对内联影封面卡与键盘按压的表述 | AI |
 | v1.121 | 2026-12-26 | 学习页页头与场景大纲页完全统一：`GET /api/sub-scenes/[subSceneId]` 新增 `scene: { name, category, topicName }`（与大纲页 `getSceneOverviewScene` 同源），`StudyFlowHeader` 收敛为 `TopBar` 包装（44px 返回圆钮 + 眉标「分类 / 主题」+ 衬线场景名），删除 `FlowSteps` / `StageDots` / 子场景与 qapair 面包屑 / 四阶段轨；`demo` 服务端直接调用 `getSceneOverviewScene`，`learn` / `train` / `dialogue` 经 `data.scene` 透传；AI 目标触发器仍 portal 到页头右栏 `#sub-scene-header-slot`（绝对定位，不撑高 `TopBar`）；重写 `study-flow-header.test.ts` 为与 `TopBar` 逐像素一致守卫 | AI |
 | v1.120 | 2026-12-26 | 底部操作栏真悬浮收口：精学页 `LearningStage` footer 由流内 `relative flex-none` 改 `absolute inset-x-0 bottom-0`，滚动区 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方；`.bottom-fade` 最大 alpha 由 0.42 降到 0.14/0.05，消除晨光上的纸白横带（全站 5 处 dock 同步受益）；`bottom-nav.test.ts` 渐隐 alpha 断言收紧到 ≤0.2 并补 footer 绝对定位守卫 | AI |
 | v1.119 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts` 与 L1 `useSheetDrag`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 四抽屉抓手条均可下拉关闭（原 `ReplyIntentSheet` 内联手势也归入同一机制）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作遮罩唯一真源，替换跟读页 `bg-ember-ink/45` 橙褐遮罩与词卡冷蓝模糊底；新增 `sheet-drag.test.ts` 两份契约守卫 | AI |
