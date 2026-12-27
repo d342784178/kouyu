@@ -1,0 +1,1070 @@
+{
+  "sceneId": "food.restaurant.1",
+  "sceneName": "餐厅点餐 / Ordering at a Restaurant",
+  "generatedAt": "2026-12-20T02:39:23.493Z",
+  "model": "claude-sonnet-5-5",
+  "subScenes": [
+    {
+      "id": "food.restaurant.1_sub_1",
+      "sceneId": "food.restaurant.1",
+      "name": "入座并要菜单 / Get Seated and Ask for the Menu",
+      "description": "告知人数、表达座位偏好并索取菜单",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "food.restaurant.1_sub_1_qa_1",
+          "subSceneId": "food.restaurant.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Hi, a table for two, please.",
+          "triggerTextCn": "你好，请给我们两个人的桌子。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者刚进餐厅，向服务员说明用餐人数。",
+          "followUps": [
+            {
+              "text": "Sure! This way, please.",
+              "text_cn": "好的！请跟我来。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, all our tables are full now. Can you wait about ten minutes?",
+              "text_cn": "抱歉，现在所有桌子都满了。您能等大约十分钟吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这是进入餐厅的第一句话，训练学习者用最简单的句型说明人数；注意 a table for two 是固定表达，不要说 two people's table。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "table for two",
+              "meaning": "两人桌；进店直接说要几个人的位子",
+              "level": "basic"
+            },
+            {
+              "word": "free",
+              "meaning": "空的、没人坐的（这张桌子是空的）",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Hello, we would like a table for two, please.",
+              "text_cn": "你好，我们想要一张两人桌。",
+              "level": "polite"
+            },
+            {
+              "text": "Hi, do you have a free table for two?",
+              "text_cn": "你好，还有空着的两人桌吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_1_qa_2",
+          "subSceneId": "food.restaurant.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can we sit by the window?",
+          "triggerTextCn": "我们可以坐靠窗的位置吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员带位时，学习者主动提出座位偏好。",
+          "followUps": [
+            {
+              "text": "Of course! That table by the window is free.",
+              "text_cn": "当然！靠窗那张桌子是空的。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, the window seats are all taken. Is this table okay for you?",
+              "text_cn": "抱歉，靠窗的位置都坐满了。这张桌子可以吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习表达座位偏好；学习者需听懂「taken」（已占用）和「free」（空闲）这两个高频词，并学会接受或拒绝替代方案。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "sit",
+              "meaning": "坐；想坐哪个位置就用这个词",
+              "level": "basic"
+            },
+            {
+              "word": "by the window",
+              "meaning": "靠窗；点座位时最常用的说法",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Could we have a table by the window?",
+              "text_cn": "我们可以要一张靠窗的桌子吗？",
+              "level": "polite"
+            },
+            {
+              "text": "We would like to sit near the window, please.",
+              "text_cn": "我们想坐在靠窗的位置。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_1_qa_3",
+          "subSceneId": "food.restaurant.1_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Here is your table. Can I get you the menu?",
+          "triggerTextCn": "这是您的桌子。要给您拿菜单吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员带学习者入座后，主动询问是否需要菜单。",
+          "followUps": [
+            {
+              "text": "Here you are. Two menus for you.",
+              "text_cn": "给您，这是两份菜单。",
+              "audio_url": null
+            },
+            {
+              "text": "Of course. I will be back with the menus in a minute.",
+              "text_cn": "当然可以，我一分钟后把菜单拿过来。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, we only have one English menu right now.",
+              "text_cn": "抱歉，我们现在只有一份英文菜单。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这是本环节的核心听力练习，学习者需听懂服务员的主动提问并作出得体回应；Can I get you...? 是餐厅服务中的高频句型，务必让学习者熟悉。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "menu",
+              "meaning": "菜单；点餐前先要这个",
+              "level": "basic"
+            },
+            {
+              "word": "in English",
+              "meaning": "用英语的；要英文版的账单或菜单时用",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, please. Could we also get two menus?",
+              "text_cn": "好的，麻烦了。可以再给我们两份菜单吗？",
+              "level": "natural"
+            },
+            {
+              "text": "Yes, please. Can I see the menu in English?",
+              "text_cn": "好的，麻烦了。我可以看看英文菜单吗？",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "food.restaurant.1_sub_2",
+      "sceneId": "food.restaurant.1",
+      "name": "问清菜品并提口味做法要求 / Ask About the Dish and Request a Specific Preparation",
+      "description": "确认菜品内容并提出口味或烹饪定制需求",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "food.restaurant.1_sub_2_qa_1",
+          "subSceneId": "food.restaurant.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "What comes with the grilled salmon?",
+          "triggerTextCn": "烤三文鱼配什么？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客拿到菜单后想了解某道菜的具体内容",
+          "followUps": [
+            {
+              "text": "It comes with rice and a small salad.",
+              "text_cn": "配米饭和一份小沙拉。",
+              "audio_url": null
+            },
+            {
+              "text": "It comes with fries, but you can change that to salad.",
+              "text_cn": "配薯条，不过你可以换成沙拉。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me check the menu again. Actually, it only comes with bread.",
+              "text_cn": "我再确认一下菜单。其实只配面包。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用 What comes with...? 询问套餐内容，注意这是比「What is included?」更自然的口语表达。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "come with",
+              "meaning": "（菜品）附带、搭配，常用于问菜单上某道菜配什么",
+              "level": "basic"
+            },
+            {
+              "word": "grilled",
+              "meaning": "烤的、炙烤的，描述食物的烹饪方式",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "What side dishes does the grilled salmon have?",
+              "text_cn": "烤三文鱼有什么配菜？",
+              "level": "basic"
+            },
+            {
+              "text": "Does the grilled salmon include any sides?",
+              "text_cn": "烤三文鱼包含配菜吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_2_qa_2",
+          "subSceneId": "food.restaurant.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I have the pasta without onions?",
+          "triggerTextCn": "意大利面可以不放洋葱吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客对某种食材有忌口，想确认能否去掉",
+          "followUps": [
+            {
+              "text": "Sure, no problem. I will tell the kitchen.",
+              "text_cn": "当然，没问题。我去跟厨房说。",
+              "audio_url": null
+            },
+            {
+              "text": "The sauce already has onion in it, so we can't remove it.",
+              "text_cn": "酱汁里已经有洋葱了，所以没办法去掉。",
+              "audio_url": null
+            },
+            {
+              "text": "We can do that, but it will taste a little different.",
+              "text_cn": "可以去掉，但口味会稍有不同。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用 Can I have ... without ...? 提出去除食材的请求，是餐厅场景中非常实用的句型。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "without",
+              "meaning": "不含、去掉某种食材，点餐时用于提特殊要求",
+              "level": "basic"
+            },
+            {
+              "word": "onion",
+              "meaning": "洋葱，常见食材，不喜欢时可以要求去掉",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Is it possible to leave out the onions in the pasta?",
+              "text_cn": "意大利面可以不放洋葱吗？",
+              "level": "polite"
+            },
+            {
+              "text": "I don't want onions in my pasta. Can you do that?",
+              "text_cn": "我的意大利面不要洋葱，可以吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_2_qa_3",
+          "subSceneId": "food.restaurant.1_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "How would you like your steak cooked?",
+          "triggerTextCn": "您的牛排要几分熟？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员主动询问顾客对牛排火候的偏好",
+          "followUps": [
+            {
+              "text": "Medium it is. Your steak will be ready in about fifteen minutes.",
+              "text_cn": "好的，五分熟。您的牛排大约十五分钟后上桌。",
+              "audio_url": null
+            },
+            {
+              "text": "Most guests choose medium or medium well. Which do you prefer?",
+              "text_cn": "大多数客人选择五分熟或七分熟，您更喜欢哪种？",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, we only offer well done for this cut tonight.",
+              "text_cn": "抱歉，今晚这个部位的牛排只提供全熟。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂并回应关于烹饪方式的问题，学习 medium、well done 等熟度词汇，注意直接说熟度加 please 即可。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "medium",
+              "meaning": "（牛排）五分熟，肉中间有粉红色",
+              "level": "basic"
+            },
+            {
+              "word": "most people",
+              "meaning": "大多数人，询问惯例时的常用搭配",
+              "level": "natural"
+            },
+            {
+              "word": "order",
+              "meaning": "点餐，在餐厅选择并要求某道菜",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Medium, please. I like a little pink in the middle.",
+              "text_cn": "五分熟，谢谢。我喜欢中间有一点粉红色。",
+              "level": "basic"
+            },
+            {
+              "text": "What do most people order for the steak here?",
+              "text_cn": "这里大多数人点牛排几分熟？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_2_qa_4",
+          "subSceneId": "food.restaurant.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you make the soup less spicy?",
+          "triggerTextCn": "汤可以做得不那么辣吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客对辣度有要求，点餐时提出调整",
+          "followUps": [
+            {
+              "text": "Of course. I will ask the chef to use less chili.",
+              "text_cn": "当然可以。我让厨师少放辣椒。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, the soup is already made. It is quite spicy today.",
+              "text_cn": "抱歉，汤已经做好了。今天比较辣。",
+              "audio_url": null
+            },
+            {
+              "text": "We have a mild version on the menu. Would you like that instead?",
+              "text_cn": "菜单上有一款微辣的。您要换那个吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用 Can you make ... less ...? 提出口味调整请求，注意 less spicy 比 not spicy 更自然，也更容易被接受。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "spicy",
+              "meaning": "辣的，描述食物味道，要求调整辣度时的核心词",
+              "level": "basic"
+            },
+            {
+              "word": "less",
+              "meaning": "少一些，用于要求减少某种食材或味道的程度",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can you make the soup a little milder?",
+              "text_cn": "汤可以做得淡一点、辣味轻一点吗？",
+              "level": "natural"
+            },
+            {
+              "text": "I can't eat very spicy food. Can the soup be less spicy?",
+              "text_cn": "我不能吃太辣的东西，汤可以少放辣吗？",
+              "level": "basic"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "food.restaurant.1_sub_3",
+      "sceneId": "food.restaurant.1",
+      "name": "说明过敏与饮食限制 / Mention Allergies and Dietary Restrictions",
+      "description": "告知服务员过敏原或饮食禁忌并确认菜品安全",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "food.restaurant.1_sub_3_qa_1",
+          "subSceneId": "food.restaurant.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "I am allergic to peanuts. Is this noodle dish safe for me?",
+          "triggerTextCn": "我对花生过敏。这道面条菜对我来说安全吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客入座后看菜单时，主动向服务员说明自己对花生过敏。",
+          "followUps": [
+            {
+              "text": "Yes, it is safe. There are no peanuts in this dish.",
+              "text_cn": "是的，这道菜安全。里面没有花生。",
+              "audio_url": null
+            },
+            {
+              "text": "I am sorry, it has peanut sauce. The beef noodles are peanut-free.",
+              "text_cn": "很抱歉，它含有花生酱。牛肉面是不含花生的。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me ask the cook. Please wait one minute.",
+              "text_cn": "我去问一下厨师。请等一分钟。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练学习者主动披露过敏信息这一关键交际动作，注意先说过敏原「I am allergic to...」再问安全性，三种回应覆盖确认安全、换菜建议和待核实三种真实结果。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "allergic to",
+              "meaning": "对……过敏，固定搭配，说明自己的过敏源时必用",
+              "level": "basic"
+            },
+            {
+              "word": "peanut",
+              "meaning": "花生，点餐时告知过敏源的核心名词",
+              "level": "basic"
+            },
+            {
+              "word": "safe",
+              "meaning": "安全的，这里指食物对自己不会造成伤害",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Does this noodle dish have any peanuts in it?",
+              "text_cn": "这道面条里有花生吗？",
+              "level": "basic"
+            },
+            {
+              "text": "I have a peanut allergy. Can you check if this noodle dish is okay for me?",
+              "text_cn": "我有花生过敏。能帮我确认一下这道面条菜适合我吃吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_3_qa_2",
+          "subSceneId": "food.restaurant.1_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Before you order, do you have any allergies?",
+          "triggerTextCn": "在您点餐之前，您有什么过敏吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "点餐时服务员主动询问顾客是否有过敏或饮食禁忌。",
+          "followUps": [
+            {
+              "text": "No problem, I will let the kitchen know right away.",
+              "text_cn": "没问题，我马上通知厨房。",
+              "audio_url": null
+            },
+            {
+              "text": "We have a few vegetarian options. Let me bring you that menu.",
+              "text_cn": "我们有几道素食菜肴，我去把那份菜单拿给您。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, most of our dishes contain meat or seafood.",
+              "text_cn": "抱歉，我们大多数菜都含有肉类或海鲜。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练听懂服务员主动询问过敏的问句并作出真实应答；提醒学习者区分「过敏」和「饮食偏好」两种表达（cannot eat / do not eat）。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "allergy",
+              "meaning": "过敏；对某种食物或物质的不良反应",
+              "level": "basic"
+            },
+            {
+              "word": "seafood",
+              "meaning": "海鲜；泛指鱼虾贝类等海产食物",
+              "level": "basic"
+            },
+            {
+              "word": "vegetarian",
+              "meaning": "素食的；不含肉类的",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I am allergic to seafood, so please keep it out of my dish.",
+              "text_cn": "我对海鲜过敏，请不要在我的菜里放海鲜。",
+              "level": "basic"
+            },
+            {
+              "text": "No allergies, but I only eat vegetarian food.",
+              "text_cn": "没有过敏，但我只吃素食。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_3_qa_3",
+          "subSceneId": "food.restaurant.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you make the fried rice without eggs?",
+          "triggerTextCn": "你们能把这份炒饭做成不加鸡蛋的吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "顾客选中一道菜后，询问厨房能否去掉其中的过敏原。",
+          "followUps": [
+            {
+              "text": "Sure, the cook can make it without eggs for you.",
+              "text_cn": "可以，厨师可以为您做不加鸡蛋的。",
+              "audio_url": null
+            },
+            {
+              "text": "I am sorry, the egg is already mixed in. Try the tomato rice instead.",
+              "text_cn": "很抱歉，鸡蛋已经拌在里面了。您可以试试番茄饭。",
+              "audio_url": null
+            },
+            {
+              "text": "We cannot change that dish, but we have an egg-free set meal.",
+              "text_cn": "那道菜我们改不了，但我们有不含蛋的套餐。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练用「Can you make... without...」请求去掉食材的句型；三种回应让学习者接触同意修改、无法修改并推荐替代、提供现成方案三种真实结果。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "fried rice",
+              "meaning": "炒饭；餐厅常见米饭料理",
+              "level": "basic"
+            },
+            {
+              "word": "without",
+              "meaning": "不含；用于说明去掉某种食材",
+              "level": "basic"
+            },
+            {
+              "word": "make",
+              "meaning": "（此处指）烹制、按要求准备食物",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Is it possible to get the fried rice with no eggs?",
+              "text_cn": "炒饭可以不放鸡蛋吗？",
+              "level": "polite"
+            },
+            {
+              "text": "I do not eat eggs. Can you leave them out of the fried rice?",
+              "text_cn": "我不吃鸡蛋，炒饭里可以不放吗？",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_3_qa_4",
+          "subSceneId": "food.restaurant.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Excuse me, this is the dish without cheese, right?",
+          "triggerTextCn": "打扰一下，这就是不含奶酪的那道菜，对吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员上菜后，顾客核对这道菜是否符合自己的饮食限制。",
+          "followUps": [
+            {
+              "text": "Yes, this is the cheese-free one. Enjoy your meal.",
+              "text_cn": "是的，这就是不含奶酪的那道。请慢用。",
+              "audio_url": null
+            },
+            {
+              "text": "Oh no, that is the wrong dish. I will change it right away.",
+              "text_cn": "糟糕，上错菜了。我马上去换。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me check with the kitchen and bring you a new one in ten minutes.",
+              "text_cn": "我去厨房核实一下，十分钟内给您换一份新的。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练上菜后的安全核对句型「This is the... without..., right?」，这是过敏场景中最关键的自我保护步骤；三种回应覆盖确认无误、上错菜、需等待换菜三种结果。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "excuse me",
+              "meaning": "打扰一下，向服务员开口时的礼貌用语",
+              "level": "polite"
+            },
+            {
+              "word": "cheese-free",
+              "meaning": "不含奶酪的，用连字符构成的复合形容词",
+              "level": "natural"
+            },
+            {
+              "word": "right",
+              "meaning": "对吧，放在句尾用于确认信息",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Sorry, I just want to confirm this dish has no cheese in it.",
+              "text_cn": "不好意思，我只是想确认一下这道菜里没有奶酪。",
+              "level": "polite"
+            },
+            {
+              "text": "Is this the dish without cheese that I ordered?",
+              "text_cn": "这是我点的那道不含奶酪的菜吗？",
+              "level": "basic"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "food.restaurant.1_sub_4",
+      "sceneId": "food.restaurant.1",
+      "name": "请服务员推荐并完成点餐 / Ask for a Recommendation and Place the Order",
+      "description": "获取推荐后确认主菜选择并完整下单",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "food.restaurant.1_sub_4_qa_1",
+          "subSceneId": "food.restaurant.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "What do you recommend? What's popular here?",
+          "triggerTextCn": "你推荐什么？这里什么最受欢迎？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者入座看菜单后，向服务员询问推荐。",
+          "followUps": [
+            {
+              "text": "Our beef noodles are very popular. Many customers order them.",
+              "text_cn": "我们的牛肉面很受欢迎，很多顾客都点这个。",
+              "audio_url": null
+            },
+            {
+              "text": "The grilled fish is today's special. It's fresh and not spicy.",
+              "text_cn": "烤鱼是今日特餐，很新鲜，不辣。",
+              "audio_url": null
+            },
+            {
+              "text": "Well, the chicken soup is good if you want something light.",
+              "text_cn": "嗯，如果你想吃清淡的，鸡汤不错。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习主动寻求推荐的核心句型「What do you recommend?」，注意 recommend 拼读较长，可拆成 re-com-mend 练习。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "recommend",
+              "meaning": "推荐，请别人介绍好东西时用",
+              "level": "basic"
+            },
+            {
+              "word": "popular",
+              "meaning": "受欢迎的，很多人喜欢点的",
+              "level": "natural"
+            },
+            {
+              "word": "best dish",
+              "meaning": "（店里）最棒的菜，招牌菜",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Could you tell me your best dish here?",
+              "text_cn": "能告诉我你们这儿最棒的菜是什么吗？",
+              "level": "polite"
+            },
+            {
+              "text": "What's good here? I want to try something popular.",
+              "text_cn": "这里什么好吃？我想试试受欢迎的菜。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_4_qa_2",
+          "subSceneId": "food.restaurant.1_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Are you ready to order, or do you need more time?",
+          "triggerTextCn": "您可以点餐了吗，还是需要再等等？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员主动过来询问是否可以点餐。",
+          "followUps": [
+            {
+              "text": "Great choice. Would you like a drink with that?",
+              "text_cn": "好选择。您要配一杯饮料吗？",
+              "audio_url": null
+            },
+            {
+              "text": "OK, one beef noodles. Anything else for you today?",
+              "text_cn": "好的，一份牛肉面。今天还需要别的吗？",
+              "audio_url": null
+            },
+            {
+              "text": "Good pick. Your food will be ready in about ten minutes.",
+              "text_cn": "点得好。您的餐大约十分钟后就好。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练听懂「Are you ready to order?」这类服务员常用语，并练习「I'd like...」点菜句型；提醒学生用 please 显得礼貌。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "beef noodles",
+              "meaning": "牛肉面，这道菜的名字",
+              "level": "basic"
+            },
+            {
+              "word": "ready",
+              "meaning": "准备好的，可以点餐了",
+              "level": "basic"
+            },
+            {
+              "word": "order",
+              "meaning": "点餐，下单",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, I'm ready. I'll have the beef noodles, please.",
+              "text_cn": "可以，我准备好了。请给我来一份牛肉面。",
+              "level": "basic"
+            },
+            {
+              "text": "I'd like to order the beef noodles, please.",
+              "text_cn": "我想点一份牛肉面，谢谢。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_4_qa_3",
+          "subSceneId": "food.restaurant.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is the grilled fish spicy? I can't eat spicy food.",
+          "triggerTextCn": "烤鱼辣吗？我不能吃辣。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者看中特餐，但担心辣不辣，向服务员确认。",
+          "followUps": [
+            {
+              "text": "No, it isn't spicy. It has a light lemon sauce.",
+              "text_cn": "不辣，它配的是清淡的柠檬酱汁。",
+              "audio_url": null
+            },
+            {
+              "text": "It's a little spicy, but we can make it not spicy.",
+              "text_cn": "有一点辣，但我们可以做成不辣的。",
+              "audio_url": null
+            },
+            {
+              "text": "Yes, quite spicy. The grilled chicken is not spicy at all.",
+              "text_cn": "是的，挺辣的。烤鸡肉一点都不辣。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习点餐前的确认疑问句「Is it spicy?」及原因表达「I can't eat spicy food」；三种回应对应真实点餐中的三种走向。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "spicy",
+              "meaning": "辣的，吃了会辣的",
+              "level": "basic"
+            },
+            {
+              "word": "grilled fish",
+              "meaning": "烤鱼，这道菜的名字",
+              "level": "basic"
+            },
+            {
+              "word": "chili",
+              "meaning": "辣椒，菜里的辣味来源",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Excuse me, is the grilled fish spicy? Spicy food is a problem for me.",
+              "text_cn": "打扰一下，烤鱼辣吗？辣的菜我吃着不行。",
+              "level": "polite"
+            },
+            {
+              "text": "Does the grilled fish have chili or pepper in it? I can't eat spicy food.",
+              "text_cn": "烤鱼里面有辣椒或胡椒吗？我不能吃辣的。",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_4_qa_4",
+          "subSceneId": "food.restaurant.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "OK, I'll have the grilled fish, please.",
+          "triggerTextCn": "好的，我要一份烤鱼，谢谢。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者确认选择后向服务员正式下单。",
+          "followUps": [
+            {
+              "text": "Good choice. Would you like a drink with that?",
+              "text_cn": "好选择。您要配一杯饮料吗？",
+              "audio_url": null
+            },
+            {
+              "text": "Great. Would you like rice or noodles with your fish?",
+              "text_cn": "好的。您的鱼要配米饭还是面条？",
+              "audio_url": null
+            },
+            {
+              "text": "OK, one grilled fish. Anything else for you today?",
+              "text_cn": "好的，一份烤鱼。今天还需要别的吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习完成下单的句型「I'll have...」；注意 followUps 里服务员的追问都需要学生继续回答，可延伸练习配菜和饮料的表达。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "grilled fish",
+              "meaning": "烤鱼，点的这道菜",
+              "level": "basic"
+            },
+            {
+              "word": "order",
+              "meaning": "点餐，下单",
+              "level": "natural"
+            },
+            {
+              "word": "that will be all",
+              "meaning": "就这些，不用再点了",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I'd like to order the grilled fish, please.",
+              "text_cn": "我想点一份烤鱼，谢谢。",
+              "level": "natural"
+            },
+            {
+              "text": "Could I have the grilled fish, please? That will be all.",
+              "text_cn": "能给我来一份烤鱼吗？就这些，谢谢。",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "food.restaurant.1_sub_5",
+      "sceneId": "food.restaurant.1",
+      "name": "点饮料和配菜 / Order Drinks and Sides",
+      "description": "在主菜外补充点饮料与配菜并确认上菜顺序",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "food.restaurant.1_sub_5_qa_1",
+          "subSceneId": "food.restaurant.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I get a Coke and some fries, please?",
+          "triggerTextCn": "我可以要一杯可乐和薯条吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在点完主菜后，向服务员补充点饮料和配菜。",
+          "followUps": [
+            {
+              "text": "Sure! Anything else for you today?",
+              "text_cn": "当然！今天还需要别的吗？",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, we don't have Coke. We have Pepsi or orange juice.",
+              "text_cn": "抱歉，我们没有可乐。我们有百事可乐或橙汁。",
+              "audio_url": null
+            },
+            {
+              "text": "The fries come with your main dish, so you don't need to order them.",
+              "text_cn": "薯条已经附在您的主菜里了，不需要另外点。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「Can I get...?」同时点多样商品，注意这是最自然的口语点餐句型，比「I want...」更礼貌。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "fries",
+              "meaning": "薯条，快餐店常见配菜",
+              "level": "basic"
+            },
+            {
+              "word": "get",
+              "meaning": "在点餐语境中表示「要/来一份」，比 order 更口语自然",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I would like a Coke and some fries, please.",
+              "text_cn": "我想要一杯可乐和薯条，麻烦了。",
+              "level": "polite"
+            },
+            {
+              "text": "A Coke and fries for me, please.",
+              "text_cn": "我要可乐和薯条，谢谢。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_5_qa_2",
+          "subSceneId": "food.restaurant.1_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "Would you like a drink with your meal?",
+          "triggerTextCn": "您用餐时需要饮料吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "服务员主动询问学习者是否需要搭配饮料。",
+          "followUps": [
+            {
+              "text": "Sure! Here is the drink menu. Take your time.",
+              "text_cn": "当然！这是饮料单，您慢慢看。",
+              "audio_url": null
+            },
+            {
+              "text": "We only have bottled water today. Is that okay?",
+              "text_cn": "我们今天只有瓶装水，这样可以吗？",
+              "audio_url": null
+            },
+            {
+              "text": "Water is free with your meal. I will bring it now.",
+              "text_cn": "用餐附赠水，我马上给您拿来。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂服务员的主动询问并给出简洁应答，三种回应覆盖「接受并选择」「拒绝」「追问信息」三种真实反应。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "drink",
+              "meaning": "饮料，此处指用餐时搭配的饮品",
+              "level": "basic"
+            },
+            {
+              "word": "just",
+              "meaning": "只/仅，用来表达「只要这个就够了」",
+              "level": "natural"
+            },
+            {
+              "word": "menu",
+              "meaning": "菜单，询问有哪些选择时的核心词",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, can I see the drink menu?",
+              "text_cn": "好的，可以给我看看饮料单吗？",
+              "level": "basic"
+            },
+            {
+              "text": "No thanks, just water for me.",
+              "text_cn": "不用了谢谢，我喝水就好。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "food.restaurant.1_sub_5_qa_3",
+          "subSceneId": "food.restaurant.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you bring the soup before the main dish?",
+          "triggerTextCn": "可以在主菜上来之前先上汤吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者点好配菜后，进一步确认希望的上菜顺序。",
+          "followUps": [
+            {
+              "text": "Of course! I will bring the soup out first.",
+              "text_cn": "当然！我会先把汤端上来。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, we serve all dishes at the same time here.",
+              "text_cn": "抱歉，我们这里所有菜都是同时上的。",
+              "audio_url": null
+            },
+            {
+              "text": "Sure, but the soup takes about ten minutes. Is that okay?",
+              "text_cn": "没问题，不过汤需要大约十分钟。您介意吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「Can you...?」提出具体用餐要求，注意确认上菜顺序是真实就餐场景中容易被忽略但很实用的交际功能。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "bring",
+              "meaning": "端上来/送来，餐厅场景中请服务员上菜的常用词",
+              "level": "basic"
+            },
+            {
+              "word": "main dish",
+              "meaning": "主菜，相对于汤、配菜、甜点而言的核心菜肴",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Please serve the soup first, before the main dish.",
+              "text_cn": "请先上汤，然后再上主菜。",
+              "level": "polite"
+            },
+            {
+              "text": "Can the soup come out before my main dish?",
+              "text_cn": "汤可以在主菜之前上吗？",
+              "level": "natural"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

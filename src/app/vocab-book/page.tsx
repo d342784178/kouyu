@@ -10,7 +10,7 @@ import VocabBookClient from './VocabBookClient'
  */
 export default function VocabBookPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-[60vh] text-sm text-[#9CA3AF]">加载中...</div>}>
+    <Suspense fallback={<div className="flex items-center justify-center h-[60vh] text-sm text-[var(--faint)]">加载中...</div>}>
       <VocabBookClient />
     </Suspense>
   )

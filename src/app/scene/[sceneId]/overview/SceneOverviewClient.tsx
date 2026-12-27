@@ -1,9 +1,39 @@
 'use client'
 
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
 import { motion } from 'framer-motion'
-import Breadcrumb from '@/components/Breadcrumb'
-import BackButton from '@/components/ui/BackButton'
+import { deriveSubSceneState, pickContinueTarget, type SubSceneState } from '@/lib/scene-learning/scene-progress'
+import { useDict } from '@/components/dict/dictionary-context'
+import PageShell from '@/components/ui/PageShell'
+import { Haze } from '@/components/ui/Haze'
+import TopBar from '@/components/ui/TopBar'
+import Paper from '@/components/ui/Paper'
+import PaperList from '@/components/ui/PaperList'
+import Chip from '@/components/ui/Chip'
+import InkPill from '@/components/ui/InkPill'
+import SectionHead from '@/components/ui/SectionHead'
+import TimeScale from '@/components/ui/TimeScale'
+import EmptyState from '@/components/ui/EmptyState'
+import Icon from '@/components/ui/Icon'
+
+/**
+ * 场景大纲：这是「这一关有多长、我现在在哪、下一步是什么」的唯一答案页。
+ *
+ * 原型 04 的三段结构：
+ *   1) hero 卡：分类/难度/环节数三个 chip + 场景名 + 说明 + 时长 + 时间刻度 + 墨色 CTA；
+ *      右侧压一张 84×118 的小封面（旋转 -4°），把「这是一段具体的旅程」说清楚。
+ *   2) 学习路线：一张纸面里的环节行，序号用衬线两位数（01 / 02），当前环节用余烬标出。
+ *   3) 综合演练：把 N 个环节串成一次完整对话的出口。
+ *
+ * 改造前的问题不是配色，是信息层级：hero 里用一个 26px 加粗标题 + 彩色标签 + 紫色
+ * 渐变按钮，三个高亮同时抢注意力；进度条是「每环节一段」的色块，看不出「这是一条路」。
+ * 现在高亮只剩墨色主行动与一枚余烬指针，进度改用与首页同一把刻度尺（同一份读数口径）。
+ *
+ * 保留的既有逻辑：进度派生（scene-progress.ts，已单测）、继续目标选择、
+ * 全部完成时 CTA 改为「去综合演练」、描述展开/收起、无障碍 progressbar 语义。
+ */
 
 // ============================================================
 // 类型定义
@@ -17,6 +47,16 @@ export interface SubSceneItem {
   description: string
   order: number
   estimatedMinutes: number | null
+  /** 学习者视角的环节目标（由 description 转换，见设计 6.3） */
+  goal: string
+  /** 核心表达里的词汇条数（无资源时为 0） */
+  vocabularyCount: number
+  /** 核心表达里的换一种说法条数（无资源时为 0） */
+  alternativeCount: number
+  /** 练习进度；该子场景尚无题目时为 null */
+  practice: { total: number; attempted: number; passed: number } | null
+  /** 最近一次练习时间（ISO）；没练过为 null。用于决定「继续上次」 */
+  lastAttemptAt: string | null
 }
 
 /** 场景基本信息 */
@@ -46,107 +86,276 @@ function formatDuration(minutes: number | null): string {
   return `约 ${minutes} 分钟`
 }
 
+/** 卡片只需要练习进度就能判定状态（派生逻辑在 scene-progress.ts，已单测） */
+function stateOf(subScene: SubSceneItem): SubSceneState {
+  return deriveSubSceneState(subScene.practice)
+}
+
+/**
+ * 把「中文 / English」的双语名称拆成主标题与副标题。
+ *
+ * 库里同一个字段混装两种语言与两种字宽，单行 truncate 会把它们一起截断成
+ * 「入座并要菜单 / Get Seated an...」——中文没读完、英文是半句，读起来像 bug。
+ * 拆开后中文作主标题（完整可读）、英文作副标题（截断也只是辅助信息的省略）。
+ */
+function splitBilingualName(name: string): { zh: string; en: string } {
+  const match = name.match(/^(.*?)\s+\/\s+(.+)$/)
+  if (!match) return { zh: name, en: '' }
+  return { zh: match[1].trim(), en: match[2].trim() }
+}
+
+/** 环节序号统一两位：路线是「01 / 02」而不是「1 / 2」 */
+function padOrder(order: number): string {
+  return String(order).padStart(2, '0')
+}
+
 // ============================================================
-// 子组件：场景头部信息
+// 子组件：hero（场景信息 + 刻度 + 主行动）
 // ============================================================
-function SceneHeader({ scene, subSceneCount }: { scene: SceneInfo; subSceneCount: number }) {
+
+function SceneHero({
+  scene,
+  subScenes,
+  sceneId,
+}: {
+  scene: SceneInfo
+  subScenes: SubSceneItem[]
+  sceneId: string
+}) {
+  const [descOpen, setDescOpen] = useState(false)
+  const { t } = useDict()
+  const { done, total, minutes } = useMemo(() => {
+    const stats = subScenes.reduce(
+      (acc, s) => {
+        if (stateOf(s) === 'done') acc.done += 1
+        acc.minutes += s.estimatedMinutes ?? 5
+        return acc
+      },
+      { done: 0, minutes: 0 }
+    )
+    return { ...stats, total: subScenes.length }
+  }, [subScenes])
+  const target = pickContinueTarget(subScenes)
+  const allDone = total > 0 && done === total
+  const targetName = target ? splitBilingualName(target.name).zh : ''
+  const ctaLabel = allDone
+    ? '全部完成 · 去综合演练'
+    : target
+      ? `${stateOf(target) === 'active' ? '继续上次' : `开始第 ${target.order} 节`} · ${targetName}`
+      : '开始学习'
+
   return (
-    <div className="mb-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">{scene.name}</h1>
-      <p className="text-sm text-gray-500 leading-relaxed mb-3">{scene.description}</p>
-      <div className="flex items-center gap-3">
-        <span className="text-xs font-medium px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F7CF0]">
-          {scene.category}
-        </span>
-        <span className="text-xs font-medium px-3 py-1 rounded-full bg-gray-100 text-gray-500">
-          {scene.difficulty}
-        </span>
-        <span className="text-xs text-gray-400">
-          共 {subSceneCount} 个子场景
-        </span>
+    <motion.section
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="relative overflow-hidden rounded-paper-lg bg-card p-[15px] shadow-paper"
+    >
+      {/* 晨雾：三团模糊色，只出现在 hero 背后，给白纸一点空气。复用 .haze--hero，
+          与 globals.css 的 220px/blur38/.48 是同一套几何，不再各写一份 */}
+      <Haze variant="hero" />
+
+      <SceneMiniCover scene={scene} className="absolute right-3.5 top-[15px] z-[3] rotate-[-4deg]" />
+
+      <div className="relative z-[2] pr-[98px]">
+        <div className="flex flex-wrap gap-1.5">
+          <Chip size="sm" tone="ink">{t('scene-category', scene.category)}</Chip>
+          <Chip size="sm">{t('scene-difficulty', scene.difficulty)}</Chip>
+          <Chip size="sm">{total} 个环节</Chip>
+        </div>
+
+        <h1 className="serif mt-[9px] text-[22px] leading-[1.18] tracking-[-0.35px] text-ink">
+          {scene.name}
+        </h1>
+        <p className={`mt-[5px] text-[11.5px] leading-[1.5] text-body ${descOpen ? '' : 'line-clamp-2'}`}>
+          {scene.description}
+        </p>
+        {scene.description.length > 60 && (
+          <button
+            type="button"
+            onClick={() => setDescOpen((v) => !v)}
+            className="mt-1 text-[10.5px] font-semibold text-ember-ink"
+          >
+            {descOpen ? '收起' : '展开'}
+          </button>
+        )}
+        <p className="mt-1.5 text-[10px] text-muted">{formatDuration(minutes)}</p>
       </div>
-    </div>
+
+      {total > 0 && (
+        <>
+          <div
+            className="relative z-[2] mt-3"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+            aria-label="场景练习完成进度"
+          >
+            <TimeScale
+              total={total}
+              done={done}
+              size="sm"
+              labelsPosition="below"
+              left={
+                <>
+                  学习进度 <b className="font-semibold text-ink">{done}</b> / {total}
+                </>
+              }
+              right={allDone ? '全部完成' : `还剩 ${Math.max(0, total - done)} 节`}
+            />
+          </div>
+
+          <div className="relative z-[2] mt-2.5 flex">
+            <InkPill
+              size="xs"
+              className="max-w-full"
+              href={
+                allDone || !target
+                  ? `/scene/${sceneId}/open-practice`
+                  : `/scene/${sceneId}/sub/${target.id}/demo`
+              }
+            >
+              <span className="min-w-0 truncate">{ctaLabel}</span>
+            </InkPill>
+          </div>
+        </>
+      )}
+    </motion.section>
+  )
+}
+
+/**
+ * hero 右侧的小封面：渐变天光 + 一圈扩散的涟漪 + 场景名与编号。
+ *
+ * 它不承载数据（不是主题的策展照），所以画出来而不是取图：任何场景都有封面，
+ * 类别不同也不会出现「用餐厅的图表示机场」。编号取自 scenes 表的 order/序号。
+ */
+function SceneMiniCover({ scene, className }: { scene: SceneInfo; className?: string }) {
+  const serial = (scene.id.split('.').pop() || '').replace(/\D/g, '').padStart(2, '0')
+  // 编号取「主题」那一段（travel.airport.1 → AIRPORT），分类再大一级（TRAVEL）
+  const parts = scene.id.split('.')
+  const code = (parts.length >= 3 ? parts[1] : scene.category).toUpperCase()
+  return (
+    <span
+      aria-hidden
+      className={['block h-[118px] w-[84px] overflow-hidden rounded-[10px]', className].filter(Boolean).join(' ')}
+      style={{
+        background: 'linear-gradient(180deg,#F3B58F 0%,#F7D2B8 43%,#FBE7D7 70%,#DCE6EE 100%)',
+        boxShadow: '0 14px 26px rgba(240,122,59,.24), 0 5px 12px rgba(90,70,50,.16)',
+      }}
+    >
+      <span className="relative block h-full w-full">
+        {/* 涟漪：两圈同心描边，像声波扩散 */}
+        <span className="absolute left-1/2 top-[50px] h-[54px] w-[54px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/55" />
+        <span className="absolute left-1/2 top-[50px] h-[32px] w-[32px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/70" />
+        <span className="absolute inset-x-[9px] bottom-[9px] block" style={{ color: 'var(--ember-ink)' }}>
+          <span className="serif block truncate text-[9.5px] font-medium leading-[1.2]">{scene.name}</span>
+          <span className="mt-[3px] block text-[5px] font-semibold tracking-[0.15em] opacity-70">
+            {code} · {serial}
+          </span>
+        </span>
+      </span>
+    </span>
   )
 }
 
 // ============================================================
-// 子组件：子场景卡片
+// 子组件：环节行（主标题中文 + 目标，点击进入示范对话）
 // ============================================================
-function SubSceneCard({
+
+function SubSceneRow({
   subScene,
   index,
+  isCurrent,
   onClick,
+  intent,
 }: {
   subScene: SubSceneItem
   index: number
+  isCurrent: boolean
   onClick: () => void
+  intent?: { onMouseEnter: () => void; onTouchStart: () => void; onFocus: () => void }
 }) {
+  const state = stateOf(subScene)
+  const isDone = state === 'done'
+  const { zh, en } = splitBilingualName(subScene.name)
+
   return (
     <motion.button
       type="button"
       onClick={onClick}
-      initial={{ opacity: 0, y: 12 }}
+      {...intent}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.06 }}
-      whileTap={{ scale: 0.98 }}
-      className="w-full text-left bg-white rounded-card shadow-card border border-gray-100 p-4 transition-all hover:shadow-md"
+      transition={{ duration: 0.3, delay: index * 0.05 }}
+      aria-current={isCurrent ? 'step' : undefined}
+      className={
+        'grid w-full grid-cols-[24px_1fr_12px] items-start gap-[9px] py-3 text-left transition-colors ' +
+        (isCurrent ? 'active:bg-chip/60' : 'active:bg-chip/60')
+      }
     >
-      <div className="flex items-start gap-3">
-        <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 mt-0.5 bg-gray-100 text-gray-500">
-          {index + 1}
-        </div>
+      <span className="pt-px">
+        {isDone ? (
+          <Icon name="check" size={13} className="mt-0.5 text-ok" />
+        ) : (
+          <span
+            className={
+              'serif num text-[14px] ' +
+              (isCurrent ? 'text-ember-ink' : 'text-faint')
+            }
+          >
+            {padOrder(subScene.order)}
+          </span>
+        )}
+      </span>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2 mb-1.5">
-            <h3 className="font-semibold text-gray-900 text-base leading-snug">{subScene.name}</h3>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300 shrink-0 mt-0.5">
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </div>
+      <span className="min-w-0">
+        {/* 原型路线行只有「编号 + 中文标题 + 描述 + chevron」四件：不塞英文副行，
+            也不再叠状态标签（当前节的提示由左侧编号变余烬色 + 行底色承担）。 */}
+        <span className="block text-[12.5px] font-semibold leading-[1.35] text-ink">{zh}</span>
+        {subScene.goal ? (
+          <span className="mt-[3px] line-clamp-2 block text-[10.5px] leading-[1.5] text-muted">
+            {subScene.goal}
+          </span>
+        ) : null}
+      </span>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-xs text-gray-400 flex items-center gap-1">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-              {formatDuration(subScene.estimatedMinutes)}
-            </span>
-          </div>
-        </div>
-      </div>
+      <span className="pt-1 text-faint">
+        <Icon name="chevron-right" size={11} />
+      </span>
     </motion.button>
   )
 }
 
 // ============================================================
-// 子组件：自主AI练习按钮
+// 子组件：综合演练入口
 // ============================================================
-function AIPracticeBtn({
-  sceneId,
+function AIPracticeRow({
   onClick,
+  intent,
 }: {
-  sceneId: string
-  onClick: (sceneId: string) => void
+  onClick: () => void
+  intent?: { onMouseEnter: () => void; onTouchStart: () => void; onFocus: () => void }
 }) {
   return (
     <motion.button
       type="button"
-      onClick={() => onClick(sceneId)}
+      onClick={onClick}
+      {...intent}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.1 }}
-      whileTap={{ scale: 0.97 }}
-      className="w-full py-4 rounded-card font-semibold text-base text-white shadow-md transition-all active:shadow-sm"
-      style={{
-        background: 'linear-gradient(135deg, #4F7CF0, #6366F1)',
-      }}
+      className="card-press grid w-full grid-cols-[1fr_12px] items-start gap-[9px] rounded-[18px] bg-card px-3.5 py-3 text-left shadow-paper"
     >
-      <span className="flex items-center justify-center gap-2">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A1.5 1.5 0 0 0 6 14.5 1.5 1.5 0 0 0 7.5 16 1.5 1.5 0 0 0 9 14.5 1.5 1.5 0 0 0 7.5 13m9 0a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0 1.5-1.5 1.5 1.5 0 0 0-1.5-1.5M12 17.5a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5 1.5 1.5 0 0 0 1.5-1.5 1.5 1.5 0 0 0-1.5-1.5" />
-        </svg>
-        自主AI练习
+      <span className="min-w-0">
+        <span className="block text-[12.5px] font-semibold text-ink">综合演练</span>
+        <span className="mt-[3px] block text-[10.5px] leading-[1.5] text-muted">
+          把全部环节串成一次完整对话，随时可以开始
+        </span>
+      </span>
+      <span className="pt-[3px] text-faint">
+        <Icon name="chevron-right" size={11} />
       </span>
     </motion.button>
   )
@@ -157,23 +366,11 @@ function AIPracticeBtn({
 // ============================================================
 function ContentPreparing() {
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="flex flex-col items-center justify-center py-16 text-center"
-    >
-      <div className="w-16 h-16 rounded-full bg-[#EEF2FF] flex items-center justify-center mb-4">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4F7CF0" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2L2 7l10 5 10-5-10-5z" />
-          <path d="M2 17l10 5 10-5" />
-          <path d="M2 12l10 5 10-5" />
-        </svg>
-      </div>
-      <h3 className="text-base font-semibold text-gray-700 mb-2">内容准备中</h3>
-      <p className="text-sm text-gray-400 max-w-[200px] leading-relaxed">
-        该场景的学习内容正在精心制作，敬请期待
-      </p>
-    </motion.div>
+    <EmptyState
+      icon={<Icon name="bulb" size={22} />}
+      title="内容准备中"
+      desc="该场景的学习内容正在精心制作，敬请期待"
+    />
   )
 }
 
@@ -188,14 +385,18 @@ export default function SceneOverviewClient({
   sceneId: string
 }) {
   const router = useRouter()
+  const { t } = useDict()
+  const prefetchOnIntent = usePrefetchOnIntent()
   const { scene, subScenes } = data
 
+  const target = useMemo(() => pickContinueTarget(subScenes), [subScenes])
+
   const handleNavigateToSubScene = (subSceneId: string) => {
-    router.push(`/scene/${sceneId}/learn/${subSceneId}`)
+    router.push(`/scene/${sceneId}/sub/${subSceneId}/demo`)
   }
 
   const handleNavigateToAIPractice = (id: string) => {
-    router.push(`/scene/${id}/practice`)
+    router.push(`/scene/${id}/open-practice`)
   }
 
   const handleBack = () => {
@@ -203,50 +404,53 @@ export default function SceneOverviewClient({
     else router.push('/scene')
   }
 
+  // 眉标 = 分类 / 主题名：这条信息在改造前是面包屑，现在压成一行小字，
+  // 中文标题因此能独占页头（面包屑在这个深度只有一个可点层级）。
+  const kicker = [t('scene-category', scene.category), scene.topicName].filter(Boolean).join(' / ')
+
   return (
-    <div className="h-full bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-8">
-      <div className="max-w-[430px] mx-auto px-4 pt-6">
+    <PageShell>
+      <TopBar onBack={handleBack} kicker={kicker} title={scene.name} />
 
-        <div className="flex items-center mb-3">
-          <BackButton onClick={handleBack} />
-          <div className="ml-3 min-w-0">
-            <Breadcrumb items={[
-              { label: scene.category },
-              ...(scene.topicName ? [{ label: scene.topicName, onClick: handleBack }] : []),
-              { label: scene.name },
-            ]} />
-          </div>
-        </div>
-        <h2 className="text-base font-medium text-gray-600 mb-6">场景大纲</h2>
-
-        <SceneHeader scene={scene} subSceneCount={subScenes.length} />
+      {/* 学习流程内导航整条不渲染（--bottom-reserve=0），这里自己补一点收尾留白 */}
+      <div className="px-5 pb-7 pt-1.5">
+        <SceneHero
+          scene={scene}
+          subScenes={subScenes}
+          sceneId={sceneId}
+        />
 
         {subScenes.length === 0 ? (
-          <ContentPreparing />
+          <div className="mt-4">
+            <ContentPreparing />
+          </div>
         ) : (
           <>
-            <div className="space-y-3 mb-5">
-              <h3 className="text-sm font-medium text-gray-500 mb-2">全部子场景</h3>
-              {subScenes.map((subScene, index) => (
-                <SubSceneCard
-                  key={subScene.id}
-                  subScene={subScene}
-                  index={index}
-                  onClick={() => handleNavigateToSubScene(subScene.id)}
-                />
-              ))}
+            <div className="mt-4">
+              <SectionHead size="md" title="学习路线" meta="点开先听示范，再练这一节" />
+              <PaperList className="px-3.5 py-[3px]">
+                {subScenes.map((subScene, index) => (
+                  <SubSceneRow
+                    key={subScene.id}
+                    subScene={subScene}
+                    index={index}
+                    isCurrent={target?.id === subScene.id}
+                    onClick={() => handleNavigateToSubScene(subScene.id)}
+                    intent={prefetchOnIntent(`/scene/${sceneId}/sub/${subScene.id}/demo`)}
+                  />
+                ))}
+              </PaperList>
             </div>
 
-            <div className="mb-3">
-              <AIPracticeBtn
-                sceneId={sceneId}
-                onClick={handleNavigateToAIPractice}
+            <div className="mt-3">
+              <AIPracticeRow
+                onClick={() => handleNavigateToAIPractice(sceneId)}
+                intent={prefetchOnIntent(`/scene/${sceneId}/open-practice`)}
               />
             </div>
           </>
         )}
-
       </div>
-    </div>
+    </PageShell>
   )
 }

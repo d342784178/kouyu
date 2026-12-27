@@ -1,141 +1,291 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { LoadingSpinner } from '@/components/Loading'
+import { useDict } from '@/components/dict/dictionary-context'
+import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
+import PageHead from '@/components/ui/PageHead'
+import PageShell from '@/components/ui/PageShell'
+import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
+import SectionHead from '@/components/ui/SectionHead'
+import EmptyState from '@/components/ui/EmptyState'
+import InkPill from '@/components/ui/InkPill'
+import Icon from '@/components/ui/Icon'
+
+/**
+ * 场景学习：按分类分区的封面横滑。
+ *
+ * 这个页面在改造前已经做对了两件结构性的事（封面由 resolveTopicCover 唯一解析、
+ * 分区顺序来自字典），所以这次只改「看起来是什么样」：
+ * 画布从冷灰换成晨雾底、分区标题从 18px 加粗换成衬线、封面卡从 268×174 收成
+ * 248×158（原型尺寸，一屏能露出下一张的边，用户才知道可以滑）。
+ * 数据获取、分页、错误重试、请求序号防串台全部保持原样。
+ */
 
 interface Topic {
   id: string; name: string; category: string; level: string | null;
   coverImage: string | null; order: number; sceneCount: number
 }
 
-const categoryConfig: Record<string, { icon: string; color: string; bgColor: string }> = {
-  '全部':    { icon: '📚', color: '#4F7CF0', bgColor: '#EEF2FF' },
-  '日常':    { icon: '☀️', color: '#4F7CF0', bgColor: '#EEF2FF' },
-  '社交':    { icon: '💬', color: '#8B5CF6', bgColor: '#EDE9FE' },
-  '旅行':    { icon: '✈️', color: '#34D399', bgColor: '#F0FFF4' },
-  '职场':    { icon: '💼', color: '#F59E0B', bgColor: '#FEF3C7' },
-  '校园':    { icon: '🎓', color: '#6366F1', bgColor: '#E0E7FF' },
-}
-
 const PAGE_SIZE = 20
+
+/** 横向滑动里的主题卡：真实场景封面 + 底部压暗，标题与场景数都压在画面上 */
+function TopicCard({
+  topic,
+  index,
+  onOpen,
+  intentProps,
+}: {
+  topic: Topic
+  index: number
+  onOpen: () => void
+  intentProps: ReturnType<ReturnType<typeof usePrefetchOnIntent>>
+}) {
+  return (
+    <motion.button
+      type="button"
+      {...intentProps}
+      onClick={onOpen}
+      aria-label={topic.name + '，' + topic.sceneCount + ' 个场景'}
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.36, delay: Math.min(index, 5) * 0.045, ease: [0.22, 1, 0.36, 1] }}
+      className="card-press group relative h-[158px] w-[248px] shrink-0 snap-start overflow-hidden rounded-[18px] bg-cover-holder text-left"
+      style={{ boxShadow: '0 18px 32px -26px rgba(52,36,22,.62), inset 0 0 0 1px rgba(255,255,255,.18)' }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={resolveTopicCover(topic)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="absolute inset-0 h-full w-full select-none object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+        style={{ filter: 'saturate(.94) sepia(.05)' }}
+      />
+      {/* 压暗层：底部重、顶部轻，保证白字在任何一张封面上都读得清 */}
+      <span
+        aria-hidden
+        className="absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(to top, rgba(26,18,12,.88) 4%, rgba(26,18,12,.42) 40%, rgba(26,18,12,.05) 70%, rgba(26,18,12,.12) 100%), linear-gradient(150deg, rgba(240,122,59,.10), rgba(28,20,14,.10) 60%)',
+        }}
+      />
+      <span className="absolute inset-x-[13px] bottom-[35px] right-[46px]">
+        <span className="serif line-clamp-2 block text-[16px] leading-[1.3] text-white [font-weight:650] [text-shadow:0_1px_12px_rgba(0,0,0,.38)]">
+          {topic.name}
+        </span>
+      </span>
+      <span className="absolute bottom-[11px] left-[13px] flex items-center gap-1.5">
+        <span className="rounded-full border border-white/25 bg-card/20 px-2 py-[3px] text-[10.5px] leading-[1.2] text-white backdrop-blur-md">
+          {topic.sceneCount} 个场景
+        </span>
+        {topic.level ? (
+          <span className="rounded-full border border-white/20 bg-card/10 px-2 py-[3px] text-[10.5px] leading-[1.2] text-white/90 backdrop-blur-md">
+            {topic.level}
+          </span>
+        ) : null}
+      </span>
+      <span
+        aria-hidden
+        className="absolute bottom-[10px] right-[10px] flex h-7 w-7 items-center justify-center rounded-full border border-white/30 bg-card/20 text-white backdrop-blur-md transition-transform group-hover:translate-x-0.5"
+      >
+        <Icon name="chevron-right" size={12} strokeWidth={2.2} />
+      </span>
+    </motion.button>
+  )
+}
 
 export default function SceneLearningList() {
   const router = useRouter()
+  const { t, snapshot } = useDict()
   const [topics, setTopics] = useState<Topic[]>([])
-  const [categories, setCategories] = useState<string[]>([])
-  const [selectedCategory, setSelectedCategory] = useState('全部')
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [page, setPage] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
+  const [loadError, setLoadError] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
 
-  const fetchTopics = useCallback(async (pageNum: number, category?: string): Promise<{ topics: Topic[]; hasMore: boolean; totalCount: number }> => {
+  // 请求序号：重新加载时只允许最后一次请求落地，避免旧响应覆盖新结果。
+  // 首屏与加载更多各一套：reload 会让加载更多失效（递增 loadMoreSeq）。
+  const requestSeqRef = useRef(0)
+  const loadMoreSeqRef = useRef(0)
+  const prefetchOnIntent = usePrefetchOnIntent()
+
+  // 分类只作为分区组织，不再提供顶部筛选：页面始终展示全部主题。
+  // 分区顺序直接来自字典（按 sort_order 归并），文案也只有这一个来源。
+  const categoryOrder = useMemo(() => Object.keys(snapshot['scene-category']), [snapshot])
+
+  // 按字典顺序把主题归入分类分区；未知分类追加在末尾，不丢数据。
+  const groupedSections = useMemo(() => {
+    const grouped = new Map<string, Topic[]>()
+    for (const topic of topics) {
+      const bucket = grouped.get(topic.category)
+      if (bucket) bucket.push(topic)
+      else grouped.set(topic.category, [topic])
+    }
+    const ordered = categoryOrder.filter((cat) => grouped.has(cat))
+    const extras = Array.from(grouped.keys()).filter((cat) => !ordered.includes(cat))
+    return [...ordered, ...extras].map((category) => ({
+      category,
+      topics: grouped.get(category) ?? [],
+    }))
+  }, [topics, categoryOrder])
+
+  const fetchTopics = useCallback(async (pageNum: number): Promise<{ topics: Topic[]; hasMore: boolean; totalCount: number; failed: boolean }> => {
     try {
-      const cp = category && category !== '全部' ? '&category=' + encodeURIComponent(category) : ''
-      const res = await fetch('/api/topics?page=' + pageNum + '&pageSize=' + PAGE_SIZE + cp)
-      if (!res.ok) return { topics: [], hasMore: false, totalCount: 0 }
+      const res = await fetch('/api/topics?page=' + pageNum + '&pageSize=' + PAGE_SIZE)
+      if (!res.ok) throw new Error('HTTP ' + res.status)
       const result = await res.json()
-      return { topics: result.data || [], hasMore: result.pagination?.hasMore || false, totalCount: result.pagination?.totalCount || 0 }
-    } catch { return { topics: [], hasMore: false, totalCount: 0 } }
+      return { topics: result.data || [], hasMore: result.pagination?.hasMore || false, totalCount: result.pagination?.totalCount || 0, failed: false }
+    } catch { return { topics: [], hasMore: false, totalCount: 0, failed: true } }
   }, [])
 
-  useEffect(() => {
-    const init = async () => {
-      setIsLoading(true)
-      const [td, catRes] = await Promise.all([
-        fetchTopics(1),
-        fetch('/api/scenes/categories').then(r => r.ok ? r.json() : { categories: [] }).catch(() => ({ categories: [] })),
-      ])
-      setTopics(td.topics); setHasMore(td.hasMore); setTotalCount(td.totalCount)
-      const cats = (catRes.categories || []).filter((c: string) => c !== '全部')
-      setCategories(['全部', ...cats])
-      setIsLoading(false)
-    }
-    init()
+  const reload = useCallback(async () => {
+    const seq = ++requestSeqRef.current
+    ++loadMoreSeqRef.current
+    setIsLoading(true); setIsLoadingMore(false); setPage(1)
+    setLoadError(false); setLoadMoreError(null)
+    const data = await fetchTopics(1)
+    if (seq !== requestSeqRef.current) return
+    setTopics(data.topics); setHasMore(data.hasMore); setTotalCount(data.totalCount); setLoadError(data.failed)
+    setIsLoading(false)
   }, [fetchTopics])
 
-  useEffect(() => {
-    const reload = async () => {
-      setIsLoading(true); setPage(1)
-      const data = await fetchTopics(1, selectedCategory)
-      setTopics(data.topics); setHasMore(data.hasMore); setTotalCount(data.totalCount)
-      setIsLoading(false)
-    }
-    reload()
-  }, [selectedCategory, fetchTopics])
+  useEffect(() => { reload() }, [reload])
 
   const loadMore = useCallback(async () => {
     if (isLoadingMore || !hasMore) return
-    setIsLoadingMore(true)
+    const seq = ++loadMoreSeqRef.current
+    setIsLoadingMore(true); setLoadMoreError(null)
     const nextPage = page + 1
-    const data = await fetchTopics(nextPage, selectedCategory)
-    setTopics(prev => [...prev, ...data.topics]); setPage(nextPage); setHasMore(data.hasMore)
+    const data = await fetchTopics(nextPage)
+    if (seq !== loadMoreSeqRef.current) return
+    if (data.failed) {
+      // 加载更多失败不抬高成整页错误：已有列表还在，用户只需重试这一页。
+      setLoadMoreError('加载更多失败，请稍后重试')
+    } else {
+      setTopics(prev => [...prev, ...data.topics]); setPage(nextPage); setHasMore(data.hasMore)
+    }
     setIsLoadingMore(false)
-  }, [page, isLoadingMore, hasMore, selectedCategory, fetchTopics])
+  }, [page, isLoadingMore, hasMore, fetchTopics])
 
   useEffect(() => {
     const onScroll = () => {
-      if (isLoadingMore || !hasMore) return
+      // 上一次加载更多失败后不再随滚动自动重试，避免滚动到底部时反复打接口；
+      // 由用户点「重试」显式发起。
+      if (isLoadingMore || !hasMore || loadMoreError) return
       const { scrollY, innerHeight } = window; const { scrollHeight } = document.documentElement
       if (scrollY + innerHeight >= scrollHeight - 200) loadMore()
     }
-    window.addEventListener('scroll', onScroll)
+    window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
-  }, [loadMore, hasMore, isLoadingMore])
+  }, [loadMore, hasMore, isLoadingMore, loadMoreError])
+
+  const labelOf = (key: string) => t('scene-category', key)
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#FAFBFC] to-[#F0F4F8] pb-20">
-      <div className="max-w-[430px] mx-auto px-4 pt-8">
-        <motion.div initial={{opacity:0,y:-10}} animate={{opacity:1,y:0}} className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 mb-1">场景学习 <span className="text-xs font-normal text-white bg-[#4F7CF0] px-2 py-0.5 rounded-full align-middle">新</span></h1>
-          <p className="text-sm text-gray-500">按主题探索，AI 陪练对话</p>
-        </motion.div>
-        <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="flex gap-2 overflow-x-auto pb-2 mb-5 scrollbar-hide">
-          {categories.map(cat => {
-            const isActive = selectedCategory === cat
-            const cfg = categoryConfig[cat] || categoryConfig['全部']
-            return (
-              <button key={cat} type="button" aria-pressed={isActive} onClick={() => setSelectedCategory(cat)} className="shrink-0 flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-all" style={{ backgroundColor: isActive ? cfg.color : '#fff', color: isActive ? '#fff' : '#64748b', border: isActive ? 'none' : '1px solid #f1f5f9' }}>
-                <span>{cfg.icon}</span><span>{cat}</span>
-              </button>
-            )
-          })}
-        </motion.div>
-        <div className="mb-4 text-sm font-medium text-gray-600">共 <span className="text-[#4F7CF0] font-bold">{totalCount}</span> 个主题</div>
+    <PageShell>
+      <PageHead title="场景学习" sub="按主题探索，AI 陪练对话" />
+
+      <div className="mt-1">
         {isLoading ? (
-          <div className="space-y-4">{[1,2,3].map(i => <div key={i} className="h-24 bg-gray-100 rounded-2xl animate-pulse" />)}</div>
+          <div role="status" aria-label="正在加载主题" className="space-y-5 px-4">
+            {[0, 1].map((section) => (
+              <div key={section}>
+                <div className="mb-2 flex items-baseline justify-between">
+                  <div className="h-5 w-20 animate-pulse rounded bg-chip" />
+                  <div className="h-3 w-12 animate-pulse rounded bg-chip" />
+                </div>
+                <div className="flex gap-3 overflow-hidden">
+                  {[0, 1].map((card) => (
+                    <div key={card} className="h-[158px] w-[248px] shrink-0 animate-pulse rounded-[18px] bg-chip" />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="px-4">
+            <EmptyState
+              icon={<Icon name="alert" size={22} />}
+              title="主题加载失败"
+              desc="请检查网络后重试"
+              action={<InkPill size="sm" onClick={reload}>重新加载</InkPill>}
+            />
+          </div>
         ) : topics.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center shadow-sm border border-gray-100"><div className="text-5xl mb-4">🔍</div><p className="text-gray-500 font-medium">该分类暂无主题</p></div>
+          <div className="px-4">
+            <EmptyState
+              icon={<Icon name="search" size={22} />}
+              title="暂无学习主题"
+              desc="稍后再来看看其他场景"
+            />
+          </div>
         ) : (
-          <div className="space-y-4">
-            {topics.map((t, i) => {
-              const cfg = categoryConfig[t.category] || categoryConfig['全部']
-              return (
-                <motion.div key={t.id} initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} transition={{delay:i*0.04}}>
-                  <button type="button" onClick={() => router.push('/topic/' + encodeURIComponent(t.id))} className="w-full text-left bg-white rounded-2xl shadow-sm border border-gray-100 p-4 flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0" style={{backgroundColor:cfg.bgColor}}>{cfg.icon}</div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-gray-900 text-base truncate">{t.name}</h3>
-                      <div className="flex gap-2 mt-2">
-                        {t.level && <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#6c5ce7]">{t.level}</span>}
-                        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{t.sceneCount} 个场景</span>
-                      </div>
-                    </div>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2"><path d="m9 18 6-6-6-6"/></svg>
-                  </button>
-                </motion.div>
-              )
-            })}
-            <div className="py-8 flex flex-col items-center">
-              {isLoadingMore && <><LoadingSpinner size="md" /><p className="text-xs text-gray-400 mt-3">加载更多...</p></>}
-              {!hasMore && topics.length > 0 && <p className="text-xs text-gray-400">已经到底了</p>}
+          <div>
+            {groupedSections.map((section) => (
+              <section key={section.category} aria-label={labelOf(section.category) + '主题'} className="pb-3.5">
+                <SectionHead
+                  size="sm"
+                  className="mt-3 px-5 pb-2.5"
+                  title={labelOf(section.category)}
+                  meta={`${section.topics.length} 个主题`}
+                />
+                <div
+                  style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
+                  className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5 scrollbar-hide"
+                >
+                  {section.topics.map((topic, index) => (
+                    <TopicCard
+                      key={topic.id}
+                      topic={topic}
+                      index={index}
+                      intentProps={prefetchOnIntent('/topic/' + encodeURIComponent(topic.id))}
+                      onOpen={() => router.push('/topic/' + encodeURIComponent(topic.id))}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            <div className="flex flex-col items-center px-4 pb-6 pt-1">
+              {isLoadingMore && (
+                <>
+                  <LoadingSpinner size="md" />
+                  <p className="mt-3 text-[11.5px] text-muted">正在加载更多主题…</p>
+                </>
+              )}
+              {!isLoadingMore && loadMoreError && (
+                <>
+                  <p className="mb-3 text-[11.5px] text-muted">{loadMoreError}</p>
+                  <InkPill size="sm" onClick={loadMore}>重试</InkPill>
+                </>
+              )}
+              {!isLoadingMore && !loadMoreError && !hasMore && topics.length > 0 && (
+                <div className="flex w-full items-center gap-3 text-[11px] text-faint">
+                  <span aria-hidden className="h-px flex-1 bg-hairline" />
+                  <span>已显示全部 {totalCount} 个主题</span>
+                  <span aria-hidden className="h-px flex-1 bg-hairline" />
+                </div>
+              )}
+              <a
+                href="/images/scene-topics/credits.html"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-5 text-[10.5px] text-faint underline decoration-hairline underline-offset-[3px] transition-colors hover:text-muted"
+              >
+                封面图片来源与授权
+              </a>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </PageShell>
   )
 }

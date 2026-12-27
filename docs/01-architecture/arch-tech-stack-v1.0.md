@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.4
-> 最后更新: 2026-12-08
+> 版本: v1.5
+> 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -68,7 +68,7 @@
 | Tailwind CSS | 3.4.14 | 原子化CSS框架 | 快速构建响应式界面 |
 | Framer Motion | 12.34.0 | 动画库 | 流畅的交互动画 |
 | Lucide React | ^0.575.0 | 图标库 | 统一的图标系统 |
-| FontAwesome Free | ^7.1.0 | 图标库 | 补充图标资源 |
+| FontAwesome Free | ^7.1.0 | 图标库 | 仅 `/test` 页局部引入（`src/app/test/ClientComponent.tsx`），已从根 `layout.tsx` 移除全站 CSS import，避免全站首屏多载一份图标样式 |
 
 ### 关键依赖
 
@@ -113,6 +113,10 @@
   "@neondatabase/serverless": "^1.0.2"
 }
 ```
+
+### 目录缓存口径
+
+纯目录读取（场景 / 主题 / 子场景 / 问答 / 练习题 / 首页 hero）统一经 `src/lib/db/cache.ts` 的 `cachedCatalog`（`unstable_cache`，默认 `CATALOG_CACHE_TTL_SECONDS=60`，统一 tag `catalog`，另有同 key 在途 Promise 去重）；DB 客户端 `src/lib/db/index.ts` 仍 `fetchOptions.cache='no-store'`，不在 SQL 层做隐式缓存。纯目录接口 `/api/scenes`、`/api/topics`、`/api/topics/[id]` 的响应头统一为 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`，与 60s TTL 同口径，避免 CDN 与服务端两份缓存漂移；带用户进度的 `/api/scenes/[id]/sub-scenes` 仍 `no-store`，不跨用户共享。
 
 ---
 
@@ -319,6 +323,9 @@ COS_SECRET_KEY=your_secret_key
 # 音频存储 - Vercel Blob
 BLOB_READ_WRITE_TOKEN=your_blob_token
 
+# 目录缓存 TTL（可选，默认 60 秒）
+CATALOG_CACHE_TTL_SECONDS=60
+
 # Azure语音
 AZURE_SPEECH_KEY=your_azure_speech_key
 AZURE_SPEECH_REGION=your_region
@@ -357,6 +364,7 @@ AZURE_SPEECH_REGION=your_region
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.5 | 2026-12-26 | FontAwesome CSS 从全站改为仅 `/test` 局部引入；补目录缓存口径（`cachedCatalog` 60s + `CATALOG_CACHE_TTL_SECONDS` + 纯目录接口 `s-maxage=60, stale-while-revalidate=30`，用户进度接口仍 `no-store`）与可选环境变量 | AI |
 | v1.4 | 2026-12-08 | Azure Speech 补充流式语音识别用途（PushAudioInputStream + 连续识别，采样率原样透传不做手写重采样） | AI |
 | v1.3 | 2026-12-06 | 补充 NVIDIA 多场景模型（EOL 自动迁移）；Azure Speech 增加发音评估/音素级反馈；新增 NVIDIA_API_KEY 配置 | AI |
 | v1.2 | 2026-02-25 | 明确Playwright作为端到端测试框架的说明 | AI |

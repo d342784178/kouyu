@@ -169,13 +169,33 @@ export function getProviderConfig(
  * 让调用方（如对话分析路由）走已有兜底，而不是把请求挂死。
  */
 const LLM_TIMEOUT_MS = 60_000
+/** 流式首字节与空闲超时：长回复不应被 60s 总时长误杀，但上游挂起必须尽快失败 */
+const LLM_STREAM_FIRST_CHUNK_TIMEOUT_MS = 15_000
+const LLM_STREAM_IDLE_TIMEOUT_MS = 30_000
+
+/** 合并外部取消信号与内部超时信号（不依赖 AbortSignal.any 的运行时版本） */
+function combineSignals(signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
+  const valid = signals.filter((s): s is AbortSignal => !!s)
+  if (valid.length === 0) return undefined
+  if (valid.length === 1) return valid[0]
+  const controller = new AbortController()
+  for (const s of valid) {
+    if (s.aborted) {
+      controller.abort(s.reason)
+      return controller.signal
+    }
+    s.addEventListener('abort', () => controller.abort(s.reason), { once: true })
+  }
+  return controller.signal
+}
 
 export async function callLLM(
   messages: LLMMessage[],
   temperature: number = 0.7,
   maxTokens: number = 1000,
   provider?: LLMProvider,
-  model?: string
+  model?: string,
+  signal?: AbortSignal
 ): Promise<LLMResponse> {
   const startTime = Date.now()
 
@@ -210,6 +230,7 @@ export async function callLLM(
       typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(LLM_TIMEOUT_MS)
         : undefined
+    const effectiveSignal = combineSignals([timeoutSignal, signal])
 
     const response = await fetch(apiUrl, {
       method: 'POST',
@@ -218,7 +239,7 @@ export async function callLLM(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
-      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
+      ...(effectiveSignal ? { signal: effectiveSignal } : {}),
     })
 
     if (!response.ok) {
@@ -317,6 +338,19 @@ export async function callLLMStream(
     const baseUrl = config.baseUrl || 'https://api.openai.com/v1'
     const apiUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`
 
+    // 首字节/空闲超时归并进同一个 signal：超时即中止 fetch 与 reader，不留悬挂上游。
+    const timeoutController = new AbortController()
+    const effectiveSignal = combineSignals([signal, timeoutController.signal])
+    let timeoutReason: string | null = null
+    let readTimer: ReturnType<typeof setTimeout> | undefined
+    const armReadTimer = (ms: number, label: string) => {
+      if (readTimer) clearTimeout(readTimer)
+      readTimer = setTimeout(() => {
+        timeoutReason = label
+        timeoutController.abort(new Error(`[LLM Stream] ${label}超时 ${ms}ms`))
+      }, ms)
+    }
+
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: {
@@ -324,7 +358,7 @@ export async function callLLMStream(
         'Authorization': `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(requestBody),
-      signal,
+      ...(effectiveSignal ? { signal: effectiveSignal } : {}),
     })
 
     if (!response.ok) {
@@ -338,37 +372,58 @@ export async function callLLMStream(
     }
 
     const decoder = new TextDecoder()
-    const cancelReader = () => { void reader.cancel().catch(() => {}) }
-    signal?.addEventListener('abort', cancelReader, { once: true })
+    let lineBuffer = ''
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.replace(/\r$/, '')
+      if (!line.startsWith('data:')) return
+      const data = line.slice(5).trim()
+      if (!data || data === '[DONE]') return
 
+      try {
+        const parsed = JSON.parse(data)
+        const content = parsed.choices?.[0]?.delta?.content || ''
+        if (content) onChunk(content)
+      } catch (e) {
+        // 断帧/非 JSON 行留可观测日志，不静默丢 token（P-18）
+        console.warn('[LLM Stream] 无法解析 SSE 数据帧:', data.slice(0, 200), e)
+      }
+    }
+
+    let firstChunk = true
     try {
       while (true) {
-        if (signal?.aborted) break
-        const { done, value } = await reader.read()
+        if (signal?.aborted || timeoutController.signal.aborted) break
+        armReadTimer(
+          firstChunk ? LLM_STREAM_FIRST_CHUNK_TIMEOUT_MS : LLM_STREAM_IDLE_TIMEOUT_MS,
+          firstChunk ? '首字节' : '读取空闲'
+        )
+        let readResult: ReadableStreamReadResult<Uint8Array>
+        try {
+          readResult = await reader.read()
+        } catch (e) {
+          if (timeoutReason) throw new Error(`[LLM Stream] ${timeoutReason}超时`)
+          throw e
+        } finally {
+          if (readTimer) clearTimeout(readTimer)
+        }
+        firstChunk = false
+        const { done, value } = readResult
         if (done) break
 
-        const chunk = decoder.decode(value)
-        const lines = chunk.split('\n')
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6)
-            if (data === '[DONE]') continue
-
-            try {
-              const parsed = JSON.parse(data)
-              const content = parsed.choices?.[0]?.delta?.content || ''
-              if (content) {
-                onChunk(content)
-              }
-            } catch (e) {
-              // 忽略解析错误
-            }
-          }
+        // { stream: true } 保证跨 chunk 的多字节中文不会被截断；
+        // lineBuffer 保留不完整的 SSE 行，交给下一个 chunk 拼齐（P-18）。
+        lineBuffer += decoder.decode(value, { stream: true })
+        let newlineIndex: number
+        while ((newlineIndex = lineBuffer.indexOf('\n')) !== -1) {
+          handleLine(lineBuffer.slice(0, newlineIndex))
+          lineBuffer = lineBuffer.slice(newlineIndex + 1)
         }
       }
+      lineBuffer += decoder.decode()
+      if (lineBuffer.length > 0) handleLine(lineBuffer)
     } finally {
-      signal?.removeEventListener('abort', cancelReader)
+      if (readTimer) clearTimeout(readTimer)
+      void reader.cancel().catch(() => {})
     }
 
     console.log('[LLM Stream] 流式调用完成')
@@ -490,13 +545,14 @@ export async function callLLMForScene(
   sceneType: SceneType,
   messages: LLMMessage[],
   temperature: number = 0.7,
-  maxTokens: number = 1000
+  maxTokens: number = 1000,
+  signal?: AbortSignal
 ): Promise<LLMResponse> {
   const config = getModelForScene(sceneType)
 
   console.log(`[LLM] 场景: ${sceneType}, 使用模型: ${config.model} (${config.quality})`)
 
-  return callLLM(messages, temperature, maxTokens, config.provider, config.model)
+  return callLLM(messages, temperature, maxTokens, config.provider, config.model, signal)
 }
 
 /**

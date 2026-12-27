@@ -40,16 +40,16 @@ export function ClickableSentence({ tokens, activeKey, bookedKeys, onWordClick }
             }}
             aria-label={`查看 ${token.surface} 的释义`}
             className={[
-              'inline rounded-[3px] align-baseline transition-colors',
-              active ? 'text-[#4F7CF0]' : '',
-              'active:bg-[#EEF2FF]',
+              'inline rounded-[3px] align-baseline transition-colors [font:inherit]',
+              active ? 'text-[var(--ember)]' : '',
+              'active:bg-[var(--chip)]',
             ].join(' ')}
             style={{
               textDecoration: booked ? 'underline' : undefined,
               textDecorationColor: booked ? 'rgba(52,211,153,.55)' : undefined,
               textDecorationThickness: booked ? '2px' : undefined,
               textUnderlineOffset: booked ? '3px' : undefined,
-              boxShadow: active ? 'inset 0 -1px 0 #4F7CF0' : undefined,
+              boxShadow: active ? 'inset 0 -1px 0 var(--ember)' : undefined,
             }}
           >
             {token.raw}

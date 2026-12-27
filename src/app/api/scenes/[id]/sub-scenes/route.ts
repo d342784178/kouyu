@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
-import { getSubScenesBySceneId } from '@/lib/db/sub-scenes'
+import { getSceneBasicInfo } from '@/lib/db/scenes'
+import {
+  getSubScenesBySceneId,
+  getPracticeProgressBySceneId,
+  getLanguageResourceCountsBySceneId,
+} from '@/lib/db/sub-scenes'
+import { getCurrentUser } from '@/lib/vocab/server/identity'
 
 // 禁用 Next.js 数据缓存
 export const dynamic = 'force-dynamic'
@@ -17,23 +22,39 @@ export async function GET(
   const { id } = params
 
   try {
-    const neonSql = neon(process.env.DATABASE_URL || '')
+    // 进度按用户隔离：不传 userId 就是把所有访客的作答合并成一份进度
+    const user = await getCurrentUser()
 
     // 并行获取场景信息和子场景列表
-    const [sceneResult, subScenes] = await Promise.all([
-      neonSql`SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${id}`,
+    const [scene, subScenes, progressRows, resourceRows] = await Promise.all([
+      getSceneBasicInfo(id),
       getSubScenesBySceneId(id),
+      getPracticeProgressBySceneId(id, user.id),
+      getLanguageResourceCountsBySceneId(id),
     ])
 
     // 场景不存在时返回 404
-    if (!sceneResult || sceneResult.length === 0) {
+    if (!scene) {
       return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
     }
 
-    const scene = sceneResult[0]
+    const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
+    const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))
+    const withProgress = subScenes.map((s) => ({
+      ...s,
+      vocabularyCount: resourceMap.get(s.id)?.vocabularyCount ?? 0,
+      alternativeCount: resourceMap.get(s.id)?.alternativeCount ?? 0,
+      practice: progressMap.has(s.id)
+        ? {
+            total: progressMap.get(s.id)!.total,
+            attempted: progressMap.get(s.id)!.attempted,
+            passed: progressMap.get(s.id)!.passed,
+          }
+        : null,
+    }))
 
     return NextResponse.json(
-      { scene, subScenes },
+      { scene, subScenes: withProgress },
       {
         status: 200,
         headers: {
@@ -44,7 +65,7 @@ export async function GET(
       }
     )
   } catch (error) {
-    console.error(`[GET /api/scenes/${id}/sub-scenes] 获取子场景列表失败:`, error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    console.error(`[GET /api/scenes/${id}/sub-scenes]`, error)
+    return NextResponse.json({ error: '子场景列表加载失败，请重试', code: 'SUB_SCENES_LOAD_FAILED' }, { status: 503 })
   }
 }

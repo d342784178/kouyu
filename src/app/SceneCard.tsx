@@ -1,105 +1,87 @@
 'use client'
 
 import Link from 'next/link'
-import { motion } from 'framer-motion'
+import { useDict } from '@/components/dict/dictionary-context'
+import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
+import Icon from '@/components/ui/Icon'
 
-// 定义场景类型
+/**
+ * 推荐场景行（首页「推荐场景」用）。
+ *
+ * 与改造前的两点结构性差别：
+ * 1. 左侧从「分类渐变 + emoji」换成真实封面：封面是数据属性
+ *    （resolveTopicCover 已定义唯一的兜底链），不由卡片自己再决定一次。
+ * 2. 三个标签从彩色圆角 pill 收成 Dawn 的行内小标签（.tag）：类别与时长是中性信息，
+ *    只有难度用余烬浅底——一屏里的高亮色要留给「现在」。
+ */
+
 interface Scene {
   id: string
   name: string
   category: string
   description: string
   difficulty: string
-  coverImage: string | null
+  duration?: number
+  coverImage?: string | null
+  topicId?: string | null
   dialogueCount?: number
-  createdAt: string
-  updatedAt: string
 }
 
 interface SceneCardProps {
   scene: Scene
-  index: number
 }
 
-// 分类渐变映射
-const categoryGradients: Record<string, string> = {
-  '日常问候': 'from-[#4F7CF0] to-[#7B5FE8]',
-  '购物消费': 'from-[#FF7043] to-[#FF9A76]',
-  '超市购物': 'from-[#FF7043] to-[#FF9A76]',
-  '餐饮服务': 'from-[#F59E0B] to-[#FBBF24]',
-  '餐厅点餐': 'from-[#F59E0B] to-[#FBBF24]',
-  '旅行出行': 'from-[#34D399] to-[#6EE7B7]',
-  '机场值机': 'from-[#34D399] to-[#6EE7B7]',
+/**
+ * 场景 id 形如 `food.cafe.1`，主题 id 是前两段（`food.cafe`）。
+ * 主题封面表按主题 id 索引，所以这里必须截断——否则永远落到分类兜底图，
+ * 三个推荐位就是三张一样的图。
+ */
+function topicIdOf(scene: Scene): string {
+  if (scene.topicId) return scene.topicId
+  const parts = scene.id.split('.')
+  return parts.length >= 3 ? parts.slice(0, 2).join('.') : scene.id
 }
 
-// 分类表情映射
-const categoryEmojis: Record<string, string> = {
-  '日常问候': '👋',
-  '购物消费': '🛒',
-  '超市购物': '🛒',
-  '餐饮服务': '🍽️',
-  '餐厅点餐': '🍽️',
-  '旅行出行': '✈️',
-  '机场值机': '✈️',
-}
-
-// 难度标签映射
-const difficultyConfig: Record<string, { label: string; color: string }> = {
-  '入门': { label: '入门', color: 'bg-green-100 text-green-700' },
-  '初级': { label: '初级', color: 'bg-green-100 text-green-700' },
-  '中级': { label: '中级', color: 'bg-blue-100 text-blue-700' },
-  '进阶': { label: '进阶', color: 'bg-purple-100 text-purple-700' },
-  '高级': { label: '高级', color: 'bg-red-100 text-red-700' },
-}
-
-// 右箭头图标
-function ChevronRightIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m9 18 6-6-6-6" />
-    </svg>
-  )
-}
-
-export default function SceneCard({ scene, index }: SceneCardProps) {
-  const gradient = categoryGradients[scene.category] || 'from-[#4F7CF0] to-[#7B5FE8]'
-  const emoji = categoryEmojis[scene.category] || '📚'
-  const difficulty = difficultyConfig[scene.difficulty] || { label: scene.difficulty, color: 'bg-gray-100 text-gray-600' }
-  
-  // 计算学习时间
-  const learningTime = scene.dialogueCount ? `${scene.dialogueCount * 2}分钟` : '10分钟'
+export default function SceneCard({ scene }: SceneCardProps) {
+  const { t } = useDict()
+  // 文案只认字典 key：展示层翻译，不在卡片里维护第二份中文映射
+  const categoryLabel = t('scene-category', scene.category)
+  const difficultyLabel = t('scene-difficulty', scene.difficulty)
+  const cover = resolveTopicCover({
+    id: topicIdOf(scene),
+    category: scene.category,
+    coverImage: scene.coverImage,
+  })
+  const minutes = scene.duration ?? (scene.dialogueCount ? scene.dialogueCount * 2 : null)
 
   return (
     <Link href={`/scene/${scene.id}/overview`} className="block">
-      <motion.div
-        whileTap={{ scale: 0.99 }}
-        className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 hover:shadow-md transition-shadow"
+      <div
+        className="card-press grid grid-cols-[50px_1fr_12px] items-center gap-[11px] rounded-[18px] bg-card px-3 py-[10px] shadow-paper"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center shrink-0`}>
-              <span className="text-lg">{emoji}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold text-gray-800 text-base truncate">{scene.name}</div>
-              <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{scene.description}</p>
-            </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={cover}
+          alt=""
+          loading="lazy"
+          className="h-[50px] w-[50px] rounded-[14px] object-cover"
+          style={{ filter: 'saturate(.95) sepia(.04)' }}
+        />
+        <div className="min-w-0">
+          <h3 className="truncate text-[12.5px] font-semibold leading-[1.35] tracking-[0.01em] text-ink">
+            {scene.name}
+          </h3>
+          <p className="mt-[3px] line-clamp-2 text-[10.5px] leading-[1.45] text-muted">
+            {scene.description}
+          </p>
+          <div className="mt-[5px] flex gap-1">
+            <span className="tag">{categoryLabel}</span>
+            <span className="tag tag--ember">{difficultyLabel}</span>
+            {minutes ? <span className="tag">{minutes} 分钟</span> : null}
           </div>
-          <ChevronRightIcon />
         </div>
-
-        <div className="flex items-center gap-2 mt-3">
-          <span className="text-xs bg-[#EEF2FF] text-[#4F7CF0] px-2.5 py-1 rounded-full">
-            {scene.category}
-          </span>
-          <span className={`text-xs px-2.5 py-1 rounded-full ${difficulty.color}`}>
-            {difficulty.label}
-          </span>
-          <span className="text-xs bg-gray-100 text-gray-500 px-2.5 py-1 rounded-full">
-            {learningTime}
-          </span>
-        </div>
-      </motion.div>
+        <Icon name="chevron-right" size={12} className="text-faint" />
+      </div>
     </Link>
   )
 }

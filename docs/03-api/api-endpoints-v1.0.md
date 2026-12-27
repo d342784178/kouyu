@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.15
-> 最后更新: 2026-12-12
+> 版本: v2.27
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -31,6 +31,7 @@
 - [填空测试API](#填空测试api)
 - [情景再现评测API](#情景再现评测api)
 - [子场景API](#子场景api)
+- [练习作答API](#练习作答api)
 - [单词API](#单词api)
 - [错误码](#错误码)
 
@@ -41,7 +42,8 @@
 | 模块 | 基础路径 | 说明 |
 |------|----------|------|
 | 主题 | `/api/topics` | 主题列表、主题详情（L2 主题层） |
-| 场景 | `/api/scenes` | 场景列表、详情、测试题 |
+| 字典 | `/api/dictionaries` | 枚举字典（场景分类 / 场景难度）：key → 展示文案映射，前端统一经 `useDict()` 消费 |
+| 场景 | `/api/scenes` | 场景列表、详情、场景级练习配置派生（`practice-content`） |
 | 短语 | `/api/phrases` | 短语列表、详情 |
 | 开放式测试 | `/api/open-test` | 对话初始化、流式对话（SSE）、分析、语音生成 |
 | 音频 | `/api/audio` | 音频代理、语音生成 |
@@ -53,7 +55,8 @@
 | 跟读评测 | `/api/shadowing` | 发音评测（Microsoft Speech SDK） |
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
-| 子场景 | `/api/sub-scenes` | 子场景详情、练习题、AI对话、对话后处理 |
+| 子场景 | `/api/sub-scenes` | 子场景详情（每条 qa 自带 `vocabulary` / `alternatives`）、练习题（读取）、AI对话、复盘后处理 |
+| 练习作答 | `/api/practice`、`/api/sub-scenes/[subSceneId]/practice/attempts` | 作答判定（含跳过落库）、复盘作答明细 |
 | 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（身份来自 httpOnly cookie `deviceId`） |
 
 ---
@@ -97,6 +100,11 @@ interface Pagination {
 }
 ```
 
+### 缓存与共享取数（L0）
+
+- 纯目录接口 `GET /api/scenes`、`GET /api/topics`、`GET /api/topics/[id]` 的成功响应统一带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`，与服务端 `cachedCatalog`（`CATALOG_CACHE_TTL_SECONDS=60`，tag `catalog`，同 key 在途去重）同口径；含用户进度的 `GET /api/scenes/[id]/sub-scenes` 仍 `no-store`，不跨用户共享。
+- 多条路径复用同一 L0 取数，消除双份 SQL：`/api/topics` 与 `/api/topics/[id]` 分别共用 `getTopicsPage` / `getTopicData`（与 `app/topic/[topicId]/page.tsx`），`/api/scenes` 共用 `getScenesPage`，`/api/sub-scenes/[subSceneId]` 与 `/api/sub-scenes/[subSceneId]/practice` 共用 `getSubSceneDetail` / `getSubScenePractice`（与 `/train` Server Component 首屏注入）。
+
 ---
 
 ## 主题API
@@ -111,7 +119,7 @@ interface Pagination {
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
-| `category` | string | 否 | - | 按分类筛选，如 `日常`；传 `全部` 或不传则返回所有 |
+| `category` | string | 否 | - | 按分类 **key** 筛选（`travel`/`food`/`shop`/`service`/`transit`/`social`，值域见 `GET /api/dictionaries?type=scene-category`）；传 `all`、空串或不传则返回所有；其余值（含旧中文「全部」）返回 400 `INVALID_CATEGORY` |
 | `page` | number | 否 | 1 | 页码，从1开始 |
 | `pageSize` | number | 否 | 20 | 每页数量，最大100 |
 
@@ -121,18 +129,24 @@ interface Pagination {
 {
   "data": [
     {
-      "id": "daily_topic_1",
-      "name": "餐厅用餐",
-      "category": "日常",
+      "id": "travel.airport",
+      "name": "机场与航班",
+      "category": "travel",
       "level": "L2",
-      "coverImage": "https://.../cover.png",
+      "coverImage": null,
       "order": 1,
-      "sceneCount": 6
+      "sceneCount": 2
     }
   ],
-  "pagination": { "page": 1, "pageSize": 20, "totalCount": 12, "hasMore": false }
+  "pagination": { "page": 1, "pageSize": 20, "totalCount": 4, "hasMore": false }
 }
 ```
+
+> `category` 是字典 key，不是展示文案；前端用 `useDict().t('scene-category', category)` 翻译。`pagination` 实际返回 `page`/`pageSize`/`totalCount`/`hasMore`。
+>
+> 错误码：`category` 非字典 key 且不是 `all`/省略时返回 400 `{ error, code: 'INVALID_CATEGORY', details: { category } }`（不静默返回空数组）；数据库/查询失败返回 500 `{ error, code: 'TOPICS_LOAD_FAILED' }`。
+>
+> 成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`；取数走 L0 `getTopicsPage`（count 与 rows 并行，统一 `cachedCatalog` 60s TTL）。
 
 ### GET /api/topics/[id]
 
@@ -148,28 +162,31 @@ interface Pagination {
 
 ```json
 {
-  "topic": { "id": "daily_topic_1", "name": "餐厅用餐", "category": "日常", "level": "L2", "description": "..." },
-  "breadcrumb": [{ "name": "日常" }, { "name": "餐厅用餐" }],
+  "topic": { "id": "travel.airport", "name": "机场与航班", "category": "travel", "level": "L2", "description": "..." },
   "scenes": [
     {
-      "id": "daily_001",
-      "name": "餐厅点餐",
+      "id": "travel.airport.1",
+      "name": "机场值机与行李托运",
       "description": "...",
-      "difficulty": "初级",
+      "difficulty": "beginner",
       "order": 1,
-      "subSceneCount": 3
+      "subSceneCount": 0
     }
   ],
-  "nextSceneId": "daily_001"
+  "nextSceneId": "travel.airport.1"
 }
 ```
 
+> **字段值域**：`topic.category` 为字典 `scene-category` 的 key，`scenes[].difficulty` 为字典 `scene-difficulty` 的 key，接口只返回 key、不返回中文。
+> **响应不再包含 `breadcrumb`**：面包屑是展示层结构，原实现把已翻译中文直接写进 `name`，前端无法区分 key 与文案；现由前端用 `t('scene-category', topic.category)` + `topic.name` 自行拼装。
+> **共享取数与缓存**：与 `app/topic/[topicId]/page.tsx` 共用 L0 `getTopicData`（topic / scenes / subCounts 三条 SQL 并行，统一 `cachedCatalog`）；成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`。
+
 #### 错误码
 
-| 状态码 | 说明 |
-|--------|------|
-| `404` | Topic not found（主题不存在） |
-| `500` | Internal server error |
+| 状态码 | 说明 | `code` |
+|--------|------|--------|
+| `404` | 主题不存在 | `TOPIC_NOT_FOUND` |
+| `500` | 服务端错误 | `TOPIC_LOAD_FAILED` |
 
 ---
 ## 场景API
@@ -186,7 +203,7 @@ interface Pagination {
 |------|------|------|------|
 | page | number | 否 | 页码，默认1 |
 | pageSize | number | 否 | 每页数量，默认10 |
-| category | string | 否 | 分类筛选：`日常`/`职场`/`留学`/`旅行`/`社交`/`全部` |
+| category | string | 否 | 分类筛选：字典 `scene-category` 的 key（`travel`/`food`/`shop`/`service`/`transit`/`social`）；`all`、空串或不传为全部；其余值返回 400 `INVALID_CATEGORY` |
 | search | string | 否 | 搜索关键词，匹配名称、描述、标签 |
 
 #### 响应示例
@@ -195,13 +212,13 @@ interface Pagination {
 {
   "data": [
     {
-      "id": "daily_001",
-      "name": "餐厅点餐",
-      "category": "日常",
-      "description": "在餐厅点餐的常用对话",
-      "difficulty": "初级",
+      "id": "travel.airport.1",
+      "name": "机场值机与行李托运",
+      "category": "travel",
+      "description": "在机场完成值机、选座与行李托运，顺利拿到登机牌",
+      "difficulty": "beginner",
       "duration": 10,
-      "tags": ["餐厅", "点餐", "食物"],
+      "tags": ["出国旅行", "机场与航班", "混合型"],
       "dialogue": [...],
       "vocabulary": [...],
       "createdAt": "2026-01-15T08:30:00Z",
@@ -218,19 +235,52 @@ interface Pagination {
 }
 ```
 
+> 字段值域：`scene.category` 为字典 `scene-category` 的 key，`scene.difficulty` 为字典 `scene-difficulty` 的 key，前端用 `useDict().t()` 解析展示文案。
+>
+> 错误码：`category` 非法（非字典 key 且不是 `all`/空串/省略）返回 400 `INVALID_CATEGORY` + `details.category`；查询失败返回 500 `SCENES_LOAD_FAILED`。
+>
+> 取数走 L0 `getScenesPage`（count 与 rows 并行 + `cachedCatalog`），成功响应带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`。
+
 ---
 
-### GET /api/scenes/categories
+### GET /api/dictionaries
 
-获取所有场景分类。
+通用字典查询：返回枚举的 `key → 展示文案` 映射。分类与场景难度的展示文案**只在数据库 `dictionaries` 表维护**，前端所有枚举展示统一经字典 + `useDict().t(type, key, lang?)` 解析，不得在页面里再写一份中文映射表。
+
+> 原 `GET /api/scenes/categories` 已删除（它聚合 `scenes.category` 却被当作主题 tab 用，且只返回中文）。场景列表页按字典快照的 key 顺序（`sort_order`）分区展示全部主题，当前不设顶部分类 tab；不要另建「分类列表」接口。
+
+#### Query参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `type` | string | 否 | - | 字典类型白名单：`scene-category`（场景分类）/ `scene-difficulty`（场景难度，初/中/高三档）。省略返回全部条目；非法值返回 400，不静默给空数组 |
+| `fresh` | string | 否 | - | 传 `1` 时响应头改为 `no-store`，绕开 CDN 缓存；供字典告警条的「重试」使用，避免 DB 仍故障时命中旧缓存假装恢复 |
 
 #### 响应示例
 
 ```json
 {
-  "data": ["日常", "职场", "留学", "旅行", "社交"]
+  "data": [
+    { "type": "scene-category", "key": "travel", "zh": "出国旅行", "en": "Travel Abroad", "sortOrder": 1, "extra": {} },
+    { "type": "scene-difficulty", "key": "beginner", "zh": "初级", "en": "Beginner", "sortOrder": 1, "extra": {} }
+  ]
 }
 ```
+
+响应形状与 `ApiResponse<T>` 一致：成功只有 `data`，失败只有 `error` + `code`（不再多包一层 `grouped`，按 type 分组由前端 `groupEntries` 完成）。
+
+#### 缓存
+
+`Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400`；带 `?fresh=1` 时改为 `no-store, no-cache, must-revalidate`。布局层（`layout.tsx`）每次 SSR 预取一次快照（数据层另有 60 秒进程内缓存 + 4000ms 超时上界：只缓存成功结果、并发请求共享同一个在途 Promise 去重，`?type=` 也复用全量缓存），首帧即拿到全部文案；预取超时/失败时降级为构建期静态中文快照（`staticFallbackSnapshot()`，HC-002，DB 仍是唯一真源）+ 顶部告警条可重试（重试请求带 `fresh=1`，重试中横幅保留并显示「正在重新加载」）。
+
+#### 错误码
+
+| 状态码 | 说明 | `code` |
+|--------|------|--------|
+| `400` | `type` 不在白名单 | `INVALID_DICTIONARY_TYPE` |
+| `500` | 字典加载失败（数据库错误，不返回空表） | `DICTIONARY_LOAD_FAILED` |
+
+> `scene-difficulty` 只用于场景难度（`scenes.difficulty`）。语音练习的 `easy/medium/hard`（`open-test/speech` 的 `difficultyLevel`）与短语难度（`beginner/intermediate/advanced`）是不同语义，**不纳入本字典**。
 
 ---
 
@@ -242,19 +292,21 @@ interface Pagination {
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | string | 是 | 场景ID，如 `daily_001` |
+| id | string | 是 | 场景ID，如 `travel.airport.1` |
+
+> `category` / `difficulty` 为字典 key（`scene-category` / `scene-difficulty`）；下方 `dialogue` / `vocabulary` 为已废弃的旧版字段形状，仅作历史参考。
 
 #### 响应示例
 
 ```json
 {
-  "id": "daily_001",
-  "name": "餐厅点餐",
-  "category": "日常",
-  "description": "在餐厅点餐的常用对话",
-  "difficulty": "初级",
+  "id": "travel.airport.1",
+  "name": "机场值机与行李托运",
+  "category": "travel",
+  "description": "在机场完成值机、选座与行李托运，顺利拿到登机牌",
+  "difficulty": "beginner",
   "duration": 10,
-  "tags": ["餐厅", "点餐", "食物"],
+  "tags": ["出国旅行", "机场与航班", "混合型"],
   "dialogue": [
     {
       "index": 1,
@@ -289,6 +341,74 @@ interface Pagination {
 
 ---
 
+
+### GET /api/scenes/[id]/practice-content
+
+获取场景级自主练习配置。配置完全由已有的 `scenes` / `sub_scenes` / `qa_pairs` 派生（纯函数 `src/lib/scene-learning/practice-content.ts` 的 `buildPracticeContent`），运行时不再让 LLM 现编配置回写 `scenes`，也不读已删除的 `scenes.practice_content_cache`；响应头 `Cache-Control: no-store`。
+
+#### 路径参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | string | 是 | 场景ID |
+
+#### 核心表达口径（2026-12-19 起）
+
+核心词汇的唯一真源是每条 `qa_pairs.vocabulary`（`VocabularyItem[]`），不再读取已删除的 `sub_scenes.vocabulary`。路由按 `getQAPairsBySceneId(id)` 的顺序（`sub_scenes.order` → `qa_pairs.order`）处理：
+
+1. 展平所有 qa 的 `vocabulary` 数组，只保留 `word.trim()` 非空的项；
+2. 以 `word.trim().toLowerCase()` 为键去重，保留第一次出现的项；
+3. 取去重后的前 **8** 条传给 `buildPracticeContent(scene, subScenes, qaPairs, vocabulary)`，拼进 `testContent.analysis` 的「核心表达：…。」；没有任何可用词汇时省略这一行。
+
+其余派生规则：`roles` 取 `triggerSpeakerRole` 出现次数最多的对方角色扮演 AI，第二个角色给学习者；`suggested_opening` 取第一个 `dialogueMode === 'user_asks'` 且 `triggerText` 非空的 qa 的 `triggerText`，没有则留空不编造。
+
+#### 响应示例
+
+```json
+{
+  "scene": {
+    "id": "daily_001",
+    "name": "餐厅点餐",
+    "category": "food",
+    "categoryName": "餐饮美食",
+    "difficulty": "beginner",
+    "difficultyName": "初级",
+    "description": "在餐厅完成点餐的英语表达"
+  },
+  "testContent": {
+    "roles": [
+      { "name": "服务员", "suggest": false, "description": "餐厅点餐场景里的服务员" },
+      { "name": "顾客", "suggest": true, "description": "在餐厅点餐场景里办事的你" }
+    ],
+    "topic": "餐厅点餐",
+    "analysis": "本场景包含 2 个环节：入座问候、点餐。核心表达：menu / order / recommend。对话中把每个环节都走一遍即可，不需要逐句背课文。",
+    "description": "在餐厅完成点餐的英语表达",
+    "scenario_context": "在餐厅完成点餐的英语表达 需要依次处理：入座问候、点餐。",
+    "suggested_opening": "What do you recommend?"
+  }
+}
+```
+
+#### 响应字段
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `scene` | object | `id` / `name` / `category` / `difficulty` / `description` 来自 `scenes`；`category` / `difficulty` 是字典 key，`categoryName` / `difficultyName` 为服务端另解析的中文名（缺失回退 key）供角色选择页与 LLM 提示词直接使用 |
+| `testContent.roles` | array | 两个角色：AI（`suggest:false`，出现最多的对方角色，默认 `对方`）与学习者（`suggest:true`，下一个角色，默认 `你`），`description` 由场景名与角色名拼出 |
+| `testContent.topic` / `description` | string | 取 `scene.name` / `scene.description` |
+| `testContent.analysis` | string | 环节列表 + 核心表达（来自上述 `qa_pairs.vocabulary` 去重汇总，最多 8 条）+ 走完每个环节的提示；无词汇时省略核心表达行 |
+| `testContent.scenario_context` | string | 场景描述 + 需要依次处理的环节名 |
+| `testContent.suggested_opening` | string | 第一个 `user_asks` 的 `triggerText`；没有则空字符串 |
+
+#### 错误码
+
+| 状态码 | 响应体 | 说明 |
+|--------|--------|------|
+| 404 | `{ "error": "场景不存在", "code": "SCENE_NOT_FOUND" }` | 场景不存在 |
+| 404 | `{ "error": "场景暂无练习内容", "code": "NO_PRACTICE_CONTENT" }` | 场景下没有子场景 |
+| 503 | `{ "error": "练习配置加载失败，请重试", "code": "PRACTICE_CONTENT_LOAD_FAILED" }` | 读取或派生失败 |
+
+---
 
 ## 短语API
 
@@ -1261,6 +1381,186 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+## 练习作答API
+
+练习阶段的两个端点：**判定**（写入）与**作答明细**（读取复盘）。
+
+> **每次作答（含跳过）都写入 `practice_attempts`。** 复盘按真实作答序列重建，不是只看最后一次结果——只存最后一次会把「试了三次才说对」抹成「一次就对」，也会让「这题没做完」凭空消失。这条口径对判定端点与明细端点是同一件事的两面：写入端每次必落一条，读取端按 `created_at` 升序返回全部。
+
+### POST /api/practice/attempt
+
+练习作答判定。**每次作答（含跳过）都会写入一条 `practice_attempts` 记录。**
+
+#### 请求体
+
+```json
+{
+  "questionId": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+  "rawAnswer": "Just one, and a window seat if possible.",
+  "hintLevel": 0,
+  "attemptNo": 1,
+  "skip": false
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `questionId` | string | 是 | 练习题 id（`practice_questions.id`） |
+| `rawAnswer` | string | 是（`skip=true` 时可省） | 学习者原始作答。**LISTENING 传选项 id（如 `opt_1`），不是选项文案** |
+| `hintLevel` | number | 否 | 提示级别，默认 0；服务端钳位到 `[0, 2]` |
+| `attemptNo` | number | 否 | 同一题第几次尝试，从 1 开始；缺省或非法时按 1 处理 |
+| `skip` | boolean | 否 | 主动跳过。为 `true` 时不判定，直接落一条 `verdict: 'skipped'` |
+
+#### 判定归属
+
+| 题型 | 判定方式 | `reasoning` |
+|------|----------|-------------|
+| `LISTENING` | 程序按 `intentOptions[].isCorrect` **硬判**，不调 LLM | 命中的解释文案（`content.explanation`） |
+| `CONTROLLED_OUTPUT` / `FREE_OUTPUT` | LLM judge（`src/lib/scene-learning/practice-judge.ts`），`temperature=0` | **程序按证据拼装**，不是模型写的自由文本 |
+
+**先判动作，再判信息**：`completed = 交际动作完成 且 全部必答槽位都传达到`。只丢一个名词、数字或从题面抄来的片段（`London.` / `CA839` / `two`）不算完成动作；但简短而本身能独立成立的回应可以算（问姓名答 `Chen.`、问偏好答 `Window, please.`）。**不做字符串比对**：口语的多样性是表达的多样性，不是信息的多样性。「two / a couple of nights / 两晚」都算对；语法错误与用词不地道不影响是否完成动作、槽位是否传达到。
+
+**`reasoning` 为什么不是模型写的**：判定器的职责只有「信息有没有传到」，它手上没有发音、流利度、语调数据。早期让模型写「依据 + 下一步怎么改」，它为了凑出「怎么改」只能虚构一个对比项，实测产出「虽然回答中使用了 near 而不是 ready」——`ready` 在输入里根本不存在；换一次又写成「near 而不是 window」，而 window 学习者明明说了。词存在性过滤治不了这种假对比（两个词都真实存在），所以改成：
+
+- 模型只输出 `{completed, missingSlots, evidence}`，`evidence` 是「槽位 → 从 `rawAnswer` 里原样截取的一段」；
+- 理由由 `composeReasoning()` 拼装，证据必须通过 `isVerbatimEvidence()`（逐字子串校验，忽略大小写与空白），否则丢弃；
+- 槽位名不直接输出：题库的 `requiredSlots` 由生成模型自由命名（实测 37 种，含 `place` / `cashQuery` / `dish_attribute`），词表收录的用中文名，未收录的只报条数（「还缺两项信息」）。
+
+结构上不可能再编造：理由里出现的每个英文片段都必然是学习者自己说过的。
+
+#### 响应示例（判定成功）
+
+```json
+{
+  "evaluated": true,
+  "verdict": "correct",
+  "completed": true,
+  "missingSlots": [],
+  "reasoning": "这一题要说的信息都传达到位了。",
+  "correctOptionId": "opt_1"
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `evaluated` | boolean | **是否真的拿到了判定结论**。见下方「关键契约」 |
+| `verdict` | string | `correct` / `incorrect` / `skipped` |
+| `completed` | boolean | 任务是否完成（等价于 `verdict === 'correct'`） |
+| `missingSlots` | string[] | 开放题缺失的槽位名；LISTENING 恒为 `[]` |
+| `reasoning` | string | 判定理由（中文）；跳过时为 `""` |
+| `correctOptionId` | string | **仅 LISTENING 返回**：正确选项的 id，供前端标出正确答案 |
+
+#### 响应示例（跳过）
+
+```json
+{ "evaluated": true, "verdict": "skipped", "completed": false, "missingSlots": [], "reasoning": "" }
+```
+
+#### 关键契约：`evaluated: false` 不是判错
+
+```json
+{ "evaluated": false, "message": "这次没有拿到判定结果，请重试一次" }
+```
+
+- HTTP 状态码仍是 **200**，但 **`evaluated: false` 表示「没有判出来」**，不等于 `verdict: 'incorrect'`。
+- **此时不落库**：既没有 `practice_attempts` 记录，也不产生 `verdict`。
+- 调用方**不得**把它当成判错（不能扣分、不能计入失败次数、不能推进 `attemptNo`），正确做法是提示「请重试一次」并保持当前题目的作答态。
+- 为什么单列这一条：LLM 偶发返回不可解析的输出是真实存在的失败形态。把它折叠成 `incorrect`，会让学习者看到一句自己明明说对了却被判错的反馈——这正是判定系统最不该有的表现。
+
+#### 错误响应
+
+| 状态码 | 说明 | 场景 |
+|--------|------|------|
+| 400 | `{ error: '缺少 questionId 或 rawAnswer' }` | 缺 `questionId`，或既没有 `rawAnswer` 也没有 `skip` |
+| 404 | `{ error: '题目不存在' }` | `questionId` 查不到对应题目 |
+| 500 | `{ error: '判定服务暂时不可用' }` | 判定过程抛异常 |
+
+---
+
+### GET /api/sub-scenes/[subSceneId]/practice/attempts
+
+复盘页的「练习表现」数据源：本子场景的**每次作答**（带题型与顺序）+ 题量与通过情况。
+
+#### 路径参数
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| subSceneId | string | 子场景ID |
+
+#### 响应示例
+
+```json
+{
+  "total": 4,
+  "attempted": 3,
+  "passed": 2,
+  "onePassCount": 1,
+  "hintedCount": 1,
+  "attempts": [
+    {
+      "id": "3f2b1c8e-...",
+      "questionId": "daily_001_sub_1_LISTENING_1",
+      "rawAnswer": "opt_1",
+      "displayAnswer": "服务员想请你看菜单",
+      "verdict": "correct",
+      "hintLevel": 0,
+      "attemptNo": 1,
+      "reasoning": "你听出了对方这句话的目的。",
+      "createdAt": "2026-12-14T07:21:33.000Z",
+      "questionType": "LISTENING",
+      "questionOrder": 1,
+      "questionContent": { "...": "题目 content 原样返回" }
+    },
+    {
+      "id": "9a4e77d0-...",
+      "questionId": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+      "rawAnswer": "one",
+      "displayAnswer": "one",
+      "verdict": "incorrect",
+      "hintLevel": 1,
+      "attemptNo": 1,
+      "reasoning": "数量说到了，但没提座位偏好。",
+      "createdAt": "2026-12-14T07:22:10.000Z",
+      "questionType": "CONTROLLED_OUTPUT",
+      "questionOrder": 2,
+      "questionContent": { "...": "题目 content 原样返回" }
+    }
+  ]
+}
+```
+
+#### 顶层字段口径
+
+统计**按「题」而不是按「次」**——同一题重试多次不能把一次答对刷成多次：
+
+| 字段 | 口径 |
+|------|------|
+| `total` | 本子场景的题目总数（`practice_questions` where `sub_scene_id`） |
+| `attempted` | **有作答记录的不同题目数**（去重） |
+| `passed` | **通过的不同题目数**：该题只要有一次 `verdict = 'correct'` 即算通过 |
+| `onePassCount` | **一次答对**：该题按时间升序的第一次作答就 `correct` 且 `hintLevel = 0` |
+| `hintedCount` | **用过提示的不同题目数**：该题任意一次作答出现过 `hintLevel > 0` |
+
+#### attempts 每项字段
+
+| 字段 | 说明 |
+|------|------|
+| `id` / `questionId` / `rawAnswer` / `verdict` / `hintLevel` / `attemptNo` / `reasoning` / `createdAt` | `practice_attempts` 行原样 |
+| `questionType` | 题型：`LISTENING` / `CONTROLLED_OUTPUT` / `FREE_OUTPUT` |
+| `questionOrder` | 题目在该子场景内的顺序，复盘按它对齐题号 |
+| `questionContent` | 题目的 `content`（jsonb）原样返回，供前端渲染题干 |
+| `displayAnswer` | **降级后的可读作答**。LISTENING 落库的是选项 id（`opt_1`），这里用 `content.intentOptions` 把 id 还原成选项文案（`intentCn`）；找不到或非听力题时等于 `rawAnswer` |
+
+> 排序为 `created_at` 升序——复盘要按**真实作答序列**重建，不是只看最后一次。缓存头为 `no-store`。
+
+#### 错误响应
+
+| 状态码 | 说明 |
+|--------|------|
+| 500 | `{ error: 'Internal server error' }` |
+
+---
+
 ## 单词API
 
 > 一期范围：句子点词查词 + 用户复习册。词条主库是 ECDICT 导入的 `vocabulary` 表（8201 条，按 `sw` 归一化），查不到时走 AI 现场释义并回写。
@@ -1508,6 +1808,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
 | 429 | 请求过频 | AI 释义单设备超 20 次/分钟 |
 | 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
+| 503 | 下游加载/分析失败 | 练习题加载失败（`PRACTICE_LOAD_FAILED`）、复盘分析全量失败（`REVIEW_LOAD_FAILED`） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
 
 ### 错误响应格式
@@ -1542,6 +1843,18 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.27 | 2026-12-27 | 评审修补：`/api/dictionaries` 增 `?fresh=1` 绕开 CDN 旧条目（告警条重试通道），刷新缓存口径与静态中文兜底说明；`/api/sub-scenes/[subSceneId]` 恢复 `Scene not found` 与 `Sub-scene not found` 两种 404 归因；`/api/sub-scenes/[subSceneId]/review` 对齐 200（含全部 qaId 不匹配）与 503 口径、明确建议按对话原序返回 | AI |
+| v2.26 | 2026-12-26 | 同步纯目录缓存与共享 L0 取数：`/api/scenes`、`/api/topics`、`/api/topics/[id]` 增 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`（与 `cachedCatalog` 60s 同口径；用户进度接口仍 `no-store`）；`/api/sub-scenes/[subSceneId]`、`/practice` 改为复用 L0 取数；`GET /practice` 失败改 503 `PRACTICE_LOAD_FAILED`；`POST /ai-dialogue` 接入 `request.signal` 取消与流式行缓冲/超时；`POST /review` 改并发 3 + `request.signal`，全量失败返 503 `REVIEW_LOAD_FAILED`、子场景不存在返 404 `REVIEW_SUBSCENE_NOT_FOUND` | AI |
+| v2.25 | 2026-12-26 | `GET /api/sub-scenes/[subSceneId]` 响应新增 `scene: { name, category, topicName }`（取自与大纲页同源的 `getSceneOverviewScene`），供所有学习阶段页头与场景大纲页保持一致；所属场景不存在时返回 404 `Scene not found` | AI |
+| v2.23 | 2026-12-21 | 练习题 GET 契约补充（不改表结构）：① 响应顶层新增 `dialogueMode`（由 `qa_pairs.dialogue_mode` 带出）；② `speakerText` / `speakerTextCn` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」返回；③ 同步数据库设计 v2.16 的练习题按交际动作出题与呈现规则 | AI |
+| v2.24 | 2026-12-22 | 练习判定口径补充（响应形状不变）：`completed` 从「所有必答槽位传达到」改为「交际动作完成 且 槽位齐全」；只丢一个事实词（`London.` / `CA839` / `two`）不算完成动作，简短但能独立成立的回应仍可算。同步数据库设计 v2.17 的 T1–T5 题型设计与 T2 呈现规则 | AI |
+| v2.22 | 2026-12-20 | 目标驱动对话 `done` 增量终态字段：① 新增 `goalAchieved` / `exhausted`（始终下发）与 `finishReason`（仅 `isComplete === true`，`achieved` 优先于 `exhausted`）；② `nextFocus` 明确无下一目标时下发 `null`，旧服务端可缺省，客户端不得回退旧目标；③ 说明客户端不再用 rubric / 轮次数自行重算终态，`isComplete` 仅供旧客户端兼容；done 字段表与终态语义同步 | AI |
+| v2.21 | 2026-12-20 | 练习判定理由改为程序拼装：① `POST /api/practice/attempt` 的 `reasoning` 不再取模型自由文本，改由 `composeReasoning()` 用 `evidence`（学习者原话的逐字子串）拼装，响应形状不变；② 判定器输出契约由 `{completed, missingSlots, reasoning}` 改为 `{completed, missingSlots, evidence}`，模型不再写理由；③ 补「为什么不让模型写理由」的实测证据（「near 而不是 ready」/「near 而不是 window」两例）与三道防线（逐字子串校验、槽位名不进文案、词表未收录只报条数）；④ 响应示例的 `reasoning` 同步为实际产出文案 | AI |
+| v2.20 | 2026-12-19 | 同步语言资源下沉到 `qa_pairs`（迁移 0007 / 0008）：① `GET /api/scenes/[id]/sub-scenes` 的子场景计数由 `vocabularyCount` / `patternCount` 改为 `vocabularyCount` / `alternativeCount`（SQL 聚合各 qa 的 jsonb 数组长度，无 qa 为 0），补全 `practice` 字段示例；② `GET /api/sub-scenes/[subSceneId]` 的 `subScene` 不再返回 `vocabulary` / `patterns`，每条 `qaPairs[i]` 新增 `vocabulary`（`VocabularyItem[]`）与 `alternatives`（`QAAlternative[]`），写明 `user_asks` / `user_responds` 的字段语义与旧数据回退；③ 新增 `GET /api/scenes/[id]/practice-content` 文档：核心表达改为汇总各 `qa.vocabulary` 按词去重、最多 8 条；④ `POST /api/sub-scenes/[subSceneId]/review` 按现行实现校正：全量条目给 `issue` / `polish` 建议，LLM 失败逐条跳过；学习者参考句 `user_responds` 取全部 `alternatives`（空回退 `followUps`），`user_asks` 取 `triggerText`（空回退 `alternatives` → `followUps`） | AI |
+| v2.19 | 2026-12-18 | 同步 `/scene` 移除顶部分类 tab：页面按字典 `sort_order` 分区展示全部主题，不再传 `category` 参数；`GET /api/topics` 的 `category` 参数与校验保持可用，供其他调用方使用 | AI |
+| v2.18 | 2026-12-17 | 评审修复同步：① `GET /api/topics` 与 `GET /api/scenes` 的 `category` 增加白名单校验——非法值（含旧哨兵「全部」）返回 400 `INVALID_CATEGORY` + `details.category`，不再静默返回空数组；`/api/scenes` 的「全部」哨兵改为 `all`；② `/api/scenes` 失败统一返回 500 `SCENES_LOAD_FAILED`；③ `GET /api/dictionaries` 的 `en` 示例改为 `Travel Abroad`；缓存说明补「并发请求共享在途 Promise 去重、`?type=` 复用全量缓存、重试中横幅保留并显示正在重新加载」 | AI |
+| v2.17 | 2026-12-17 | 枚举字典化：① 新增 `GET /api/dictionaries`（`?type=scene-category`/`scene-difficulty` 白名单，非法 `type` 400 `INVALID_DICTIONARY_TYPE`，加载失败 500 `DICTIONARY_LOAD_FAILED`，`Cache-Control` 5 分钟 CDN + 1 天 SWR；文案唯一真源为 `dictionaries` 表，前端统一 `useDict().t()`）；② 删除 `GET /api/scenes/categories`（只返回中文且被当作主题 tab 用），分类 tab 改取字典顺序；③ `GET /api/topics` 的 `category` 参数与响应，以及 `GET /api/topics/[id]`、`GET /api/scenes`、`GET /api/scenes/[id]` 的 `category`/`difficulty` 全部改为字典 key（`travel`/`food`/`shop`/`service`/`transit`/`social`；`beginner`/`intermediate`/`advanced`），并明确语音练习 `easy/medium/hard` 与短语难度不纳入字典；④ `GET /api/topics/[id]` 删除 `breadcrumb` 字段（面包屑由前端拼装），补 `TOPIC_NOT_FOUND` / `TOPIC_LOAD_FAILED` / `TOPICS_LOAD_FAILED` 机器码与 `pagination` 实际形状；⑤ `practice-content` 新增服务端解析的 `categoryName` / `difficultyName` 供 LLM 提示词与角色页沿用中文 | AI |
+| v2.16 | 2026-12-14 | 补练习作答链路（评审 B-4）：① 新增 `POST /api/practice/attempt`——请求 `{questionId, rawAnswer, hintLevel?, attemptNo?, skip?}`，响应 `{evaluated, verdict, completed, missingSlots, reasoning, correctOptionId?}`；单列**关键契约**：`evaluated:false` 表示「没有判出来」，HTTP 仍为 200 且**不落库**，调用方不得当成判错；缺参数 400、题目不存在 404；② 新增 `GET /api/sub-scenes/[subSceneId]/practice/attempts`——`{total, attempted, passed, onePassCount, hintedCount, attempts[]}`，统计按「题」不按「次」，`displayAnswer` 把听力题的选项 id 还原成选项文案；③ `GET /api/sub-scenes/[subSceneId]/practice` 改为「读取库里的题目」，响应改三新题型（LISTENING / CONTROLLED_OUTPUT / FREE_OUTPUT）并删掉 `fill_blank`/`speaking` 旧形状；④ 子场景详情示例删 `learnRequirement`（字段已 DROP，判定口径改为 `dialogueMode`）；⑤ 补一句「每次作答（含跳过）都写入 `practice_attempts`，复盘按真实作答序列重建」 | AI |
 | v2.15 | 2026-12-12 | 复习册 `stats` 口径补充：`dueToday` / `mastered` 一期恒为 0（SRS 未启用），字段保留但前端不渲染（HC-005 定稿） | AI |
 | v2.14 | 2026-12-12 | 身份口径变更：单词API 归属改为 `users` 表的当前用户（`is_default = true`），不再用 cookie `deviceId` 当身份；`device_id` 降为来源归因、不参与鉴权。`explain` 限流键同步改为 `user_id`，并记录「键取设备时无 cookie 即绕过」的失效形态。补「换设备/清 cookie/伪造 deviceId 都读到同一份复习册」的可观察结论 | AI |
 | v2.13 | 2026-12-12 | 单词API 契约校正（评审 M-5/B-4/B-5/D-6）：① `filter=recent` 明确为**仅客户端**筛选，服务端收到按 `all` 处理；② 身份段落改写能力边界——httpOnly 挡读取不挡设置，保证是「不可猜」而非「不可伪造」，补 `Secure` 与 UUID 形状校验；③ 限流补「所有出口必须签 `Set-Cookie`」的因果（否则无 cookie 客户端每次都是新设备，限流恒不触发）与计数表 5000 上限；④ `explain` 示例的 `type` 由 `phrase` 改 `word`（该词无空格，实现按 `includes(' ')` 判定） | AI |
@@ -1575,7 +1888,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 ### GET /api/scenes/[id]/sub-scenes
 
-获取指定场景下的所有子场景列表，同时返回场景基本信息（供 SceneOverviewPage 使用）。
+获取指定场景下的所有子场景列表，同时返回场景基本信息（供 SceneOverviewPage 等页面使用）。
 
 #### 路径参数
 
@@ -1591,29 +1904,50 @@ interface GuidedRoleplayEvaluateRequest {
     "id": "daily_001",
     "name": "机场值机",
     "description": "在机场办理值机手续的常用英语表达",
-    "category": "旅行出行",
-    "difficulty": "初级"
+    "category": "travel",
+    "difficulty": "beginner"
   },
   "subScenes": [
     {
-      "id": "sub_001",
+      "id": "daily_001_sub_1",
       "sceneId": "daily_001",
       "name": "托运行李",
       "description": "在机场办理行李托运",
       "order": 1,
-      "estimatedMinutes": 5
+      "estimatedMinutes": 5,
+      "vocabularyCount": 5,
+      "alternativeCount": 3,
+      "practice": {
+        "total": 4,
+        "attempted": 2,
+        "passed": 1
+      }
     }
   ]
 }
 ```
 
-> 若场景不存在，返回 404。若场景无子场景，`subScenes` 为空数组。
+#### 字段口径
+
+- `scene.category` / `scene.difficulty` 是字典 key（见 `GET /api/dictionaries` 与 `GET /api/scenes/[id]`）。
+- 每个子场景直接展开 `sub_scenes` 行字段（`id` / `sceneId` / `name` / `description` / `order` / `estimatedMinutes` / 时间列），**不再包含**已删除的 `vocabulary` / `patterns`。
+- `vocabularyCount` 与 `alternativeCount` 是只读聚合值：按 `sub_scene_id` 分组，对该子场景下所有 `qa_pairs` 的 `vocabulary` / `alternatives` JSONB 数组长度求和（SQL `coalesce(sum(jsonb_array_length(...)), 0)::int`）。没有 qa 的子场景按 0 返回；旧文档中的 `patternCount` 已随 `sub_scenes.patterns` 删除，现口径名为 `alternativeCount`。
+- `practice` 是当前用户的作答进度（`total` 题数 / `attempted` 已作答 / `passed` 已通过）；尚无作答记录时为 `null`。
+
+#### 错误码
+
+| 状态码 | 响应体 | 说明 |
+|--------|--------|------|
+| 404 | `{ "error": "Scene not found" }` | 场景不存在；场景无子场景时 `subScenes` 为空数组 |
+| 503 | `{ "error": "子场景列表加载失败，请重试", "code": "SUB_SCENES_LOAD_FAILED" }` | 读取失败 |
 
 ---
 
 ### GET /api/sub-scenes/[subSceneId]
 
-获取子场景详情，包含 QA_Pairs 列表和位置信息。
+获取子场景详情，包含 `qaPairs` 列表（逐句资源已内联在每条 qa 上）、位置信息和所属场景页头信息。
+
+> 取数与 `/learn`、`/train` 共用 L0 `getSubSceneDetail`（P-15）；`/train` 的 Server Component 并行取齐详情与题目随首屏下发，本接口仍保留 `no-store` 响应头供客户端重试通道使用。
 
 #### 路径参数
 
@@ -1625,40 +1959,78 @@ interface GuidedRoleplayEvaluateRequest {
 
 ```json
 {
-  "subScene": { "id": "sub_001", "name": "托运行李", ... },
+  "subScene": {
+    "id": "daily_001_sub_1",
+    "sceneId": "daily_001",
+    "name": "托运行李",
+    "description": "在机场办理行李托运",
+    "order": 1,
+    "estimatedMinutes": 5
+  },
   "qaPairs": [
     {
-      "id": "qa_001",
-      "subSceneId": "sub_001",
+      "id": "daily_001_sub_1_qa_1",
+      "subSceneId": "daily_001_sub_1",
       "dialogueMode": "user_responds",
       "triggerText": "How many bags are you checking?",
       "triggerTextCn": "您要托运几件行李？",
       "triggerSpeakerRole": "staff",
+      "scenarioHint": "You are at the check-in counter with your suitcases.",
       "scenarioHintCn": "在机场办理登机手续时",
       "followUps": [
-        { "text": "Just one.", "text_cn": "只有一件。", "audio_url": "COS:/..." }
+        { "text": "All right. Could you put it on the scale, please?", "text_cn": "好的，请把它放到秤上好吗？", "audio_url": null },
+        { "text": "That's fine. Here is your receipt.", "text_cn": "好的，这是您的凭条。", "audio_url": null },
+        { "text": "No problem. Do you have any fragile items?", "text_cn": "没问题，您有易碎品吗？", "audio_url": null }
       ],
-      "learnRequirement": "speak_followup",
+      "vocabulary": [
+        { "word": "bags", "meaning": "行李", "level": "basic" },
+        { "word": "check", "meaning": "托运", "level": "basic" }
+      ],
+      "alternatives": [
+        { "text": "Just one, thanks.", "text_cn": "只有一件，谢谢。", "level": "basic" },
+        { "text": "I have two bags to check.", "text_cn": "我有两件行李要托运。", "level": "natural" }
+      ],
+      "usageNote": "值机时工作人员常问托运行李的件数。",
+      "audioUrl": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
       "order": 1
     }
   ],
   "totalSubScenes": 3,
-  "currentIndex": 1
+  "currentIndex": 1,
+  "scene": {
+    "name": "机场值机与行李托运",
+    "category": "travel",
+    "topicName": "机场与航班"
+  }
 }
 ```
+
+#### 字段口径
+
+- `subScene` 是 `sub_scenes` 当前行：只有 `id` / `sceneId` / `name` / `description` / `order` / `estimatedMinutes` / `createdAt` / `updatedAt` 等结构字段，**不再返回** `vocabulary` / `patterns`（两列已由迁移 0008 删除，`SubSceneVocabulary` / `SubScenePattern*` 类型已删除）。
+- `qaPairs` 是 `qa_pairs` 整行按 `order` 升序；每条在原有字段之外多出 `vocabulary`（`VocabularyItem[]`：`{ word, meaning, level }`，`level ∈ basic | natural | polite`）与 `alternatives`（`QAAlternative[]`：`{ text, text_cn, level }`）。没有 `answer` 字段；旧数据两列可能为空数组。
+- **`user_responds`**：`triggerText` 是对方台词；`alternatives` 是学习者 1–2 条可回应的完整说法（旧数据 `alternatives` 为空时消费方回退 `followUps`）；新数据的 `followUps` 是对方听到回答后的反应。
+- **`user_asks`**：`triggerText` 是学习者主句；`alternatives` 是 1–2 条换一种说法的完整句（不允许只把原句挖槽换地名）；`followUps` 是对方可能的回答。
+- `totalSubScenes` / `currentIndex`（1-based）由同场景全部子场景计算，用于学习流程进度。
+- `scene`（`SceneHeaderInfo`：`{ name, category, topicName }`）与 `GET /api/scenes/[id]/overview` 的场景大纲页同源，由 `getSceneOverviewScene(subScene.sceneId)` 派生；学习阶段页头据此渲染「分类 / 主题 + 场景名」，与大纲页 `TopBar` 完全一致。`category` 是字典 key，`topicName` 可为空。
 
 #### 错误码
 
 | 状态码 | 说明 |
 |--------|------|
-| 404 | 子场景不存在 |
-| 500 | 服务器内部错误 |
+| 404 | 子场景不存在（`{ "error": "Sub-scene not found" }`） |
+| 404 | 所属场景不存在（`{ "error": "Scene not found" }`） |
+| 500 | 服务器内部错误（`{ "error": "Internal server error" }`） |
 
 ---
 
 ### GET /api/sub-scenes/[subSceneId]/practice
 
-动态生成子场景练习题（选择题 → 填空题 → 问答题）。
+读取子场景的练习题，**直接返回库里的题目**，不再运行时拼题。
+
+> 取数与 `/train` 首屏共用 L0 `getSubScenePractice`（台词以 `qa_pairs` 为准，join 取值覆盖 `content` 快照）；响应头 `no-store`，失败返回 503 `PRACTICE_LOAD_FAILED` 且不带 `questions` 字段，避免客户端把「查不到题」误判成「没有题」。
+
+> **口径变化（V5）**：题目离线生成后存 `practice_questions`，本接口只做读取。V5 之前这里有一层「改名垫片」（把 `fill_blank` 的 `responseTemplate` 改成 `template`、`speakerText` 改成 `triggerText`），那是旧数据字段名不统一的历史产物，垫片已整段删除——新表的字段名就是最终名。
 
 #### 路径参数
 
@@ -1672,30 +2044,63 @@ interface GuidedRoleplayEvaluateRequest {
 {
   "questions": [
     {
-      "type": "choice",
-      "qaId": "qa_001",
-      "audioUrl": "COS:/...",
-      "options": [
-        { "id": "opt_1", "text": "Just one.", "isCorrect": true },
-        { "id": "opt_2", "text": "Window seat.", "isCorrect": false }
-      ]
-    },
-    {
-      "type": "fill_blank",
-      "qaId": "qa_002",
-      "template": "I'd like to ___ my bag.",
-      "blanks": [{ "index": 0, "answer": "check" }]
-    },
-    {
-      "type": "speaking",
-      "qaId": "qa_003",
+      "id": "daily_001_sub_1_LISTENING_1",
+      "subSceneId": "daily_001_sub_1",
+      "qaId": "daily_001_sub_1_qa_1",
       "dialogueMode": "user_responds",
-      "triggerText": "Do you have any fragile items?",
-      "triggerTextCn": "您有易碎物品吗？"
+      "type": "LISTENING",
+      "order": 1,
+      "level": "basic",
+      "speakerText": "Would you like to see the menu?",
+      "speakerTextCn": "您想看菜单吗？",
+      "audioUrl": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
+      "intentOptions": [
+        { "id": "opt_1", "intentCn": "服务员想请你看菜单", "isCorrect": true },
+        { "id": "opt_2", "intentCn": "服务员在确认人数", "isCorrect": false }
+      ],
+      "explanation": "关键词是 menu，对方在给你提供菜单。"
+    },
+    {
+      "id": "daily_001_sub_1_CONTROLLED_OUTPUT_1",
+      "subSceneId": "daily_001_sub_1",
+      "qaId": "daily_001_sub_1_qa_2",
+      "dialogueMode": "user_responds",
+      "type": "CONTROLLED_OUTPUT",
+      "order": 2,
+      "level": "natural",
+      "speakerText": "How many bags are you checking?",
+      "speakerTextCn": "您要托运几件行李？",
+      "situation": "在值机柜台，工作人员问你托运几件行李。",
+      "scaffold": {
+        "template": "Just {count}, and a {seat} if possible.",
+        "slots": [
+          { "name": "count", "candidates": ["one", "two"] },
+          { "name": "seat", "candidates": ["window seat", "aisle seat"] }
+        ]
+      },
+      "hint": "先说数量，再提座位偏好。",
+      "intent": "告知行李数量并提出座位偏好",
+      "requiredSlots": ["count"],
+      "slotTruth": { "count": "one", "seat": "window seat" },
+      "acceptedResponses": ["Just one, and a window seat if possible."]
     }
   ]
 }
 ```
+
+#### 字段契约
+
+- 每道题的 `content`（jsonb）被**展开到顶层**，再补上 `id` / `subSceneId` / `qaId` / `dialogueMode` / `type` / `order` / `level` 七个字段——所以响应里既能看到 `type`，也能直接看到 `intentOptions` / `scaffold` 等题型专属载荷。
+- `dialogueMode` 由服务端从 `qa_pairs.dialogue_mode` 带出（`user_asks`=学习者先开口；`user_responds`=对方先开口）。`speakerText` / `speakerTextCn` **仅 `user_responds` 下发**（来自 qa_pair 的 triggerText）；`user_asks` 不下发这两个字段——其 triggerText 是学习者自己的台词，不是「对方说」。前端据此决定是否渲染「对方说」与播放对方音频。
+- `user_asks` 的产出题（CO/FO）题面只有中文情境、事实、句型支架（CO）；答案句、参考说法不在题面展示。
+- 题型只有三值：`LISTENING` / `CONTROLLED_OUTPUT` / `FREE_OUTPUT`（库级 CHECK 约束）。载荷形状由 `type` 唯一决定，见 [数据库设计](../01-architecture/arch-database-schema-v1.0.md#practice_questions-表v5新增)。
+- 排序即 `order`，同一子场景内唯一。
+
+#### 错误码
+
+| 状态码 | 说明 |
+|--------|------|
+| 503 | 读取练习题失败（`{ error: '练习题加载失败，请重试', code: 'PRACTICE_LOAD_FAILED' }`；不再返回 200 空列表） |
 
 ---
 
@@ -1754,11 +2159,15 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 > `delta` 的 data 是原始文本；`done` 的 data 是 JSON。覆盖判定只采信证据能在学习者原话中逐字找到的项；`isComplete = 目标达成 || 轮次用尽`，由服务端判定，不接受 LLM 自报。
 >
 > `evaluation` 的结构见「统一评估结果」一节：本接口只会填出 `passed` / `feedback` 中的「是否达成目的」部分，`detail.grammarCorrect` / `natural` 与 `feedback.betterExpression` 恒为空——它们属于单句分析。
+>
+> **终态字段（v2.22 增量）**：`goalAchieved` / `exhausted` 始终下发，分别表示「目标达成」与「轮次用尽」；`finishReason` 只在 `isComplete === true` 时出现，取值 `achieved` / `exhausted`，两者同时为真时 `achieved` 优先。`nextFocus` 在成功回合中：有下一目标为 `{id,hint}`，没有下一目标为 `null`，旧服务端可能缺省；客户端不把缺省解释成「沿用上一张卡」。`isComplete` 保留给旧客户端兼容，新客户端不得用 rubric / 轮次数自行重算终态。
+>
+> **取消与流式可靠性（v2.26）**：`createSSEResponse` 透传 `{ signal: request.signal }`，客户端断开时判定与生成两路上游 LLM 都收到取消信号；`callLLMStream` 用 `decoder.decode(value, { stream: true })` + 跨 chunk 行缓冲 + 尾部 flush，解析失败留日志，首字节 15s / 读取空闲 30s 超时并入 fetch signal，不再静默丢 token。
 
 | 事件 | data 格式 | 说明 |
 |------|-----------|------|
 | delta | 原始文本 | AI 下一句台词增量 |
-| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus?, aiMessage, isComplete, evaluation }` |
+| done | JSON | `{ coveredQaIds, newCoverage?, nextFocus: {id,hint} \| null, aiMessage, isComplete, evaluation, goalAchieved, exhausted, finishReason? }` |
 | error | JSON | `{ message }` |
 
 #### 错误码
@@ -1772,7 +2181,21 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 
 ### POST /api/sub-scenes/[subSceneId]/review
 
-对 passed=false 的对话条目调用 GLM-4-Flash 生成更地道的表达建议。LLM 调用失败时降级返回空 highlights 数组。
+对话复盘后处理：对**全部**对话条目生成建议，而不是只处理未通过条目。`passed=false` → `kind: "issue"`（指出最主要的问题并给更地道的说法）；`passed=true` → `kind: "polish"`（正向提示，给在此场景下更自然、更得体的说法）。每条 LLM 调用相互独立，单条失败只跳过该条（不写入 `highlights`），不影响其他条目；LLM 调用并发上限 3 且接入 `request.signal`（客户端断开即停止）。**全量失败不再 200 空 `highlights`**，返回 503 `REVIEW_LOAD_FAILED` 让复盘页显式提示重试（P-18）。
+
+#### 学习者参考句口径（服务端提示词）
+
+路由按 `entry.qaId` 找到对应 qa，`roleHint` 与「学生（学习者）该说的话参考」都使用同一条 `referenceText`：
+
+| 模式 | 学习者参考句 `referenceText` | 说明 |
+|------|------------------------------|------|
+| `user_asks` | `qa.triggerText`；为空时取 `alternatives[].text` 以 ` / ` 拼接；仍为空回退 `followUps[].text` 拼接 | 学习者主句是 `triggerText`；`roleHint` 把 `followUps` 列作对方可能的回应 |
+| `user_responds` | 全部 `alternatives[].text`（过滤空串）以 ` / ` 拼接；`alternatives` 为空时回退全部 `followUps[].text` 拼接 | 新数据的 `followUps` 是对方听到回答后的反应，不能再当学习者参考句；只有旧数据（`alternatives` 为空）走回退 |
+
+与此同口径的纯函数（供对话量规与示范对话消费）：
+
+- `src/lib/scene-learning/dialogue.ts` 的 `buildRubric`：`user_responds` 的 `expectedExpressions` 与兼容字段 `referenceExpressions` 取 `alternatives[].text`（空回退 `followUps[].text`）；`user_asks` 取 `[triggerText]`（`triggerText` 为空回退 `followUps[].text`）；`aiResponseHints` 两种模式下都取 `followUps[].text`（`user_asks`=对方回答，`user_responds`=对方听到回答后的反应）；`expectedCn` 在 `user_responds` 下取第一条 `alternatives[].text_cn`，空回退第一条 `followUps[].text_cn`。
+- `src/lib/scene-learning/demo-dialogue.ts` 的 `buildSceneDemoDialogue`：`user_responds` 的学习者第二句取 `alternatives[0].text`（空回退 `followUps[0].text`），中文同步取 `alternatives[0].text_cn`（空回退 `followUps[0].text_cn`）；`buildSubSceneAudioDialogue` 中该句的 `audioUrl` 为 `null`（`alternatives` 没有预生成音频），只有回退到旧 `followUps[0]` 时才沿用它的 `audio_url`。
 
 #### 路径参数
 
@@ -1784,18 +2207,18 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 
 ```json
 {
-  "fluencyScore": 60,
+  "sceneGoal": "在餐厅完成点餐",
   "dialogueHistory": [
-    { "qaId": "qa_001", "userText": "I have one bag.", "passed": true },
-    { "qaId": "qa_002", "userText": "No fragile.", "passed": false }
+    { "qaId": "daily_001_sub_1_qa_1", "userText": "Yes, please.", "passed": true },
+    { "qaId": "daily_001_sub_1_qa_2", "userText": "No fragile.", "passed": false }
   ]
 }
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| fluencyScore | number | 是 | 流畅度得分（0-100） |
-| dialogueHistory | array | 是 | 完整对话历史，含 passed 状态 |
+| sceneGoal | string | 否 | 场景总目标（中文），用于生成建议；缺省时回退子场景名称 |
+| dialogueHistory | array | 是 | 本次对话历史，元素 `{ qaId, userText, passed }`；为空数组时直接返回 `{ "highlights": [] }` |
 
 #### 响应示例
 
@@ -1803,20 +2226,38 @@ data: {"coveredQaIds":["qa_1","qa_2"],"newCoverage":[{"qaId":"qa_1","evidence":"
 {
   "highlights": [
     {
-      "qaId": "qa_002",
+      "qaId": "daily_001_sub_1_qa_1",
+      "userText": "Yes, please.",
+      "issue": "表达自然，可以更完整",
+      "betterExpression": "Yes, please. I'd like to see the menu.",
+      "kind": "polish",
+      "passed": true
+    },
+    {
+      "qaId": "daily_001_sub_1_qa_2",
       "userText": "No fragile.",
       "issue": "表达不完整，缺少主语",
-      "betterExpression": "No, I don't have any fragile items."
+      "betterExpression": "No, I don't have any fragile items.",
+      "kind": "issue",
+      "passed": false
     }
   ]
 }
 ```
 
-> LLM 调用失败时返回 `{ "highlights": [] }`，HTTP 状态码仍为 200，不影响前端流程。
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| highlights[].qaId | string | 对应的问答对ID |
+| highlights[].userText | string | 学习者本轮原始表达 |
+| highlights[].issue | string | 问题描述（`issue`）或正向优化提示（`polish`）；模型未给出时默认「表达需要改进」/「可以更地道」 |
+| highlights[].betterExpression | string | 更地道/更得体的英文表达；模型未返回该字段时该条不输出 |
+| highlights[].kind | `issue` \| `polish` | `passed=false` → `issue`；`passed=true` → `polish` |
+| highlights[].passed | boolean | 该条目本轮是否通过（透传请求值） |
 
-#### 错误码
+#### 错误码与降级
 
-| 状态码 | 说明 |
-|--------|------|
-| 404 | 子场景不存在 |
-
+| 状态码 | 响应体 | 说明 |
+|--------|--------|------|
+| 404 | `{ "error": "Sub-scene not found", "code": "REVIEW_SUBSCENE_NOT_FOUND" }` | 子场景不存在 |
+| 503 | `{ "error": "复盘分析失败，请重试", "code": "REVIEW_LOAD_FAILED" }` | 存在有效条目但 LLM 全部失败（含单条失败逐条跳过后的全量空结果）或外层处理异常；复盘页据此展示失败态与重试，不伪装成「没有建议」 |
+| 200 | `{ "highlights": [] }` | `dialogueHistory` 为空、全部 `qaId` 不匹配（没有有效条目）或客户端取消（`request.signal.aborted`）；HTTP 仍为 200，不影响复盘页展示 |

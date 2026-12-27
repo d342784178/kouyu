@@ -81,9 +81,11 @@ const testConfig = JSON.parse(
   fs.readFileSync(path.join(dataDir, 'content-tests.json'), 'utf-8')
 );
 
-// 读取 project_rules.md
-const projectRulesPath = path.join(process.cwd(), '.trae', 'rules', 'project_rules.md');
-const projectRulesContent = fs.readFileSync(projectRulesPath, 'utf-8');
+// 读取文档索引源（docs/README.md 的「文档清单」）。
+// 此前读 .trae/rules/project_rules.md，该文件已随 24c14ca 删除——
+// 读不存在的文件会让整个内容测试直接崩在启动阶段，而不是给出可读的失败。
+const docsIndexPath = path.join(process.cwd(), 'docs', 'README.md');
+const docsIndexContent = fs.readFileSync(docsIndexPath, 'utf-8');
 
 // 加载 .env.local
 const envLocal = loadEnvLocal();
@@ -292,7 +294,7 @@ async function getLLMAnswer(question, enableTools = true) {
 4. 如果文档中没有相关信息，如实回答"文档中未记录"。
 
 ================下方为文档索引（用于定位应查阅哪个文档）
-${projectRulesContent}`;
+${docsIndexContent}`;
 
   const userPrompt = question;
 

@@ -75,8 +75,51 @@ function defaultCreateId(): string {
   return `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-function countUserRounds<M extends ChatMessageLike>(messages: readonly M[]): number {
+export function countUserRounds<M extends ChatMessageLike>(messages: readonly M[]): number {
   return messages.reduce((n, m) => n + (m.role === 'user' ? 1 : 0), 0)
+}
+
+/** 写入侧的唯一消息构造：id/timestamp 可省略，role 由调用点明确给出。 */
+export function createChatMessage<M extends ChatMessageLike>(
+  role: M['role'],
+  input: MessageSessionInput<M>,
+  createId: () => string = defaultCreateId,
+): M {
+  return {
+    ...input,
+    role,
+    id: input.id ?? createId(),
+    timestamp: input.timestamp ?? Date.now(),
+  } as unknown as M
+}
+
+/**
+ * 不可变补丁原语：id/role 永不改写；消息不存在或值完全未变时返回 changed:false。
+ * 会话 store 与对话流内核都走这里，避免两处对「无变化不通知」产生分歧。
+ */
+export function patchMessageList<M extends ChatMessageLike>(
+  messages: readonly M[],
+  id: string,
+  patch: Partial<Omit<M, 'id' | 'role'>>,
+): { messages: M[]; changed: boolean } {
+  const index = messages.findIndex((message) => message.id === id)
+  if (index < 0) return { messages: messages as M[], changed: false }
+  const current = messages[index]
+  const { id: _ignoredId, role: _ignoredRole, ...allowed } = patch as Partial<M>
+  const nextMessage = { ...current, ...allowed } as M
+  if (
+    nextMessage.id === current.id &&
+    nextMessage.role === current.role &&
+    Object.keys(allowed).every((key) =>
+      Object.is(
+        (nextMessage as unknown as Record<string, unknown>)[key],
+        (current as unknown as Record<string, unknown>)[key],
+      ),
+    )
+  ) return { messages: messages as M[], changed: false }
+  const next = (messages as M[]).slice()
+  next[index] = nextMessage
+  return { messages: next, changed: true }
 }
 
 function normalize<M extends ChatMessageLike>(
@@ -118,12 +161,7 @@ export function createMessageSessionStore<M extends ChatMessageLike>(
     if (role === 'user' && Number.isFinite(state.maxRounds) && state.round >= state.maxRounds) {
       throw new RangeError('MessageSessionStore.appendUser: 已达到轮次上限，拒绝收录新发言')
     }
-    const message = {
-      ...input,
-      role,
-      id: input.id ?? createId(),
-      timestamp: input.timestamp ?? Date.now(),
-    } as unknown as M
+    const message = createChatMessage<M>(role, input, createId)
     const messages = [...state.messages, message]
     const count = countUserRounds(messages)
     const round = Number.isFinite(state.maxRounds) ? Math.min(count, state.maxRounds) : count
@@ -138,25 +176,11 @@ export function createMessageSessionStore<M extends ChatMessageLike>(
     appendAssistant: (input) => append('assistant', input),
 
     patch: (id, patch) => {
-      const index = state.messages.findIndex((message) => message.id === id)
-      if (index < 0) return
-      const current = state.messages[index]
       // 身份与角色是消息的不变量，不允许补丁改写（否则 round ≡ 用户发言数
       // 会被 patch({role}) 绕过；id 改写会让历史引用失效）。
-      const { id: _ignoredId, role: _ignoredRole, ...allowed } = patch as Partial<M>
-      const nextMessage = { ...current, ...allowed } as M
-      if (
-        nextMessage.id === current.id &&
-        nextMessage.role === current.role &&
-        Object.keys(allowed).every((key) =>
-          Object.is(
-            (nextMessage as unknown as Record<string, unknown>)[key],
-            (current as unknown as Record<string, unknown>)[key],
-          ),
-        )
-      ) return
-      const messages = state.messages.slice()
-      messages[index] = nextMessage
+      const patched = patchMessageList(state.messages, id, patch)
+      if (!patched.changed) return
+      const messages = patched.messages
       const count = countUserRounds(messages)
       const round = Number.isFinite(state.maxRounds) ? Math.min(count, state.maxRounds) : count
       commit({ ...state, messages, round })

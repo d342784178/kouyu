@@ -1,0 +1,424 @@
+{
+  "sceneId": "daily_002",
+  "sceneName": "超市购物",
+  "generatedAt": "2026-12-13T13:12:01.686Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "subScenes": [
+    {
+      "subSceneId": "daily_002_sub_1",
+      "vocabulary": [
+        {
+          "word": "aisle",
+          "meaning": "货架通道，超市里编号的走道",
+          "level": "basic"
+        },
+        {
+          "word": "section",
+          "meaning": "专区、区域，如乳制品区、有机区",
+          "level": "natural"
+        },
+        {
+          "word": "refrigerated",
+          "meaning": "冷藏的，指需冷藏存放的货架",
+          "level": "natural"
+        },
+        {
+          "word": "notify",
+          "meaning": "通知、告知，服务员主动告知顾客到货",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "It's in {aisle}, next to {landmark}.",
+          "slots": [
+            {
+              "name": "aisle",
+              "candidates": [
+                "aisle 3",
+                "aisle 7",
+                "aisle 9"
+              ]
+            },
+            {
+              "name": "landmark",
+              "candidates": [
+                "the eggs and butter",
+                "the health food supplements",
+                "the natural foods aisle"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "You’ll find it in {aisle}, right by the {landmark}.",
+          "slots": [
+            {
+              "name": "aisle",
+              "candidates": [
+                "aisle 3",
+                "aisle 7",
+                "aisle 9"
+              ]
+            },
+            {
+              "name": "landmark",
+              "candidates": [
+                "the eggs and butter",
+                "the health food supplements",
+                "the natural foods aisle"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Certainly, the {item} is in {aisle}, beside the {landmark}.",
+          "slots": [
+            {
+              "name": "item",
+              "candidates": [
+                "dairy products",
+                "organic section",
+                "gluten-free snacks"
+              ]
+            },
+            {
+              "name": "aisle",
+              "candidates": [
+                "aisle 3",
+                "aisle 7",
+                "aisle 9"
+              ]
+            },
+            {
+              "name": "landmark",
+              "candidates": [
+                "the eggs and butter",
+                "the health food supplements",
+                "the natural foods aisle"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_2",
+      "vocabulary": [
+        {
+          "word": "kilo",
+          "meaning": "表示公斤，超市按重量计价的基本单位",
+          "level": "basic"
+        },
+        {
+          "word": "piece",
+          "meaning": "表示个、件，按个数出售时的计量单位",
+          "level": "basic"
+        },
+        {
+          "word": "bag",
+          "meaning": "袋装，指商品以袋为单位出售",
+          "level": "natural"
+        },
+        {
+          "word": "sell",
+          "meaning": "出售，店员询问是否提供某种包装方式",
+          "level": "basic"
+        },
+        {
+          "word": "prefer",
+          "meaning": "更喜欢，顾客表达对某种计量方式的偏好",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "I'll take {amount}, please.",
+          "slots": [
+            {
+              "name": "amount",
+              "candidates": [
+                "two kilos",
+                "three pieces",
+                "one liter"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "I'd like {amount}.",
+          "slots": [
+            {
+              "name": "amount",
+              "candidates": [
+                "two kilos",
+                "a bottle",
+                "one pound"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Could I get {amount}, please?",
+          "slots": [
+            {
+              "name": "amount",
+              "candidates": [
+                "half a pound",
+                "a bag",
+                "three liters"
+              ]
+            }
+          ],
+          "level": "polite"
+        },
+        {
+          "template": "I'll go with {option}.",
+          "slots": [
+            {
+              "name": "option",
+              "candidates": [
+                "the bag",
+                "the bottle",
+                "the pack"
+              ]
+            }
+          ],
+          "level": "natural"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_3",
+      "vocabulary": [
+        {
+          "word": "promotion",
+          "meaning": "指超市正在进行的促销活动",
+          "level": "basic"
+        },
+        {
+          "word": "discount",
+          "meaning": "指商品价格的折扣或打折幅度",
+          "level": "basic"
+        },
+        {
+          "word": "limited-time",
+          "meaning": "指优惠仅在特定短期内有效",
+          "level": "natural"
+        },
+        {
+          "word": "loyalty",
+          "meaning": "指会员制或会员卡相关的权益",
+          "level": "natural"
+        },
+        {
+          "word": "coupons",
+          "meaning": "指可在结账时使用的优惠券（复数）",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Is there any {promotion_type} going on right now?",
+          "slots": [
+            {
+              "name": "promotion_type",
+              "candidates": [
+                "promotion",
+                "discount",
+                "sale"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "Do you have any {promotion_type} at the moment?",
+          "slots": [
+            {
+              "name": "promotion_type",
+              "candidates": [
+                "promotion",
+                "discount",
+                "sale"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Could you let me know if there are any {promotion_type} available today?",
+          "slots": [
+            {
+              "name": "promotion_type",
+              "candidates": [
+                "promotion",
+                "discount",
+                "sale"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_4",
+      "vocabulary": [
+        {
+          "word": "checkout",
+          "meaning": "超市里用于付款的收银台",
+          "level": "basic"
+        },
+        {
+          "word": "self-checkout",
+          "meaning": "顾客自行扫码付款的自助结账机",
+          "level": "natural"
+        },
+        {
+          "word": "express lane",
+          "meaning": "供少量商品顾客快速结账的快速通道",
+          "level": "natural"
+        },
+        {
+          "word": "customer service desk",
+          "meaning": "提供咨询、退换货等服务的客户服务台",
+          "level": "polite"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Where is the {place}?",
+          "slots": [
+            {
+              "name": "place",
+              "candidates": [
+                "checkout",
+                "self-checkout",
+                "express lane"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "Could you tell me where the {place} is?",
+          "slots": [
+            {
+              "name": "place",
+              "candidates": [
+                "checkout",
+                "self-checkout",
+                "express lane"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "Excuse me, would you mind telling me where the {place} is located?",
+          "slots": [
+            {
+              "name": "place",
+              "candidates": [
+                "checkout",
+                "self-checkout",
+                "express lane"
+              ]
+            }
+          ],
+          "level": "polite"
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_5",
+      "vocabulary": [
+        {
+          "word": "shopping",
+          "meaning": "购物（指在超市选购商品的过程）",
+          "level": "basic"
+        },
+        {
+          "word": "helpful",
+          "meaning": "乐于助人、提供帮助（形容收银员服务周到）",
+          "level": "natural"
+        },
+        {
+          "word": "checkout",
+          "meaning": "结账、收银台（指完成付款的环节）",
+          "level": "natural"
+        },
+        {
+          "word": "appreciate",
+          "meaning": "感激、感谢（礼貌表达对服务的感谢）",
+          "level": "polite"
+        },
+        {
+          "word": "grabbing",
+          "meaning": "顺手拿、随手买（指随意再挑几件商品）",
+          "level": "natural"
+        }
+      ],
+      "patterns": [
+        {
+          "template": "Thank you, {response}!",
+          "slots": [
+            {
+              "name": "response",
+              "candidates": [
+                "you've been so helpful",
+                "the checkout was quick"
+              ]
+            }
+          ],
+          "level": "basic"
+        },
+        {
+          "template": "Have a {adjective} day!",
+          "slots": [
+            {
+              "name": "adjective",
+              "candidates": [
+                "great",
+                "nice"
+              ]
+            }
+          ],
+          "level": "natural"
+        },
+        {
+          "template": "I really appreciate your {noun}.",
+          "slots": [
+            {
+              "name": "noun",
+              "candidates": [
+                "service",
+                "help"
+              ]
+            }
+          ],
+          "level": "polite"
+        },
+        {
+          "template": "I’ll be back {time}.",
+          "slots": [
+            {
+              "name": "time",
+              "candidates": [
+                "next week",
+                "soon"
+              ]
+            }
+          ],
+          "level": "natural"
+        }
+      ]
+    }
+  ]
+}

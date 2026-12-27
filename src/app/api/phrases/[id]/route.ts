@@ -1,12 +1,9 @@
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
     const { id } = params
-    
-    // 使用 neon 客户端执行原始 SQL 查询
-    const neonSql = neon(process.env.DATABASE_URL || '')
     
     // 查询短语详情
     const phraseResult = await neonSql`SELECT * FROM phrases WHERE id = ${id}`

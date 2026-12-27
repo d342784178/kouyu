@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp } from 'drizzle-orm/pg-core'
+import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
 
 // 短语表
 export const phrases = pgTable('phrases', {
@@ -42,12 +42,31 @@ export const scenes = pgTable('scenes', {
   difficulty: text('difficulty').notNull(),
   duration: integer('duration').default(10),
   tags: jsonb('tags'),
-  practiceContentCache: jsonb('practice_content_cache'),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`)
 })
 
 
+
+// 字典表（枚举 key → 展示文案）
+//
+// 为什么单独建表而不是把中文写进代码：分类/难度是产品可维护的信息架构，
+// 文案的**唯一真源**必须在库里，前端只拿 key、展示时查这张表。
+// 代码里再抄一份中文，就变成"库改了、界面还是旧的"的第二个真源。
+//
+// 复合主键 (type, key)：同一 key 在不同 type 下可以有不同含义（category 的 key
+// 是 travel，难度是 beginner），主键必须是二元组。
+// extra 只放与渲染框架无关的元数据（如 emoji）；Tailwind class 不得入库。
+export const dictionaries = pgTable('dictionaries', {
+  type: text('type').notNull(),
+  key: text('key').notNull(),
+  zh: text('zh').notNull(),
+  en: text('en'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.type, table.key] }),
+}))
 
 // 主题表（L2 信息架构：分类 → 主题 → 场景 → 具体场景）
 export const topics = pgTable('topics', {
@@ -80,6 +99,23 @@ export type Scene = typeof scenes.$inferSelect
 export type NewScene = typeof scenes.$inferInsert
 
 
+/** 表达档位：basic 敢开口 / natural 像本地人 / polite 更得体 */
+export type LanguageLevel = 'basic' | 'natural' | 'polite'
+
+/** 问答对携带的核心词汇（由该 qa 的台词与语境决定，不再挂在子场景上） */
+export interface VocabularyItem {
+  word: string
+  meaning: string
+  level: LanguageLevel
+}
+
+/** 同义/换一种说法的完整句替代，不是原句挖槽换地名 */
+export interface QAAlternative {
+  text: string
+  text_cn: string
+  level: LanguageLevel
+}
+
 // 子场景表（新增）
 export const subScenes = pgTable('sub_scenes', {
   id: text('id').primaryKey(),                                    // 格式: {scene_id}_sub_{n}
@@ -103,25 +139,54 @@ export const qaPairs = pgTable('qa_pairs', {
   triggerSpeakerRole: text('trigger_speaker_role').notNull(),     // 触发说话者角色
   scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
   scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
-  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]
+  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
+  /** 本 qa 的核心词汇 VocabularyItem[]，最多 3 条 */
+  vocabulary: jsonb('vocabulary').$type<VocabularyItem[]>().notNull().default([]),
+  /** 换一种说法的完整句 QAAlternative[]，最多 2 条；旧数据为空数组 */
+  alternatives: jsonb('alternatives').$type<QAAlternative[]>().notNull().default([]),
   usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
-  learnRequirement: text('learn_requirement').notNull(),          // 'speak_trigger' | 'speak_followup' | 'listen_only'
   order: integer('order').notNull(),                              // 在子场景中的排序（1-based）
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
 })
 
 
-// 子场景练习题表（新增）
-export const subScenePracticeQuestions = pgTable('sub_scene_practice_questions', {
-  id: text('id').primaryKey(),                                    // 格式: {subSceneId}_pq_{n}
+// 练习题表（V5）：三种题型由「考什么 + 给不给支架」区分，判定方式由答案空间决定
+//  - LISTENING          封闭空间，选项是「对方在问什么」的意图，索引硬判
+//  - CONTROLLED_OUTPUT  开放空间，有 scaffold + hint，LLM judge
+//  - FREE_OUTPUT        开放空间，无支架，LLM judge
+// 形状由 type 唯一决定；库级约束挡 id 漂移与顺序冲突（不靠应用层自觉）
+export const practiceQuestions = pgTable('practice_questions', {
+  id: text('id').primaryKey(),                                    // 格式: {subSceneId}_{TYPE}_{n}
   subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id),
-  type: text('type').notNull(),                                   // 题目类型（choice/fill_blank/speaking）
-  order: integer('order').notNull(),                              // 题目顺序
-  content: jsonb('content').notNull(),                            // 题目内容
-  createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),
+  type: text('type').notNull(),                                   // LISTENING | CONTROLLED_OUTPUT | FREE_OUTPUT
+  qaId: text('qa_id').notNull().references(() => qaPairs.id),     // 必填外键：这题考的是哪个 qa_pair
+  order: integer('order').notNull(),                              // 子场景内全局顺序，唯一
+  level: text('level').notNull(),                                 // basic | natural | polite
+  content: jsonb('content').notNull(),                            // 题型专属载荷
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
+})
+
+// 练习作答记录（V5）：没有这张表，练习阶段的失败永远回不到复盘
+//
+// user_id 是必须有的一列，不是"等登录了再加"。没有它，进度查询只能按
+// sub_scene_id 聚合，所有访客的作答会被合并成同一份进度：大纲页的
+// 「已完成 3/4」「继续上次：第 2 节」显示的是陌生人的进度。
+// 一期没有登录入口，user_id 恒指向 users 里那条 is_default 的记录
+// （解析在 src/lib/vocab/server/identity.ts），二期换成会话解析即可，表不用改。
+export const practiceAttempts = pgTable('practice_attempts', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  questionId: text('question_id').notNull().references(() => practiceQuestions.id),
+  subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id), // 冗余，按子场景聚合免 join
+  rawAnswer: text('raw_answer'),                                  // 学习者原始作答；LISTENING 存选项 id
+  verdict: text('verdict').notNull(),                             // correct | incorrect | skipped
+  hintLevel: integer('hint_level').notNull().default(0),          // 0–2，0 = 未用提示
+  attemptNo: integer('attempt_no').notNull(),                     // 同一题第几次尝试，从 1 开始
+  reasoning: text('reasoning'),                                   // LLM judge 理由；LISTENING 硬判为 null
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
 
 
@@ -130,9 +195,13 @@ export type SubScene = typeof subScenes.$inferSelect
 export type NewSubScene = typeof subScenes.$inferInsert
 export type QAPair = typeof qaPairs.$inferSelect
 export type NewQAPair = typeof qaPairs.$inferInsert
-export type SubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferSelect
-export type NewSubScenePracticeQuestion = typeof subScenePracticeQuestions.$inferInsert
+export type PracticeQuestion = typeof practiceQuestions.$inferSelect
+export type NewPracticeQuestion = typeof practiceQuestions.$inferInsert
+export type PracticeAttempt = typeof practiceAttempts.$inferSelect
+export type NewPracticeAttempt = typeof practiceAttempts.$inferInsert
 export type Topic = typeof topics.$inferSelect
+export type DictionaryRow = typeof dictionaries.$inferSelect
+export type NewDictionaryRow = typeof dictionaries.$inferInsert
 export type NewTopic = typeof topics.$inferInsert
 export type UserSceneProgress = typeof userSceneProgress.$inferSelect
 

@@ -19,14 +19,17 @@ import type { ReactNode } from 'react'
  * 边界：不持状态、不发请求、不认识消息对象。它只知道"我有一个名字、一种色调、三种状态"。
  */
 
-export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio'
+export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio' | 'paper'
 
 const TONE_CLASS: Record<MessageActionTone, string> = {
-  neutral: 'bg-gray-50 text-gray-500 hover:bg-gray-100',
-  primary: 'bg-[#4F7CF0] text-white',
+  neutral: 'shadow-paper bg-[var(--chip)] text-[var(--muted)] hover:bg-[var(--hairline)]',
+  primary: 'bg-[var(--ember)] text-white',
   pass: 'bg-green-100 text-green-600 border border-green-200',
   warn: 'bg-amber-100 text-amber-600 border border-amber-200',
-  audio: 'bg-blue-50 text-[#4F7CF0] hover:bg-blue-100',
+  // 原型里气泡下方的动作钮是「纸面圆钮」：卡色底 + 发丝边 + 次级墨色图标，没有彩色底
+  // （`.bubble-actions .circle`）。所以 audio 与 paper 同款，区别只在语义名。
+  audio: 'border border-[var(--hairline)] bg-[var(--card)] text-[var(--muted)] hover:bg-[var(--chip)] shadow-none',
+  paper: 'border border-[var(--hairline)] bg-[var(--card)] text-[var(--muted)] hover:bg-[var(--chip)] shadow-none',
 }
 
 export interface MessageActionProps {
@@ -40,6 +43,8 @@ export interface MessageActionProps {
   tone?: MessageActionTone
   disabled?: boolean
   loading?: boolean
+  /** 尺寸：md 为 28px（默认），sm 为 26px（气泡动作条，对齐原型 `.bubble-actions .circle`） */
+  size?: 'md' | 'sm'
   /** 该动作已处于生效状态（正在播放 / 译文已展开） */
   active?: boolean
   /** 可见文字；不传则渲染成只有图标的圆形按钮 */
@@ -61,6 +66,7 @@ export default function MessageAction({
   tone = 'neutral',
   disabled,
   loading,
+  size = 'md',
   active,
   label,
   title,
@@ -72,7 +78,9 @@ export default function MessageAction({
   // 保证两页的动作条纵向居中对齐、间距一致。
   const shape = label
     ? 'h-7 px-2.5 gap-1 rounded-full text-xs font-medium'
-    : 'w-7 h-7 rounded-full'
+    : size === 'sm'
+      ? 'w-[26px] h-[26px] rounded-full'
+      : 'w-7 h-7 rounded-full'
   return (
     <button
       type="button"
@@ -87,7 +95,7 @@ export default function MessageAction({
         // 而这件事已经由 tone 的配色说清楚了。再叠一圈 ring 会让改造前后的截图对不上，
         // 而本次抽取的验收条件之一是"截图对比无视觉差异"——语义态不该顺手改外观。
         shape +
-        ' flex items-center justify-center shadow-sm transition-colors disabled:opacity-50 ' +
+        ' flex items-center justify-center transition-colors disabled:opacity-50 ' +
         TONE_CLASS[tone] +
         (className ? ' ' + className : '')
       }

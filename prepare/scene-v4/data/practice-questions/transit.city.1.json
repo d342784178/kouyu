@@ -1,0 +1,735 @@
+{
+  "sceneId": "transit.city.1",
+  "sceneName": "向路人问路 / Asking for Directions",
+  "generatedAt": "2026-12-22T13:14:30.703Z",
+  "model": "claude-sonnet-5-5",
+  "audioPending": true,
+  "questions": [
+    {
+      "id": "transit.city.1_sub_1_LISTENING_1",
+      "subSceneId": "transit.city.1_sub_1",
+      "type": "LISTENING",
+      "qaId": "transit.city.1_sub_1_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 1,
+      "level": "basic",
+      "content": {
+        "speakerText": "You look a little lost. Do you need some help?",
+        "speakerTextCn": "你看起来有点迷路了，需要帮忙吗？",
+        "audioUrl": null,
+        "intentOptions": [
+          {
+            "id": "opt_1",
+            "intentCn": "他说他自己迷路了需要帮助",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "intentCn": "他在问你现在需不需要帮助",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_3",
+            "intentCn": "他在问你是不是丢了东西",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "intentCn": "他在问你是不是在找什么人",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "对方说的是 Do you need some help，need 的主语是 you，所以他是在问你要不要帮助；说他自己迷路是把主语听反了，丢东西和找人则是把 lost 这个词理解偏了。"
+      }
+    },
+    {
+      "id": "transit.city.1_sub_1_FREE_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_1",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_1_qa_1",
+      "dialogueMode": "user_asks",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "礼貌拦下路人并询问去邮局怎么走",
+        "situation": "你在陌生的城市旅游，刚走出酒店，想找一家邮局给朋友寄明信片。路边有行人经过。你要拦下其中一位路人，先礼貌地开口引起注意，再把你想去的地方说清楚，向他问路。",
+        "requiredSlots": [
+          "place"
+        ],
+        "slotTruth": {
+          "place": "post office"
+        },
+        "acceptedResponses": [
+          "Excuse me, can you tell me the way to the post office?",
+          "Excuse me, how do I get to the post office?",
+          "Can you help me find the post office?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_1_CONTROLLED_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_1",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_1_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "basic",
+      "content": {
+        "speakerText": "You look a little lost. Do you need some help?",
+        "speakerTextCn": "你看起来有点迷路了，需要帮忙吗？",
+        "audioUrl": null,
+        "intent": "接受帮助并询问市图书馆在哪里",
+        "situation": "你在市中心看地图找路，一位路人走过来先开口问了你一句（你会听到这句话）。你要接受他的好意，并把你要去的地方说清楚，向他问那个地方在哪里。",
+        "scaffold": {
+          "template": "Yes, please. Where is the {place}?",
+          "slots": [
+            {
+              "name": "place",
+              "candidates": [
+                "city library",
+                "city museum",
+                "post office"
+              ]
+            }
+          ]
+        },
+        "hint": "先接受对方的好意，再把你要去的那个地方说出来，用问句问它在哪里。",
+        "requiredSlots": [
+          "place"
+        ],
+        "slotTruth": {
+          "place": "city library"
+        },
+        "acceptedResponses": [
+          "Yes, please. Where is the city library?",
+          "Yes, thank you. Can you show me how to get to the city library on this map?",
+          "Yes. Can you tell me where the city library is?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_1_CONTROLLED_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_1",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_1_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "向指路的人确认走法：直走后在红绿灯右转",
+        "situation": "一位路人刚给你指完路。按他说的，你要沿着这条街一直往前走，到红绿灯时往右边拐。你想向他确认自己听懂了没有，就用一个问句把走法和拐弯方向复述出来请他核对。",
+        "scaffold": {
+          "template": "Do I go straight first and then turn {turn} at the traffic lights?",
+          "slots": [
+            {
+              "name": "turn",
+              "candidates": [
+                "right",
+                "left"
+              ]
+            }
+          ]
+        },
+        "hint": "用问路的确认句式：先说一直往前走，再问拐弯方向是不是这样，让对方能回答对或不对。",
+        "requiredSlots": [
+          "turn"
+        ],
+        "slotTruth": {
+          "turn": "right"
+        },
+        "acceptedResponses": [
+          "So, I go straight and then turn right at the lights?",
+          "Do I go straight first and then turn right at the traffic lights?",
+          "Let me check: straight ahead, then right at the lights?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_2_LISTENING_1",
+      "subSceneId": "transit.city.1_sub_2",
+      "type": "LISTENING",
+      "qaId": "transit.city.1_sub_2_qa_1",
+      "dialogueMode": "user_responds",
+      "order": 1,
+      "level": "basic",
+      "content": {
+        "speakerText": "Go straight, turn left at the lights, and it's on the right.",
+        "speakerTextCn": "直走，在红绿灯处左转，就在右边。",
+        "audioUrl": null,
+        "intentOptions": [
+          {
+            "id": "opt_1",
+            "intentCn": "直走，到红绿灯左转，地方就在右边。",
+            "isCorrect": true
+          },
+          {
+            "id": "opt_2",
+            "intentCn": "直走，到红绿灯右转，地方就在右边。",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "intentCn": "直走，到红绿灯左转，地方就在左边。",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "intentCn": "先左转，再直走到红绿灯，地方就在右边。",
+            "isCorrect": false
+          }
+        ],
+        "explanation": "对方说 turn left，指在红绿灯处向左转；on the right 指目的地在右手边。把 left 听成 right，或把 on the right 理解成在左边，都会走错。"
+      }
+    },
+    {
+      "id": "transit.city.1_sub_2_CONTROLLED_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_2",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_2_qa_1",
+      "dialogueMode": "user_responds",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "speakerText": "Go straight, turn left at the lights, and it's on the right.",
+        "speakerTextCn": "直走，在红绿灯处左转，就在右边。",
+        "audioUrl": null,
+        "intent": "复述听到的路线并确认理解无误",
+        "situation": "你在国外街头向一位路人问路，路人刚把走法说了一遍。你怕自己记错，想把这条路线向对方复述一遍来确认：先直走，到红绿灯时向左转，最后目的地在你的右手边。把这三个要点连成一句问出来。",
+        "scaffold": {
+          "template": "So I go straight, turn {direction} at the lights, and it is on the {side}?",
+          "slots": [
+            {
+              "name": "direction",
+              "candidates": [
+                "left",
+                "right"
+              ]
+            },
+            {
+              "name": "side",
+              "candidates": [
+                "right",
+                "left"
+              ]
+            }
+          ]
+        },
+        "hint": "先复述走的第一步是直走，再说到红绿灯后往哪边转，最后确认地方在哪一侧，用升调让对方点头或纠正你。",
+        "requiredSlots": [
+          "direction",
+          "side"
+        ],
+        "slotTruth": {
+          "direction": "left",
+          "side": "right"
+        },
+        "acceptedResponses": [
+          "So I go straight, turn left at the lights, and it is on the right?",
+          "Let me check: straight ahead, then left at the traffic lights, right side?",
+          "So, straight, then left at the lights, and it is on the right?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_2_CONTROLLED_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_2",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_2_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 3,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "礼貌地请对方放慢语速再说一遍",
+        "situation": "路人语速很快地给你指了路。他的声音很清楚，也不吵，你每个词都听得见，只是他说得太快，你跟不上。你想礼貌地请他调整一下说话的快慢。",
+        "scaffold": {
+          "template": "Could you speak more {speed}, please?",
+          "slots": [
+            {
+              "name": "speed",
+              "candidates": [
+                "slowly",
+                "quickly",
+                "carefully"
+              ]
+            }
+          ]
+        },
+        "hint": "先说一句抱歉的礼貌开头，再说明问题出在他说话的快慢上，然后请他调整语速。",
+        "requiredSlots": [
+          "speed"
+        ],
+        "slotTruth": {
+          "speed": "slowly"
+        },
+        "acceptedResponses": [
+          "Could you speak more slowly, please?",
+          "Sorry, could you speak more slowly, please?",
+          "Sorry, can you say that again more slowly?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_2_FREE_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_2",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_2_qa_2",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "问清距离并确认可以步行前往",
+        "situation": "路线你已经确认清楚了，这个地方你打算走着去，不坐车。出发前你想问问这位路人两件事：这段路远不远，走过去大概要多久。自己开口把这两件事问出来。",
+        "requiredSlots": [
+          "way"
+        ],
+        "slotTruth": {
+          "way": "walk"
+        },
+        "acceptedResponses": [
+          "Is it far? How long does it take to walk there?",
+          "Can I walk there, or is it too far?",
+          "How far is it? I want to walk there, so how long does it take?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_3_LISTENING_1",
+      "subSceneId": "transit.city.1_sub_3",
+      "type": "LISTENING",
+      "qaId": "transit.city.1_sub_3_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 1,
+      "level": "basic",
+      "content": {
+        "speakerText": "You will see a big supermarket on your left. That is halfway there.",
+        "speakerTextCn": "你会在左边看到一个大超市，那里就是走到一半的地方了。",
+        "audioUrl": null,
+        "intentOptions": [
+          {
+            "id": "opt_1",
+            "intentCn": "大超市在右边，走到那里就是全程的一半",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_2",
+            "intentCn": "大超市在左边，走到那里就快到终点了",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_3",
+            "intentCn": "小超市在左边，走到那里就是全程的一半",
+            "isCorrect": false
+          },
+          {
+            "id": "opt_4",
+            "intentCn": "大超市在左边，走到那里就是全程的一半",
+            "isCorrect": true
+          }
+        ],
+        "explanation": "on your left 说明超市在左边，halfway there 说明那里是全程的中间点，不是快到终点。"
+      }
+    },
+    {
+      "id": "transit.city.1_sub_3_CONTROLLED_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_3",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_3_qa_1",
+      "dialogueMode": "user_asks",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "询问路人沿途有没有地标可以帮助认路",
+        "situation": "你在街上问一位路人怎么走到目的地。你想知道沿途有没有什么地标可以帮你认路，请开口问他。",
+        "scaffold": {
+          "template": "Can you tell me any {landmark_type} along the way?",
+          "slots": [
+            {
+              "name": "landmark_type",
+              "candidates": [
+                "landmarks",
+                "shops",
+                "hotels"
+              ]
+            }
+          ]
+        },
+        "hint": "想想你要找的是哪一类参照物，把这个词填进去。",
+        "requiredSlots": [
+          "landmark_type"
+        ],
+        "slotTruth": {
+          "landmark_type": "landmarks"
+        },
+        "acceptedResponses": [
+          "Can you tell me any landmarks along the way?",
+          "Are there any landmarks I can look for on the way?",
+          "Can you point out any landmarks on the way?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_3_CONTROLLED_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_3",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_3_qa_2",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "natural",
+      "content": {
+        "speakerText": "You will see a big supermarket on your left. That is halfway there.",
+        "speakerTextCn": "你会在左边看到一个大超市，那里就是走到一半的地方了。",
+        "audioUrl": null,
+        "intent": "复述并确认路人说的地标位置和路程进度",
+        "situation": "路人刚刚告诉你沿途的一个地标。你听到了，想用自己的话确认一下：那个大超市在左边，而且走到那里就是走了一半的路程。",
+        "scaffold": {
+          "template": "Got it, the big supermarket on the {side} is {progress} there.",
+          "slots": [
+            {
+              "name": "side",
+              "candidates": [
+                "left",
+                "right"
+              ]
+            },
+            {
+              "name": "progress",
+              "candidates": [
+                "halfway",
+                "almost"
+              ]
+            }
+          ]
+        },
+        "hint": "把超市的方位和你走到那里时代表的进度都说清楚。",
+        "requiredSlots": [
+          "side",
+          "progress"
+        ],
+        "slotTruth": {
+          "side": "left",
+          "progress": "halfway"
+        },
+        "acceptedResponses": [
+          "Got it, the big supermarket on the left is halfway there.",
+          "OK, so the big supermarket on the left means I am halfway there.",
+          "I see, the supermarket on the left is at the halfway point."
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_3_FREE_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_3",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_3_qa_3",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "询问公园之后有没有标志或建筑帮助找到目的地",
+        "situation": "路人已经告诉你公园在哪里。你想继续问：过了公园之后，有没有什么标志或建筑可以帮你找到目的地？",
+        "requiredSlots": [
+          "reference_point",
+          "search_target"
+        ],
+        "slotTruth": {
+          "reference_point": "after the park",
+          "search_target": "signs or buildings"
+        },
+        "acceptedResponses": [
+          "Are there any signs or buildings after the park to help me find it?",
+          "What signs or buildings can I look for after the park?",
+          "Is there anything like signs or buildings after the park I should look for?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_4_CONTROLLED_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_4",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_4_qa_1",
+      "dialogueMode": "user_asks",
+      "order": 1,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "礼貌询问去市立博物馆的地铁线路",
+        "situation": "你在陌生城市的街头，想去市立博物馆，打算坐地铁。你拦住一位路人，礼貌地问他哪条地铁线可以到那里。",
+        "scaffold": {
+          "template": "Can you {request} which metro line goes to the city museum?",
+          "slots": [
+            {
+              "name": "request",
+              "candidates": [
+                "tell me",
+                "ask me",
+                "show me"
+              ]
+            }
+          ]
+        },
+        "hint": "用礼貌请求的方式开头，然后说明你要问的是哪条线、去哪里。",
+        "requiredSlots": [
+          "request",
+          "destination"
+        ],
+        "slotTruth": {
+          "request": "tell me",
+          "destination": "city museum"
+        },
+        "acceptedResponses": [
+          "Can you tell me which metro line goes to the city museum?",
+          "Can you tell me which metro line I can take to the city museum?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_4_FREE_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_4",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_4_qa_2",
+      "dialogueMode": "user_asks",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "询问如何乘公交车去中央公园",
+        "situation": "你站在街边，想去中央公园，不知道怎么坐公交车。你向路人开口，问坐公交车怎么去中央公园。",
+        "requiredSlots": [
+          "transport",
+          "destination"
+        ],
+        "slotTruth": {
+          "transport": "bus",
+          "destination": "Central Park"
+        },
+        "acceptedResponses": [
+          "How do I get to Central Park by bus?",
+          "How can I get to Central Park by bus?",
+          "Can I take a bus to Central Park? Which one?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_4_CONTROLLED_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_4",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_4_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "basic",
+      "content": {
+        "speakerText": "Take Line 2 and get off at North Gate. Then walk five minutes.",
+        "speakerTextCn": "坐2号线，在北门站下车，然后走五分钟。",
+        "audioUrl": null,
+        "intent": "复述路线确认理解，并道谢",
+        "situation": "你向路人问路，对方刚刚告诉你坐2号线、在北门站下车、再走五分钟。你想复述一遍确认自己听对了，然后道谢。",
+        "scaffold": {
+          "template": "Got it. Line 2, and I {language_form} at North Gate. Thank you very much.",
+          "slots": [
+            {
+              "name": "language_form",
+              "candidates": [
+                "get on",
+                "get off",
+                "change trains"
+              ]
+            }
+          ]
+        },
+        "hint": "复述线路和站名，用正确的动作词说明在哪里下车。",
+        "requiredSlots": [
+          "language_form",
+          "line_number",
+          "station"
+        ],
+        "slotTruth": {
+          "language_form": "get off",
+          "line_number": "Line 2",
+          "station": "North Gate"
+        },
+        "acceptedResponses": [
+          "Got it. Line 2, and I get off at North Gate. Thank you very much.",
+          "OK, I take Line 2 and get off at North Gate. Thank you very much."
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_4_FREE_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_4",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_4_qa_4",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "询问最近的地铁站在哪里",
+        "situation": "你在一条不熟悉的街道上，想找地铁站，但不确定附近有没有。你向路人开口，问最近的地铁站在哪里。",
+        "requiredSlots": [
+          "transport_facility",
+          "proximity"
+        ],
+        "slotTruth": {
+          "transport_facility": "metro station",
+          "proximity": "nearest"
+        },
+        "acceptedResponses": [
+          "Where is the nearest metro station?",
+          "Where's the nearest metro station from here?",
+          "Excuse me, where is the nearest metro station?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_5_CONTROLLED_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_5",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_5_qa_1",
+      "dialogueMode": "user_asks",
+      "order": 1,
+      "level": "polite",
+      "content": {
+        "audioUrl": null,
+        "intent": "请求对方放慢语速重新说明",
+        "situation": "你在伦敦街头向一位路人问路，对方给了你指引，但说得太快，你完全没跟上。你想请对方放慢语速，重新说一遍。",
+        "scaffold": {
+          "template": "Could you please {language_form}?",
+          "slots": [
+            {
+              "name": "language_form",
+              "candidates": [
+                "speak more loudly",
+                "say it again faster",
+                "speak more slowly"
+              ]
+            }
+          ]
+        },
+        "hint": "说清楚你希望对方怎么调整说话方式，用礼貌语气。",
+        "requiredSlots": [
+          "language_form"
+        ],
+        "slotTruth": {
+          "language_form": "speak more slowly"
+        },
+        "acceptedResponses": [
+          "Could you please speak more slowly?",
+          "Could you please speak more slowly, please?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_5_CONTROLLED_OUTPUT_2",
+      "subSceneId": "transit.city.1_sub_5",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_5_qa_2",
+      "dialogueMode": "user_asks",
+      "order": 2,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "请对方用更简单的词重新解释",
+        "situation": "你在问路时听完了对方的指引，但对方用了好几个你不认识的单词，你根本听不懂。你想请对方换一种更简单的说法来重新解释。",
+        "scaffold": {
+          "template": "Sorry, that is too difficult for me. Please use {word_type} words.",
+          "slots": [
+            {
+              "name": "word_type",
+              "candidates": [
+                "fast",
+                "difficult",
+                "easy"
+              ]
+            }
+          ]
+        },
+        "hint": "说出你的困难在哪里，再提出你希望对方用什么样的词来解释。",
+        "requiredSlots": [
+          "word_type"
+        ],
+        "slotTruth": {
+          "word_type": "easy"
+        },
+        "acceptedResponses": [
+          "Sorry, that is too difficult for me. Please use easy words.",
+          "Sorry, that is too difficult for me. Can you use easy words?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_5_FREE_OUTPUT_1",
+      "subSceneId": "transit.city.1_sub_5",
+      "type": "FREE_OUTPUT",
+      "qaId": "transit.city.1_sub_5_qa_3",
+      "dialogueMode": "user_responds",
+      "order": 3,
+      "level": "basic",
+      "content": {
+        "speakerText": "Go straight for two blocks, then turn left. The park is on your right.",
+        "speakerTextCn": "直走两个街区，然后左转。公园在你右边。",
+        "audioUrl": null,
+        "intent": "复述路线指引向对方确认理解是否正确",
+        "situation": "你在问路，对方刚刚告诉你：直走两个街区，然后左转，公园在你右边。你想逐项确认刚才听到的指引是否正确，把路线复述给对方听。",
+        "requiredSlots": [
+          "distance",
+          "direction",
+          "landmark_side"
+        ],
+        "slotTruth": {
+          "distance": "two blocks",
+          "direction": "left",
+          "landmark_side": "right"
+        },
+        "acceptedResponses": [
+          "Let me check: straight for two blocks, then left, and the park is on my right?",
+          "So I go straight for two blocks, turn left, and the park is on my right?",
+          "Two blocks straight, then turn left, and the park is on my right — is that right?"
+        ]
+      }
+    },
+    {
+      "id": "transit.city.1_sub_5_CONTROLLED_OUTPUT_3",
+      "subSceneId": "transit.city.1_sub_5",
+      "type": "CONTROLLED_OUTPUT",
+      "qaId": "transit.city.1_sub_5_qa_4",
+      "dialogueMode": "user_asks",
+      "order": 4,
+      "level": "basic",
+      "content": {
+        "audioUrl": null,
+        "intent": "核实对方给出的转向指引是否是左转",
+        "situation": "路人告诉你在红绿灯处要转一个方向，但你不确定自己记对了是左转还是右转。你想核实一下对方说的是左转。",
+        "scaffold": {
+          "template": "Did you say {turn_direction} at the traffic lights?",
+          "slots": [
+            {
+              "name": "turn_direction",
+              "candidates": [
+                "go straight",
+                "turn left",
+                "turn right"
+              ]
+            }
+          ]
+        },
+        "hint": "把你记住的那个转向说出来，向对方确认是否正确。",
+        "requiredSlots": [
+          "turn_direction"
+        ],
+        "slotTruth": {
+          "turn_direction": "turn left"
+        },
+        "acceptedResponses": [
+          "Did you say turn left at the traffic lights?",
+          "Did you say to turn left at the traffic lights?"
+        ]
+      }
+    }
+  ]
+}

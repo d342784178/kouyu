@@ -1,0 +1,922 @@
+{
+  "sceneId": "daily_002",
+  "sceneName": "超市购物",
+  "generatedAt": "2026-12-13T13:35:35.370Z",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "subScenes": [
+    {
+      "subSceneId": "daily_002_sub_1",
+      "questions": [
+        {
+          "id": "daily_002_sub_1_LISTENING_1",
+          "subSceneId": "daily_002_sub_1",
+          "type": "LISTENING",
+          "qaId": "daily_002_sub_1_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_1.mp3",
+            "speakerText": "Could you tell me where I can find the dairy products?",
+            "speakerTextCn": "你能告诉我乳制品区在哪里吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问牛奶制品（乳制品）在哪里",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问有机区在几楼",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问无麸质零食的位置",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问收银台在哪里",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "对方在询问乳制品区的位置，属于询问商品区域的意图。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_002_sub_1_qa_1",
+            "level": "basic",
+            "speakerText": "Could you tell me where I can find the dairy products?",
+            "speakerTextCn": "你能告诉我乳制品区在哪里吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_1_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_002_sub_1",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_1_qa_1",
+          "order": 2,
+          "level": "natural",
+          "content": {
+            "situation": "你是超市员工，顾客问牛奶制品在哪个货架。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_1.mp3",
+            "speakerText": "Could you tell me where I can find the dairy products?",
+            "speakerTextCn": "你能告诉我乳制品区在哪里吗？",
+            "scaffold": {
+              "template": "It's in {aisle}, next to {landmark}.",
+              "slots": [
+                {
+                  "name": "aisle",
+                  "candidates": [
+                    "aisle 3",
+                    "aisle 7",
+                    "aisle 9"
+                  ]
+                },
+                {
+                  "name": "landmark",
+                  "candidates": [
+                    "the eggs and butter",
+                    "the health food supplements",
+                    "the natural foods aisle"
+                  ]
+                }
+              ]
+            },
+            "hint": "用基本句型告诉顾客牛奶制品在3号货架，紧邻鸡蛋和黄油。",
+            "intent": "告知乳制品所在货架及地标",
+            "requiredSlots": [
+              "aisle",
+              "landmark"
+            ],
+            "slotTruth": {
+              "aisle": "aisle 3",
+              "landmark": "the eggs and butter"
+            },
+            "acceptedResponses": [
+              "It's in aisle 3, next to the eggs and butter.",
+              "It's in aisle 3, next to the eggs and butter."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_1_qa_1",
+            "level": "natural",
+            "speakerText": "Could you tell me where I can find the dairy products?",
+            "speakerTextCn": "你能告诉我乳制品区在哪里吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_1_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_002_sub_1",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_1_qa_2",
+          "order": 3,
+          "level": "polite",
+          "content": {
+            "situation": "顾客询问有机区是否在二楼。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_2.mp3",
+            "speakerText": "Is the organic section on the second floor?",
+            "speakerTextCn": "有机食品区在二楼吗？",
+            "scaffold": {
+              "template": "Certainly, the {item} is in {aisle}, beside the {landmark}.",
+              "slots": [
+                {
+                  "name": "item",
+                  "candidates": [
+                    "dairy products",
+                    "organic section",
+                    "gluten-free snacks"
+                  ]
+                },
+                {
+                  "name": "aisle",
+                  "candidates": [
+                    "aisle 3",
+                    "aisle 7",
+                    "aisle 9"
+                  ]
+                },
+                {
+                  "name": "landmark",
+                  "candidates": [
+                    "the eggs and butter",
+                    "the health food supplements",
+                    "the natural foods aisle"
+                  ]
+                }
+              ]
+            },
+            "hint": "用礼貌句型回答有机区在1楼7号货架，紧邻天然食品区。",
+            "intent": "告知有机区的位置",
+            "requiredSlots": [
+              "item",
+              "aisle",
+              "landmark"
+            ],
+            "slotTruth": {
+              "item": "organic section",
+              "aisle": "aisle 7",
+              "landmark": "the natural foods aisle"
+            },
+            "acceptedResponses": [
+              "Certainly, the organic section is in aisle 7, beside the natural foods aisle.",
+              "Certainly, the organic section is in aisle 7, beside the natural foods aisle."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_1_qa_2",
+            "level": "polite",
+            "speakerText": "Is the organic section on the second floor?",
+            "speakerTextCn": "有机食品区在二楼吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_1_FREE_OUTPUT_1",
+          "subSceneId": "daily_002_sub_1",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_002_sub_1_qa_3",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "顾客想找无麸质零食，询问在哪里。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_3.mp3",
+            "speakerText": "Where can I find gluten-free snacks?",
+            "speakerTextCn": "无麸质零食在哪里？",
+            "intent": "告知无麸质零食的货架位置",
+            "requiredSlots": [
+              "aisle",
+              "landmark"
+            ],
+            "slotTruth": {
+              "aisle": "aisle 9",
+              "landmark": "the health food supplements"
+            },
+            "acceptedResponses": [
+              "You can find gluten-free snacks in aisle 9, right next to the health food supplements.",
+              "They're in aisle 9, next to the health food supplements.",
+              "Gluten-free snacks are in aisle 9, beside the health food supplements."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_002_sub_1_qa_3",
+            "level": "natural",
+            "speakerText": "Where can I find gluten-free snacks?",
+            "speakerTextCn": "无麸质零食在哪里？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_1_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_2",
+      "questions": [
+        {
+          "id": "daily_002_sub_2_LISTENING_1",
+          "subSceneId": "daily_002_sub_2",
+          "type": "LISTENING",
+          "qaId": "daily_002_sub_2_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_1.mp3",
+            "speakerText": "How much do you want? Per kilo or by piece?",
+            "speakerTextCn": "您要多少？按公斤还是按个计？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问你想买多少，以及是按公斤还是按个计价",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问你是否需要袋子",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问你是否想要折扣",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问你是否想要切片",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "对方在询问购买数量和计量单位（公斤或个）"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_002_sub_2_qa_1",
+            "level": "basic",
+            "speakerText": "How much do you want? Per kilo or by piece?",
+            "speakerTextCn": "您要多少？按公斤还是按个计？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_2_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_002_sub_2",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_2_qa_1",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "你在超市水果区，店员问你想买多少，按公斤还是按个。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_1.mp3",
+            "speakerText": "How much do you want? Per kilo or by piece?",
+            "speakerTextCn": "您要多少？按公斤还是按个计？",
+            "scaffold": {
+              "template": "I'll take {amount}, please.",
+              "slots": [
+                {
+                  "name": "amount",
+                  "candidates": [
+                    "two kilos",
+                    "three pieces"
+                  ]
+                }
+              ]
+            },
+            "hint": "请用'I'll take ...'回答你想买的数量和单位",
+            "intent": "告知想购买的数量和计量单位",
+            "requiredSlots": [
+              "amount"
+            ],
+            "slotTruth": {
+              "amount": "two kilos"
+            },
+            "acceptedResponses": [
+              "I'll take two kilos, please.",
+              "I'll take three pieces, please."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_2_qa_1",
+            "level": "basic",
+            "speakerText": "How much do you want? Per kilo or by piece?",
+            "speakerTextCn": "您要多少？按公斤还是按个计？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_2_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_002_sub_2",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_2_qa_2",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "你在超市饮料区，店员问你是按升还是按瓶购买。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_2.mp3",
+            "speakerText": "Do you want it by the liter or the bottle?",
+            "speakerTextCn": "您要按升买还是按瓶买？",
+            "scaffold": {
+              "template": "I'd like {amount}.",
+              "slots": [
+                {
+                  "name": "amount",
+                  "candidates": [
+                    "one liter",
+                    "a bottle"
+                  ]
+                }
+              ]
+            },
+            "hint": "请用'I'd like ...'表达你想要的单位和数量",
+            "intent": "告知想购买的数量和计量单位",
+            "requiredSlots": [
+              "amount"
+            ],
+            "slotTruth": {
+              "amount": "one liter"
+            },
+            "acceptedResponses": [
+              "I'd like one liter.",
+              "I'd like a bottle."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_2_qa_2",
+            "level": "natural",
+            "speakerText": "Do you want it by the liter or the bottle?",
+            "speakerTextCn": "您要按升买还是按瓶买？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_2_FREE_OUTPUT_1",
+          "subSceneId": "daily_002_sub_2",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_002_sub_2_qa_3",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "你在超市熟食区，店员问你是按磅还是按包购买。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_3.mp3",
+            "speakerText": "Are you buying this by the pound or by the pack?",
+            "speakerTextCn": "您是按磅买还是按包装买？",
+            "intent": "表达你想要的计量单位和数量",
+            "requiredSlots": [
+              "amount",
+              "unit"
+            ],
+            "slotTruth": {
+              "amount": "one pound",
+              "unit": "pound"
+            },
+            "acceptedResponses": [
+              "I need one pound, sliced thin.",
+              "I'll take the pre-packaged one—it's already portioned."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_002_sub_2_qa_3",
+            "level": "natural",
+            "speakerText": "Are you buying this by the pound or by the pack?",
+            "speakerTextCn": "您是按磅买还是按包装买？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_2_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_3",
+      "questions": [
+        {
+          "id": "daily_002_sub_3_LISTENING_1",
+          "subSceneId": "daily_002_sub_3",
+          "type": "LISTENING",
+          "qaId": "daily_002_sub_3_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_1.mp3",
+            "speakerText": "Is there any promotion going on right now?",
+            "speakerTextCn": "现在有促销活动吗？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问当前是否有促销活动",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问商品的具体价格",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问如何办理会员卡",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问退货政策",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "对方说 \"Is there any promotion going on right now?\"，意图是询问当前是否有促销。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_002_sub_3_qa_1",
+            "level": "basic",
+            "speakerText": "Is there any promotion going on right now?",
+            "speakerTextCn": "现在有促销活动吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_3_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_002_sub_3",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_3_qa_1",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "你在超市想了解当前有什么促销活动。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_1.mp3",
+            "speakerText": "Is there any promotion going on right now?",
+            "speakerTextCn": "现在有促销活动吗？",
+            "scaffold": {
+              "template": "Is there any {promotion_type} going on right now?",
+              "slots": [
+                {
+                  "name": "promotion_type",
+                  "candidates": [
+                    "promotion",
+                    "discount",
+                    "sale"
+                  ]
+                }
+              ]
+            },
+            "hint": "使用基本句型询问当前促销。",
+            "intent": "询问当前促销信息",
+            "requiredSlots": [
+              "promotion_type"
+            ],
+            "slotTruth": {
+              "promotion_type": "promotion"
+            },
+            "acceptedResponses": [
+              "Is there any promotion going on right now?",
+              "Is there any discount going on right now?"
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_3_qa_1",
+            "level": "basic",
+            "speakerText": "Is there any promotion going on right now?",
+            "speakerTextCn": "现在有促销活动吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_3_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_002_sub_3",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_3_qa_2",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "你想知道超市目前有什么促销。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_2.mp3",
+            "speakerText": "Can you tell me if this item is on sale?",
+            "speakerTextCn": "能告诉我这个商品在打折吗？",
+            "scaffold": {
+              "template": "Do you have any {promotion_type} at the moment?",
+              "slots": [
+                {
+                  "name": "promotion_type",
+                  "candidates": [
+                    "promotion",
+                    "discount",
+                    "sale"
+                  ]
+                }
+              ]
+            },
+            "hint": "用自然语气询问当前促销。",
+            "intent": "询问当前促销信息",
+            "requiredSlots": [
+              "promotion_type"
+            ],
+            "slotTruth": {
+              "promotion_type": "discount"
+            },
+            "acceptedResponses": [
+              "Do you have any discount at the moment?",
+              "Do you have any sale at the moment?"
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_3_qa_2",
+            "level": "natural",
+            "speakerText": "Can you tell me if this item is on sale?",
+            "speakerTextCn": "能告诉我这个商品在打折吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_3_FREE_OUTPUT_1",
+          "subSceneId": "daily_002_sub_3",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_002_sub_3_qa_3",
+          "order": 4,
+          "level": "polite",
+          "content": {
+            "situation": "顾客询问是否有会员折扣或优惠券可用。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_3.mp3",
+            "speakerText": "Do you have any loyalty discounts or coupons I can use?",
+            "speakerTextCn": "你们有会员折扣或优惠券可以用吗？",
+            "intent": "解释会员优惠和优惠券使用规则",
+            "requiredSlots": [
+              "loyalty_discount",
+              "coupon_policy"
+            ],
+            "slotTruth": {
+              "loyalty_discount": "members get 5% off",
+              "coupon_policy": "app offers exclusive coupons"
+            },
+            "acceptedResponses": [
+              "Yes, our app offers exclusive coupons — just scan your loyalty card at checkout.",
+              "We don’t accept third-party coupons, but members get 5% off every purchase."
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_002_sub_3_qa_3",
+            "level": "polite",
+            "speakerText": "Do you have any loyalty discounts or coupons I can use?",
+            "speakerTextCn": "你们有会员折扣或优惠券可以用吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_3_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_4",
+      "questions": [
+        {
+          "id": "daily_002_sub_4_LISTENING_1",
+          "subSceneId": "daily_002_sub_4",
+          "type": "LISTENING",
+          "qaId": "daily_002_sub_4_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_1.mp3",
+            "speakerText": "Where is the checkout?",
+            "speakerTextCn": "收银台在哪里？",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "询问收银台在哪里",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问自助收银在哪里",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "询问快速通道在哪里",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "询问客服台在哪里",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "对方说 \"Where is the checkout?\"，意图是询问收银台的位置。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_002_sub_4_qa_1",
+            "level": "basic",
+            "speakerText": "Where is the checkout?",
+            "speakerTextCn": "收银台在哪里？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_4_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_002_sub_4",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_4_qa_1",
+          "order": 2,
+          "level": "basic",
+          "content": {
+            "situation": "你在超市，想问店员收银台在哪里。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_1.mp3",
+            "speakerText": "Where is the checkout?",
+            "speakerTextCn": "收银台在哪里？",
+            "scaffold": {
+              "template": "Where is the {place}?",
+              "slots": [
+                {
+                  "name": "place",
+                  "candidates": [
+                    "checkout",
+                    "self-checkout",
+                    "express lane"
+                  ]
+                }
+              ]
+            },
+            "hint": "用基本句型询问收银台位置。",
+            "intent": "询问收银台位置",
+            "requiredSlots": [
+              "place"
+            ],
+            "slotTruth": {
+              "place": "checkout"
+            },
+            "acceptedResponses": [
+              "Where is the checkout?",
+              "Where is the checkout?"
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_4_qa_1",
+            "level": "basic",
+            "speakerText": "Where is the checkout?",
+            "speakerTextCn": "收银台在哪里？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_4_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_002_sub_4",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_4_qa_2",
+          "order": 3,
+          "level": "natural",
+          "content": {
+            "situation": "你在超市，想问店员快速通道在哪里。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_2.mp3",
+            "speakerText": "Can you tell me which line to join?",
+            "speakerTextCn": "我该排哪一队？",
+            "scaffold": {
+              "template": "Could you tell me where the {place} is?",
+              "slots": [
+                {
+                  "name": "place",
+                  "candidates": [
+                    "checkout",
+                    "self-checkout",
+                    "express lane"
+                  ]
+                }
+              ]
+            },
+            "hint": "用自然句型询问快速通道位置。",
+            "intent": "询问快速通道位置",
+            "requiredSlots": [
+              "place"
+            ],
+            "slotTruth": {
+              "place": "express lane"
+            },
+            "acceptedResponses": [
+              "Could you tell me where the express lane is?",
+              "Could you tell me where the express lane is?"
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_4_qa_2",
+            "level": "natural",
+            "speakerText": "Can you tell me which line to join?",
+            "speakerTextCn": "我该排哪一队？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_4_FREE_OUTPUT_1",
+          "subSceneId": "daily_002_sub_4",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_002_sub_4_qa_3",
+          "order": 4,
+          "level": "polite",
+          "content": {
+            "situation": "你在超市，想确认这里是否是付款的地方。",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_3.mp3",
+            "speakerText": "Is this the right place to pay?",
+            "speakerTextCn": "这里是付款的地方吗？",
+            "intent": "确认是否为收银台",
+            "requiredSlots": [
+              "place"
+            ],
+            "slotTruth": {
+              "place": "checkout"
+            },
+            "acceptedResponses": [
+              "Excuse me, would you mind telling me where the checkout is located?",
+              "Could you please tell me where the checkout is?"
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_002_sub_4_qa_3",
+            "level": "polite",
+            "speakerText": "Is this the right place to pay?",
+            "speakerTextCn": "这里是付款的地方吗？",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_4_qa_3.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "subSceneId": "daily_002_sub_5",
+      "questions": [
+        {
+          "id": "daily_002_sub_5_LISTENING_1",
+          "subSceneId": "daily_002_sub_5",
+          "type": "LISTENING",
+          "qaId": "daily_002_sub_5_qa_1",
+          "order": 1,
+          "level": "basic",
+          "content": {
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_1.mp3",
+            "speakerText": "Thank you for shopping with us!",
+            "speakerTextCn": "感谢您光临本店！",
+            "intentOptions": [
+              {
+                "id": "opt_1",
+                "intentCn": "感谢顾客光临超市",
+                "isCorrect": true
+              },
+              {
+                "id": "opt_2",
+                "intentCn": "询问顾客是否需要购物袋",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_3",
+                "intentCn": "提供折扣优惠券",
+                "isCorrect": false
+              },
+              {
+                "id": "opt_4",
+                "intentCn": "请顾客对服务进行评价",
+                "isCorrect": false
+              }
+            ],
+            "explanation": "收银员说 \"Thank you for shopping with us!\" 是在感谢顾客的光临，不涉及询问、推销或请求评价。"
+          },
+          "_base": {
+            "type": "LISTENING",
+            "qaId": "daily_002_sub_5_qa_1",
+            "level": "basic",
+            "speakerText": "Thank you for shopping with us!",
+            "speakerTextCn": "感谢您光临本店！",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_1.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_5_CONTROLLED_OUTPUT_1",
+          "subSceneId": "daily_002_sub_5",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_5_qa_2",
+          "order": 2,
+          "level": "natural",
+          "content": {
+            "situation": "付款完成后，收银员对你说：Have a nice day!",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_2.mp3",
+            "speakerText": "Have a nice day!",
+            "speakerTextCn": "祝你有美好的一天！",
+            "scaffold": {
+              "template": "Have a {adjective} day!",
+              "slots": [
+                {
+                  "name": "adjective",
+                  "candidates": [
+                    "great",
+                    "nice"
+                  ]
+                }
+              ]
+            },
+            "hint": "用自然语气祝对方愉快的一天",
+            "intent": "礼貌回应并祝福对方",
+            "requiredSlots": [
+              "adjective"
+            ],
+            "slotTruth": {
+              "adjective": "great"
+            },
+            "acceptedResponses": [
+              "Have a great day!",
+              "Have a nice day!"
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_5_qa_2",
+            "level": "natural",
+            "speakerText": "Have a nice day!",
+            "speakerTextCn": "祝你有美好的一天！",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_2.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_5_CONTROLLED_OUTPUT_2",
+          "subSceneId": "daily_002_sub_5",
+          "type": "CONTROLLED_OUTPUT",
+          "qaId": "daily_002_sub_5_qa_3",
+          "order": 3,
+          "level": "polite",
+          "content": {
+            "situation": "付款完成后，收银员对你说：Thanks again for coming in!",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_3.mp3",
+            "speakerText": "Thanks again for coming in!",
+            "speakerTextCn": "再次感谢您的光临！",
+            "scaffold": {
+              "template": "I really appreciate your {noun}.",
+              "slots": [
+                {
+                  "name": "noun",
+                  "candidates": [
+                    "service",
+                    "help"
+                  ]
+                }
+              ]
+            },
+            "hint": "礼貌表达感谢对方的服务",
+            "intent": "正式感谢收银员的服务",
+            "requiredSlots": [
+              "noun"
+            ],
+            "slotTruth": {
+              "noun": "service"
+            },
+            "acceptedResponses": [
+              "I really appreciate your service.",
+              "I really appreciate your help."
+            ]
+          },
+          "_base": {
+            "type": "CONTROLLED_OUTPUT",
+            "qaId": "daily_002_sub_5_qa_3",
+            "level": "polite",
+            "speakerText": "Thanks again for coming in!",
+            "speakerTextCn": "再次感谢您的光临！",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_3.mp3"
+          }
+        },
+        {
+          "id": "daily_002_sub_5_FREE_OUTPUT_1",
+          "subSceneId": "daily_002_sub_5",
+          "type": "FREE_OUTPUT",
+          "qaId": "daily_002_sub_5_qa_1",
+          "order": 4,
+          "level": "natural",
+          "content": {
+            "situation": "付款完成后，收银员对你说：Thank you for shopping with us!",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_1.mp3",
+            "speakerText": "Thank you for shopping with us!",
+            "speakerTextCn": "感谢您光临本店！",
+            "intent": "礼貌回应并道别",
+            "requiredSlots": [
+              "response"
+            ],
+            "slotTruth": {
+              "response": "you've been so helpful"
+            },
+            "acceptedResponses": [
+              "Thank you, you've been so helpful!",
+              "Thanks! The checkout was quick.",
+              "Have a great day!"
+            ]
+          },
+          "_base": {
+            "type": "FREE_OUTPUT",
+            "qaId": "daily_002_sub_5_qa_1",
+            "level": "natural",
+            "speakerText": "Thank you for shopping with us!",
+            "speakerTextCn": "感谢您光临本店！",
+            "audioUrl": "COS:/qa/questions/daily_002_sub_5_qa_1.mp3"
+          }
+        }
+      ]
+    }
+  ]
+}

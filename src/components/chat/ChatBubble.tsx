@@ -17,13 +17,18 @@ import { useDraftReveal } from '@/lib/chat/useDraftReveal'
 export type ChatTone = 'default' | 'hint' | 'goal' | 'interim'
 
 const TONE_CLASS: Record<ChatTone, string> = {
-  default: 'bg-white border border-gray-100 text-[#1F2937]',
-  hint: 'bg-[#FFF8EE] border border-[#F59E0B]/20 text-[#92400E]',
-  goal: 'bg-[#E8F5E9] border border-[#4CAF50]/20 text-[#1B5E20]',
-  interim: 'bg-gray-100 border border-dashed border-gray-300 text-gray-500',
+  default: 'bg-[var(--card)] border border-[var(--hairline)] text-[var(--ink)]',
+  hint: 'bg-[var(--peach-tint)] border border-[var(--peach-soft)] text-[var(--ember-ink)]',
+  /* 目标卡不做绿底：绿色在本项目里等于「判定通过」，拿它当背景会让目标读成一枚成绩 */
+  goal: 'bg-[var(--card)] border border-[var(--hairline)] border-l-2 border-l-[var(--ember)] text-[var(--text-body)]',
+  interim: 'bg-[var(--chip)] border border-dashed border-[var(--line-strong)] text-[var(--muted)]',
 }
 
-const USER_CLASS = 'bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8] text-white'
+/* 「我」的气泡是墨，不是品牌渐变：渐变会把每一条用户发言变成强调色，
+ * 一屏对话里出现四五块橙底，余烬橙就再也标不动「现在」了。 */
+const USER_CLASS = 'bubble-me'
+/** 对方气泡：纸面 + 左下收角 7px（原型 .bubble.partner） */
+const PARTNER_TAIL = 'bubble-partner'
 
 export interface ChatBubbleProps {
   /**
@@ -95,15 +100,21 @@ export function BubbleShell({
       transition={{ duration: 0.2 }}
       className={'flex items-start ' + (isAI ? 'justify-start' : 'justify-end')}
     >
-      <div className="max-w-[80%] min-w-0">
-        <div className={'text-[10px] mb-1.5 ' + (isAI ? 'text-gray-500' : 'text-right text-gray-500')}>
+      <div className="max-w-[84%] min-w-0">
+        <div className={'mb-1.5 text-[9.5px] tracking-[0.04em] ' + (isAI ? 'text-[var(--muted)]' : 'text-right text-[var(--muted)]')}>
           {label || (isAI ? 'AI 助手' : '我')}
         </div>
-        <div className={'px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md break-words ' + surfaceClass}>
+        <div
+          className={
+            'break-words rounded-[18px] px-[13px] py-[10px] text-[15.5px] leading-[1.32] tracking-[-0.1px] serif ' +
+            (surface === 'user' ? '' : 'shadow-paper ' + PARTNER_TAIL + ' ') +
+            surfaceClass
+          }
+        >
           {children}
         </div>
         {actions && (
-          <div className={'flex items-center gap-1.5 mt-1.5 flex-wrap ' + (isAI ? 'justify-start' : 'justify-end')}>
+          <div className={'flex items-center gap-1.5 px-0.5 mt-1.5 flex-wrap ' + (isAI ? 'justify-start' : 'justify-end')}>
             {actions}
           </div>
         )}
@@ -123,8 +134,21 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, tr
       actions={actions}
       animateIn={false}
     >
-      {isAI && tone === 'goal' && <span className="text-xs text-[#4CAF50] font-medium block mb-1.5">🎯 对话目标</span>}
-      {isAI && tone === 'hint' && <span className="text-xs text-[#F59E0B] font-medium block mb-1.5">💡 提示</span>}
+      {isAI && tone === 'goal' && (
+        /* 原型 .goal-line：11px 的 target 图标 + 暖橙标题，等宽间距 4px。
+           这一行是标签不是链接，所以不加下划线——下划线会读成点我 */
+        <span className="mb-1.5 inline-flex items-center gap-1 font-sans text-[10.5px] font-[650] text-[var(--ember-ink)]">
+          {/* 目标图标内联而不是引 @/components/ui/Icon：chat 内核不允许 import
+              @/components/**（分层硬规则），而且 Icon 在模块顶层就展开 JSX，
+              被单测加载时会撞上 "React is not defined"。11px 一个图形，内联最省事。 */}
+          <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          对话目标
+        </span>
+      )}
+      {isAI && tone === 'hint' && <span className="text-xs text-[var(--ember)] font-medium block mb-1.5">💡 提示</span>}
       <div className="leading-relaxed whitespace-pre-wrap">
         {renderText ? renderText(text) : text}
         {trailing}
@@ -139,9 +163,9 @@ export function TypingBubble({ label }: { label?: string }) {
   return (
     <BubbleShell side="left" label={label}>
       <div className="flex items-center gap-1 py-1">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#4F7CF0] animate-bounce" style={{ animationDelay: '0ms' }} />
-        <span className="w-1.5 h-1.5 rounded-full bg-[#4F7CF0] animate-bounce" style={{ animationDelay: '120ms' }} />
-        <span className="w-1.5 h-1.5 rounded-full bg-[#4F7CF0] animate-bounce" style={{ animationDelay: '240ms' }} />
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--faint)] animate-bounce" style={{ animationDelay: '0ms' }} />
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--faint)] animate-bounce" style={{ animationDelay: '120ms' }} />
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--faint)] animate-bounce" style={{ animationDelay: '240ms' }} />
       </div>
     </BubbleShell>
   )

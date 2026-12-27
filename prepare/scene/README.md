@@ -1,4 +1,7 @@
-# 场景数据管理工具
+# 场景数据管理工具（V9 旧链路）
+
+> 本目录是 **V9 旧数据链路**：`scenes_final.json`、`sub-scenes/` 既用于旧题导入，也作为 V5 链路的只读输入。
+> V5 内容模型的生成 / 校验 / 导入脚本与产物在 [`prepare/scene-v4/`](../scene-v4/README.md)，两套脚本不混用。
 
 ## 文件结构
 
@@ -11,7 +14,7 @@ prepare/scene/
 │   ├── audio/                       # 音频文件
 │   │   ├── questions/               # 问题音频
 │   │   └── responses/               # 回答音频
-│   └── practice-questions/          # 子场景练习题数据
+│   └── practice-questions/          # 旧 V9 练习题（486 个，归档；不再新增）
 │       └── {sub_scene_id}_{type}.json
 ├── scripts/
 │   ├── regenerate-all-v9.ts         # 生成子场景和问答对数据
@@ -26,6 +29,22 @@ prepare/scene/
 │   └── export-database.ts           # 从数据库导出数据到本地
 └── README.md
 ```
+
+---
+
+## V5 内容模型链路
+
+V5 的语言资源生成、scene 级出题、导入前校验、幂等导入与子场景重制都在 `prepare/scene-v4/scripts/`。输入仍从本目录的 `scenes_final.json` / `sub-scenes/` 读取，输出全部写 `prepare/scene-v4/data/`，不会覆盖这里的旧数据。
+
+```bash
+# 导入前结构校验（只读本目录旧数据 + scene-v4 新产物）
+node prepare/scene-v4/scripts/validate-practice-questions.js --scene daily_001
+
+# 幂等导入（先 dry-run）
+node prepare/scene-v4/scripts/import-scene-content.js --scene daily_001 --dry-run
+```
+
+完整说明见 [prepare/scene-v4/README.md](../scene-v4/README.md)。
 
 ---
 

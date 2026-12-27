@@ -1,9 +1,9 @@
 # 语习集 - 编码规范
 
-> 版本: v1.14
-> 最后更新: 2026-12-12
+> 版本: v1.18
+> 最后更新: 2026-12-23
 > 优先级: P1
-> 阅读时间: 16分钟
+> 阅读时间: 18分钟
 
 ---
 
@@ -21,6 +21,7 @@
 - [TypeScript规范](#typescript规范)
 - [类型定义规范](#类型定义规范)
 - [导入顺序](#导入顺序)
+- [数据访问](#数据访问)
 - [错误处理](#错误处理)
 - [注释规范](#注释规范)
 
@@ -31,7 +32,7 @@
 | 类型 | 规范 | 示例 |
 |------|------|------|
 | React组件 | PascalCase | `SceneDetailClient.tsx` |
-| Hooks | camelCase + use | `useAudio.ts` |
+| Hooks | camelCase + use | `useAudioPlayback.ts` |
 | 工具函数 | camelCase | `buildAudioUrl.ts` |
 | 类型/接口 | PascalCase | `DialogueContent` |
 | 数据库字段 | snake_case | `created_at` |
@@ -187,6 +188,23 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 **写回守卫三件套（v1.9）**：上面第 4 条的「带身份」经常被实现成 `Set<id>` 记作废，这是错的——`forget('m1')` 之后又 `load('m1')`，为了让新请求能写回必须清标记，一清，**旧的在途请求也重新获得写回权**，晚到的成功就会盖掉新结论。正确形态是三件事各管一段：`cache`（已得结论）、`inflight`（在途去重）、`epoch`（每次 load/forget 自增的请求代号，写回前只认自己那一次）。参考实现 `src/lib/chat/message-resource.ts:59-119`；原则见 `P-21`，清单见 `ARCH-035`。同类形态还有 `src/lib/scene-learning/audio-bytes.ts` 的 `generation`。
 
 ---
+
+### 视觉：颜色、字号与层级（v1.18 新增）
+
+这一节是硬约束，不是风格建议。改造前全站散着 778 处硬编码 hex（`#4F7CF0` 出现 140 次），
+而 `tailwind.config.js` 的别名层管不到它们——所以「换肤」变成了逐文件手改，越改越不一致。
+
+| 规则 | 判据 | 为什么 |
+|------|------|--------|
+| 颜色只能引用 token | 组件与页面里不出现 `#hex`、`rgb(`、`rgba(`（`.temp/` 下的原型与 `globals.css` 本身除外） | `src/styles/globals.css` 的 `:root` 是唯一真源。`tailwind.config.js` 的 `gray-*` / `blue-*` / `purple-*` 只是**过渡映射**（已重映射到语义 token），新代码不要用，旧名只减不增；两边同值由 `tests/unit/styles/palette-sync.test.ts` 守住（改 `:root` 必须同步 config，否则用例红） |
+| 写 `var(--x)` 前先确认它真的定义了 | `:root` 里搜得到 `--x:` | 未定义的 CSS 变量不会报错，只会静默失效。v1.18 收敛时一次查出 5 个别名，其中 `--on-ink` 缺失的直接症状是「墨色按钮上的字几乎看不见」 |
+| 一屏一个墨胶囊 | 同一视口内 `.ink-pill` ≤ 1 | 主行动有且只有一个；第二个动作改用 `CircleButton` 或文字链。否则「下一步」没有指向性 |
+| 余烬橙只标「现在」 | `--ember` 只出现在当前环节、正在播的那一句、今日点上 | 它一做大面积填色，就再也标不动「此刻」，整个界面变成只有强调、没有指示 |
+| 层级靠字号 / 字族 / 发丝线 | 中文标题与数字用 `.serif`，界面标签用无衬线；卡片投影只有 `--shadow-paper` 一档 | 用「加粗 + 彩色浅底 + 投影」叠层级，是后台模板的写法；一屏里三套阴影就无法表达谁更重要 |
+| 页面装配原语，不内联样式串 | 页面里不出现 `min-h-screen bg-… max-w-[430px] mx-auto`、不自定义返回按钮、不手写贴底 fixed 动作区 | 这些都在 `src/components/ui/`（见 `05-components/ui-shared-components-v1.0.md` 的「视觉原语与页面外壳」）。同一件事写两遍就会漂成两套视觉——返回按钮已经漂过一次（其中一份悄悄少了边框与阴影） |
+| 基础色必须带通道三元组 | `:root` 里每个用在透明度修饰上的颜色都有 `--x-rgb: R G B`，并在 `tailwind.config.js` 映射成 `rgb(var(--x-rgb) / <alpha-value>)` | Tailwind v3 对 `var(--x)` 形式的颜色**生成不了** `/NN` 修饰符，也不认 `bg-[var(--x)]/20`：不报错、不出样式。v1.100 前全站 52 处这类写法是零产出——底部导航胶囊底、封面上的白色胶囊、各类遮罩全部透明。新增基础色时 hex、`-rgb`、config 三处一起加 |
+| 透明度只用刻度内的值或任意值 | 写 `bg-card/90`、`bg-card/20` 或 `bg-card/[0.92]`，**不要**写 `bg-card/92` | 92 不在 Tailwind 默认 `opacity` 刻度上，同样静默不生成。任意值要加方括号 |
+| 改文件不得整份重排 | `git diff` 里不出现「734 insertions / 734 deletions」这类全文改动 | 本仓库**混用行尾**：多数文件 LF，但 `src/app/phrase-detail/ClientComponent.tsx`、`src/app/phrase-library/ClientComponent.tsx`、`src/app/_shared/scene-test/**` 的若干文件在 git 里是 CRLF。用 Python 文本模式（`io.open(p,"w")`）写就会把整份文件改成 LF，diff 变成全文改动，评审时看不出真实修改、也掩盖了回退。改完用 `git diff --stat` 自查，行数应等于实际改动量 |
 
 ## TypeScript规范
 
@@ -401,6 +419,17 @@ import styles from './styles.module.css'
 
 ---
 
+## 数据访问
+
+**唯一入口：`src/lib/db`。**
+
+- 页面与路由一律 `import { sql } from '@/lib/db'`（或 `db`），不得自行 `neon(process.env.DATABASE_URL)`。裸写会绕过客户端的缓存策略，也会把连接配置散成十几份。
+- `src/lib/db/index.ts` 的客户端必须带 `fetchOptions: { cache: 'no-store' }`。Next.js 14 会把 SQL 请求按 query 文本缓存进 Data Cache 并跨部署保留；缺这个参数时，数据更新后页面仍渲染旧值（真实事故：子场景数显示 0，同一份数据的 API 却是新值）。
+- 数据层函数（`src/lib/db/*.ts`）读失败一律上抛；返回空集合只表示「库里确实是 0 条」，不表示查询失败。
+- **缓存加在目录读取上，不加在 DB 客户端上。** 主题 / 场景 / 子场景 / 问答 / 练习题这类低频变更的只读数据，用 `src/lib/db/cache.ts` 的 `cachedCatalog` 包装（`unstable_cache`，默认 TTL 60s，可用 `CATALOG_CACHE_TTL_SECONDS` 覆盖，统一 tag `catalog`）：数据更新后最多延迟一个 TTL 自动生效；同一服务端进程内的写路径需要立即生效时调 `revalidateTag('catalog')`。不要靠改 `fetchOptions` 给 SQL 层开缓存——key 是 SQL 文本、不可控，且会把用户进度 / 作答这类易变数据一起缓存；带 `userId` 的查询一律不进 `cachedCatalog`。
+
+---
+
 ## 错误处理
 
 ### API错误处理
@@ -514,6 +543,10 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.18 | 2026-12-23 | 新增「视觉：颜色、字号与层级」六条硬约束：颜色只能引用 `:root` token（`tailwind.config.js` 旧色阶降为过渡层）、`var(--x)` 必须先确认定义过、一屏一个墨胶囊、余烬橙只标「现在」、层级靠字号/字族/发丝线、页面装配 `src/components/ui/` 原语而非内联样式串；并补一条「改文件不得整份重排」（本仓库混用 LF/CRLF，整份重写会让 diff 变成全文改动）；`阅读时间` 16→18 分钟 | AI |
+| v1.17 | 2026-12-18 | 「数据访问」补缓存分层：DB 客户端保持 no-store，目录只读数据走 `src/lib/db/cache.ts` 的 `cachedCatalog`（TTL 默认 60s、tag `catalog`、`CATALOG_CACHE_TTL_SECONDS` 可覆盖）；用户进度/作答查询不得缓存 | AI |
+| v1.16 | 2026-12-18 | 新增「数据访问」：DB 唯一入口 `src/lib/db`，客户端必须 `fetchOptions.cache='no-store'`；页面/路由不得裸写 `neon()`。根因是 Next 14 把 SQL 的 fetch 请求也按 query 文本缓存进 Data Cache 且跨部署保留（子场景数显示 0 的事故） | AI |
+| v1.15 | 2026-12-14 | 音频层约定：播放实现只能有一份（L0 `speech-player`），播放状态机只能有一份（L1 `useAudioPlayback`），按钮只能有一个形态（L2 `AudioButton`）；页面不得持有 `audioRef`/`playingUrl`，也不得用两个布尔表达四态。示例文件名随 `useAudio` 删除改为 `useAudioPlayback.ts` | AI |
 | v1.14 | 2026-12-12 | 新增 §3.6「不要手写字段清单 + 依赖数组的双份镜像」：装配件直接 `const ctx: Ctx = host` 赋值，漏字段才能变成编译错误。来源是 `VocabHost` 漏 `activeKey` 导致「点开过的词永远蓝着」——同一形态在本项目已第三次出现 | AI |
 | v1.13 | 2026-12-12 | 新增 3.5「身份只能来自库里的一条记录」：cookie/请求参数只能当归因，不得进鉴权条件；复习册归属改 `user_id` | AI |
 | v1.12 | 2026-12-12 | 补 2.1「查词走 Token 不走裸字符串」；第 2 条补「不得再写第四遍 normalizeKey」的历史（L1 曾手写同一条正则） | AI |

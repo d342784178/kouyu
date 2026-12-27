@@ -125,4 +125,92 @@ describe('goalDialogueTransport', () => {
       evaluation,
     })
   })
+
+  it('兼容旧服务端 done：缺 goalAchieved/exhausted/finishReason 时不臆造终态', () => {
+    const transport = goalDialogueTransport({
+      subSceneId: 'sub_1', userMessage: 'x', history: [], sceneGoal: 'g',
+      rubric, coveredQaIds: [], turnCount: 0, maxTurns: 10,
+    })
+    const incomplete = transport.parseDone({
+      aiMessage: 'ok', isComplete: false, coveredQaIds: [],
+    })
+    expect(incomplete).toEqual({ text: 'ok', complete: false, coverage: [] })
+    expect(incomplete.finishReason).toBeUndefined()
+    expect(incomplete.nextFocus).toBeUndefined()
+
+    const legacyComplete = transport.parseDone({
+      aiMessage: 'done', isComplete: true, coveredQaIds: ['qa_1'],
+    })
+    expect(legacyComplete).toEqual({
+      text: 'done', complete: true, coverage: ['qa_1'],
+    })
+    expect(legacyComplete.finishReason).toBeUndefined()
+  })
+
+  it('新 done 透传 goalAchieved 优先的 finishReason、null nextFocus 与 newCoverage', () => {
+    const transport = goalDialogueTransport({
+      subSceneId: 'sub_1', userMessage: 'x', history: [], sceneGoal: 'g',
+      rubric, coveredQaIds: [], turnCount: 0, maxTurns: 10,
+    })
+    const both = transport.parseDone({
+      aiMessage: 'all done',
+      isComplete: true,
+      coveredQaIds: ['qa_1'],
+      newCoverage: [{ qaId: 'qa_1', evidence: 'I want coffee.', turn: 2 }],
+      nextFocus: null,
+      goalAchieved: true,
+      exhausted: true,
+      finishReason: 'exhausted',
+    })
+    expect(both).toEqual({
+      text: 'all done',
+      complete: true,
+      coverage: ['qa_1'],
+      nextFocus: null,
+      finishReason: 'achieved',
+    })
+  })
+
+  it('非完成态忽略 finishReason；缺失/畸形 nextFocus 归一化为不可用而非旧目标', () => {
+    const transport = goalDialogueTransport({
+      subSceneId: 'sub_1', userMessage: 'x', history: [], sceneGoal: 'g',
+      rubric, coveredQaIds: [], turnCount: 0, maxTurns: 10,
+    })
+    const notComplete = transport.parseDone({
+      aiMessage: 'continue', isComplete: false, coveredQaIds: [],
+      nextFocus: { id: '  ', hint: 'bad' },
+      goalAchieved: true,
+      finishReason: 'achieved',
+    })
+    expect(notComplete).toEqual({ text: 'continue', complete: false, coverage: [] })
+    expect(notComplete.finishReason).toBeUndefined()
+    expect(notComplete.nextFocus).toBeUndefined()
+
+    const booleanNext = transport.parseDone({
+      aiMessage: 'continue', isComplete: false, coveredQaIds: [],
+      nextFocus: 'qa_1' as unknown as { id: string; hint: string },
+    })
+    expect(booleanNext.nextFocus).toBeUndefined()
+
+    const exhaustedOnly = transport.parseDone({
+      aiMessage: 'bye', isComplete: true, coveredQaIds: [], exhausted: true,
+      goalAchieved: false, finishReason: 'exhausted', nextFocus: null,
+    })
+    expect(exhaustedOnly.finishReason).toBe('exhausted')
+    expect(exhaustedOnly.nextFocus).toBeNull()
+  })
+
+  it('旧/新 done 缺必填字段或类型错误时抛错（不静默产出坏结果）', () => {
+    const transport = goalDialogueTransport({
+      subSceneId: 'sub_1', userMessage: 'x', history: [], sceneGoal: 'g',
+      rubric, coveredQaIds: [], turnCount: 0, maxTurns: 10,
+    })
+    expect(() => transport.parseDone(null)).toThrow()
+    expect(() => transport.parseDone({ isComplete: true, coveredQaIds: [] })).toThrow()
+    expect(() => transport.parseDone({ aiMessage: 'x', isComplete: true })).toThrow()
+    expect(() => transport.parseDone({ aiMessage: 'x', coveredQaIds: [] })).toThrow()
+    expect(() => transport.parseDone({
+      aiMessage: 'x', isComplete: false, coveredQaIds: 'qa_1',
+    })).toThrow()
+  })
 })

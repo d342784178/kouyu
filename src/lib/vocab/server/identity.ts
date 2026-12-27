@@ -13,7 +13,7 @@
  * 为什么不做「按 deviceId 查用户」的中间层：那等于把 deviceId 继续留在身份链上，
  * 只是换了个位置。要么设备是身份，要么用户是身份；一期选后者。
  */
-import { neon } from '@neondatabase/serverless'
+import { sql } from '@/lib/db'
 
 export interface CurrentUser {
   id: string
@@ -22,10 +22,6 @@ export interface CurrentUser {
 
 /** 缓存默认用户：它在一期不会变，每次请求查一次库是纯浪费 */
 let cached: CurrentUser | null = null
-
-function neonSql() {
-  return neon(process.env.DATABASE_URL || '')
-}
 
 /**
  * 取当前用户。
@@ -37,7 +33,7 @@ function neonSql() {
 export async function getCurrentUser(): Promise<CurrentUser> {
   if (cached) return cached
   // neon 返回的函数本身就是模板标签：写成 sql()`...` 会先调用一次拿到 undefined 再当 tag 用。
-  const rows = (await neonSql()`
+  const rows = (await sql`
     SELECT id, name FROM users WHERE is_default ORDER BY created_at ASC LIMIT 1
   `) as Array<{ id: string; name: string }>
   const row = rows[0]

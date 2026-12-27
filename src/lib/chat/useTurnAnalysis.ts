@@ -23,6 +23,7 @@ import {
 } from '@/lib/scene-learning/utterance-context'
 import { analyzeUtterance } from '@/lib/scene-learning/utterance-analysis-client'
 import { attachPronunciation } from '@/lib/scene-learning/utterance-analysis'
+import type { MessageAnnotationPatch } from './flow/types'
 
 /** analyzeCompletedTurn 的消息视图：只需要这四个字段，不需要 UI 全量。 */
 export interface AnalysisMessageView {
@@ -105,7 +106,7 @@ export interface AnalyzeCompletedTurnInput {
   targetId: string
   context: DialogueContext
   /** 写回消息（通常是 store 的 patch）。 */
-  patch: (id: string, patch: { utteranceAnalysis?: UtteranceAnalysis; isAnalyzing?: boolean }) => void
+  patch: (id: string, patch: MessageAnnotationPatch) => void
   /** 发音评估能力；不传表示这条没有音频侧结果。 */
   getPronunciation?: (message: AnalysisMessageView) => Promise<{
     pronunciation?: UtteranceAnalysis['pronunciation']
@@ -270,7 +271,7 @@ export function useTurnAnalysis(options: UseTurnAnalysisOptions): TurnAnalysis {
 
   /** 唯一写回通道：dead 或消息已不存在时丢弃。 */
   const safePatch = useCallback(
-    (id: string, patch: { utteranceAnalysis?: UtteranceAnalysis; isAnalyzing?: boolean }) => {
+    (id: string, patch: MessageAnnotationPatch) => {
       if (deadIdsRef.current.has(id)) return
       const exists = optionsRef.current.getMessages().some((m) => m.id === id)
       if (!exists) return

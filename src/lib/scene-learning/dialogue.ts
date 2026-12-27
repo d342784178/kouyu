@@ -10,7 +10,8 @@ import type { QAPairResult, QAPairResultStatus } from './outcome'
  *
  * 话语归属的核心信号是 dialogueMode（数据里与 triggerSpeakerRole 严格对应，
  * 但 learnRequirement 有 22 处标注矛盾，故以 mode 为准）：
- * - user_responds：对方先说 triggerText，学生回应 followUps（如"欢迎！有预订吗？"→"Yes, under Smith."）
+ * - user_responds：对方先说 triggerText，学生回应 alternatives（换一种说法的完整句；
+ *   旧数据为空时回退 followUps）；followUps 在新数据里是对方听到回答后的反应
  * - user_asks：学生先说 triggerText，对方回应 followUps（如"What do you recommend?"→服务员推荐）
  */
 
@@ -42,19 +43,29 @@ export function buildRubric(qaPairs: QAPair[]): DialogueRubricItem[] {
       : []
     const followUpTexts = followUpDefs.map((f) => f.text).filter((t): t is string => !!t)
     const followUpCn = followUpDefs.map((f) => f.text_cn).filter((t): t is string => !!t)
+    const alternativeDefs = Array.isArray(qa.alternatives)
+      ? (qa.alternatives as { text?: string; text_cn?: string }[])
+      : []
+    const alternativeTexts = alternativeDefs.map((a) => a.text).filter((t): t is string => !!t)
+    const alternativeCn = alternativeDefs.map((a) => a.text_cn).filter((t): t is string => !!t)
     const triggerText = qa.triggerText || ''
     const triggerCn = qa.triggerTextCn || ''
 
-    // 学生该说的话：user_asks→triggerText（学生主动）；user_responds→followUps（学生回应）
+    // 学生该说的话：user_asks→triggerText（学生主动）；user_responds→alternatives（旧数据回退 followUps）
     const expectedExpressions = userAsks
       ? (triggerText ? [triggerText] : followUpTexts)
-      : followUpTexts
+      : (alternativeTexts.length ? alternativeTexts : followUpTexts)
     // AI 先说的触发语：仅 user_responds 有；user_asks 是学生先开口，AI 用引导语开场
     const aiPrompt = userAsks ? undefined : (triggerText || undefined)
-    // 学生主动场景里，AI 回应学生的参考表达
-    const aiResponseHints = userAsks ? followUpTexts : undefined
+    // 对方的下一句（AI 接下来说的话）：
+    // - user_asks：followUps 本就是对方的回答，新旧数据都可直接作为 AI 回应参考；
+    // - user_responds：只有新数据（alternatives 非空）里 followUps 才是对方听到回答后的反应；
+    //   旧数据 followUps 存的是学习者应答，不能反过来当成 AI 的下一句。
+    const aiResponseHints = userAsks
+      ? (followUpTexts.length ? followUpTexts : undefined)
+      : (alternativeTexts.length && followUpTexts.length ? followUpTexts : undefined)
     // 学生视角目标：用学生该说的话对应的中文兜底
-    const expectedCn = userAsks ? triggerCn : followUpCn[0]
+    const expectedCn = userAsks ? triggerCn : (alternativeCn[0] || followUpCn[0])
     const goal = toLearnerGoal(qa.usageNote || '', expectedCn, triggerCn)
 
     return {

@@ -1,0 +1,1271 @@
+{
+  "sceneId": "travel.airport.1",
+  "sceneName": "机场值机与行李托运 / Airport Check-in & Baggage Drop",
+  "generatedAt": "2026-12-20T02:56:13.398Z",
+  "model": "claude-sonnet-5-5",
+  "subScenes": [
+    {
+      "id": "travel.airport.1_sub_1",
+      "sceneId": "travel.airport.1",
+      "name": "在值机柜台出示证件并确认航班 / Check in at the counter and confirm your flight",
+      "description": "向工作人员出示证件并核实航班信息，启动值机流程",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_1_qa_1",
+          "subSceneId": "travel.airport.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Hi, I want to check in for my flight.",
+          "triggerTextCn": "你好，我想办理值机手续。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者走到值机柜台，主动向工作人员开口说明来意。",
+          "followUps": [
+            {
+              "text": "Sure. Can I see your passport and booking reference, please?",
+              "text_cn": "好的，请给我看一下您的护照和订单号。",
+              "audio_url": null
+            },
+            {
+              "text": "Of course. Which airline are you flying with today?",
+              "text_cn": "当然，请问您今天乘坐哪家航空公司的航班？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用简单一句话开启值机对话，注意「check in for my flight」是固定搭配，不要说「check my flight」。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "check in",
+              "meaning": "办理值机手续（登机前在柜台登记）",
+              "level": "basic"
+            },
+            {
+              "word": "booking reference",
+              "meaning": "订单号/预订编号，订机票后收到的确认码",
+              "level": "natural"
+            },
+            {
+              "word": "flying with",
+              "meaning": "乘坐（某航空公司）的航班",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Hello, I need to check in for my flight to London.",
+              "text_cn": "你好，我需要办理飞往伦敦的值机手续。",
+              "level": "basic"
+            },
+            {
+              "text": "Good morning. Could I check in here, please?",
+              "text_cn": "早上好，请问可以在这里办理值机吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_1_qa_2",
+          "subSceneId": "travel.airport.1_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "Good morning! Can I see your passport, please?",
+          "triggerTextCn": "早上好！请给我看一下您的护照好吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员主动向走到柜台的学习者问好并索取证件。",
+          "followUps": [
+            {
+              "text": "Thank you. Please put your bag on the scale.",
+              "text_cn": "谢谢。请把您的行李放到秤上。",
+              "audio_url": null
+            },
+            {
+              "text": "I see your passport, but I still need your booking reference.",
+              "text_cn": "我看到您的护照了，但我还需要您的订单号。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂工作人员的索证请求并自然回应，「Here you are」和「Here it is」都是递交物品时的常用口语表达。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "passport",
+              "meaning": "护照，出境时必须出示的证件",
+              "level": "basic"
+            },
+            {
+              "word": "e-ticket",
+              "meaning": "电子机票，储存在手机或邮件里的机票",
+              "level": "natural"
+            },
+            {
+              "word": "flight number",
+              "meaning": "航班号，如CA839，用于识别具体航班",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Here is my passport. My flight number is CA839.",
+              "text_cn": "这是我的护照。我的航班号是CA839。",
+              "level": "basic"
+            },
+            {
+              "text": "Sure, here you are. I also have my e-ticket on my phone.",
+              "text_cn": "好的，给您。我手机上还有电子机票。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_1_qa_3",
+          "subSceneId": "travel.airport.1_sub_1",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you check my flight to Tokyo? It is at 3 pm.",
+          "triggerTextCn": "您能帮我确认一下飞东京的航班吗？是下午三点的。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者递交证件后，请工作人员核实航班信息。",
+          "followUps": [
+            {
+              "text": "Yes, I have your booking here. Flight MU512 to Tokyo, departing at 15:05.",
+              "text_cn": "好的，我找到您的订单了。MU512次航班飞东京，15点05分出发。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me see. I can find a flight at 3 pm, but it is tomorrow, not today.",
+              "text_cn": "我看一下。我找到一班下午三点的，但是明天的，不是今天的。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在值机时核实航班信息，提供目的地和时间是帮助工作人员快速定位订单的有效方式。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "departing",
+              "meaning": "出发，指航班起飞离港",
+              "level": "natural"
+            },
+            {
+              "word": "booking",
+              "meaning": "预订记录，订票后在系统里的信息",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I have a flight to Tokyo at 3 pm. Can you confirm it?",
+              "text_cn": "我有一班下午三点飞东京的航班，您能帮我确认一下吗？",
+              "level": "basic"
+            },
+            {
+              "text": "My flight to Tokyo leaves at 3 pm. Is everything okay with my booking?",
+              "text_cn": "我飞东京的航班下午三点出发，我的预订没有问题吧？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_1_qa_4",
+          "subSceneId": "travel.airport.1_sub_1",
+          "dialogueMode": "user_responds",
+          "triggerText": "I found your booking. Are you checking in just one bag today?",
+          "triggerTextCn": "我找到您的订单了。请问您今天只托运一件行李吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员确认航班信息后，询问学习者的行李情况，准备进入下一步流程。",
+          "followUps": [
+            {
+              "text": "No problem. Please put both bags on the scale.",
+              "text_cn": "没问题，请把两件行李都放到秤上。",
+              "audio_url": null
+            },
+            {
+              "text": "Your carry-on looks fine. Please put your check-in bag on the scale.",
+              "text_cn": "您的随身包看起来没问题，请把托运行李放到秤上。",
+              "audio_url": null
+            },
+            {
+              "text": "Two bags may cost extra. Let me check the weight first.",
+              "text_cn": "两件行李可能需要额外付费，我先帮您称一下重量。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂工作人员对行李数量的确认提问，「check in a bag」指托运行李，「carry-on」指随身携带上机的行李，注意区分。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "carry-on",
+              "meaning": "随身行李，可带上飞机不需要托运的包",
+              "level": "natural"
+            },
+            {
+              "word": "check in",
+              "meaning": "托运（行李），在柜台交付行李由航空公司运输",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, just one bag. I also have a carry-on bag with me.",
+              "text_cn": "是的，只有一件。我还带了一个随身行李。",
+              "level": "basic"
+            },
+            {
+              "text": "No, I have two bags to check in today.",
+              "text_cn": "不，我今天有两件行李要托运。",
+              "level": "basic"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.airport.1_sub_2",
+      "sceneId": "travel.airport.1",
+      "name": "选择并确认座位 / Choose and confirm your seat",
+      "description": "在值机时提出座位偏好并与工作人员确认最终座位",
+      "order": 2,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_2_qa_1",
+          "subSceneId": "travel.airport.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I have a window seat, please?",
+          "triggerTextCn": "我可以要一个靠窗的座位吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在值机柜台向工作人员提出座位偏好。",
+          "followUps": [
+            {
+              "text": "Sure! I have 14A available. It's a window seat.",
+              "text_cn": "当然！14A 可以。那是靠窗的座位。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, all window seats are taken. I have an aisle seat for you.",
+              "text_cn": "抱歉，靠窗的座位都满了。我可以给你一个靠走道的座位。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习提出偏好的核心句型，注意「Can I have...」比「Give me...」更礼貌自然。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "window seat",
+              "meaning": "靠窗的座位",
+              "level": "basic"
+            },
+            {
+              "word": "left",
+              "meaning": "剩余的、还有的（表示剩下可选）",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I want a window seat, please.",
+              "text_cn": "我想要一个靠窗的座位。",
+              "level": "basic"
+            },
+            {
+              "text": "Do you have any window seats left?",
+              "text_cn": "还有靠窗的座位吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_2_qa_2",
+          "subSceneId": "travel.airport.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is seat 14A near the emergency exit?",
+          "triggerTextCn": "14A 座位在紧急出口附近吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者已被分配座位，想确认座位具体位置。",
+          "followUps": [
+            {
+              "text": "No, it's not. It's in the middle of the plane.",
+              "text_cn": "不是的。它在飞机的中间位置。",
+              "audio_url": null
+            },
+            {
+              "text": "Yes, it is. You need to be able to help in an emergency.",
+              "text_cn": "是的。您需要能够在紧急情况下提供协助。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用「Is...near...?」确认位置信息，帮助学习者听懂并理解紧急出口座位的特殊规定。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "emergency exit",
+              "meaning": "紧急出口",
+              "level": "basic"
+            },
+            {
+              "word": "extra legroom",
+              "meaning": "额外的腿部空间",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Is 14A next to the emergency exit?",
+              "text_cn": "14A 是在紧急出口旁边吗？",
+              "level": "natural"
+            },
+            {
+              "text": "Does seat 14A have extra legroom by the emergency exit?",
+              "text_cn": "14A 座位在紧急出口处有额外的腿部空间吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_2_qa_3",
+          "subSceneId": "travel.airport.1_sub_2",
+          "dialogueMode": "user_responds",
+          "triggerText": "Would you like a seat near the front or the back?",
+          "triggerTextCn": "您想要靠前面还是靠后面的座位？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员主动询问学习者的座位区域偏好。",
+          "followUps": [
+            {
+              "text": "Sure, I have seat 5C available at the front.",
+              "text_cn": "好的，前排有 5C 座位可用。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, the front is full. The closest available seat is row 18.",
+              "text_cn": "抱歉，前排已满，最近的可用座位在第 18 排。",
+              "audio_url": null
+            },
+            {
+              "text": "Front seats need extra check. Can you open the emergency exit door?",
+              "text_cn": "前排座位需要额外确认，您能打开紧急出口门吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂工作人员的选择问句并给出简短清晰的回应，注意两种偏好都是真实且常见的答法。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "front",
+              "meaning": "前部、前面（飞机前排座位区域）",
+              "level": "basic"
+            },
+            {
+              "word": "prefer",
+              "meaning": "更喜欢、倾向于选择",
+              "level": "natural"
+            },
+            {
+              "word": "exit faster",
+              "meaning": "更快离开（飞机）",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I prefer the front, please.",
+              "text_cn": "我更倾向于前面的座位，谢谢。",
+              "level": "natural"
+            },
+            {
+              "text": "The front is better for me. I can exit faster.",
+              "text_cn": "前面对我来说更好，这样我可以更快离开。",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_2_qa_4",
+          "subSceneId": "travel.airport.1_sub_2",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you confirm my seat number, please?",
+          "triggerTextCn": "能帮我确认一下座位号吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员完成分配后，学习者请求最终确认座位信息。",
+          "followUps": [
+            {
+              "text": "Yes, your seat is 22F. It's a window seat on the right side.",
+              "text_cn": "好的，您的座位是 22F，右侧靠窗。",
+              "audio_url": null
+            },
+            {
+              "text": "Sure. Your seat number is on your boarding pass. Let me print it now.",
+              "text_cn": "好的，您的座位号在登机牌上，我现在打印给您。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在交易结束前核实信息的习惯，「Can you confirm...?」是值机场景中实用的确认句型。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "confirm",
+              "meaning": "确认，核实信息",
+              "level": "polite"
+            },
+            {
+              "word": "boarding pass",
+              "meaning": "登机牌，来自对方回答",
+              "level": "basic"
+            },
+            {
+              "word": "seat number",
+              "meaning": "座位号，来自对方回答",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "What is my seat number?",
+              "text_cn": "我的座位号是几号？",
+              "level": "basic"
+            },
+            {
+              "text": "Could you tell me my seat number again?",
+              "text_cn": "能再告诉我一次我的座位号吗？",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.airport.1_sub_3",
+      "sceneId": "travel.airport.1",
+      "name": "托运行李并配合称重 / Drop off your checked baggage and weigh it",
+      "description": "将托运行李交给工作人员称重并完成托运手续",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_3_qa_1",
+          "subSceneId": "travel.airport.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "I want to check in this bag, please.",
+          "triggerTextCn": "我想托运这个包。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者走到值机柜台，主动开口要求托运行李。",
+          "followUps": [
+            {
+              "text": "Sure, put your bag on the scale, please.",
+              "text_cn": "好的，请把包放上称。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, this counter is for online check-in only. Please go to counter B.",
+              "text_cn": "抱歉，这个柜台只办理网上值机。请去B柜台。",
+              "audio_url": null
+            },
+            {
+              "text": "Can I see your passport and booking number first?",
+              "text_cn": "我能先看一下您的护照和订单号吗？",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习主动开口托运行李的表达，注意「check in this bag」是托运行李的常用口语说法，不要说「submit」。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "check in",
+              "meaning": "办理值机或托运登记手续",
+              "level": "basic"
+            },
+            {
+              "word": "bag",
+              "meaning": "包，行李袋",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Could I check this bag, please?",
+              "text_cn": "请问 我可以托运这个包吗？",
+              "level": "polite"
+            },
+            {
+              "text": "I have one bag to check.",
+              "text_cn": "我有一个包要托运。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_3_qa_2",
+          "subSceneId": "travel.airport.1_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Your bag is 28 kilos. The limit is 23 kilos.",
+          "triggerTextCn": "您的包重28公斤，限额是23公斤。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员称重后告知学习者行李超重。",
+          "followUps": [
+            {
+              "text": "The extra weight costs 200 yuan. You can pay here by card or cash.",
+              "text_cn": "超重的部分要付200元。您可以在这里刷卡或用现金支付。",
+              "audio_url": null
+            },
+            {
+              "text": "Please step aside, take out five kilos, then weigh the bag again.",
+              "text_cn": "请您到旁边拿出五公斤的东西，然后再称一次包。",
+              "audio_url": null
+            },
+            {
+              "text": "You cannot pay at this counter. Please go to the service desk over there.",
+              "text_cn": "这个柜台不能交费。请到那边的服务台办理。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练听懂超重通知并做出应对，重点是理解数字信息（28 kilos / 23 kilos）和三种不同处理方式的表达。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "kilos",
+              "meaning": "公斤，行李称重时常用 kilos 表示重量",
+              "level": "basic"
+            },
+            {
+              "word": "charge",
+              "meaning": "收费，超重行李需要付的额外费用",
+              "level": "natural"
+            },
+            {
+              "word": "pay extra",
+              "meaning": "额外付钱，为超出的部分多付款",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Is there a charge for the extra five kilos?",
+              "text_cn": "超出的五公斤需要收费吗？",
+              "level": "natural"
+            },
+            {
+              "text": "Do I need to pay extra for my heavy bag?",
+              "text_cn": "我这件很重的包需要额外付钱吗？",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_3_qa_3",
+          "subSceneId": "travel.airport.1_sub_3",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can I pay the extra fee by card?",
+          "triggerTextCn": "我可以用卡支付超重费吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者确认超重后，询问付款方式。",
+          "followUps": [
+            {
+              "text": "Yes, credit card and debit card are both fine.",
+              "text_cn": "可以，信用卡和借记卡都可以。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, cash only at this counter. There is an ATM near gate 3.",
+              "text_cn": "抱歉，这个柜台只收现金。3号门附近有台ATM机。",
+              "audio_url": null
+            },
+            {
+              "text": "You can pay by card at the service desk. It is just behind you.",
+              "text_cn": "您可以在服务台刷卡，就在您身后。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习询问付款方式，「pay by card」是A2常用表达；注意三种回应分别对应不同的后续行动，帮助学习者练习听懂指引。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "extra fee",
+              "meaning": "额外费用，超重费",
+              "level": "basic"
+            },
+            {
+              "word": "card",
+              "meaning": "银行卡，信用卡或借记卡",
+              "level": "basic"
+            },
+            {
+              "word": "pay",
+              "meaning": "付款，支付",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can I use my card to pay the extra fee?",
+              "text_cn": "我可以用卡来付这笔超重费吗？",
+              "level": "basic"
+            },
+            {
+              "text": "Do you take cards for the extra fee?",
+              "text_cn": "这笔超重费可以刷卡吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_3_qa_4",
+          "subSceneId": "travel.airport.1_sub_3",
+          "dialogueMode": "user_responds",
+          "triggerText": "Here is your baggage tag. Your bag will go to Shanghai.",
+          "triggerTextCn": "这是您的行李牌。您的包会运到上海。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员贴好行李牌并确认目的地，托运即将完成。",
+          "followUps": [
+            {
+              "text": "Your bag will arrive at carousel five in the Shanghai arrivals hall.",
+              "text_cn": "您的行李会到达上海到达大厅的5号行李转盘。",
+              "audio_url": null
+            },
+            {
+              "text": "One moment, please. I will check the carousel number for your flight.",
+              "text_cn": "请稍等。我查一下您航班对应的转盘号。",
+              "audio_url": null
+            },
+            {
+              "text": "If your bag does not arrive, go to the lost luggage office near the claim area.",
+              "text_cn": "如果您的行李没到，请去提取处旁边的行李查询办公室。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练学习者听懂工作人员的确认信息并做出回应，三种应答分别对应追问信息、纠错和推进流程，覆盖真实场景中的不同需求。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "collect",
+              "meaning": "领取，到目的地取回自己的行李",
+              "level": "natural"
+            },
+            {
+              "word": "baggage claim",
+              "meaning": "行李提取处，机场领取托运行李的地方",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Thank you. Where can I collect my bag in Shanghai?",
+              "text_cn": "谢谢。我在上海哪里可以领取行李？",
+              "level": "natural"
+            },
+            {
+              "text": "Thanks. Do I get my bag at the baggage claim in Shanghai?",
+              "text_cn": "谢谢。我是在上海的行李提取处拿行李吗？",
+              "level": "basic"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.airport.1_sub_4",
+      "sceneId": "travel.airport.1",
+      "name": "确认登机牌上的登机口与登机时间 / Confirm the gate and boarding time on your boarding pass",
+      "description": "看懂或向工作人员确认登机牌上的关键信息以免误机",
+      "order": 4,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_4_qa_1",
+          "subSceneId": "travel.airport.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Which gate do I go to?",
+          "triggerTextCn": "我应该去哪个登机口？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者拿到登机牌后，向工作人员确认登机口号码。",
+          "followUps": [
+            {
+              "text": "You are at Gate B12. Just follow the signs to Terminal B.",
+              "text_cn": "您在B12登机口，沿着指示牌走到B航站楼就可以了。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me check. Your gate is not confirmed yet. Please wait near the board.",
+              "text_cn": "我查一下，您的登机口还没确认，请在显示屏附近等候。",
+              "audio_url": null
+            },
+            {
+              "text": "Your gate has changed to C5. It is a long walk, so go now.",
+              "text_cn": "您的登机口已改为C5，路程比较远，建议现在就出发。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用简短问句主动确认关键信息；注意听回答中的字母加数字组合（如 B12、C5），这是机场英语的典型表达。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "gate",
+              "meaning": "登机口，登机牌上标明的上飞机入口",
+              "level": "basic"
+            },
+            {
+              "word": "go to",
+              "meaning": "去（某个地方），前往某登机口",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Could you tell me my gate number?",
+              "text_cn": "您能告诉我我的登机口号吗？",
+              "level": "polite"
+            },
+            {
+              "text": "Do you know which gate my flight leaves from?",
+              "text_cn": "您知道我的航班从哪个登机口出发吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_4_qa_2",
+          "subSceneId": "travel.airport.1_sub_4",
+          "dialogueMode": "user_responds",
+          "triggerText": "Your boarding time is 3:40. Please be at the gate by then.",
+          "triggerTextCn": "您的登机时间是3点40分，请在那之前到达登机口。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员主动告知登机时间，学习者需要作出回应并确认自己听懂了。",
+          "followUps": [
+            {
+              "text": "Yes, 3:40 is correct. The gate closes ten minutes before that.",
+              "text_cn": "是的，3点40分没错。登机口在那之前十分钟关闭。",
+              "audio_url": null
+            },
+            {
+              "text": "Please also watch the screen, because the boarding time may change.",
+              "text_cn": "请留意显示屏，因为登机时间可能会有变动。",
+              "audio_url": null
+            },
+            {
+              "text": "I am sorry, boarding is delayed to 4:20. Please wait near the gate.",
+              "text_cn": "很抱歉，登机推迟到4点20分。请在登机口附近等候。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "这是听力理解训练的核心段：学习者要先听懂时间信息再作回应；复述时间（3:40）是确认听力的常用策略，值得重点操练。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "boarding time",
+              "meaning": "登机时间，开始上飞机的时间",
+              "level": "basic"
+            },
+            {
+              "word": "gate",
+              "meaning": "登机口，需要在规定时间前到达",
+              "level": "basic"
+            },
+            {
+              "word": "by then",
+              "meaning": "到那时之前，在那个时间点以前",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "OK, I will be at the gate by then.",
+              "text_cn": "好的，我会在那之前到达登机口。",
+              "level": "basic"
+            },
+            {
+              "text": "Sorry, could you say the boarding time again?",
+              "text_cn": "不好意思，您能把登机时间再说一遍吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_4_qa_3",
+          "subSceneId": "travel.airport.1_sub_4",
+          "dialogueMode": "user_asks",
+          "triggerText": "Is the gate far from here?",
+          "triggerTextCn": "登机口离这里远吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者已知登机口号码，进一步询问距离以判断是否需要立刻出发。",
+          "followUps": [
+            {
+              "text": "No, it is very close. About a five-minute walk.",
+              "text_cn": "不远，非常近，走路大约五分钟。",
+              "audio_url": null
+            },
+            {
+              "text": "It is quite far. I think 15 minutes by walking. You should leave soon.",
+              "text_cn": "比较远，走路大概要15分钟，您应该尽快出发了。",
+              "audio_url": null
+            },
+            {
+              "text": "You can take the shuttle train. It leaves every ten minutes from Level 2.",
+              "text_cn": "您可以乘坐穿梭列车，每十分钟一班，从二层出发。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用简单问句获取位置与距离信息；注意听回答中的时间数字和方位词，这些是判断是否需要赶路的关键细节。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "gate",
+              "meaning": "登机口，要步行前往的登机入口",
+              "level": "basic"
+            },
+            {
+              "word": "far",
+              "meaning": "远的，距离上离得远",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "How far is my gate from here?",
+              "text_cn": "我的登机口离这里有多远？",
+              "level": "basic"
+            },
+            {
+              "text": "Is it a long walk to the gate?",
+              "text_cn": "去登机口要走很久吗？",
+              "level": "natural"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.airport.1_sub_5",
+      "sceneId": "travel.airport.1",
+      "name": "确认联程行李是否直挂目的地 / Confirm your bags are checked through to your final destination",
+      "description": "在有转机的情况下确认行李是否直挂终点，避免中途自取",
+      "order": 5,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_5_qa_1",
+          "subSceneId": "travel.airport.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Are my bags checked through to Toronto?",
+          "triggerTextCn": "我的行李是直挂到多伦多的吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者在值机柜台办理联程登机手续，向工作人员询问行李是否直挂终点",
+          "followUps": [
+            {
+              "text": "Yes, your bags will go straight to Toronto. You don't need to collect them in Chicago.",
+              "text_cn": "是的，您的行李会直接到多伦多。您不需要在芝加哥取行李。",
+              "audio_url": null
+            },
+            {
+              "text": "No, you need to collect your bags in Chicago and drop them again at the transfer desk.",
+              "text_cn": "不，您需要在芝加哥取行李，然后在中转柜台重新托运。",
+              "audio_url": null
+            },
+            {
+              "text": "Let me check your booking. Actually, only one bag is checked through. The other one is not.",
+              "text_cn": "让我查一下您的订单。实际上，只有一件行李直挂，另一件没有。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在值机时主动确认行李托运状态，注意「checked through」是关键短语，学习者需听懂并能复述工作人员给出的不同答复。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "checked through",
+              "meaning": "（行李）直挂，直接托运到最终目的地，无需中途取件",
+              "level": "basic"
+            },
+            {
+              "word": "bags",
+              "meaning": "行李，泛指托运的箱包",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Will my bags go all the way to Toronto without stopping?",
+              "text_cn": "我的行李会一路直达多伦多而不中途停留吗？",
+              "level": "basic"
+            },
+            {
+              "text": "Do I need to pick up my bags in Chicago?",
+              "text_cn": "我需要在芝加哥取行李吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_5_qa_2",
+          "subSceneId": "travel.airport.1_sub_5",
+          "dialogueMode": "user_responds",
+          "triggerText": "You have to pick up your bags in Chicago and recheck them.",
+          "triggerTextCn": "您需要在芝加哥取行李并重新办理托运。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员告知学习者行李无法直挂，需在中转站自取并重新托运",
+          "followUps": [
+            {
+              "text": "Yes, one hour is enough. The recheck desk is right after baggage claim.",
+              "text_cn": "够的，一小时足够了。重新托运柜台就在行李提取处旁边。",
+              "audio_url": null
+            },
+            {
+              "text": "It may be tight. I suggest you go straight to the transfer desk when you land.",
+              "text_cn": "时间可能比较紧。建议您降落后直接去中转柜台。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, one hour is not enough. You will need to rebook your connecting flight.",
+              "text_cn": "抱歉，一小时不够。您需要重新预订转机航班。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "训练学习者在听懂「坏消息」后作出合理应对，三种回应分别对应追问细节、确认时间和请求协助，帮助学习者掌握不同的应对策略。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "recheck",
+              "meaning": "重新托运，中转时再次办理行李托运手续",
+              "level": "basic"
+            },
+            {
+              "word": "baggage claim",
+              "meaning": "行李提取处，机场内取行李的区域",
+              "level": "natural"
+            },
+            {
+              "word": "layover",
+              "meaning": "中转停留，在中转城市等候下一班飞机的时间",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "OK, where is the baggage claim area in Chicago?",
+              "text_cn": "好的，芝加哥的行李提取处在哪里？",
+              "level": "basic"
+            },
+            {
+              "text": "I see. My layover is only one hour — is that enough time to recheck my bags?",
+              "text_cn": "我明白了。我的转机只有一个小时，时间够重新托运行李吗？",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_5_qa_3",
+          "subSceneId": "travel.airport.1_sub_5",
+          "dialogueMode": "user_asks",
+          "triggerText": "Can you put a tag on my bag to Toronto, please?",
+          "triggerTextCn": "请您帮我的行李挂上到多伦多的标签好吗？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员确认可以直挂行李后，学习者请求为行李贴上终点标签",
+          "followUps": [
+            {
+              "text": "Sure, I'll tag both bags to Toronto right now. Here are your bag receipts.",
+              "text_cn": "当然，我现在就给您两件行李都贴上到多伦多的标签。这是您的行李收据。",
+              "audio_url": null
+            },
+            {
+              "text": "I can only tag this one. Your other bag is overweight, so you need to pay first.",
+              "text_cn": "我只能给这一件贴标签。您的另一件行李超重了，您需要先付费。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, the system shows your bags are booked on separate tickets. I can't link them.",
+              "text_cn": "抱歉，系统显示您的行李在不同的机票上。我无法将它们关联。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在值机尾声提出具体操作请求，注意「put a tag on」是口语化表达，三种结果帮助学习者应对顺利、超重和系统问题等不同情况。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "tag",
+              "meaning": "（给行李）挂标签，贴上目的地行李牌",
+              "level": "basic"
+            },
+            {
+              "word": "bag receipt",
+              "meaning": "行李收据，托运时领到的行李凭条",
+              "level": "polite"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Please check my bag all the way to Toronto.",
+              "text_cn": "请帮我把行李一路托运到多伦多。",
+              "level": "basic"
+            },
+            {
+              "text": "Could you make sure this bag is tagged for Toronto, not just Chicago?",
+              "text_cn": "您能确认这件行李挂的是到多伦多的标签，而不只是到芝加哥吗？",
+              "level": "polite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.airport.1_sub_6",
+      "sceneId": "travel.airport.1",
+      "name": "使用自助值机并打印登机牌 / Use the self-check-in kiosk and print your boarding pass",
+      "description": "独立操作自助值机完成值机并取得登机牌",
+      "order": 6,
+      "estimatedMinutes": 5,
+      "qaPairs": [
+        {
+          "id": "travel.airport.1_sub_6_qa_1",
+          "subSceneId": "travel.airport.1_sub_6",
+          "dialogueMode": "user_asks",
+          "triggerText": "Excuse me, where is the self-check-in kiosk?",
+          "triggerTextCn": "打扰一下，自助值机机器在哪里？",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者刚进入机场大厅，找不到自助值机的位置，向工作人员询问。",
+          "followUps": [
+            {
+              "text": "Sure! The kiosks are over there, next to the check-in counters.",
+              "text_cn": "当然！自助值机机器就在那边，紧挨着值机柜台。",
+              "audio_url": null
+            },
+            {
+              "text": "Go straight ahead and turn left. You will see them near the entrance.",
+              "text_cn": "直走然后左转，你会在入口附近看到它们。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习在机场问路的基础句型，注意「kiosk」一词的发音，回应中出现了方向词 straight / left，可顺带复习方位表达。",
+          "audioUrl": null,
+          "order": 1,
+          "vocabulary": [
+            {
+              "word": "self-check-in",
+              "meaning": "自助值机（不需要工作人员协助的自动办理登机手续方式）",
+              "level": "basic"
+            },
+            {
+              "word": "kiosk",
+              "meaning": "自助服务机器/终端机",
+              "level": "basic"
+            },
+            {
+              "word": "Excuse me",
+              "meaning": "打扰一下（用于礼貌地引起陌生人注意）",
+              "level": "polite"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Can you tell me where the self-check-in kiosks are?",
+              "text_cn": "你能告诉我自助值机机器在哪里吗？",
+              "level": "polite"
+            },
+            {
+              "text": "I need to find the self-check-in kiosk. Where is it?",
+              "text_cn": "我需要找到自助值机机器，它在哪里？",
+              "level": "basic"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_6_qa_2",
+          "subSceneId": "travel.airport.1_sub_6",
+          "dialogueMode": "user_responds",
+          "triggerText": "Hi! Do you need help with the check-in machine?",
+          "triggerTextCn": "你好！你需要帮助操作值机机器吗？",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员主动走近在自助值机前停顿的学习者，询问是否需要协助。",
+          "followUps": [
+            {
+              "text": "Sure! First, place your passport on the scanner here.",
+              "text_cn": "好的！首先，把你的护照放在这里的扫描仪上。",
+              "audio_url": null
+            },
+            {
+              "text": "No problem. Let me know if you need help later.",
+              "text_cn": "没问题，如果之后需要帮助请告诉我。",
+              "audio_url": null
+            },
+            {
+              "text": "Sorry, the kiosk is not working now. Please go to the counter.",
+              "text_cn": "抱歉，这台机器现在无法使用，请前往柜台办理。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习接受或礼貌拒绝帮助的表达，这是听力题的核心段落，学习者需听懂工作人员的主动提问后作出恰当回应。",
+          "audioUrl": null,
+          "order": 2,
+          "vocabulary": [
+            {
+              "word": "start",
+              "meaning": "开始操作（指不知道如何启动机器的第一步）",
+              "level": "basic"
+            },
+            {
+              "word": "think",
+              "meaning": "认为、觉得（表达自己的判断或想法）",
+              "level": "basic"
+            },
+            {
+              "word": "on my own",
+              "meaning": "自己独立完成，不需要他人帮助",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Yes, please. I don't know how to start.",
+              "text_cn": "是的，麻烦你了。我不知道怎么开始操作。",
+              "level": "polite"
+            },
+            {
+              "text": "No, thank you. I think I can do it on my own.",
+              "text_cn": "不用了，谢谢。我觉得我可以自己操作。",
+              "level": "natural"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_6_qa_3",
+          "subSceneId": "travel.airport.1_sub_6",
+          "dialogueMode": "user_asks",
+          "triggerText": "How do I check in? I have my passport.",
+          "triggerTextCn": "我怎么值机？我有护照。",
+          "triggerSpeakerRole": "customer",
+          "scenarioHint": null,
+          "scenarioHintCn": "学习者站在自助值机前，向工作人员询问具体操作步骤。",
+          "followUps": [
+            {
+              "text": "Just scan your passport here. The machine will find your booking.",
+              "text_cn": "把护照在这里扫描一下就可以，机器会找到你的订单。",
+              "audio_url": null
+            },
+            {
+              "text": "Put your passport on the scanner. Then follow the steps on the screen.",
+              "text_cn": "把护照放到扫描仪上，然后按屏幕上的步骤操作。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习用简单疑问句询问操作方法，回应中出现了祈使句结构（scan / put / follow），帮助学习者熟悉指令类句型。",
+          "audioUrl": null,
+          "order": 3,
+          "vocabulary": [
+            {
+              "word": "check in",
+              "meaning": "办理登机手续",
+              "level": "basic"
+            },
+            {
+              "word": "passport",
+              "meaning": "护照（出入境和值机时需要出示的证件）",
+              "level": "basic"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "I have my passport. What do I do first to check in?",
+              "text_cn": "我有护照，办理值机第一步要做什么？",
+              "level": "basic"
+            },
+            {
+              "text": "Can you show me how to check in with my passport?",
+              "text_cn": "你能告诉我怎么用护照办理值机吗？",
+              "level": "polite"
+            }
+          ]
+        },
+        {
+          "id": "travel.airport.1_sub_6_qa_4",
+          "subSceneId": "travel.airport.1_sub_6",
+          "dialogueMode": "user_responds",
+          "triggerText": "Your boarding pass is ready. Please take it from the machine.",
+          "triggerTextCn": "你的登机牌已经好了，请从机器上取走。",
+          "triggerSpeakerRole": "staff",
+          "scenarioHint": null,
+          "scenarioHintCn": "工作人员告知学习者登机牌已打印完成，提示取牌。",
+          "followUps": [
+            {
+              "text": "Yes, your gate number is printed on the boarding pass.",
+              "text_cn": "是的，登机口号码就印在登机牌上。",
+              "audio_url": null
+            },
+            {
+              "text": "Gate 12. You should go there 30 minutes before your flight.",
+              "text_cn": "12号登机口。你应该在航班起飞前30分钟到那里。",
+              "audio_url": null
+            },
+            {
+              "text": "The gate is not set yet. Please check the screens near the gate area.",
+              "text_cn": "登机口还未确定，请查看登机口区域附近的显示屏。",
+              "audio_url": null
+            }
+          ],
+          "usageNote": "练习听懂「boarding pass is ready」等完成提示语，同时学习道谢或追问登机口这两种自然的结束方式，体现真实对话走向。",
+          "audioUrl": null,
+          "order": 4,
+          "vocabulary": [
+            {
+              "word": "boarding pass",
+              "meaning": "登机牌，乘机时必须出示的凭证（出现在对方 trigger 中）",
+              "level": "basic"
+            },
+            {
+              "word": "gate",
+              "meaning": "登机口，机场里登机的指定位置",
+              "level": "basic"
+            },
+            {
+              "word": "printed on",
+              "meaning": "印在……上面，说明信息显示在某个位置",
+              "level": "natural"
+            }
+          ],
+          "alternatives": [
+            {
+              "text": "Thank you! Which gate do I need to go to?",
+              "text_cn": "谢谢！我需要去哪个登机口？",
+              "level": "basic"
+            },
+            {
+              "text": "Got it, thanks. Is the gate number printed on the boarding pass?",
+              "text_cn": "好的，谢谢。登机口号码印在登机牌上吗？",
+              "level": "natural"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

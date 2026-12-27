@@ -9,6 +9,8 @@
  * 本文件纯函数、无 React、无随机数、无时间依赖，可直接单测与属性测试。
  */
 
+import type { CoverageTerminalReason, GoalFocus } from './flow/goal-turn-data'
+
 export type CoverageMark = 'fluent' | 'prompted'
 export type CoverageTurnOutcome = 'success' | 'failed' | 'aborted'
 export type CoverageTurnFailure = 'transport' | 'no_result' | 'aborted'
@@ -43,6 +45,10 @@ export interface CoverageTurnRecord {
   wasHintedAfter: boolean
   /** 失败/中止诊断，不参与派生。 */
   failure?: CoverageTurnFailure
+  /** success 回合协议下发的下一目标；null/缺失都表示「没有下一目标」。 */
+  nextFocus?: GoalFocus | null
+  /** 只有服务端明确完成时才有值；achieved 优先于 exhausted。 */
+  terminal?: CoverageTerminalReason
 }
 
 export interface CoverageLedgerState {
@@ -54,6 +60,8 @@ export interface CoverageLedgerState {
   turnCount: number
   wasHinted: boolean
   isComplete: boolean
+  /** 最近一条 success 记录的终结原因；没有明确完成时缺省。 */
+  terminal?: CoverageTerminalReason
 }
 
 export interface CoverageLedger {
@@ -76,6 +84,7 @@ export function rebuildCoverageLedger(
   let turnCount = 0
   let wasHinted = false
   let isComplete = false
+  let terminal: CoverageTerminalReason | undefined
 
   const ordered = [...records].sort((a, b) => a.seq - b.seq)
   for (const record of ordered) {
@@ -93,6 +102,7 @@ export function rebuildCoverageLedger(
       turnCount += 1
       wasHinted = record.wasHintedAfter
       isComplete = record.completeAfter
+      terminal = record.terminal
       continue
     }
     if (record.outcome === 'failed') {
@@ -104,7 +114,16 @@ export function rebuildCoverageLedger(
     wasHinted = record.wasHintedAfter
   }
 
-  return { once, afterHint, evidence, userTextByQa, turnCount, wasHinted, isComplete }
+  return {
+    once,
+    afterHint,
+    evidence,
+    userTextByQa,
+    turnCount,
+    wasHinted,
+    isComplete,
+    ...(terminal !== undefined ? { terminal } : {}),
+  }
 }
 
 export type CoverageTurnDraft =
@@ -121,6 +140,8 @@ export type CoverageTurnDraft =
       completeAfter: boolean
       /** 必填：!(newlyCovered.length > 0 || evaluation.passed === true)。 */
       wasHintedAfter: boolean
+      nextFocus?: GoalFocus | null
+      terminal?: CoverageTerminalReason
     }
   | {
       outcome: 'failed' | 'aborted'
@@ -171,6 +192,8 @@ export function appendCoverageTurn(
       completeAfter: draft.completeAfter,
       wasHintedBefore,
       wasHintedAfter: draft.wasHintedAfter,
+      ...(draft.nextFocus !== undefined ? { nextFocus: draft.nextFocus } : {}),
+      ...(draft.terminal !== undefined ? { terminal: draft.terminal } : {}),
     }
   } else {
     const failure = draft.failure ?? (draft.outcome === 'aborted' ? 'aborted' : 'transport')

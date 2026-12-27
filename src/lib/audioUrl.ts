@@ -44,7 +44,7 @@ const USE_PROXY_MODE = true;
  *   -> 'https://kouyu-scene-1300762139.cos.ap-guangzhou.myqcloud.com/scene/dialogues/daily_001_round1_speaker1.mp3'
  * 
  * - buildAudioUrl('BLOB:/audio/scene_1.mp3')
- *   -> 'https://xxx.vercel-storage.com/audio/scene_1.mp3'
+ *   -> 'https://xxx.vercel-storage.com/audio/phrases/phrase_001.mp3'
  */
 export function buildAudioUrl(relativePath: string | null | undefined): string {
   if (!relativePath) {
@@ -104,11 +104,24 @@ export function buildAudioProxyUrl(relativePath: string | null | undefined): str
 }
 
 /**
- * 获取音频URL（根据配置决定使用直接访问还是代理模式）
- * @param relativePath - 相对路径，格式: "PROTOCOL:/path/to/file.mp3"
+ * 获取音频URL（按来源分流：外部完整 URL 浏览器直连，自有相对路径才走服务端代理）
+ *
+ * 第一性原理：只有「我们自己的音频文件」（以 COS:/ 等相对路径声明）才需要服务端代理
+ * 转发（统一走 /api/audio/proxy）；像有道 CDN 这种外部完整 http(s) URL，<audio> 标签
+ * 本来就能直接播，再绕一次服务端只是白白多一跳。分流只在这里判一次，调用方不用各判各的。
+ * @param relativePath - 相对路径（COS:/…）或完整 http(s) URL
  * @returns 音频URL
  */
 export function getAudioUrl(relativePath: string | null | undefined): string {
+  if (!relativePath) {
+    return '';
+  }
+
+  // 外部完整 URL（有道 CDN 等）浏览器直连，不经服务端代理。
+  if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
+    return relativePath;
+  }
+
   if (USE_PROXY_MODE) {
     return buildAudioProxyUrl(relativePath);
   }
@@ -139,4 +152,20 @@ export function isRelativePath(path: string): boolean {
 export function getStorageProtocol(path: string): string | null {
   const match = path.match(/^([A-Z_]+):\//);
   return match ? match[1] : null;
+}
+
+/**
+ * 有道词典发音 URL（单词/词组的现成音频，非合成）。
+ *
+ * 所有有道发音链接只在这里拼，别处一律 import buildYoudaoAudioUrl，不让拼链接逻辑散落。
+ * 口音映射：英式 type=1、美式 type=2（实测 type=0 与 type=2 是同一段美音，md5 一致）。
+ * 有道只认词/词组（连字符、空格、撇号均可），整句带标点返回 500——例句不要用它。
+ */
+export type Accent = 'uk' | 'us';
+
+const YOUDAO_DICTVOICE = 'https://dict.youdao.com/dictvoice';
+const YOUDAO_ACCENT_TYPE: Record<Accent, number> = { uk: 1, us: 2 };
+
+export function buildYoudaoAudioUrl(word: string, accent: Accent): string {
+  return YOUDAO_DICTVOICE + '?audio=' + encodeURIComponent(word) + '&type=' + YOUDAO_ACCENT_TYPE[accent];
 }

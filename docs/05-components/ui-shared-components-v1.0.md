@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.47
-> 最后更新: 2026-12-12
+> 版本: v1.140
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -13,7 +13,7 @@
 
 本文档只描述现状，不描述愿景。状态分三档：**已接入**（页面已在用）、**已落地待接入**（文件存在、已过类型检查与单测，但页面还没 import）、**待落地**（文件尚不存在）。
 
-**当前分布（v1.6）**：L0/L1/L2/L3 **全部为「已接入」，「已落地待接入」与「待落地」两档均为空**。`components/ui/BackButton` 已于 v1.6 落地并被 4 个页面接入（`SceneOverviewClient.tsx:6`、`practice/chat/page.tsx:7`、`practice/role-selection/page.tsx:7`、`TopicDetailClient.tsx:6` 均为 `import BackButton from '@/components/ui/BackButton'`），页面内的 4 份局部函数已删除。逐项状态见「已知重复与迁移中目标」——看到名字先确认属于哪一档，不要照着名字 import。
+**当前分布（v1.6）**：L0/L1/L2/L3 **全部为「已接入」，「已落地待接入」与「待落地」两档均为空**。`components/ui/BackButton` 已于 v1.6 落地并被 5 个页面接入（`SceneOverviewClient.tsx`、`open-practice/chat/page.tsx`、`open-practice/role-selection/page.tsx`、`TopicDetailClient.tsx`、`phrase-library/ClientComponent.tsx` 均为 `import BackButton from '@/components/ui/BackButton'`），页面内的局部函数已删除。逐项状态见「已知重复与迁移中目标」——看到名字先确认属于哪一档，不要照着名字 import。
 
 ---
 
@@ -25,6 +25,8 @@
 - [L1 能力 Hook](#l1-能力-hook)
 - [L0 纯能力层（scene-learning）](#l0-纯能力层scene-learning)
 - [单词查词与复习册（v1.43 新增，已接入）](#单词查词与复习册v143-新增已接入)
+- [SSR 首屏注入与请求代际守卫（v1.127 新增，已接入）](#ssr-首屏注入与请求代际守卫v1127-新增已接入)
+- [枚举字典层（v1.60 新增，已接入）](#枚举字典层v160-新增已接入)
 - [全局基础组件](#全局基础组件)
 - [分层边界](#分层边界)
 - [已知重复与迁移中目标](#已知重复与迁移中目标)
@@ -38,11 +40,11 @@
 
 | 层 | 定义 | 判定标准 | 现有代表 |
 |----|------|----------|----------|
-| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard` |
-| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice` |
-| L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay` |
+| L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard`；枚举字典：`lib/dictionary/types`、`translate`、`snapshot`、`presentation`、`filter`（L0 数据层 `lib/db/dictionary`） |
+| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice`；枚举字典：`useDictionary` |
+| L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay`；枚举字典上下文：`components/dict/dictionary-context`（`useDict()`） |
 | L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
-| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider） |
+| L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider）、`app/_shared/dict/DictionaryProvider.tsx`（枚举字典唯一挂载点 + 失败告警横幅） |
 | L4 页面编排 | 轮次上限、目标覆盖、完成报告等业务策略 | 有分支、有业务状态机 | `practice/chat/page.tsx` + 视图 `ActiveChatView.tsx`、`AIDialogueStage.tsx` |
 
 判断一段逻辑该放哪一层，只问一个问题：**换个页面它还一样吗？** 一样就往下降一层，不一样就留在 L4。
@@ -123,10 +125,15 @@ export function InterimBubble(props: {
 
 | tone | 视觉 | 用途 |
 |------|------|------|
-| `default` | 白底细边 | 普通对话 |
-| `hint` | `#FFF8EE` 暖底，气泡内前缀「💡 提示」 | 系统给出的提示句 |
-| `goal` | `#E8F5E9` 绿底，气泡内前缀「🎯 对话目标」 | 目标句 / 待达成表达 |
-| `interim` | 灰底虚线 | 语音识别未定稿占位 |
+| `default` | `--card` 纸面 + `--hairline` 细边，左下收角 7px（`bubble-partner`） | 普通对话 |
+| `hint` | `--peach-tint` 底 + `--peach-soft` 边，气泡内前缀「提示」 | 系统给出的提示句 |
+| `goal` | `--card` 纸面 + 左侧 2px `--ember` 书脊，**不做绿底** | 目标句 / 待达成表达 |
+| `interim` | `--chip` 灰底虚线 | 语音识别未定稿占位 |
+| （学习者） | `.bubble-me`：`linear-gradient(180deg, --peach-soft, --peach-tint)` + 右下收角 7px | 学习者自己说的话 |
+
+> **不要给「我」的气泡用墨色实底（v1.91 纠正）**：墨色是「主行动」的颜色，一屏只能出现一次。
+> 气泡一旦也变墨，Reader 屏上「下一步」胶囊就不再是唯一的重点。原型 `.bubble.me` 用的是奶油渐变，
+> 这也顺带把「我 / 对方」的区分交给了底色，而不是靠反转配色。
 
 **何时复用它**
 - 任何「谁说了什么」的对话气泡，包括全屏通话字幕（`CallOverlay` 已这么做）。
@@ -134,7 +141,7 @@ export function InterimBubble(props: {
 
 **反例**
 - 不要用 `ChatBubble` 承载**流式打字机容器**：占位消息文本为空时，页面必须先 `return null`，否则空气泡与 `TypingBubble` 同时出现（屏幕上两个「AI 助手」）。这条判定已收进 `ChatSurface.tsx:92`（空占位不渲染）与 `ChatSurface.tsx:106`（打字指示只在「占位存在且仍为空」时出现），页面不需要再判一次。
-- 不要把 `BubbleShell` 当通用卡片用（它固定了 `max-w-[80%]`、说话人标签与气泡内边距）。
+- 不要把 `BubbleShell` 当通用卡片用（它固定了 `max-w-[84%]`、说话人标签与气泡内边距）。
 - 不要只写图标、不传 `ariaLabel`：`ariaLabel` 是必填字段，读屏与自动化都靠它。
 
 ---
@@ -153,7 +160,7 @@ export function InterimBubble(props: {
 垫片存在的唯一理由是让语义层（`message/`）的模块面看起来齐备；实现之所以落在 `chat/MessageAction.tsx`，是因为基础件 `ChatBubble` 也要用它，实现若放进 `message/` 就会形成「基础件 → 语义层」的反向依赖。**新代码引实现体路径**，不要新增对垫片的引用。
 
 ```ts
-export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio'
+export type MessageActionTone = 'neutral' | 'primary' | 'pass' | 'warn' | 'audio' | 'paper'
 
 export interface MessageActionProps {
   /** 无障碍名：图标按钮的唯一可读文本（必填，title 读屏不读）。 */
@@ -162,6 +169,8 @@ export interface MessageActionProps {
   tone?: MessageActionTone
   disabled?: boolean
   loading?: boolean
+  /** 尺寸：`md` 为 28px（默认）；`sm` 为 26px，用于气泡动作条（原型 `.bubble-actions .circle`）。 */
+  size?: 'md' | 'sm'
   /** 该动作已处于生效状态（正在播放 / 译文已展开）。 */
   active?: boolean
   /** 可见文字；不传则渲染成只有图标的圆形按钮。 */
@@ -186,9 +195,11 @@ export { MessageAction }
 |------|------|------|
 | `loading` | 「正在做」：请求/合成就绪中，必须挡住重复点击（否则重复计费） | 转圈，且 `disabled={disabled \|\| loading}` |
 | `disabled` | 「当前不可用」：视觉降透明度，但仍留在无障碍树里 | `disabled:opacity-50` |
-| `active` | 「已经是这个状态」：正在播放 / 译文已展开 | `ring-2 ring-[#4F7CF0]/30` + `aria-pressed` |
+| `active` | 「已经是这个状态」：正在播放 / 译文已展开 | 只写 `aria-pressed`，**不加视觉**（原型里没有这个态，不要自己发明光环） |
 
-**形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 固定 `w-7 h-7` 圆形，保证两页动作条纵向居中、间距一致。
+**形状随内容变**：传 `label` → 胶囊（`h-7 px-2.5 rounded-full text-xs`）；不传 → 圆形（`md` `w-7 h-7` / `sm` `w-[26px] h-[26px]`），保证两页动作条纵向居中、间距一致。
+
+**色调 `paper` / `audio` 是「纸面圆钮」**：卡色底 + 发丝边 + 次级墨色图标 + 无投影，对齐原型 `.bubble-actions .circle`。气泡下方的动作条一律用这一档；彩色底（`primary` / `pass` / `warn`）只用于「已展开译文 / 已分析 / 失败」这类状态提示。**投影由色调自己声明**（`shadow-sm` 写在基础类里会和 `shadow-none` 争生成顺序）。
 
 **曾经有两个名字**：`ChatBubble.tsx` 里的 `ChatActionButton` 兼容别名已于 v1.6 删除（调用点为 0）。现在动作按钮只有 `MessageAction` 一个名字、一份实现；`message/MessageAction.tsx` 只是 re-export 垫片。名字收敛之前，同一个契约曾在本文件与语义层各写一份，改一次要记得改两处。
 
@@ -351,6 +362,8 @@ export default function AudioInputBar(props: AudioInputBarProps): JSX.Element
 
 **弹性约束（v1.8 修）**：输入框必须 `flex-1 min-w-0`，圆形按钮必须 `shrink-0`。改造前输入框写的是 `flex-1 w-64`（固定 256px 底宽）且按钮没有 `shrink-0`，窄屏下总宽超出容器，被压缩的是**按钮**——48px 的正圆被挤成椭圆，看起来像「键盘按钮变形」。语音态的主按钮同理：原来靠 `px-24`（左右各 96px）撑宽度，等于把按钮宽度写死，窄屏直接溢出；现在改成 `flex-1 max-w-[260px] px-6`。这类 bug 只在 320–390px 宽度上出现，桌面浏览器全屏看不出来，所以不要用「我这儿是好的」当依据。
 
+**波形渲染（v1.127）**：`audioLevel` 驱动录音波形时只改 `transform: scaleY(...)`（合成层），不逐帧改 `height` 触发布局；`audioLevel` 发布已由 `useSpeechRecognition` 节流到 ~15Hz（见第 16 条）。
+
 **何时复用它**
 - 任何「语音 + 键盘」二选一的对话输入区。
 - 需要通话入口、轮次提示时，**包在外层插槽里**（`InputDock` 的 `leading / voiceEntry`），不要往本组件的 props 里塞布尔开关。
@@ -395,6 +408,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 **行为要点（改动前必须知道）**
 - 状态文案只保留 7 种（`STATUS_TEXT`）：`idle/connecting → 正在接通`、`listening/userSpeaking → 正在听`、`thinking → 思考中`、`speaking → 说话中`、`reconnecting → 重连中`、`closing/ended → 正在挂断`、`degraded → 连接受限`。新增状态必须同时补这张表，否则类型检查会失败——这是有意为之。
 - 字幕区**只读 `messages`**：`assistantText` 只用于判断「回复是否已开始出字」（`streamingStarted`），不参与渲染。原因：delta 阶段正文已经写进 `messages` 的临时消息，再读 `assistantText` 会让同一条回复出现两个气泡。
+- 表现层去噪（v1.127）：去掉全屏 `backdrop-blur-2xl`（避免每帧合成整屏背景模糊）；电平波形统一固定基准高度 + `transform: scaleY` 合成层变换；字幕跟随新消息只对字幕容器改 `scrollTop = scrollHeight`，不拽动整页滚动。
 - 键位：Esc 挂断、空格切换字幕，均在 capture 阶段拦截（避免按钮聚焦时空格被当成点击）。
 - `zIndex: 100` 是内联样式：全局 tabbar 是 `z-50` 且后渲染，必须压过它。
 
@@ -405,7 +419,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 **反例**
 - 不要在 Overlay 内部 `useVoiceCall()` 或 `adapter.start()`：会话会被卸载路径误杀，且无法与文字练习共享同一份 `conversation-store`。
 - 不要在 Overlay 里放「继续语音」入口：`onUseTyping` 会立刻卸载 Overlay，那个按钮永远不可达。继续语音的入口在页面的输入栏（`inputMode === 'text'` 时）。
-- 不要自己 `scrollIntoView` 到字幕底部之外的地方，也不要改字幕容器为 `flex-col-reverse`——底部锚点 `subtitlesEndRef` 与滚动逻辑是一对。
+- 不要用 `scrollIntoView` 滚字幕，也不要改字幕容器为 `flex-col-reverse`——底部锚点 `subtitlesEndRef` 只用来定位 `[data-testid="call-subtitles"]` 容器，再由 `el.scrollTop = el.scrollHeight` 只滚容器自身。
 
 ---
 
@@ -421,7 +435,7 @@ export default function CallOverlay(props: CallOverlayProps): JSX.Element
 
 ```ts
 export interface ChatSurfaceProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 单条消息的渲染器：由上层注入 AiMessage / UserMessage */
   renderMessage: (message: UiMessage) => ReactNode
   /** 是否正在生成回复：驱动 data-generating 与打字指示 */
@@ -436,6 +450,10 @@ export interface ChatSurfaceProps {
   emptyHint?: string
   /** 列表末尾的补充内容：完成卡片、总结卡等 */
   footerSlot?: ReactNode
+  /** 对话流快照：只透传给界面贡献，ChatSurface 不解释业务字段 */
+  flowSnapshot?: unknown
+  /** 消息流尾部的业务贡献（已按 order/when 解析）；不传则无贡献 */
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 
@@ -474,31 +492,31 @@ export interface ConversationStageProps {
 
 | 容器 | 收进容器的判断 | 为什么不能留给页面 |
 |------|----------------|--------------------|
-| `ChatSurface` | 空列表空态；流式占位气泡不渲染（改由 `TypingBubble` 表达，二者互斥）；草稿气泡与定稿消息同区不同样式；`data-generating` 机器可读信号；**自动滚动**（内部 `useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true })`） | 两页曾各修一次同一个坑：一处漏 `data-generating` 让 E2E 抓到半句话，一处漏互斥让同一条回复出现两个对话框；滚动宿主也只有这里知道（列表挂在 `overflow-y-auto` 容器而非 window），交给页面就会重演「一个用 scrollTop、一个用 scrollIntoView」 |
+| `ChatSurface` | 空列表空态；流式占位气泡不渲染（改由 `TypingBubble` 表达，二者互斥）；草稿气泡与定稿消息同区不同样式；`data-generating` 机器可读信号；**始终存在的内容包装** `data-flow-content`（空态/消息/草稿/贡献/footer/打字指示都在里面）；**自动滚动**（内部 `useAutoScroll(scrollRef, [messages, isStreaming, interimTranscript], { container: true, observeRef: contentRef })`） | 两页曾各修一次同一个坑：一处漏 `data-generating` 让 E2E 抓到半句话，一处漏互斥让同一条回复出现两个对话框；滚动宿主也只有这里知道（列表挂在 `overflow-y-auto` 容器而非 window），交给页面就会重演「一个用 scrollTop、一个用 scrollIntoView」；贡献卡挂在消息之后时，观察首子元素会漏掉卡高变化，故用稳定包装 |
 | `InputDock` | 状态行有无决定整行是否渲染；`notice` 替换而非叠加输入栏 | 用布尔开关（`isPractice`/`showRound`）表达差异，明天就会多出「要不要显示通话」「要不要显示目标」，组件最后变成两张页面的并集 |
 | `ConversationStage` | `flex-1 min-h-0` 主体（否则内部 `overflow-y-auto` 永不触发，长对话把输入区顶出视口） | 这是移动端聊天最常见的布局事故，属于骨架职责，不该每页复制一遍 |
 
 **何时复用它**：新写任何对话页先用 `MessageList`——它已经装配好「一条消息 → 气泡」（角色分派 / 重听三态 / 动作属性包 / 额外动作 / 流式光标，契约见 `37）。只有需要自定义单条消息渲染（例如第三类角色或完全不同的气泡）才直接用 `ChatSurface`，此时 `renderMessage` 是它的内部入口，不要把它当成新页面的默认起点。`InputDock` 用插槽表达轮次与通话入口。
 
-**滚动不需要页面操心**：`ChatSurface` 自己调用 `useAutoScroll` 并固定 `container: true`（它知道宿主是 `overflow-y-auto` 容器）。页面**不要**再挂第二个 `useAutoScroll`，也不要自己 `scrollIntoView`——那会把「用户正在读历史时不打扰」这条判据拆成两份。
+**滚动不需要页面操心**：`ChatSurface` 自己调用 `useAutoScroll` 并固定 `container: true`，同时把稳定的 `contentRef` 作为 `observeRef`（它知道宿主是 `overflow-y-auto` 容器，也知道贡献卡会让内容变高）。页面**不要**再挂第二个 `useAutoScroll`，也不要自己 `scrollIntoView`——那会把「用户正在读历史时不打扰」这条判据拆成两份。
 
 **反例**
 - 不要给 `ChatSurface` 传「是否要显示打字指示」这类开关：它由 `isStreaming + 是否存在空 assistant 占位` 推导，多一个开关就会多一种互相矛盾的状态。
 - 不要用 `InputDock` 的 `leading` 承载非状态内容：它固定居中且行高很小。
-- 不要为了「让某块信息出现在页头」而把该块的业务状态提升到页面层。页头是四阶段共用框架，用 portal（如 `CoverageMenu`）表达「内容归我、位置归你」，框架不必知道谁在用它的空位。
+- 不要为了「让某块信息出现在页头」而把该块的业务状态提升到页面层。页头是学习流程共用框架，用 portal（如 `CoverageMenu`）表达「内容归我、位置归你」，框架不必知道谁在用它的空位。
 - 不要绕过 `ConversationStage` 自己写 `<div className="flex flex-col">` 骨架：`min-h-0` 一旦漏掉，滚动就失效。
 
 ---
 
 ### 7.5 `CoverageMenu`（目标清单：页头触发器 + 浮层）
 
-**路径**：`src/app/scene/[sceneId]/learn/[subSceneId]/components/CoverageMenu.tsx`（L4 业务组件，只被 AI 对话阶段使用）
+**路径**：`src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/CoverageMenu.tsx`（L4 业务组件，只被 AI 对话阶段使用）
 
 **职责**：展示「本次目标还差哪几个功能点」，收起态只占页头右栏一个触发器。
 
 **为什么不放在消息区上方**：这张卡回答的是「还差什么」，而这个答案在多数轮次里并没有变。按块级元素排在消息区上方，等于用约 64px 屏幕高度反复陈述同一句不变的话，把消息区挤成一条缝——而页头右栏那一大片本来就是空的。位置该由「这块信息与谁并列」决定，而不是由「谁先渲染」决定。
 
-**为什么用 portal**：页头（`SubSceneHeader`）是四个阶段共用的框架，覆盖账本属于第三阶段。为了把触发器画进页头而把账本提升到页面层，等于让框架反过来依赖某个阶段的数据。portal 表达的是「内容归我、位置归你」，两边都不必知道对方存在。
+**为什么用 portal**：页头（`StudyFlowHeader` → `TopBar`）是学习流程共用的框架，覆盖账本属于 AI 对话阶段。为了把触发器画进页头右栏而把账本提升到页面层，等于让框架反过来依赖某个阶段的数据。portal 表达的是「内容归我、位置归你」，两边都不必知道对方存在。触发器挂在 `AIDialogueStage` 的 `headerSlot` 右栏绝对定位容器中，不撑高页头、也不改变 `TopBar` 的两行内容。
 
 **为什么展开不内联**：内联展开会把页头撑高，消息区整体下移，用户刚读到的位置跳动——「看一眼还差什么」不该改变阅读位置。所以展开态是 `absolute` 浮层，覆盖在消息区之上。
 
@@ -510,7 +528,7 @@ export interface ConversationStageProps {
 |------|------|
 | `slotId` | 目标 DOM id（当前 `sub-scene-header-slot`）。挂载后才查节点，SSR 阶段返回 `null` |
 | 触发器高度 | `h-7`（28px），不得超过页头左栏两行文字的高度，否则页头被撑高，省下的高度又还回去 |
-| 进度条 | 压在触发器内部底边（`absolute bottom-1`），不额外占一行——这是它敢进页头的前提 |
+| 进度读数 | 只留触发器内的「已覆盖 / 总数」数字，不再画底边细进度条（读起来像「目标」下面带下划线）；进度展示由 `aria-label` 与展开清单承载 |
 | 可读名字 | 收起态可见文字只有「🎯 0 / 1」，语义必须落在 `aria-label` 上（`本次目标，已覆盖 0 / 1，点击展开清单`）。按可见文字定位的测试会失效 |
 | `aria-controls` | `coverage-drawer`，收起时该节点**不渲染**（`AnimatePresence` 卸载），测试可直接断言 `count() === 0` |
 
@@ -749,13 +767,19 @@ export function useTranslation(options: { request?: (text: string) => Promise<st
 export function useAutoScroll(
   ref: RefObject<HTMLElement | null>,
   deps: readonly unknown[],
-  options?: { container?: boolean; enabled?: boolean; behavior?: ScrollBehavior },
+  options?: {
+    container?: boolean
+    enabled?: boolean
+    behavior?: ScrollBehavior
+    /** 容器模式的内容观察目标；缺省仍是 firstElementChild → 容器本身 */
+    observeRef?: RefObject<HTMLElement | null>
+  },
 ): void
 ```
 
 **两种宿主，一份行为**：`container: false`（默认）把 `ref` 当底部哨兵、滚 `window`；`container: true` 把 `ref` 当滚动容器自己滚。**跟随判据是「距底部 ≤ 64px」**（`STICK_THRESHOLD_PX`），不是像素级相等——用户往上翻历史时，新消息不该把他拽回底部。
 
-**两种滚动触发，缺一不可**：`deps` 变化滚一次（新消息、流式 delta）；另外用 `ResizeObserver` 观察内容高度（`container` 时是容器的第一个子元素，window 时是 `document.body`），在草稿逐字长高这类「deps 不变但内容变高」的场景里静默跟随。只靠 deps 会等下一个 chunk 才滚，最新一行先掉出视口再被猛拽回来；`ResizeObserver` 用 `behavior: 'auto'`，每帧 smooth 会互相打断成抖动。
+**两种滚动触发，缺一不可**：`deps` 变化滚一次（新消息、流式 delta）；另外用 `ResizeObserver` 观察内容高度（优先显式 `observeRef`，缺省是容器第一个子元素，window 时是 `document.body`），在草稿逐字长高、贡献卡出现/消失这类「deps 不变但内容变高」的场景里静默跟随。只靠 deps 会等下一个 chunk 才滚，最新一行先掉出视口再被猛拽回来；`ResizeObserver` 用 `behavior: 'auto'`，每帧 smooth 会互相打断成抖动。纯函数 `resolveObserveTarget` 固定「显式观察目标 → 首子元素 → 容器」的优先级，node 单测无需 DOM。
 
 **反例**：不要在页面里裸写 `scrollIntoView`：两页各写一种，于是「到底了吗」没有统一答案，也各自漏掉「用户正在读历史」这个边界。
 
@@ -852,8 +876,10 @@ onResultRef.current(trimmed)                                        // 后：文
 
 补充：只要注册了 `onAudioCaptured`，即使 `enablePronunciationAssessment` 为 false 也会走服务端流式（`needsAudioRef`），因为拿整段 PCM 需要服务端流式路径。所以「要不要音频」与「要不要就地评估」是**两个独立开关**——AI 对话正是「要音频、不要就地评估」。
 
+**电平发布节流（v1.127）**：`audioLevel` 只驱动波形，60Hz 逐帧 `setState` 会穿透整棵消息树；现节流到 ~15Hz（60ms 间隔），不新增 `AudioContext` / `getUserMedia`（仍复用同一路 `MediaStream`）。三个波形消费方（`AudioInputBar`、`SpeakingPracticeSheet`、`CallOverlay`）统一以 `transform: scaleY` 呈现。
+
 **何时复用它**
-- 任何要麦克风的地方。**对话类页面不要再直调本 hook**——它们已经统一经 `useVoiceTurn`（本 hook 现在的唯一内部调用点：`useVoiceTurn.ts:209`）。当前直调 4 处：`PracticeStage.tsx:436`、`SpeakingPractice.tsx:284`、`SpeakingPracticeEmpty.tsx:282`、`test-speech/page.tsx:50`。
+- 任何要麦克风的地方。**对话类页面不要再直调本 hook**——它们已经统一经 `useVoiceTurn`（本 hook 现在的唯一内部调用点：`useVoiceTurn.ts:209`）。当前直调 3 处：`PracticeStage.tsx:473`、`components/practice/SpeakingPracticeSheet.tsx:315`、`test-speech/page.tsx:50`。逐句精学的跟读一律经公共面板（`SpeakingPracticeSheet`），页面不再直调。
 - 需要「说一句 → 拿文本 + 拿音频 + 拿发音分」时，一次调用就能拿齐，不要自己写 `getUserMedia`。
 
 **反例**
@@ -1106,6 +1132,185 @@ export function useConversationStore(store: ConversationStore): {
 
 ---
 
+### 20. `src/hooks/useAudioPlayback.ts`（L1，v1.51 重写）
+
+**职责**：全局唯一的音频播放**逻辑层**——两种来源（有地址的录音 / 待合成的文本）、全局互斥、加载与播放阶段、失败可见。页面只说「这段声音属于哪个来源」，不再持有播放状态机。
+
+**url 来源的音频分流（v1.58）**：`kind:'url'` 的音频交给 `getAudioUrl`（`lib/audioUrl.ts`）判定——**外部完整 http(s) URL（有道 CDN 等）浏览器直连，不包代理；只有自有相对路径（`COS:/…`）才经 `USE_PROXY_MODE` 走 `/api/audio/proxy`**。判定只在 `getAudioUrl` 一处，调用方（`useAudioPlayback` / `SpeakingPractice` / 学习页词汇按钮）一律传原始 URL，不各判各的。这也是「学习页词汇发音与词卡/复习册一致、都直连有道」的实现依据。
+
+```ts
+export type AudioSource =
+  | { kind: 'url'; url: string | null | undefined; loop?: boolean }
+  | { kind: 'tts'; text: string; profile?: SpeechProfile }
+
+export type AudioButtonState = 'idle' | 'loading' | 'playing' | 'error'
+
+export interface AudioPlayback {
+  stateOf: (source: AudioSource) => AudioButtonState
+  toggle: (source: AudioSource) => void          // 同源再点 = 停；点别的源 = 顶掉当前
+  stop: () => void
+  setLoop: (loop: boolean) => void               // 「循环播放」开关
+  error: string | null                           // 可重试的失败提示，开播后自动清除
+  activeElement: HTMLAudioElement | null         // 需要进度条时用
+}
+
+export function audioSourceKey(source: AudioSource): string | null
+export function sceneAudioSource(audioUrl: string | null | undefined, text: string): AudioSource
+export function useAudioProgress(): { currentTime: number; duration: number; progress: number }
+```
+
+**为什么必须是一层而不是每页一份**（三条都是本轮修掉的真实缺陷）：
+
+1. **互斥只能落在单例上**。浏览器同时只该有一段声音。组件各自存 `playingUrl` 只能保证自己内部互斥，跨组件/跨页面必然叠音——练习页与学习页此前各写一套，词汇朗读又是第三套。
+2. **状态不是二值的**。合成首包实测 1.3–7.7s，只告诉界面「谁在播」，加载期间只能二选一：假装在播（用户以为坏了）或假装没点（用户重复点）。阶段必须由播放层发布（`loading` → `playing` 由 `playing` 事件驱动）。
+3. **兜底不是播放层的事**。旧 `useSceneAudio` 在录音 404 时自动切 TTS，把「录音坏了」伪装成「有声音」。现在**有录音就只播录音**，失败就显示错误态并可重试；要不要合成文本由调用方用 `sceneAudioSource` 决定（无 `audioUrl` 才合成）。
+
+**不变量**（每条都对应一次实测故障）：
+
+- **身份键包含全部影响声音的输入**：`audioSourceKey` = `'url:' + url` 或 `'tts:' + voice + 难度 + 文本`。少一项，切音色/难度后按钮高亮就落到错误的那一条上。
+- **阶段由 `playing` 事件发布，不用 `loadedmetadata`**：前者代表「真的出声了」，后者只代表「元数据到了」。
+- **停止必须走 `stopSpeech()`**，不要自己 `pause()`：`speech-player` 的模块级 `activeAudio/activeKey` 不清，下一次 toggle 会判成「还在播」。
+- **迟到的合成结果必须被代数号拦住**：每次 toggle/stop 自增 `genRef`；`await ensureSpeechUrl()` 回来后代数号不等就丢弃——否则点了 B 却念 A。
+- **别人开播时本地 pending 让位**：订阅到快照的 key 与本地 pending 不同，立即作废 pending（同上，防「回马枪」）。
+- **非本人结算不得清别人的高亮**：`playAudioUrl` 的 `settle` 只在 `activeAudio === audio` 时才发 `onStateChange(null)`。
+- **`onDone` 与 `onError` 分开**：前者推进队列，后者驱动「错误态 + 重试」；混成一个回调，失败会被当下一次正常结束。
+- **单测守卫**：`MockAudio` 没有 `addEventListener`，新增监听必须判 `typeof audio.addEventListener === 'function'`。
+
+**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（逐句精学卡内：主句 / 对方说、对方可能这样答 / 我可以怎么答、换一种说法、这句的词与短语的朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
+
+**反例**
+- 不要在页面里 `if (!audioUrl) return null` 把按钮藏掉：数据坏掉时用户连重试的机会都没有。
+- 不要在页面里再存一份 `playingUrl` / `isAudioLoading`：那是第二份真源，跨组件互斥立刻失效。
+- 不要把 `playAudioUrl` 返回的 `false` 当成「失败」——它表示「本次没有开始播放」（被 toggle 停掉），失败另行通过 `onError` 上报。
+
+---
+
+### 20.5 `src/components/ui/AudioButton.tsx`（L2，v1.51 新增）
+
+**职责**：音频按钮的**唯一 UI 形态**。只接收 `state` 与 `onClick`，不持有任何播放实现，也不知道 TTS 与录音的区别。
+
+```tsx
+export interface AudioButtonProps {
+  state: 'idle' | 'loading' | 'playing' | 'error'
+  onClick: () => void
+  label: string                     // 无障碍标签（纯图标时唯一说明）
+  size?: 'sm' | 'md' | 'lg'         // 28 / 36 / 64 px
+  variant?: 'icon' | 'chip'         // 圆钮 / 带文字的胶囊
+  children?: ReactNode              // chip 的文字
+  className?: string
+  disabled?: boolean
+}
+```
+
+**四态都要画出来**，这是它与旧按钮的根本差别：`idle` 播放三角、`loading` 转圈、`playing` 三根柱子起伏（`.audio-eq-bar`，纯 CSS、`prefers-reduced-motion` 下静态）、`error` 红底可重试。只用「播放/暂停」两态时，用户无法区分「在响」与「点了没反应」。
+
+**接入方式**（页面侧只需要两行）：
+
+```tsx
+<AudioButton
+  state={audio.state}
+  label={audio.label}
+  onClick={audio.onToggle}
+/>
+
+// 词表/短语行的 30–32px 纸面喇叭钮另用 PhraseAudioButton（外壳不同，四态字形同源于 AudioStateGlyph）
+```
+
+**反例**
+- 不要再写页面内的 `AudioButton` / `SpeakButton`：两份实现必然在「加载态」「失败态」上分叉（本轮删掉三份）。
+- 音频错误**按题内联**：错误文案挂在触发它的那张卡片下方（`PartnerLine` 底部），不要渲染成页面级横幅。页面级 `playback.error` 会让上一题的失败在后续每一题首屏重现，学习者会误以为当前音频也坏了。错误态按钮的 `aria-label` 改为「重试播放这段音频」，而不是「播放音频」。
+
+### 20.6 练习页（PracticeStage）的装配规范
+
+练习页是 `useAudioPlayback` + `AudioButton` + `practice-guidance` 三个件的装配范例，**只抄接线，不抄机制**：
+
+```tsx
+// 播放：页面只回答「这段音频属于哪个来源」
+const playback = useAudioPlayback()
+const audio = useMemo<AudioControls>(() => ({
+  stateOf: (audioUrl, text) => playback.stateOf(sceneAudioSource(audioUrl, text)),
+  onToggle: (audioUrl, text) => playback.toggle(sceneAudioSource(audioUrl, text)),
+}), [playback])
+```
+
+四条不变量（每条都对应一次真实的学习中断）：
+
+1. **反馈后不锁死输入**：失败保留原话，主按钮变「提交修改」（`attemptNo+1`），「先跳过，进入下一题」降为文字链接。清空原话再让学习者说一遍，等于惩罚愿意改的人。
+2. **切题回顶、反馈滚入**：练习阶段只有一个滚动容器（`page.tsx` 给 `min-h-0`，容器带 `data-practice-scroll`）；`handleDone` 里 `scrollRef.current?.scrollTo({top:0})`，出反馈时由 `revealInScroller` 对容器做 `scrollTo`。页面不得直接调用元素的自动滚动 API。
+3. **操作栏 sticky 吸底**：`sticky bottom-0` 包住「跳过 / 提交 / 下一题」，双列 `justify-between`。按钮被底部导航遮住时，学习者会以为页面卡死。
+4. **文案分层**：槽位名经 `slotLabel` 转中文、判定理由经 `humanizeJudgeText` 去内部词、候选词经 `legalCandidates` 过滤。`slotTruth` / `requiredSlots` / `missingSlots` 这些标识符**永不出现在 UI 上**。
+
+   **`slotLabel` 不是「翻译不了就显示原名」，未收录时必须换说法。** 题库的槽位名由生成模型自由命名，实测 35 种且仍在增长（`count` / `place` / `seating_preference` / `reference_object` / `dish_attribute`…），词表永远追不上。因此 `slotLabel` 的 `?? slot` 回退**只能用于内部逻辑**，任何画到屏幕上的位置都必须走下面三个入口之一：
+
+   | 场景 | 用哪个 | 未收录时显示 |
+   |---|---|---|
+   | 反馈里「还没说到 X」 | `slotLabelForLearner` | `这一项` |
+   | 句型支架的空位名 | `scaffoldSlotLabel(slot, i)` | `第 N 个空` |
+   | 结果页题目标题 | `knownSlotLabels(slots)` | **整条丢弃**，只留题型 |
+
+   反例（浏览器实测抓到）：句型支架标题显示「count · 还没选」、结果页显示「句型练习 · count」「自由表达 · seating_preference / position」、反馈显示「还没说到 dish_attribute」。三处都发生在 `slotLabel` 被直接用在 JSX 里。
+
+`practice-guidance`（L0，`src/lib/scene-learning/practice-guidance.ts`）是这些文案的唯一真源：
+
+```ts
+slotLabel('seat_type')            // '座位偏好'
+legalCandidates('number', ['two','four','three'], { number: 'two' })  // ['two']
+roleFacts(['name'], { name: 'Smith' })   // [{ slot:'name', label:'预订姓名', value:'Smith' }]
+humanizeJudgeText('与 slotTruth 中的信息一致')  // '与场景信息一致'
+```
+
+反例（本轮修掉的）：页面各处自己写 `missingSlots.join('、')`，于是「没说到：seat_type」直接出现在学习者眼前；候选词原样渲染，选出 `booth` / `four` 后被判错——那是 App 自己给的词。
+- 不要把 `isPlaying`/`isLoading` 两个布尔传进来：它们可以同时为真，也可以都不为真，无法表达四态。
+#### 结果页（完成态）的装配
+
+`PracticeStage` 的 `finished` 分支是三题型的**结果视图**，不是第四个渲染器：它只读 `score`、`answers`、`results`，不发请求、不碰播放层。三条约束：
+
+1. **两个出口并排，不叠放**：左「补练这 N 题」`basis-2/5`、右「开始 AI 对话」`flex-1`，同一条 `flex` 行。次要动作用白底描边，主要动作填色；未达门槛时主要动作 `disabled` 置灰但**保留原位**（见 `00-core` 7.2.1）。
+2. **底栏在滚动容器之外**：`data-practice-scroll` 的兄弟节点，`flex-none`；放进滚动容器里，题多的时候按钮会被内容和底部导航挤走——这正是上一轮「答完题按钮被遮住」的根因之一。
+3. **文案分工**：通过率与门槛刻度由 `derivePracticeScore` 给；槽位名走 `slotLabel`；每题的「可以这样说」由 `questionAnswerHint` 返回 `{ label, value }`**结构化对象**，标签文案不在页面里拼字符串。
+
+反例（本轮改掉）：把 `正确目的：xxx` 整串拼在 helper 里返回，界面只能原样塞进 `<p>`，于是同一句话既是标签又是内容，换版式就得回来改 helper。
+
+#### 四屏统一视觉语言（角色选择 / 对话练习 / 逐句精学 / 复盘）
+
+四屏与结果页共用一套「先给结论、再给动作」的语言。新增练习类页面时照这套写，不要各调各的：
+
+| 元素 | 规格 | 为什么 |
+|---|---|---|
+| 卡片 | `rounded-[20px]` 白底 + 极浅投影 | 与结果页同一张卡；圆角不一致会被读成两种组件 |
+| 小标签 | `text-[11px]` `#9AA1AF` | 标签是注解不是内容，比正文低一档即可，不要再上蓝色 |
+| 主次动作 | 横向一行：次要 `basis-2/5` 白底描边、主要 `flex-1` `#4F7CF0` 填色，同 `h-12 rounded-[15px]` | 上下叠放时主按钮离拇指更远，且多占一行高度 |
+| 结论字号 | 分数 `text-[50px]` / 标题 `text-[19px]` `#16233A` | 一屏内先读到数字与判断，再读解释 |
+| 底色 | 页面 `#F2F4F8`，分隔条 `#E4E9F2` | 与 `#FAFBFC` 渐变区分：练习页是「任务页」，用平底色 |
+
+**吸底栏与滚动容器的两条硬约束**：
+
+1. 底栏 `sticky bottom-0` 必须与滚动容器**底边齐平**：容器不能带 `pb-*`，否则 `bottom:0` 停在 padding 上沿，栏底与容器底之间会露出一条缝（`LearningStage` 本轮就是 `pb-32` + `h-16` spacer 叠出了近 200px 空白，看起来像内容没加载完）。让位只靠栏前那段 `aria-hidden` 的 spacer（高度 ≈ 栏高）。
+2. 底栏前必须有 spacer：sticky 元素的可见区止于它自己的顶边，没有 spacer 时最后一行说明（`usageNote`）永远被压在栏下半截。
+
+#### 答题三视图的视觉规格（听力 / 产出 / 已答反馈）——**A 单卡流**
+
+「不好看」的根因通常不是配色，而是**信息密度与视觉层级错配**：一屏由四五张一样白、一样圆、一样投影的卡堆成（情境卡、对方说卡、句型卡、提示条、输入卡），视觉权重没有分层 → 眼睛落下去找不到「现在该做什么」。改版只重排内容、不换风格：**一道题 = 一张白卡，卡内用 1px 分隔线（`#F0F2F7`）分段**，分层靠分隔线 + 字号梯度。
+
+| 位置 | 规格 | 反例（本轮改掉） |
+|---|---|---|
+| 卡片 | 整题一张 `rounded-[20px]` 白卡 + 轻投影；卡内段落用 `border-t border-[#F0F2F7]` 分隔 | 每题 4–5 张同权重白卡，读者找不到主次 |
+| 题型行 | 卡内顶部：左 `#{TYPE_LABEL}` 小胶囊（`bg-[#EEF3FF] text-[#4F7CF0]`），右「可以重听」/ 提示次数 | 题号与题型只在顶部进度条里，卡内看不出这是什么题 |
+| 听力播放 | 卡内 `mt-3` 的 `rounded-[14px] border-[#E9EFFB] bg-[#F7F9FE]` 行式播放条（`size="md"` 圆钮 + 两行说明） | 居中大播放键独占一张卡，占掉半屏 |
+| 原文揭示 | 作答后 / 录音 error 时：`对方说 —— 播放(chip)` 标题行 + `text-[17px]` 正文 + 中文 | 原文默认可见 → 听力退化成阅读 |
+| 选项 | 行式（不是四个圆角块）：行首序号圆标 A/B/C/D + 行尾单选圈；三态——答对 ✓ 绿 `#2E9E6B`、选错 ✗ 红 `#D0685F`、其余 `opacity-50` | 四个同权重白条，答完看不出哪条正确 |
+| 判定反馈 | 长在**同一张卡里**：`mt-3 border-t border-[#F0F2F7] pt-3` + 圆标 + 「听对了 / 这次没听对」/「信息传达到位 / 还差一点」 | 反馈另开一张卡，读者要找「结论说的是哪道题」 |
+| 产出卡序 | 题型行 → 情境（+ 你要说清 chips）→ 对方说 → 照着句型（虚线「待填」+ 候选 chip）→ 提示批注 → 你的回答 → 判定 | 五块并列，输入框被挤到第二屏 |
+| 句型支架 | 「用这句话填进回答框」仅在 `slotsReady` 时出现（不再常驻一个灰死的禁用条） | 常驻禁用按钮，像功能坏了 |
+| 提示 | 入口在题型行右侧（`提示 0/2 · 要一点提示`）；内容用左竖线批注（`border-l-2` + 浅底） | 另起一段「还不确定怎么说？」+ 重复的提示入口 |
+| 语音输入 | `rounded-[16px] border-[#E9EFFB] bg-[#F7F9FE]` 行式：`h-12 w-12` 圆钮 + 一行说明 | 居中大按钮独占一张卡 |
+| 操作栏 | `sticky bottom-0 mt-auto`；两栏同高 `h-11` `rounded-[15px]`，次要 `basis-2/5` 白底描边、主要 `flex-1` 填色 | `rounded-full` 不等高；`mt-auto` 缺位时栏浮在半空 |
+| 题头进度 | 「**1** / 4 题 · 听力理解」+ 分段小条（`h-[3px]`，已过 `#4F7CF0`、未过 `#E4E9F2`） | 单条 progress 看不出还剩几题 |
+
+三条附带约束：错误态文案**按题内联**（跨题残留的全局错误会挂到下一题上）；空输入禁用必须由 `disabled` 与样式同源表达，不能只把按钮置灰却仍可点；内容不足一屏时操作栏靠 `mt-auto` 贴底（`sticky bottom-0` 单独用只会在内容后面停住），此时不需要栏前 spacer（内容超高时滚动区仍有尾部空白由容器底部 padding 之外的 spacer 负责，见上两条）。
+
+---
+
 ## L0 纯能力层（scene-learning）
 
 ### 21. `src/lib/scene-learning/speech-player.ts`
@@ -1124,13 +1329,31 @@ export interface PlayAudioOptions {
   /** 界面归属身份：这条音频属于哪条消息 / 哪个条目。 */
   owner?: string
   rate?: number
+  loop?: boolean
   onStateChange?: (playingOwner: string | null) => void
   onDone?: () => void
+  /** 加载/解码/格式不支持/被拦截；与 onDone 分开，失败态要可重试。 */
+  onError?: (reason: 'unsupported' | 'network' | 'blocked' | 'unknown') => void
 }
 
 export function playAudioUrl(url: string, options?: PlayAudioOptions): boolean
 export function resetSpeechPlayerForTest(): void
+
+/** 播放阶段快照：全局唯一，useAudioPlayback 用 useSyncExternalStore 订阅。 */
+export type AudioPhase = 'loading' | 'playing'
+export interface PlaybackSnapshot {
+  key: string
+  owner: string
+  phase: AudioPhase
+  /** 真正承载播放的元素，进度类 UI 直接挂监听。 */
+  element: HTMLAudioElement
+}
+export function subscribePlayback(listener: () => void): () => void
+export function getPlaybackSnapshot(): PlaybackSnapshot | null
+export function setPlaybackLoop(loop: boolean): void
 ```
+
+**阶段发布**：`playAudioUrl` 一开始就发布 `phase: 'loading'`，收到元素的 `playing` 事件后改发 `'playing'`，结束/失败发布 `null`。加载态与播放态是两种界面事实，不能合并（否则数秒的合成等待期无法向用户交代）。`stopCurrentAudio()` 必须同时发布 `null`，否则停止后快照会停留在 `playing`。
 
 **owner 与 key 的身份区别**
 
@@ -1830,7 +2053,7 @@ export function createMessageSessionStore<M extends ChatMessageLike>(init?: {
 **定位**：两条对话链路真正共用的不是「消息字段」，而是**写入协议**。字段形状（`content` / `text`、`tone`、`streaming`）各有各的事，用泛型 `M` 表达；消息序列、轮次、原子截断只有一份实现。
 
 - **`conversation-store.ts` 是它的 content 模型特化**：方法签名与行为与改造前一致（错误文案前缀随内核，为 `MessageSessionStore.appendUser`），内部委托给内核；改行为只改内核一处。
-- **AI 对话页直接以 `UiMessage` 为 M**：`useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)`，写入走 `appendUser / appendAssistant / patch`，撤销走 `reset({ messages: remaining })`。页面不再持有 `messagesRef`——store 同步提交，读侧永远是最新快照。
+- **AI 对话页以 `UiMessage` 为 M，但不再直接持 store**（v1.71）：`dialogue-flow` 内核复用这里的纯写入原语（`createChatMessage` / `patchMessageList` / 轮次切分），把消息、轮次与插件切片收进同一个 `commitTurn` / `undoFromTurn` 事务；页面经 `useDialogueFlow` 读快照，不再 `reset({ messages: remaining })` 或持有 `messagesRef`。
 
 **不变量（写在内核里，所有链路共享）**：
 - **round ≡ 用户发言条数**，由 `appendUser` 内部计数，调用方无法漏记或改写（`patch({ role })` 被忽略）。
@@ -1847,7 +2070,7 @@ export function createMessageSessionStore<M extends ChatMessageLike>(init?: {
 
 ```ts
 export interface MessageListProps {
-  messages: UiMessage[]
+  messages: readonly UiMessage[]
   /** 消息动作控制器（翻译 / 💡 / 分析 / 录音），两页同一份接口 */
   actions: MessageActionsApi
   isStreaming?: boolean
@@ -1868,6 +2091,9 @@ export interface MessageListProps {
   isCapturing?: boolean
   emptyHint?: string
   footerSlot?: ReactNode
+  /** 透传给 ChatSurface 的对话流快照与尾部贡献；MessageList 不派生、不缓存 */
+  flowSnapshot?: unknown
+  flowContributions?: readonly DialogueFlowContribution<any>[]
   className?: string
 }
 ```
@@ -1880,13 +2106,135 @@ export interface MessageListProps {
 - **动作属性包只展开一次**：气泡的翻译 / 💡 / 分析 / 录音由 `useMessageActions` 算好，页面不再逐项接线。
 - **流式光标只属于正在上屏的那一条**：`streamingId` + `streaming` 两个输入共同决定，历史消息不会挂光标。
 
-**页面差异全部经 props 表达**：撤销入口走 `userActions(message)`；AI 页的 `isProcessing` 早于流开始，用 `streaming={streamTurn.isStreaming}` 单独收窄光标条件（表面状态仍用 `isStreaming` 驱动打字指示）。
+**页面差异全部经 props 表达**：撤销入口走 `userActions(message)`；AI 页的 `isProcessing` 早于流开始，v1.71 起用 `streaming={snapshot.activeTurn !== null}` + `streamingId={activeTurn?.assistantMessageId}` 收窄光标条件（表面状态仍用 `isStreaming` 驱动打字指示）。
 
 **反例**：
 - 不要在页面里再写一遍 `message.role === 'assistant' ? <AiMessage …/> : <UserMessage …/>`——那就是第三份渲染映射。
 - 不要把「撤销要不要给」做成 `MessageList` 的布尔开关：它属于页面编排，用 `userActions` 返回 `undefined` 表达。
 - 不要给 AI 气泡挂 `userActions`：AiMessage 没有 actions 插槽，传了也会被丢弃（类型注释已写明）。
 - 不要让 `MessageList` 发请求或持播放实现：它只装配 L2 组件与 L1 状态。
+
+---
+
+### 37.5 对话流内核、插件与引导卡贡献（v1.71 新增，已接入）
+
+> 这一节记录 Slice 0/1 的真实落地：消息 + 轮次 + 业务切片只有一份真源；引导卡是快照的派生贡献，不是消息。完整设计与迁移切片见 [`arch-dialogue-flow-plugin-design-v1.0.md`](../01-architecture/arch-dialogue-flow-plugin-design-v1.0.md)。
+
+**分层与文件（全部「已接入」）**
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| L0 | `src/lib/chat/flow/types.ts` | `DialogueFlowSnapshot<TSlices>`、`ActiveTurnHandle`、`CommittedTurn`、`DialogueFlowEvent<TData>`、`DialogueFlowPlugin<TSlice,TData>`、`PluginHealth`、`UndoFlowResult` 等纯类型 |
+| L0 | `src/lib/chat/flow/registry.ts` | 校验非空唯一 id、有限 `order`；按 `order` 升序、同序按注册顺序稳定冻结；创建时逐个 `createInitialState()`，抛错即组合失败 |
+| L0 | `src/lib/chat/flow/runtime.ts` | 回合状态机、单次发布提交、原子撤销、插件归并/隔离、`diagnoseFlowAlignment` |
+| L0 | `src/lib/chat/flow/goal-turn-data.ts` | `GoalTurnData`、`GoalFlowSlices`、`normalizeGoalDone`、`normalizeNextFocus` |
+| L0 | `src/lib/chat/flow/plugins/coverage.ts` | 覆盖插件（order 10），复用 `coverage-ledger` 的纯重建/截断 |
+| L0 | `src/lib/chat/flow/plugins/goal-guidance.ts` | 引导插件（order 20）与纯派生 `deriveGoalGuidance` |
+| L1 | `src/lib/chat/useDialogueFlow.ts` | `useSyncExternalStore` 绑定 + 稳定命令；卸载只释放订阅（StrictMode 安全）；插件数组需 memo，身份变化时重建 runtime |
+| L1 | `src/lib/chat/useGoalDialogueTurn.ts` | 一轮异步驱动：组请求 → `beginTurn` → 流式草稿 → `commitTurn`；失败/中止同一收口 |
+| L3 | `src/components/chat/stage/flow-contributions.ts` | 贡献类型、`resolveFlowContributions`、冻结空数组 |
+| L3 | `src/components/chat/stage/ChatSurface.tsx` / `MessageList.tsx` | 稳定内容包装 + 贡献渲染 + `observeRef`；只透传快照，不解释业务 |
+| L2/L4 | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/GoalGuidanceCard.tsx` / `GoalGuidanceLiveRegion.tsx` / `GoalGuidanceContribution.tsx` | 纯卡片、常驻 live region、页面贡献常量 |
+
+**内核契约（L0）**
+
+```ts
+createDialogueFlow<TSlices, TData>(plugins): {
+  getSnapshot(): DialogueFlowSnapshot<TSlices>
+  subscribe(listener: () => void): () => void
+  appendAssistantMessage(input: { text: string; tone?: UiMessage['tone']; timestamp?: number }): UiMessage
+  beginTurn(input: { userText: string }): (ActiveTurnHandle & {
+    userMessageId: string
+    assistantMessageId: string
+  }) | null
+  patchAssistantDraft(handle: ActiveTurnHandle, patch: AssistantDraftPatch): boolean
+  patchMessage(id: string, patch: MessageAnnotationPatch): boolean
+  abortTurn(handle?: ActiveTurnHandle): boolean
+  commitTurn(input: CommitTurnInput<TData>): CommittedTurn | null
+  undoFromTurn(turnIndex: number): UndoFlowResult | null
+  dispose(): void
+}
+```
+
+不变量：
+
+- **同一时刻最多一个活跃回合**；`beginTurn` 在非 `idle` 或已有活跃回合时返回 `null`，不写消息、不发布。返回的 handle 带 `turnId + epoch`，旧 handle 的 delta/abort/commit 一律拒绝。
+- **delta 不通知插件**：`patchAssistantDraft` 只改草稿；首次真实变化把 `requesting` 切到 `streaming`。`patchMessage` 只写 `MessageAnnotationPatch` 白名单注解（`utteranceAnalysis` / `isAnalyzing` / `recordingUrl` / `pronunciationAssessment`），不改 `id/role`、不触发插件；正文、`tone`、`audioUrls`、`streaming` 等事务字段在类型与运行时均被拒绝（混入越界键整包拒绝、不发布）。
+- **`commitTurn` 一次发布**：成功必须带非空 `data`；失败/中止带 `data: null`。消息定稿、`turns +1`、全部插件 reduce、快照替换、订阅通知在同一个同步事务里完成。单插件抛错只隔离该插件（保留旧切片、`health.failed`），其他插件与核心提交继续。
+- **撤销原子截断**：仅 `idle` 且 `turnIndex` 为 `1..turns.length` 的整数；一次 `turns/truncated`、一次发布、`epoch +1`。插件抛错时该插件重置为 `createInitialState()` 并标记失败，核心截断不回滚。
+- **`dispose` 只清订阅**，不把内核标记为永久销毁；React StrictMode 的 effect cleanup → setup 不会让热更新后的页面失去响应。
+
+**插件协议**
+
+```ts
+type DialogueFlowEvent<TData> =
+  | { type: 'turn/committed'; turn: CommittedTurn; userMessageText: string; data: TData | null }
+  | { type: 'turns/truncated'; keepThroughSeq: number; removedTurnIds: readonly string[] }
+
+interface DialogueFlowPlugin<TSlice, TData> {
+  readonly id: string
+  readonly order: number
+  readonly createInitialState: () => TSlice
+  readonly reduce: (state: TSlice, event: DialogueFlowEvent<TData>, context: {
+    turnId: string | null
+    turnSeq: number | null
+    flowEpoch: number
+  }) => TSlice
+}
+```
+
+- 只允许同步纯 reducer，只有 `turn/committed` 与 `turns/truncated` 两个事件；v1 不做异步 effect、middleware、动态注册。
+- 插件拿不到完整快照，不能读其他插件切片；需要事实时由事件携带或页面在装配层显式传只读投影。
+- `health[id].status === 'failed'` 的插件在后续事件中被跳过；错误日志只含 `pluginId/eventType/turnId/turnSeq/flowEpoch/error`，不含用户文本。
+
+**两个插件**
+
+| 插件 | 输出 | 关键规则 |
+|---|---|---|
+| `coverage`（order 10） | `CoverageLedger` | success 才计入 `turnCount`；按上一轮 `wasHinted` 标 `fluent/prompted`；证据只取本轮新增；记录可选 `nextFocus/terminal`；撤销按 seq 截断并整体重放 |
+| `goal-guidance`（order 20） | `GoalGuidanceState` | 只认最新 success；覆盖数为所有保留 success 的并集；失败/中止不清掉上一张卡；最新 success 无合法 `nextFocus`（null/缺失/畸形）→ `unavailable`，不回退旧目标；完成 → `complete`，不出卡 |
+
+**L1 `useGoalDialogueTurn`**
+
+```ts
+useGoalDialogueTurn({
+  flow, subSceneId, sceneGoal, rubric, maxTurns,
+  createNarration(onText, onSegments, ownerId?),
+  onBegin?({ turnId, epoch, userMessageId, assistantMessageId }),
+}): {
+  submit(text: string): Promise<GoalTurnSubmitOutcome | null>
+  abort(): void
+  isStreaming: boolean
+}
+```
+
+- `submit` 在 `beginTurn` 前读取最新快照的覆盖投影与历史；`onBegin` 让页面把已采集音频绑定到用户消息 id（语音 I/O 仍留在宿主）。
+- 成功：重新 `normalizeGoalDone` 后提交 `data`（去掉展示文本）；服务端/解析失败：`failure: 'no_result'`；网络/流失败：`failure: 'transport'`；两者都用兜底文案提交 `failed`，不丢轮次。中止：先 `abortTurn` 再提交 `aborted`，页面不再对中止轮做单句分析。
+- 只有 `commitTurn` 成功后才算这一轮落地；晚到 done/回调由 `turnId + epoch` 拒绝。`beginTurn` 成功后才写本轮 transport / 原始 done / handle refs；`onBegin` 在 `try` 内调用，抛错按 `failed` 提交收尾。
+- `useDialogueFlow(plugins)` 要求调用方 memo 插件数组；同一实例重渲染复用 runtime，插件身份变化则重建并释放旧 runtime。`createGoalGuidancePlugin({ total })` 的 `total` 可为 getter，AI 页以稳定插件 + `() => rubricLengthRef.current` 读取最新目标数。
+
+**L3 贡献与引导卡**
+
+```ts
+interface DialogueFlowContribution<TSnapshot> {
+  id: string
+  order: number
+  when?: (snapshot: TSnapshot) => boolean
+  contentKey?: (snapshot: TSnapshot) => string
+  render: (snapshot: TSnapshot) => ReactNode
+}
+
+resolveFlowContributions(contributions, snapshot): readonly ResolvedFlowContribution[]
+```
+
+- 贡献按 `order` 升序、同序按声明顺序；`when` 为 false 时不调用 `contentKey/render`；无可见贡献时返回共享冻结空数组，避免滚动依赖抖动。
+- `ChatSurface` 的 React key 固定用贡献 `id`，内容变化只更新 props；卡片内部动画 key 用 `nextFocus.id`，覆盖数变化不重播入场。
+- 引导卡只在 `guidance.kind === 'next'` 且 `health['goal-guidance']` 正常时出现；位于流尾、仅最新一张；生成中保留上一张已提交卡，done 后原位更新；完成/轮次用尽不出卡只出总结；撤销后回到上一张或消失。
+- 卡片**不进入** `UiMessage`、历史、朗读、单句分析或动作条；它没有 `role=status`。常驻 `GoalGuidanceLiveRegion` 只在 `next` 时播报「下一个目标：…；已完成 x / y」，避免卡片出现才挂载导致读屏漏播。
+- 视觉原型：白底、`rounded-[16px]`、`#DDE7FB` 描边、中性阴影、`#3563E9` 12px 小字「下一个目标」、右侧 `已完成 n / total`、16px `#16233A` 目标文案、辅助文案「下一句试着用英语说出来，说法和顺序都不限」；无 chip、无进度点。
+- `DialogueSummary` 本期仍是 `footerSlot`，不改成贡献；`open-practice` 链路零改动。
+
+**降级与测试**：`coverage` 插件 `health.failed` 时页面 fail-closed——禁用输入并显示「覆盖进度暂不可用，请刷新页面后重试。」，不继续在坏账本上提交。单测见 `tests/unit/chat/dialogue-flow-runtime.test.ts`、`goal-guidance.test.ts`、`flow-contributions.test.ts`，并补充 `transports.test.ts` / `auto-scroll.test.ts`；E2E 用例尚未在本环境执行。
 
 ---
 
@@ -1960,11 +2308,12 @@ export interface WordLookup {
   version: number
 }
 
-// speech.ts
-export const ACCENT_VOICE: Record<'uk' | 'us', string>
-  = { uk: 'en-GB-SoniaNeural', us: 'en-US-AriaNeural' }
-export async function playWord(word: string, accent: 'uk' | 'us', owner?: string): Promise<boolean>
+// speech.ts（有道 URL 构建收口在 lib/audioUrl.ts）
+export type Accent = 'uk' | 'us'  // re-export from lib/audioUrl
+export function playWord(word: string, accent: Accent, owner?: string): boolean
 export async function playSentence(sentence: string, owner?: string): Promise<boolean>
+// lib/audioUrl.ts
+export function buildYoudaoAudioUrl(word: string, accent: Accent): string
 
 // senses.ts
 export function splitSenses(translation: string | null | undefined): string[]
@@ -1984,7 +2333,7 @@ export function resolveWordView(input: ResolveInput): WordCardView
 
 **`splitSenses` 存在的理由（一次真实的显示缺陷）**：ECDICT 的 `translation` 里义项分隔符**有两种并存**——真实换行，与**字面量反斜杠 + n**（CSV 导入时转义未还原）。库里两种都有，不处理就会在词卡上显示成一整行带反斜杠的乱码。实现必须先 `replace(/\\r\\n|\\n/g, '\n')` 再按 `\n` 切。凡是消费 `translation` 的地方都走它，不要各自 `split('\n')`。
 
-**`ACCENT_VOICE` 为什么是两个 voice 而不是一个 accent 字段**：`SpeechProfile` 只有 `voice` / `difficultyLevel`，没有 `accent`。英美要真的不同声，只能落成两个 voice id；写个 `accent` 参数再映射，映射表就成了第二个真源。
+**`buildYoudaoAudioUrl` 为什么收口在 `lib/audioUrl.ts`**：有道发音链接（英式 type=1 / 美式 type=2）只在一处拼，词卡与复习册都 import 它，不让「口音→type」与词编码逻辑散落。实测 type=0 与 type=2 是同一段美音（md5 一致）；有道只认词/词组，整句带标点返回 500，所以例句 `playSentence` 仍走服务器 TTS。`playWord` 直连播放、无 TTS 兜底——有道失败时按 error 态重试，不偷偷换声源。
 
 **`filterBookItems` / `createGenerationGuard` 是纯函数**：筛选（`all / ielts / recent`、关键词同时匹配词形与释义）与「晚到响应不覆盖新状态」的代数守卫都不需要 React，放 L0 才能在 node 单测里钉住（`tests/unit/vocab/book-filter.test.ts` 9 条、`book-guard.test.ts` 5 条）。
 
@@ -2124,7 +2473,7 @@ export interface WordCardProps {
 }
 ```
 
-`WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩 `rgba(17,24,39,.38)` + `blur(1.5px)`、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`）。
+`WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩用 `BOTTOM_SHEET_SCRIM_CLASS`（`bg-black/40`，普通透明黑，不染橙、不模糊）、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4（触摸热区 24px，`touch-action:none`）、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、**抓手条下拉关闭**（`useSheetDrag`，88px 或 0.6px/ms）、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`；拖拽位移挂在内层 div，与外层入场动画不抢同一个 `y`）。
 
 `WordCard` 只接数据与回调，**不自己查词、不自己发请求**。信息层级：词头（24px）+ 音标 + 英/美按钮 → 标签行（雅思 / 短语 / 柯林斯★ / BNC）→ 中文义项（最多 4 条，多条带序号）→ 英文释义 `<details>` **默认折叠**（功能词的英文释义极长，`of` 有十余条，展开会淹没中文）→ 例句（最多 2 条，可发音）→ 来源 → 主按钮「加入复习册 / 已在复习册」。
 
@@ -2132,7 +2481,7 @@ export interface WordCardProps {
 
 ### 45. `src/app/vocab-book/`（L4 页面）
 
-`page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 + 共 N 个词 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
+`page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
 
 **撤销时用列表项字段重拼一个最小 `WordEntry`** 交给 `addToBook`（`source: 'ecdict'`，其余空）：撤销的语义是「把刚才删掉的那条放回去」，不是「重新查一次词」。
 
@@ -2147,6 +2496,241 @@ export interface WordCardProps {
 `VocabBookStats` 仍保留 `dueToday` / `mastered` 两个字段：SRS 调度落地时只改这一处渲染，不动接口形状与客户端映射。这个取舍写进了 `types.ts` 的字段注释与页面注释里——两处都在提醒下一个改这里的人「不是忘了渲染，是刻意不渲染」。
 
 **底部导航第三位已从「短语库」换成「复习册」**（首页 / 场景学习 / 复习册 / 我的）。`/phrase-library` 仍可从首页「复习提醒 → 去复习」进入。
+
+---
+
+## 示范对话页（v1.59 新增，已接入）
+
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/demo/`（`page.tsx` + `DialogueClient.tsx`）展示单个环节的示范对话。气泡复用 AI 对话页的公共外壳 `BubbleShell`（与 `ChatBubble` 同一实现）：无头像，说话人标签「对方」/「我」在气泡上方，左右对齐、16px 圆角、白底细边 / 蓝紫渐变、阴影、内边距与 14px 正文完全沿用公共件，页面不再自写圆角、渐变色、字号或发光。顶部由统一页头 `StudyFlowHeader` 提供：与场景大纲页完全一致的 44px 返回圆钮 + 眉标「分类 / 主题」+ 衬线场景名（v1.121）。
+
+| 契约 | 说明 |
+|------|------|
+| 台词来源 | `buildSubSceneAudioDialogue(qaPairs)` 由 qa_pair 派生（只读视图，不落库）：按 qa.order 排序，触发句取 `qa_pairs.audio_url`；`user_asks` 的对方回答与 `user_responds` 旧数据回退用的 `followUps[0]` 取 `followUps[0].audio_url`；`user_responds` 新数据的学习者回应取 `alternatives[0]`（没有预生成音频，`audioUrl=null`）；台词与音频一一对应，不编造路径。每条台词仍带 `qaTitleCn`（所属问答对的 `triggerTextCn`）供数据层使用，页头不再展示它（v1.121） |
+| 说话人 | `user_responds`：对方(trigger)→我(`alternatives[0].text`，为空时回退 `followUps[0].text`)；`user_asks`：我(trigger)→对方(`followUps[0].text`)；左气泡=assistant=对方（直接组合 `BubbleShell side="left" surface="tone"`：白底 `bg-white`、`border-gray-100`、`text-[#1F2937]`、`shadow-md`）、右气泡=user=我（`side="right" surface="user"`：`bg-gradient-to-r from-[#4F7CF0] to-[#7B5FE8]` 白字），标签「对方」/「我」在气泡上方，不再有圆形头像「对」/「你」 |
+| 整段可见 + 游标状态 | 整段台词（示例 8 句）进入页面即全量铺在滚动区，所有气泡始终保持与 AI 对话页一致的外观（不按已播/未播淡化，也不加蓝色外发光）。`cursor` 游标只驱动当前句与底栏进度 `cursor+1 / N`；**气泡内不再有任何随播放变化的内容**（v1.87 撤掉 `PlayingBadge`「播放中」状态条，气泡高度恒定）；下一句出现前也**不再画三点打字指示**（v1.87 撤掉 `TYPING_MS` / `typing`），台词依次直接开播。游标是唯一随时间变化的量，不自持消息数组 |
+| 音频 | **只播后端预生成链接**（v1.88）：有 `audioUrl` 时经 `getAudioUrl` 解析后交 `playAudioUrl`（owner=`demo-dialogue`、每句 key=`demo-line-{index}`，全局互斥），加载期间按钮转圈，播放失败或播完按节奏推进（`onError` / `onDone` → `SILENT_READ_MS` / `GAP_MS = 220`）。**不做实时 TTS 合成**（不调用 `ensureSpeechUrl` / `generateSpeech`）；没有 `audioUrl` 的句子（如待补录音的 `user_responds` 学习者回应）按阅读节奏停留 1300ms 后直接跳过，缺失音频由数据补全（回填 audio_url），页面不兜底 |
+| 每句音频按钮 | **只给有预生成 `audioUrl` 的句子渲染**（v1.88；`hasAudio = Boolean(line.audioUrl && getAudioUrl(line.audioUrl))`，无地址的句子气泡下方为空、不渲染按钮），挂在 `BubbleShell` 的 `actions` 插槽（气泡外壳之外、与气泡同侧对齐、`mt-1.5`），复用 `MessageAction tone="audio"`（28px 圆形 `w-7 h-7`，`bg-blue-50 text-[#4F7CF0]`）：平时 Play 图标，音频加载中转圈（仅播放层 `phase === 'loading'`），出声时 Pause 图标 + `active`；`aria-label` 三态「播放 / 正在准备 / 暂停这句示范音频」，`aria-pressed` 由播放层快照决定。点当前句按钮 = 暂停（`onLineAudio → pause`），点其他句 = 从该句起播并继续往下轮播（`playFrom`）；播放态来自 `useSyncExternalStore(subscribePlayback, getPlaybackSnapshot)`，页面不自己猜 phase |
+| 播放控制 | 暂停（停播+清计时器+代数+1 使旧回调失效）/ 继续（`resume → playFrom(cursorRef.current)` 从当前游标续播）/ 重播（游标归零）；`start` / `resume` / `playFrom` 统一先作废旧一轮再开播，代数防止跨轮竞态推进 |
+| 回退拦截 | 进页由 `useBackGuard` 压一条同 URL 哨兵，页头返回键与浏览器后退走同一条 `popstate`。第一轮还没播完时直接回上一阶段；已进入后续轮次时弹 `BackGuardDialog`「退出示范对话？」，取消留在原位，确认后停播并退一条。不再用 `history.go(-2)` + `router.replace` 的硬编码兜底（v1.79） |
+| 完成态 | 全部播完时底栏并排「重播」与「听完了，去学这 N 句」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
+| 顶部页头 | `<StudyFlowHeader scene={scene} onBack={goBack} />`：`scene` 来自 `demo/page.tsx` 的 `getSceneOverviewScene(sceneId)`，渲染结果与大纲页 `TopBar` 完全一致；不再随播放游标切换面包屑，也不画四阶段轨 |
+| 底栏按钮 | `idle` 为墨胶囊主按钮「播放对话」+ 右侧小按钮「跳过」（停播并直达 `/learn`）；左侧 44px 播放圆钮与「播放对话」重复已去掉，不再有第二个同义入口。`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
+| 点词 | 英文台词经全站唯一入口 `ClickableText` 渲染（`text` + `sentence` 均传原句，带 `scene.name` 与 `sceneId`），与 AI 对话页一样点词看词卡、收藏时带原句与场景；中文译文保持纯文本 |
+
+**反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
+
+---
+
+## 逐句精学页（v1.64 新增 / v1.67 重排 / v1.68 句内跟读入口 / v1.69 句级跟读数据层 / v1.70 每句听读工具条 + 单主按钮底栏，已接入）
+
+页面 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/`（`page.tsx` + `components/LearningStage.tsx` + `learning-stage-model.ts`），跟读走公共面板 `src/components/practice/SpeakingPracticeSheet.tsx`，结果口径在 `src/lib/scene-learning/practice-result.ts`。2026-12-19 起学习页从旧的「整页词表 + 逐句跟读」两屏改为**逐句精学**：词表不再整页平铺，语言资源也不再来自 `sub_scenes.vocabulary / patterns`（两列与对应类型已删除），而是跟着每条 `qa_pairs` 的 `vocabulary` / `alternatives` 走；每句一张卡，卡片内完成「看懂这一句 → 学这句的词 / 换一种说法 → 吸底跟读这一句 → 下一句」。
+
+2026-12-27（v1.133 / v1.134 / v1.135 / v1.136 / v1.137 / v1.138 / v1.139，当前实现，用户 m02381「区分提问与回答场景 / 并列展示 / 词与短语排版」、两轮视觉主次反馈与「感觉没有原来的好看」的美感回补）：**视觉按教学主次分三档，组内全部并列同级；跟读资格按角色判定**。数据层新增 `isPracticeSentence(role)`，仅 `ask` / `alternative`（我方句）可跟读，`utterance` / `reply`（对方句）只保留喇叭听音。页面删除 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag` / `LEVEL_STYLE` 与 CSS `.pullquote` / `.pullquote-label`，统一由 `SentenceControls` 按角色渲染「喇叭」或「喇叭 + 麦 + 跟读」，由 `ParallelSentenceList` + `ParallelSentenceRow` 渲染所有并列句（发丝线分隔、句首 `.alt-tag` 等级标注、右侧控件）：
+- v1.134 把视觉重心移到「谁要说」：我方要开口说的话进 `.focus-paper`（纸白 + 发丝线、无投影），主句 22px、并列句 17px 衬线墨字；`.assist-card` 与「对方说」桃色竖线停用，两种模式角色 pill 统一浅底。
+- v1.135 你问屏改三级主次（`TIER_STYLE` + `data-emphasis="focus" | "reference" | "support"` 供单测钉住）：`focus`「我该怎么说」主句独占 `.focus-paper` 22px 墨字 → `reference`「对方可能这样答」裸纸面 15px `--text-body` 只听 → `support`「换一种说法」裸纸面 13px `--muted` + 24px 轻喇叭（仍听 + 跟读）。组内仍全部并列、无「唯一推荐句」；你答屏「对方说」统一为 15px `reference`，「我可以怎么答」仍是唯一 `focus-paper`（17px）。
+- v1.136 材质三分回补美感、不改主次顺序（用户反馈「感觉没有原来的好看啊 你再优化优化」）：主句「我该怎么说」从白卡回到晨光画布（裸纸 24px / 1.24 / −0.35px 墨字，听 + 跟读）；「对方可能这样答」恢复纸白托盘 `.paper-tray`（圆角 22px + `--shadow-paper`、15.5px / 1.34 墨字、只听）；「换一种说法」整组收进 `.alt-note` 桃雾旁注（`rgb(var(--peach-tint-rgb) / 0.66)`、圆角 18px、无渐变无书脊、14.5px / 1.36 `--text-body`、译文 `--peach-ink`，听 + 跟读，喇叭 quiet 改 `--peach-ink` 24px）；角色 pill 两种模式统一墨色胶囊（`--ink` 底 + `--on-ink` 字）；你答屏「对方说」恢复浅桃竖线引文（`border-l-2 border-[var(--peach-soft)] pl-3`、16px / 1.38 `--text-body`，只听），「我可以怎么答」为 `.paper-tray` 18px / 1.3 / −0.2px 墨字并列组（听 + 跟读）；删除 `.focus-paper`，新增 `--peach-line`、`.paper-tray`、`.alt-note`。
+- v1.137 去掉精学屏左上「你问 / 你答」角色胶囊（用户 m03491「把左上角的 你问 你答给去掉吧」）：模式由句区标题「我该怎么说 / 对方说」直接表达，`StudyHead` 只保留右上「第 x / N 句」（`justify-end`），不再用墨色胶囊抢主句的视觉重心；材质三分与三级主次不变。
+- v1.138 应用户要求恢复左上角色胶囊（用户「还是把你问跟你答加回去吧，然后还是黑色的背景」）：`StudyHead` 恢复 `mode` 参数与 `justify-between`，`RolePill` 两种模式统一墨底白字（`bg-[var(--ink)] text-[var(--on-ink)]`），右上仍保留「第 x / N 句」进度；材质三分与三级主次不变。
+- v1.139 重排你问屏三档为严格单调递减（用户「重点是你需说什么；然后是用户可能怎么回答；最后才是你还可以怎么回答」）：`.paper-tray` 纸白托盘 + 三层纸影只给「我该怎么说」主句（24px 墨字，听 + 跟读）；「对方可能这样答」改裸纸面 15px `--text-body`（只听）；「换一种说法」改裸纸面 13px `--muted` + 24px `--tertiary` 轻喇叭与 10px `--muted` 跟读；删除 `.alt-note` 与 `--peach-line`；黑底角色胶囊不变。你答屏维持「对方说」浅桃竖线引文 16px 与唯一 `.paper-tray`「我可以怎么答」18px。
+- `user_asks`（你问，v1.139 当前）：「我该怎么说」主句（唯一 `.paper-tray` 纸白托盘 + 三层纸影、`focus` 24px 墨字，听 + 跟读）→「对方可能这样答」（裸纸面 `reference` 15px `--text-body`，提示「先听清，再回应」，最多 3 条发丝线并列行，**只听、无跟读**）→「换一种说法」（裸纸面 `support` 13px `--muted`，提示「换句式，同样意思」，空则不编造；**听 + 跟读**）→「这句的词与短语 · 点词看释义」。主句示范音优先 `audioUrl`，无录音交 TTS。
+- `user_responds`（你答，v1.139 当前）：「对方说」（浅桃竖线引文 `reference` 16px `--text-body`，提示「先听清问题」，**只听、无跟读**）→「我可以怎么答」（唯一 `.paper-tray` 纸白托盘 `focus` 18px 全部并列同级发丝线行，提示「听一听，挑一句跟读」，**听 + 跟读**，删除「也可以这样说」「挑一句说」与暖底斜体推荐句）。
+- 词区标题改「这句的词与短语 · 点词看释义」，去掉定高 `nowrap` 的 `.chip`，改自适应换行的圆角小卡（词/短语可长可短、数量不固定，点词弹 `WordSheet`，独立 22px 圆形喇叭按钮）。
+
+2026-12-22（v1.86）按用户选定的 **B + ②**（真机 360×645 实测，对比稿 `.temp/design-demos/learn-density-lab2.html` / `learn-tag-lab.html`）把精学卡的字号与间距降成**一档阶梯**，目标是把「首屏能读到的内容」从 1 句抬到 1 句 + 2 条可能回答：① 卡片内边距 `p-5`→`p-3.5`、`PossibleReplies` 托盘 `mt-3 rounded-[16px] px-3 py-2.5`→`mt-2 rounded-[13px] px-3 py-2`；② 字号阶梯：`SectionHead` 15→12.5 / hint 10.5、`RolePill` 26px 高 12px 字→22px 高 11px 字、`StudyHead` 12→11、主句 24→21/1.32、`PrimaryReply` 21→19/1.32、`Utterance` 18→17、`PhraseRow` 16→15、中文统一 12.5–13.5（`#5F6A7E` 正文 / `#7A8699` 译文）；③ **等级徽章句首内联**（`LevelTag variant="inline"`，`h-4 rounded-[5px] px-1.5 text-[9.5px]`）——实测三种放法：独占一行 138px、句首内联 120px、并入译文行首 139px，句末角标因长句必掉行而放弃；④ **句内行只留图标形跟读**（`PracticeControls iconOnly`：`h-6 w-6` + `MicIcon 12`，`data-practice-trigger` 与 `aria-label="跟读：…"` 保留），主句 / 对方说 / 首选回应仍用带「跟读」二字的按钮——句内行再塞文字会把英文挤到三行（实测同一句从 2 行变 3 行）；⑤ 「对方说」去白卡改左侧紫色竖线 `border-l-[2.5px] border-[#D9D2FA] pl-2.5`，播放键并进标签行；⑥ 底栏 `px-4 pb-3 pt-2`→`px-3.5 pb-2.5 pt-1.5`、圆形返回 48→40（图标 20→18）、主按钮 17→15px。**跟读入口一个都没少**（`learning-stage-render.test.ts` 的逐句入口计数用例原样通过），减少的是「每条句子都占一行 40px 控制条」的重复。
+
+
+2026-12-20（v1.67）按「重点突出」重排：词区收成一行可换行的胶囊列表（只留词 + 喇叭，点词才弹 `WordSheet`）；跟读从卡内录音条改为**公共面板**（点一下即开、自动开录、结束出结果）；`user_asks` 以「我该怎么说」为主、对方回答降为听觉参考，`user_responds` 先让对方提问可听、再突出「我可以怎么答」并把首选回应做成跟读目标。
+
+2026-12-20（v1.70）按用户选定的 B 方向落地**每句听读工具条 + 单主按钮底栏**：每一句英文下面固定一行 `PracticeControls`——左边一个无底色的喇叭 icon（只播这一句的示范音，无「示范」二字），右边「麦克风 icon + 跟读」文字按钮（蓝 `#3563E9`、12.5px / 600）；主句、对方说、对方可能这样答、换一种说法 / 也可以这样说全部接入，原句尾 44px 圆喇叭与 v1.68 的 `SpeakingPracticeTrigger` 胶囊都撤掉。**跟读结果本版不保存**：页面不再持有 `passedResults`，不显示「已通过 N 分 / 再练一次」，卡片与底栏也不因通过状态变形；面板由页面条件渲染，关闭或切句即卸载并丢弃这一轮评分；再点任意一句「跟读」（包括同一句）都会重新挂载 `SpeakingPracticeSheet`，从头录音、重新评分。底部因此永远只有「圆形返回 + 蓝色主按钮」一种形态：非末句「下一句」，末句「完成本节」。与全局 80px `BottomNav` 分层共存（`data-learn-dock` 贴其上，Tab 栏自身白底 + 上投影不动）。
+
+
+2026-12-20（v1.68，历史口径，入口与底栏已被 v1.70 取代）按反馈收掉吸底大按钮：跟读入口改为**贴在要跟读的那一句旁边的小胶囊**（`user_asks` 在「我该怎么说」标题行右端，`user_responds` 在首选回应浅蓝卡顶部左端），底部只做翻句导航（未通过时「下一句 / 跳过」是轻量文字，通过或无跟读内容时才是蓝色主按钮）；卡片改为 `scrollbar-hide` + `overflow-x-hidden`，去掉滚动条占位，右侧圆角不再被裁掉。当前实现见上方 v1.70 段与下表（`PracticeControls` + 单主按钮底栏，不再按通过态分流）。
+
+| 契约 | 说明 |
+|------|------|
+| 逻辑层 | `learning-stage-model.ts` 是纯数据层（无 React、无 DOM），页面与单测共用同一口径；只 `import type { LanguageLevel, VocabularyItem } from '@/lib/db/schema'`，不把 drizzle 带进客户端包 |
+| 卡片构建 | `buildLearningCards(qaPairs, failedQaIds)` 按 `order` 升序；`failedQaIds` 非空时只保留这些 qa（`?retry=` 定向重练），再逐条 `buildLearningCard(qa)` |
+| `user_asks`（你问，v1.139 当前） | 「我该怎么说」主句（唯一 `.paper-tray` 纸白托盘 + 三层纸影、`focus` 24px / 1.24 / −0.35 墨字，听 + 跟读）→「对方可能这样答」（裸纸面 `reference` 15px / 1.36 `--text-body`，提示「先听清，再回应」，最多 3 条发丝线并列行，**只听、没有跟读**）→「换一种说法」（裸纸面 `support` 13px / 1.40 `--muted`、译文 `--faint`，提示「换句式，同样意思」，空则不编造；**听 + 跟读**）→「这句的词与短语 · 点词看释义」。主句示范音优先 `audioUrl`，无录音交 TTS |
+| `user_responds`（你答，v1.139 当前） | 「对方说」（浅桃竖线引文 `reference` 16px / 1.38 `--text-body`，提示「先听清问题」，**只听、没有跟读**）→「我可以怎么答」（唯一 `.paper-tray` 纸白托盘 `focus` 18px / 1.3 全部并列同级发丝线行，提示「听一听，挑一句跟读」，**听 + 跟读**；旧数据 `alternatives` 为空时回退 `followUps`，新数据的 `followUps` 是对方听到回答后的反应，不展示）→「这句的词与短语 · 点词看释义」。不再有「也可以这样说」「挑一句说」、暖底斜体首选句或 `PrimaryReply` |
+| 逐句词汇（v1.67，v1.133 改版） | `parseVocabulary` 清洗 `vocabulary`：无 word 丢弃、按 word 去重、非法 level 归 `natural`；空数组时整块隐藏。标题「这句的词与短语 · 点词看释义」（`aria-label="这句的 N 个词与短语"`）；列表 `ul mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2`，每项 `li inline-flex max-w-full items-center gap-0.5 rounded-[9px] bg-[var(--chip)] py-[3px] pl-[10px] pr-[3px]`：可点词 `ClickableText`（11.5px / 500 / 1.45、`min-w-0 break-words`，点词弹 `WordSheet`）+ 独立 22px 圆形喇叭按钮（`sceneAudioSource(buildYoudaoAudioUrl(word,'us'), word)`）。单词与短语（如 `table for two`、`in English`）按内容自然换行，不再用定高 `nowrap` 的 `.chip`；主视图不展开释义 / 档位，也不整卡 `role="button"` |
+| 每句听读控件（v1.139 当前） | `SentenceControls` 按 `isPracticeSentence(sentence.role)` 渲染两种形态：① 全部句子都有 `ListenButton variant="plain" size="sm"` 无底色喇叭 icon（`aria-label` 平时「播放：{sentence}」、播放中「播放：{sentence}（停止）」；`sceneAudioSource(audioUrl, text)` 有录音播该句原示范音，空才按文本 TTS，失败进红色错误态；`support` 档另传 `quiet`，缩为 24px / 13px `--tertiary` 轻喇叭）；② 仅 `ask` / `alternative` 并列显示「麦克风 icon + 跟读」文字按钮（focus / reference 档 `h-6 px-[3px] text-[10.5px] font-semibold text-[var(--ember)]`，`support` 档 `quiet` 用 `text-[10px] text-[var(--muted)]`（弱化橙色，不抢主句），`data-practice-trigger`、`aria-label="跟读：{sentence}"`），贴在同一行右侧。句子文本为空时不渲染。**点击跟读先停当前播放，再以该句 key 打开公共面板**（面板自己开录、评分、给结果） |
+| 单主按钮底栏（v1.70，v1.120 真悬浮） | `footer[data-learn-dock]` 改为 `absolute inset-x-0 bottom-0 z-[5]`，浮在滚动区之上；`.bottom-fade` 极轻渐隐（≤0.14）+ `.dock reader-dock` 透明玻璃胶囊（左 44px 返回圆钮 + 右侧 flex:1 墨胶囊），滚动容器 `SentenceCard` 补 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方。切句 / 关闭面板都先 `playback.stop()`；v1.82 的 `data-merged-dock` 白面板已在 v1.84 撤销 |
+| 跟读结果（v1.70 暂不保存） | 页面**不持有** `passedResults`，不渲染 `PassedBanner`，不显示「✓ 已通过 N 分 / 再练一次」，也不因结果改变卡片或底栏。`SpeakingPracticeSheet` 不传 `onPassed`；面板关闭/切句时条件卸载即丢弃本轮评分。再点同一句：组件重新挂载（`key={practiceSentence.key}` 只是稳定标识，卸载后重挂即新实例），从头开录、从零评分。模型输出中 `sentences` 被页面读取用于逐句渲染（角色、文本、示范音），`studySentenceKey` 生成各句稳定 key；`practiceKey` 与 `practice` 仅为兼容/将来持久化保留，v1.70 页面不读 |
+| 卡片滚动与圆角（v1.68） | 卡片 `section` 用 `scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5`：隐藏滚动条避免占位挤压右侧圆角，`overflow-x-hidden` 防止横向溢出破坏圆角裁切 |
+| 完成态 | `advanceSentence(index, total)` 在最后一句再点下一句时返回 `{ index: total-1, finished: true }`；`buildCompletionView(total)` 给出 `count`、全 `true` 的 `dots`、标题「N 句都学完了」与副标题「接下来用 3 道题巩固这些说法」；完成卡「去练习 →」走 `onProceed` 进同子场景 `train`，「再跟读一遍」重置索引 / 完成态 / 当前跟读句 |
+| 顶部页头 | `<StudyFlowHeader scene={sceneHeader} onBack={goBack} />`：`sceneHeader` 从 `learn/page.tsx` 的 `data.scene` 透传，与大纲页 `TopBar` 完全一致；句级进度由卡内「第 x / N 句」与正文表达，不再画页头点阵；返回键走浏览器回退（停在第 1 句时直接回上一阶段，`qaIndex > 0` 或已完成时由 `useBackGuard` 拦截确认） |
+
+### 逻辑层导出（`learning-stage-model.ts`）
+
+| 导出 | 行为 |
+|------|------|
+| `buildLearningCard(qa)` | 输出 `LearningCard`：`mode`、`roleLabel` / `roleNote`、`triggerText` / `triggerTextCn` / `triggerAudioUrl`、`followUps`（最多 3）、`alternatives`（`user_responds` 为空时回退 `followUps`，最多 3）、`vocabulary`、`practice: { text, textCn, demoAudioUrl }`（主目标句，保留给现有入口）、`sentences: StudySentence[]`、`practiceKey` |
+| `studySentenceKey(cardId, role, index?)` | 句级 key 的唯一生成处：`role` ∈ `ask` / `utterance` / `reply` / `alternative`；不带序号得 `id:role`（主句与对方说），带序号得 `id:role:index`（`reply` / `alternative`）。同卡内不重名、跨卡不撞，句序变化不会改掉主句与对方说的 key |
+| `isPracticeSentence(role)`（v1.133） | 跟读资格唯一真源：`ask` / `alternative`（我方句）返回 `true`，`utterance` / `reply`（对方句）返回 `false`；页面 `SentenceControls` 与单测共用 |
+| `LearningCard.sentences` / `practiceKey` | `StudySentence = { key, role, text, textCn, audioUrl, level? }`，按展示顺序排列：`user_asks` = 主句 `ask` → `followUps` 各一条 `reply` → `alternatives` 各一条 `alternative`；`user_responds` = 对方说 `utterance` → `alternatives`（或回退的 `followUps`）各一条 `alternative`。每句只带自己的示范音（`audioUrl`），不共用主句录音；空文本不入列。`practiceKey`：`user_asks` 为 `id:ask`（主句空则为空串），`user_responds` 为 `id:alternative:0`（无可回应句则为空串） |
+| `buildLearningCards(qaPairs, failedQaIds = [])` | 排序 + 可选定项过滤 + 逐条构卡 |
+| `collectVocabularyHints(qaPairs)` | 练习页词提示：遍历各 qa 的 `vocabulary`，按 `word` 去重汇总。`train/page.tsx` 用它从 `data.qaPairs` 生成 `vocabularyHints` 传给 `PracticeStage`，不再读已删除的 `data.subScene.vocabulary` |
+| `advanceSentence(index, total)` | 推进游标；`total <= 0` 直接完成，最后一句再点返回完成态并停在最后一句 |
+| `buildCompletionView(total)` | 完成视图：`count`、`dots`、`title`、`subtitle` |
+| `parseVocabulary` / `parseAlternatives` / `parseFollowUps` 等 | 宽松解析旧数据与未迁移 `followUps`（snake_case / camelCase 字段兼容）；坏项跳过不抛错；`parseVocabulary` 对非法档位回退 `natural`，`parseAlternatives` 对非法 `level` 不输出档位（页面 `levelLabel` 回退「自然」）；`parseFollowUps` 无档位概念 |
+
+配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` 钉住：两种模式的跟读主目标、`user_asks` 的「对方可能这样答」最多 3 条、`user_responds` 空 `alternatives` 回退 `followUps` 且主目标为第一条、非法档位过滤与词汇去重、`collectVocabularyHints` 汇总去重、推进到完成态与完成视图文案；v1.69 追加句级用例：`sentences` 的角色 / key / 顺序（`user_asks` 与 `user_responds` 两种）、各句只带自己的示范音与中文、`user_responds` 回退 `followUps` 时仍生成 `alternative`、连可回应句都没有时 `practiceKey` 为空且只剩对方说、`studySentenceKey` 的跨卡唯一性；v1.133 追加 `isPracticeSentence` 按角色的跟读资格断言。
+
+另有 `tests/unit/scene-learning/learning-stage-render.test.ts`（v1.70，v1.133 / v1.134 / v1.135 / v1.136 / v1.137 / v1.138 / v1.139 收紧）用 `renderToStaticMarkup` 钉住页面渲染契约：我方句（主句 + 并列句）各有「喇叭 + 跟读」，对方句只有「播放：」没有「跟读：」（你问 2 个跟读 / 4 个播放、你答 2 个跟读 / 3 个播放）；无 `pullquote`、无「也可以这样说」「挑一句说」；v1.135 起追加三级主次断言、v1.136 改为钉住材质三分（`data-emphasis="focus" | "reference" | "support"`：「我该怎么说」focus 裸纸面 24px、「对方可能这样答」reference 走 `.paper-tray` 白纸托盘 15.5px 墨字、「换一种说法」support 走 `.alt-note` 桃雾旁注 14.5px `--text-body` 且排在 reference 之后；无 `focus-paper`；你答屏「对方说」保留浅桃竖线引文、「我可以怎么答」走 `.paper-tray` 18px）；v1.138 改回左上墨色「你问 / 你答」角色胶囊、右上「第 x / N 句」进度共存的断言；v1.139 钉住唯一 `.paper-tray`（`count=1`，落在「我该怎么说」focus 上）、15px `--text-body` reference 与 13px `--muted` support、无 `.alt-note`；词汇区为「这句的词与短语」换行卡片；页面不出现「已通过 / 再练一次 / 跟读通过」；底栏只有返回 + 主按钮（单卡末句直接「完成本节」，无跳过文字）；跟读面板初始不预挂；并用源码守卫禁止 `passedResults` / `PassedBanner` / `onPassed` 回到页面。
+
+### 公共跟读面板 `SpeakingPracticeSheet`（v1.67 新增，已接入）
+
+L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它把「跟读」收成一个闭环：**页面给触发按钮 → 面板打开并自动开录 → 录音结束出评估结果 → 下一句 / 再试一次 / 跳过**。面板不依赖路由、不发请求、不自持业务状态：识别与评估走 `useSpeechRecognition`（`enablePronunciationAssessment + referenceText`），示范音走 `useAudioPlayback`，结论口径走 L0 `buildPracticeVerdict`。按「打开即挂载」使用（父级条件渲染），卸载即归还麦克风与音频。
+
+| 导出 / prop | 契约 |
+|-------------|------|
+| `SpeakingPracticeTrigger({ onClick, label = '跟读练习', className?, disabled? })` | 句内轻量胶囊按钮（v1.68：`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#C9DAFF] bg-[#EEF4FF] px-3.5 text-[13px] font-semibold text-[#3563E9]` + `MicIcon size 14` + `data-practice-trigger`，带 hover / active / disabled 态）。只负责「把面板叫出来」，不做录音；放在哪一句旁由页面决定。v1.70 起学习页改用页面内 `PracticeControls`，该导出仅为兼容保留，`src` 与 `tests` 已无消费者 |
+| `SpeakingPracticeSheet(props)` | `subSceneId` / `qaId` / `answerIndex`（保留给埋点与上报，hook 不需要）、`sentence` / `sentenceCn?` / `demoAudioUrl?`、`stepLabel?`（如「第 2 / 3 句」）、`passThreshold = 60`、`onPassed?(result)`、`onNext?(result)`、`onSkip?`、`onClose`、`nextLabel = '下一句'`、`skipLabel?` |
+| 打开即开录 | 挂载 320ms 后自动 `startRecording()`；用 ref 取最新的 `isSupported` / `startRecording`，避免 `useSpeechRecognition` 首帧 `isSupported=false` 造成误判，`startedRef` 防重入。不支持麦克风时直接进 error 态 |
+| 波形渲染 | `.audio-eq-bar` 呼吸动画占用 `transform` 时，由外层承载实时 `scaleY` 电平；固定 26px 基准高度，逐帧只改合成层，不触发布局 |
+| 阶段派生 | `starting`（正在打开麦克风）/ `recording`（正在听你读 + `LiveWaveform` + 实时识别文本）/ `processing`（正在评分）/ `result` / `error`，全部由 `verdict` / `errorMessage` / `isRecording` / `isRecognizing` / `isAssessing` 派生，不另设状态机 |
+| 结果呈现 | 148px `ScoreRing`（通过 `#2E9E6B` / 未通过 `#D9662E`，44px 分数 + 右上角 ✓ / ! 徽标）+ `verdict.title` / `comment` + 三维度 `ScoreBar`（准确度蓝 / 流畅度绿 / 完整度紫）+ 「再练这几个词」橙色标签（`weakWords`）+ 有录音时「听我的录音 / 暂停」 |
+| 底部动作 | `recording`：「说完了，评分」（`stopRecording`）；`result` 通过：「再读一遍」+ 主按钮 `nextLabel`（→ `onNext(assessment)`）；`result` 未通过：「听示范」+「再试一次」+ 可选 `skipLabel`（→ `onSkip`）；`error`：「关闭」+ 支持时「重试」 |
+| 关闭契约 | `stop()` 示范音 + `pauseRecording()` + `onClose()`；`Escape` 关闭；**抓手条下拉关闭**（`useSheetDrag(close)`，走同一条 `close` 停音停录）；遮罩 `BOTTOM_SHEET_SCRIM_CLASS`（`bg-black/40`，普通透明黑，不用橙褐色）；打开时锁 `body` 滚动（关闭恢复），portal 到 `body`、`z-[60]`（低于 `WordSheet` 的 `z-70`、高于 tabbar），底部抽屉 `rounded-t-[24px]` + `max-h-[92dvh]` |
+
+### 结果口径 `practice-result.ts`（v1.67 新增，L0）
+
+| 导出 | 行为 |
+|------|------|
+| `PRACTICE_PASS_THRESHOLD = 60` / `WEAK_WORD_THRESHOLD = 60` | 通过线与「需要再练」的词阈值，面板与单测共用，不在组件里另写 |
+| `buildPracticeVerdict(result, threshold = 60)` | `{ score, passed, title, comment, weakWords }`。`score` 取 `pronunciationScore` 四舍五入并 clamp 0–100（非有限数按 0）；`passed = score >= threshold`；通过标题「说得不错」（≥85「发音清楚，节奏也很稳，继续保持这个状态」，否则「已经顺利通过，再跟读一遍会更流利」）；40–59「差一点，再试一次」；<40「慢一点，再读一遍」；`weakWords` 取 `wordFeedback` 中 `accuracyScore < 60` 的词，按分数升序、去空、最多 6 个 |
+
+**反例**：不要在页面或卡片里再写一份「多少分算过」；不要在面板里直接调翻译 / `new Audio` / 自己算电平；不要把 `subSceneId` / `qaId` 当成录音依赖（hook 不看它们）；v1.70 起学习页不要顺手把评分再存回页面状态或本地存储（当前口径是「练完即弃」，要持久化得先改契约与页面两处）；不要让底栏重新按「是否通过」分叉出文字按钮 / 双主按钮。
+
+**反例（学习页装配）**：不要在 `LearningStage` 里重新按 `subScene.vocabulary` / `patterns` 取词（列与类型已删除）；不要在页面里重写卡片装配 / 推进判定（放 `learning-stage-model.ts`，与单测共用）；不要把新数据 `user_responds` 的 `followUps` 当学习者参考句或展示成回应区。
+
+---
+
+## 学习流程统一页头（v1.75 引入 / v1.121 与场景大纲页统一，已接入）
+
+用户反馈：学习页的页头与场景大纲页（图 1）完全是两套视觉——大纲页是「44px 返回圆钮 + 居中两行（分类 / 主题 + 衬线场景名）」，学习页却是「34px 小圆钮 + 子场景 / 句子面包屑 + 四阶段轨道 + 点阵」。**同一个场景从大纲走进任一学习阶段，不该换一套「我在哪」的视觉语法**。
+
+### 第一性原理
+
+页头只回答「我在哪个场景、怎么回上一层」，与大纲页共用同一份数据与同一套视觉；阶段进度与句/题/轮计数归正文所有，不塞进页头。这样进入任一学习阶段时页头高度、返回圆钮尺寸、眉标与标题位置一帧不跳。
+
+### 组件 `learn/components/StudyFlowBar.tsx`（L2 纯呈现）
+
+| 导出 | 契约 |
+|------|------|
+| `StudyFlowHeader({ scene, onBack, className? })` | 直接复用公共 `TopBar`（`grid-cols-[44px_1fr_44px]`、`BackButton` 默认 `md` 44px、眉标 `text-[10px] text-muted`、标题 `serif text-[17px] text-ink`），并标记 `data-study-flow-header`。`scene: SceneHeaderInfo = { name, category, topicName }` 与大纲页同源（`getSceneOverviewScene` → `GET /api/sub-scenes/[subSceneId]` 的 `scene` 字段）；眉标 = `useDict().t('scene-category', scene.category) + ' / ' + scene.topicName`（主题为空时只留分类），标题 = `scene.name`。`onBack` 必填，由调用方从 L1 `useHistoryBack()` 取回注入，L2 不触碰 `window.history` |
+
+**布局**：与 `TopBar` 逐像素一致（见「公共页头 `TopBar`」与 `SceneOverviewClient`），不再有 `FlowSteps` / `StageDots` / `h-[30px]` 二级行，也不再把子场景名或当前 qapair 中文放进页头。
+
+**页头数据来源**：`GET /api/sub-scenes/[subSceneId]` 的 `scene` 字段由 `getSceneOverviewScene(subScene.sceneId)` 派生；`demo/page.tsx` 服务端直接调用同一函数，故大纲页与四个学习阶段的眉标、标题完全同源，不再各自拼装。
+
+**返回键 = 浏览器回退（v1.79 起，v1.80 收口分层）**：页头通过必填 `onBack` 回调触发回退，各页面 / 阶段从 L1 `useHistoryBack()` 取回同一个 `goBack`（内部唯一一处 `window.history.back()`）再注入；L2 页头本身不触碰 `window.history`。`useBackGuard` 的 `confirm` / 未 armed 放行同样走浏览器后退；若本页是标签页的第一条历史（深链 / 新标签直达，没有可退的上一页），则改用 `window.location.replace(fallback)` 兜底到子场景列表页。阶段间跳转是**一级导航**，由各页 `router.push` 写进浏览器历史（`/train` → `/dialogue` 为一次换 URL 的一级导航，由浏览器自动压历史）；页面内部的句 / 题 / 轮 / 段 / 复盘视图推进是**二级导航**，不进历史，由 `useBackGuard` 在离开前拦截。因此「返回」的含义与浏览器后退完全一致：用户按浏览器后退键与按页头返回键走同一条路径，回到的也永远是上一个阶段。
+
+> **v1.80 拆页**：练习题页与 AI 对话 + 复盘页拆成两条路由——`/train` 只承载 `PracticeStage`（练习题页）；`/dialogue` 承载 `AIDialogueStage` 与 `ReviewStage`（同一页面内 `dialogue` / `review` 两个视图）。复盘是 `/dialogue` 页内的二级视图：点「查看详细反馈」不压历史条目，由同页的复盘守卫接管后退拦截。拆页带来的取舍：跨页后退（如从 `/dialogue` 回 `/train`）会重新挂载练习题页，未持久化的练习进度从头开始；同页内 `dialogue ↔ review` 切换不丢对话结果。
+
+> **v1.81 深链兜底**：哨兵额外记录压哨兵后 `history.length - 1`（`base`，即哨兵下方的历史条目数，含本页条目）。当 `base <= 1`（本页就是标签页的第一条历史）时，页头返回 / 确认离开不再调用 `history.back()`（无可退），而是 `window.location.replace('/scene/[sceneId]/overview')` 回到所属场景的子场景列表页；`replace` 不新增历史条目。各页面 / 阶段把 `fallback` 传给 `useBackGuard`，兜底路由不进 L1。
+
+### 四个阶段的页头来源
+
+| 阶段 | 页头位置 | `scene` 来源 |
+|------|----------|--------------|
+| 示范对话 `DialogueClient` | `DialogueClient` 顶部 | `demo/page.tsx` 的 `getSceneOverviewScene(sceneId)` |
+| 逐句精学 `LearningStage` | `LearningStage` 顶部（含空态） | `learn/page.tsx` 的 `data.scene` |
+| 练习 `PracticeStage` | `PracticeStage` 顶部（加载/错误/空/答题/结果五分支共用 `flowHeader`） | `train/page.tsx` 的 `data.scene` |
+| AI 对话 `AIDialogueStage` | 经 `ConversationStage.headerSlot` 进入顶部；`#sub-scene-header-slot` 作为页头右栏空位的绝对定位容器，供 `CoverageMenu` portal（不改变 `TopBar` 内容与高度） | `dialogue/page.tsx` 的 `data.scene` |
+| 复盘 `ReviewStage`（`/dialogue` 页 review 视图） | `dialogue/page.tsx` 自带，固定在上方 | `data.scene` |
+
+阶段内进度（轮/句/题/目标）全部由各阶段正文自己表达：示范对话底栏进度、精学卡第 x/N 句、练习题号与提示、AI 对话「本次目标」触发器与复盘卡。
+
+### 页头归属：页面/阶段画，不放进外壳
+
+`SubSceneLearnShell` 只负责数据加载/重试、错误与加载态、`h-[calc(100dvh-var(--bottom-reserve))]` 高度约束与 `max-w-[430px]` 画布，不再画 `StageProgressBar`、`SubSceneHeader` 或任何页头，也没有 `variant` / `showHeader` / `currentStage` 三个旧开关。各阶段自画同一个 `StudyFlowHeader`（`TopBar` 包装）并各自注入 `onBack`，既保持页头视觉只有一份、又不让共用框架直接触碰浏览器历史；`scene` 由页面从同一份 API 数据传下来，不依赖阶段内游标。
+
+- demo：页头在 `DialogueClient` 顶部。
+- learn：页头在 `LearningStage` 顶部。
+- `/train` 练习：页头在 `PracticeStage` 顶部（loading / error / empty / 答题 / 结果五个分支都在同一位置）。
+- `/dialogue` AI 对话：页头通过 `ConversationStage.headerSlot` 进入 `AIDialogueStage` 顶部；`CoverageMenu` 继续 portal 到 `#sub-scene-header-slot`，两边仍互不知道对方实现。
+- `/dialogue` 复盘：页头由 `dialogue/page.tsx` 自带，固定在上方，内容区独立滚动；复盘视图与对话视图**同页常驻挂载**、只切显隐（`hidden` + 激活时 `animate-slideIn`），切回时对话结果仍在；`AIDialogueStage` 在 `active=false` 时停止朗读（`stopSpeech`）。离开 `/dialogue` 后整页卸载，`dialogue/page.tsx` 以 `key={subSceneId}` 重新开始会话状态。
+
+### 浏览器历史协议（v1.79 起，v1.80 拆页后方向不变：一级导航进历史、二级导航拦截）
+
+页头返回键与浏览器后退走同一条 `history.back()` 后，各阶段共用一套历史约定，页面里不再各写一份 `pushState` / `popstate`：
+
+| 文件 | 层 | 职责 |
+|------|----|------|
+| `src/lib/scene-learning/study-back-guard.ts` | L0 纯函数 | 历史 state 的 `__studyBackGuard` 哨兵（`{ at, base? }`，`at` = 压哨兵时的 `pathname + search`，`base` = 哨兵下方的历史条目数（含本页条目，压哨兵后 `history.length - 1`），仅合法正整数写入）。`readBackGuardMark` / `hasBackGuard` / `withBackGuard`：读写都以当前 `history.state` 浅拷贝为底，保留 Next.js 的 `__NA` / `__PRIVATE_NEXTJS_INTERNALS_TREE` 与其它 Next 字段；畸形值视为无守卫。v1.79 的 `__studyView` 三视图协议随拆页删除 |
+| `src/hooks/useHistoryBack.ts` | L1 | `useHistoryBack() → () => void`：返回键导航策略的唯一实现（`window.history.back()`）。页面 / 阶段取回 `goBack` 后以必填 `onBack` 注入 `StudyFlowHeader`，L2 不直接触碰 `window.history` |
+| `src/hooks/useBackGuard.ts` | L1 | `useBackGuard({ active, armed, onLeave?, fallback? }) → { open, cancel, confirm }`。`active` 时压同 URL 哨兵（已有则不重复压，StrictMode 安全），先压哨兵再以 `history.length - 1` 记为 `base`（`pushState` 会截断前进栈，压栈前的 length 不可靠）；`popstate` 且 URL 未变时：`armed` 弹确认框，未 `armed` 直接放行；`cancel` 补压哨兵（沿用首次 `base`），`confirm` 先 `onLeave` 再离开。离开时若 `base <= 1` 且有 `fallback`，`window.location.replace(fallback)` 兜底到子场景列表页（深链 / 新标签直达没有上一页），否则 `history.back()`。`at` 进入 effect 依赖：同一实例内 URL query 变化时按新 URL 重挂哨兵。L1 不依赖 Next router 上下文 |
+| `src/components/ui/BackGuardDialog.tsx` | L2 | 统一确认框（framer-motion + `role="dialog"`，`data-back-guard-dialog` / `-cancel` / `-confirm`）；默认文案「返回上一阶段？」，各页可换标题与按钮；只有按钮/遮罩点击关闭，**未实现 Esc 关闭** |
+
+**为什么压同 URL 哨兵**：浏览器的 `popstate` 只在后退发生后才触发，此时页面条目已经被消耗；先压一条同 URL 条目，后退先落到哨兵下的页面条目，守卫才有机会在真正离开前拦截并原地恢复。确认离开时再退一条就是上一阶段，不需要 `history.go(-2)` 这类依赖「进页时恰好压了几条」的硬编码。
+
+**二级导航的 armed 口径**（各阶段自己定义「是否已经离开第一页」）：
+
+| 阶段 | 二级单位 | `armed` |
+|------|----------|---------|
+| 示范对话 `DialogueClient` | 轮 | 当前游标已进入第一轮之后（`cursor + 1 > rounds[0].length`；v1.87 起游标为 0 基下标 `cursor`，等价于原来的 `revealed > rounds[0].length`） |
+| 逐句精学 `LearningStage` | 句 | `qaIndex > 0 || finished` |
+| 练习 `PracticeStage` | 题 | `index > 0`（`active` 还要求 `!isLoading`） |
+| AI 对话 `AIDialogueStage` | 轮 | `userTurnCount > 0`（已达标进入复盘后本守卫 `active=false` 停用，由复盘守卫接管；从复盘退回对话再后退仍拦截） |
+| 复盘（`dialogue/page.tsx`） | 视图 | 恒 `true`（复盘视图一旦可见后退即确认「退出复盘？」） |
+
+**拆页后的历史形态（v1.80）**：
+
+- `/train`（练习题页）：仅挂载 `PracticeStage`，`active` 恒为 `!isLoading`；页头 / 浏览器后退按题的二级导航处理（首题直接回上一阶段，已推进弹「返回上一阶段？」）。
+- `/dialogue`（AI 对话 + 复盘页）：`dialogue` 视图 `AIDialogueStage` 的守卫 `active=true`；点「查看详细反馈」`onProceed` 只 `setView('review')`，**不压历史条目**，`AIDialogueStage` 守卫 `active=false`（`stopSpeech` 先停朗读、弹框状态清空），同页 `reviewGuard = useBackGuard({ active: view === 'review', armed: true })` 接管，共用同一条同 URL 哨兵；复盘确认后清理并再退一条，回到上一阶段（练习题页 `/train`）。两守卫监听互斥，切换视图不需要重新压栈。
+- 跨页返回：`/dialogue → /train` 由浏览器后退直接完成（一级导航，`/train → /dialogue` 是 `router.push` 压的历史条目）；`/train` 重新挂载，练习题从第一题重新开始。
+
+### 验证
+
+- 单测：`tests/unit/scene-learning/study-flow-header.test.ts`（v1.121 重写）钉住 `StudyFlowHeader` 渲染结果与同参数 `TopBar` 完全一致、眉标「分类 / 主题」+ 衬线场景名、44px 返回圆钮、不含 qapair/阶段轨/点阵/目标槽位、`onBack` 必填注入且源码不触碰 `window.history`，并守卫 API 用 `getSceneOverviewScene` 同源下发 `scene`。`tests/unit/scene-learning/study-back-guard.test.ts` 钉住哨兵协议：`__studyBackGuard` 按 URL 精确匹配、`withBackGuard` 以当前 state 浅拷贝为底保留 Next.js 内部字段与额外字段且不共享引用、`null`/字符串/数组为底可写入、畸形哨兵视为无守卫。`tests/unit/scene-learning/sub-scene-learn-shell.test.ts` 钉住外壳只负责加载/高度；四阶段与复盘统一渲染 `StudyFlowHeader` 且不再传 `qapairTitle` / `dots`，其中复盘页头只在 `dialogue/page.tsx`，`train/page.tsx` 不含 `StudyFlowHeader` / `AIDialogueStage` / `ReviewStage`。
+- 浏览器实测（v1.80，Chromium `next dev` 实际交互，用户数据 `travel.airport.1_sub_1` 四题四轮）：① `/learn` 学完 4 句点「去练习」→ `/train` 只显示练习题面板；② `/train` 第 2 题（先「跳过这题」推进）按浏览器后退 → 弹「返回上一阶段？」且仍在第 2 题，点「继续学习」关闭并补回哨兵，再后退再次弹框；③ `/train` 跳过练习 → 确定 → `/dialogue` 对话视图（`__studyBackGuard.at` 指向 `/dialogue`），未开口后退直接回 `/train` 且不弹框；④ `/dialogue` 首轮 AI 对话后端可用（text 输入四轮，目标 1/4→4/4、出现「查看详细反馈」），开口 1 轮后后退弹「返回上一阶段？」（对话通关文案），取消后留在原位；⑤ 四轮达标点「查看详细反馈」→ 同 URL 切到复盘（`data-dialogue-panel` 由 dialogue 可见变 review 可见，`history.length` 不变），页头面包屑为最后一条历史 qapair 中文；⑥ 复盘视图后退弹「退出复盘？」（取消留复盘并补回哨兵，再后退再次弹），确认后回 `/train` 且练习页重新加载（从第 1 题重来）；⑦ 新标签直达 `/train`（`base=1`）跳过这题到第 2 题后退 → 弹框取消后仍 `base=1`，再后退再弹，确认后 `window.location.replace` 到 `/scene/travel.airport.1/overview`；⑧ 新标签直达 `/dialogue` 未开口点页头返回 → 不弹框、直接到 `/scene/travel.airport.1/overview`。深链兜底（v1.81）实测通过（最终实现 `base` 取压哨兵后 `history.length - 1`，复测 ⑦ 取消/再后退/确认全链路通过）。
+- 浏览器（v1.121）：390×844 实测大纲页与 `/demo`、`/learn`、`/train`、`/dialogue` 四屏页头逐像素一致（44px 返回圆钮 + 眉标「出国旅行 / 机场与航班」+ 衬线「机场值机与行李托运」），AI 对话页 `#sub-scene-header-slot` 的「本次目标」触发器仍在页头右栏且可展开 `#coverage-drawer`，0 页面错误。
+
+**反例**：不要在页面里另写流程条 / 点阵 / 子场景面包屑；不要把 `StudyFlowHeader` 同时放进外壳和阶段，造成一屏两个页头；不要把 `#sub-scene-header-slot` 放回面包屑右上，会压掉中文 qapair；不要恢复 `SegmentProgress` / `StageProgressBar` / `FlowSteps` / `StageDots` / `variant` / `showHeader` 这套旧分叉；不要在可见导航里加英文副标题或主题路径；不要为了画页头把练习索引、AI 覆盖账本提升成页面状态。
+
+---
+
+---
+## SSR 首屏注入与请求代际守卫（v1.127 新增，已接入）
+
+首页 `/` 与练习题页 `/train` 改为 Server Component 取数 + 客户端展示两段式：页面 `page.tsx` 调 L0 目录取数（`getHomeData` / `getTrainData`），随首屏把结果注入客户端组件（`HomeClient.tsx` / `TrainClient.tsx`），消除「挂载 → effect → 串行 HTTP」瀑布。
+
+| 契约 | 位置 | 口径 |
+|------|------|------|
+| `useSubSceneDetail(subSceneId, initialData?)` | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx` | 返回 `{ data, isLoading, error, retry }`；`initialData` 非空时用它初始化 `data` 且 `isLoading=false`，首帧跳过 HTTP，仅显式 `retry()` 走 `/api/sub-scenes/[subSceneId]`；`requestIdRef` 单调递增作**请求代际守卫**（P-21 / ARCH-035），`subSceneId` 变化或卸载时旧请求晚到响应一律丢弃，不覆盖当前子场景 |
+| `PracticeStage.initialQuestions?: PracticeQuestion[]` | `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/PracticeStage.tsx` | 非空时直接作为题目与队列初值、`isLoading=false` 并跳过客户端拉取；错误重试改 `retryTick` 本地重试，不再整页 `location.reload()`；`phrase-detail` / `test` 的 `ClientComponent` 同步去掉 `alert` / `location.reload()` |
+| `TrainClient` 装配 | `src/app/scene/[sceneId]/sub/[subSceneId]/train/TrainClient.tsx` | 接 `train/page.tsx`（Server Component，调 `getTrainData` 并行取齐 `detail` 与 `questions`）的 `initial`，把 `initial?.detail` 传 `useSubSceneDetail`、`initial?.questions` 传 `PracticeStage`；词提示仍由 `collectVocabularyHints(data?.qaPairs ?? [])` 派生 |
+
+**不变量**：SSR 注入的 `initialData` / `initialQuestions` 只避免首帧请求，不改变失败可重试契约；显式重试仍走 API 并经代际守卫校验；客户端组件不得改从 `window` 或全局对象读取服务端数据。
+
+---
+
+## 枚举字典层（v1.60 新增，已接入）
+
+分类/难度等枚举的「key → 展示文案」唯一真源在数据库 `dictionaries` 表；前端只认 key，展示时统一查字典。该层不是 UI 组件，但按 L0/L1/L2/L4 分层复用，禁止在页面里另写中文映射表或模块级缓存。
+
+| 层 | 位置 | 职责与真实签名 |
+|----|------|----------------|
+| L0 | `src/lib/dictionary/types.ts` | 白名单与类型：`DICTIONARY_TYPES`、`CATEGORY_KEYS`、`SCENE_DIFFICULTY_KEYS`、`isCategoryKey` / `isSceneDifficultyKey` / `isDictionaryType`；对外契约 `DictionaryValue`（`status` / `error` / `snapshot` / `t(type, key, lang?)` / `retry`）只在此定义，L1/L2 共用，不承载任何中文文案 |
+| L0 | `src/lib/dictionary/translate.ts` | `translate(snapshot, type, key, lang)`：回退链 目标语言 → zh → key；缺 key `console.warn`（生产每 key 一次）。纯函数、无 React |
+| L0 | `src/lib/dictionary/snapshot.ts` | `emptySnapshot()`、`groupEntries(entries)`（按 type 分组并保序）、`staticFallbackSnapshot()`（迁移 0006 的 9 行构建期静态中文种子；仅 layout 预取超时/失败兜底，DB 仍是唯一真源，HC-002 已确认接受字典变更延迟到下次构建） |
+| L0 | `src/lib/dictionary/presentation.ts` | `categoryStyle(key)` / `difficultyStyle(key)`：emoji 与配色样式收口，跳过未知 key 给默认样式，不含文案 |
+| L0 | `src/lib/dictionary/filter.ts` | `parseCategoryFilter(raw)`：`null`/空串/`all` → 不过滤；合法 key → 该 key；其余返回 `ok:false`，由 `/api/topics`、`/api/scenes` 路由返回 400 `INVALID_CATEGORY`（不静默返回空数组） |
+| L0 数据层 | `src/lib/db/dictionary.ts` | `getDictionarySnapshot()` / `listDictionaryEntries()` / `listDictionaryEntriesByType()` / `resolveDictionaryText()`：60 秒进程内缓存（只缓存成功、失败下次重试、并发共享 inflight Promise）、byType 复用全量缓存；查询加 4000ms 超时上界（Neon 冷连接可到 2–3s 不误判健康 DB）；读失败一律上抛；`resolveDictionaryText` 缺项/空文案告警后回退 null；`digest === 'DYNAMIC_SERVER_USAGE'` 不包装成数据库故障日志 |
+| L1 | `src/hooks/useDictionary.ts` | `useDictionary({ snapshot, error })` → `DictionaryValue`；`status` 三态 `loading` / `ready` / `error`；`retry()` 拉取 `/api/dictionaries?fresh=1`（绕开 CDN 旧条目）并 `groupEntries`，inFlight ref 去重，失败保留 error，不复用旧快照以外的第二份缓存 |
+| L2 | `src/components/dict/dictionary-context.ts` | `DictionaryContext` 默认值 `null`；`useDict()` 未挂 Provider 时抛错（不静默降级）；`export type DictionaryContextValue = DictionaryValue` |
+| L4 | `src/app/_shared/dict/DictionaryProvider.tsx` | 唯一挂载点：接收 layout 服务端预取的 `initialSnapshot`/`initialError`，零 fetch、零缓存；`status !== 'ready'` 全程渲染 `role="alert"` 顶部黄条——error 显示「分类文案加载失败，当前显示的是静态兜底文案（错误码）」+「重试」，loading 显示「正在重新加载分类文案…」并禁用按钮；被 `layout.tsx` 包住全站 |
+
+`layout.tsx` 的 `loadDictionary()` 在预取超时/失败时返回 `{ snapshot: staticFallbackSnapshot(), error: 'DICTIONARY_LOAD_FAILED' }`（原始错误含 SQL 片段只进服务端日志）；首帧即中文文案，不再闪英文 key，但告警横幅仍可见可重试（ARCH-019 / HC-002）。
+
+**不变量**
+
+1. 页面/组件只写 `t(type, key)`（非 React 处用 `translate`），不得出现中文分类/难度映射表或裸 key 直接展示给用户；`translate` 回退到 key 仍是最后一道保护，不是正常展示（首帧异常兜底已由 `staticFallbackSnapshot()` 顶上）。
+2. 展示文案只存 `dictionaries` 表；`staticFallbackSnapshot()` 与迁移 0006 的 9 行种子一致，仅作故障兜底、不是文案真源，代价是字典变更最长延迟到下次构建；代码里的 `CATEGORY_KEYS`/`SCENE_DIFFICULTY_KEYS` 只是防手滑的类型白名单。
+3. 字典加载失败必须可见、可重试（ARCH-019）：Provider 横幅保留到恢复 `ready`，文案明确「当前显示的是静态兜底文案」；消费页（如 `/scene` 主题列表）自己的接口失败也要有显式错误与重试，不能把失败显示成空数据。
+4. 告警条只展示稳定机器码（如 `DICTIONARY_LOAD_FAILED`），原始错误（可能含 SQL）只进服务端日志。
+5. 值域隔离：`scene-difficulty` 只用于 `scenes.difficulty`；语音练习 `easy/medium/hard` 与短语难度不纳入本字典。
 
 ---
 
@@ -2188,12 +2772,224 @@ export interface WordCardProps {
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
 |------|-----------|-----------|--------|------|
 | `src/components/Loading.tsx` | 双环旋转加载（含文案与进度点）；另导出 `LoadingSpinner` 与 `InlineLoading` | `Loading`: `message?/subMessage?/size?: 'sm'\|'md'\|'lg'/variant?: 'primary'\|'purple'\|'green'\|'orange'/fullScreen?/className?`；`LoadingSpinner`: `size?/variant?/className?`；`InlineLoading`: `message?/size?: 'sm'\|'md'` | 页面/整屏等待用 `Loading`，按钮内联用 `LoadingSpinner`（`AudioInputBar` 就用它） | 不要在页面里手写 `animate-spin` 的 div：尺寸与配色档位已经统一，重复实现会出现两种转圈 |
-| `src/components/BottomNav.tsx` | 底部四项导航（首页/短语库/场景学习/我的），含激活态与安全区 | 无 props；读 `usePathname()` | 只在 `src/app/layout.tsx` 挂一次 | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀）改动会影响全局 |
+| `src/components/BottomNav.tsx` | 底部四项导航（首页/场景学习/复习册/我的），含激活态与安全区 | 无 props；读 `usePathname()`。**盒高由 token 决定**：内层 `h-[calc(var(--bottom-nav-h)-1px)]`（减 1px 补 `nav` 自己的 `border-t`），不得靠内容撑高 | 由 `src/app/_shared/shell/AppShell.tsx` 按路由唯一挂载（沉浸页隐藏） | 不要在子页面再挂一个；导航项与 `isActive` 规则（`/scene`、`/topic` 前缀；`/vocab-book`、`/phrase-library`、`/phrase-detail` 归入复习册）改动会影响全局；不要把高度改回内容驱动（曾因此比 `--bottom-nav-h` 矮 3px，全站 fixed 底栏都得自己补白底板） |
 | `src/components/Breadcrumb.tsx` | 层级导航条：非当前级灰、当前级深色加粗、可点击级带 hover | `items: { label: string; onClick?: () => void }[]` | 场景概览、主题详情这类「A / B / C」层级页 | 不要把 `onClick` 给最后一级（组件会忽略它，但语义上最后一级就是当前页） |
-| `src/components/CircularProgress.tsx` | 圆环进度 + 中心标签 | `value: number`（0–100）、`size?: number`（默认 88）、`strokeWidth?: number`（9）、`label?/sublabel?/color?`（默认 `#4F7CF0`） | 首页与个人中心的掌握度/完成率 | 不要用它做「无限加载」——它表达的是确定进度；不确定用 `Loading` |
+| `src/components/ui/BackGuardDialog.tsx` | 二级导航后退确认框（见「浏览器历史协议」） | `open/onCancel/onConfirm/title?/description?/cancelLabel?/confirmLabel?` | 任何需要拦截浏览器后退的阶段，配合 `useBackGuard` | 不要在页面里手写遮罩与确认按钮：文案、按钮层级、关闭路径会各写一套（当前关闭路径只有「取消 / 确认」两个按钮，未实现 Esc 与点遮罩关闭） |
 | `src/app/_shared/audio/GlobalAudioController.tsx` | 全局音频互斥：任何媒体开始播放时自动暂停其他媒体 | 无 props，返回 `null` | 只在根布局挂一次 | 不要用事件委托替代它：`new Audio()` 的元素不在 DOM 树里，`play` 事件不冒泡到 `document`，只有拦截 `HTMLMediaElement.prototype.play` 才能覆盖全部实例 |
 
+### 视觉原语与页面外壳（v1.89 新增，已接入）
+
+改造前的情况：颜色是散在页面里的 778 处硬编码 hex（`#4F7CF0` 出现 140 次），层级靠「加粗 + 彩色浅底 + 投影」，
+同一件事（返回键、主按钮、区段标题、读数、空态）在 4–6 个页面各写一份。这一节是那次收敛的产物：
+**页面的排版与配色只能组合这里的件，不再内联 class 字符串。**
+
+| 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
+|------|-----------|-----------|--------|------|
+| `src/app/_shared/shell/AppShell.tsx` | 页面外壳：挂全局 `BottomNav`，并按路由前缀判定**沉浸页**（`/sub/**`、`/test**`）；沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"` | 无 | 只在 `src/app/layout.tsx` 用一次 | 不要在页面里再挂 `BottomNav`，也不要靠页面私有标记去改导航（见底部导航带三条契约） |
+| `src/components/ui/Haze.tsx` | 雾团：晨光之下的第二层柔光（三颗模糊彩圆：桃/雾蓝/薄荷） | `variant: 'home'\|'hero'\|'reader'` | 任何有晨光的页面都该配一层；表里没列变体就说明该屏不该有雾团 | 自己写 `filter: blur()` 的装饰圆：半径/位置/透明度一散就再也对不齐原型 |
+| `src/components/ui/PageShell.tsx` | 索引页外壳：画布底 + 一层晨光 + 430px 内容列 + `pb-[var(--bottom-reserve)]` | `glow: 'g1'\|'g2'\|'g3'\|'g4'`（按页面固定分配）、`haze?: 'home'\|'hero'\|'reader'`、`bare?`、`className?` | 首页 / 场景学习 / 复习册 / 我的 / 短语库这类一级页 | 页面自己写 `min-h-screen bg-… max-w-[430px] mx-auto`：三处细节会各自漂移（历史上有的带 max-w、有的自己写 `pb-20`） |
+| `src/components/ui/PageHead.tsx` | 索引页大标题：眉标 + 衬线 31px 标题 + 副标题 + 右上动作位 | `kicker?/title/sub?/trailing?` | 一级页顶部 | 用 `text-2xl font-bold` 自己拼标题：层级会退回「靠字重和颜色」 |
+| `src/components/ui/TopBar.tsx` | 二级页页头：返回圆钮 + 居中两行标题（眉标 + 衬线 17px）+ 右侧动作位 | `onBack?/backLabel?/kicker?/title?/trailing?` | 主题详情、短语详情这类二级页 | 让标题跟着左右内容宽度自适应：不同页面会一行左一行右地抖（三列定宽 44/1fr/44 就是为此） |
+| `src/components/ui/BackButton.tsx` | 返回圆钮（**玻璃**：`rgb(var(--card-rgb)/.86)` + `1px rgb(255 255 255/.9)` + `0 4px 12px rgb(90 70 50/.08)` + `backdrop-blur(6px)`，压在 hero 封面上会透出底图）；两档尺寸都来自原型——`md` 44（`.circle`，页头默认）、`sm` 34（`.rail-crumb .circle.sm`，旧学习流程面包屑行） | `onClick: () => void`（必填）、`size?: 'md' \| 'sm'`（默认 `md`）、`label?`、`className?` | 任何需要返回的页头；`StudyFlowHeader` 经 `TopBar` 用默认 `md` 44px，与大纲页一致 | 页面内自定义返回按钮（`boundary-check.sh` 已定为硬规则）；也不要为了「差不多」覆盖它的圆角与尺寸，那是上一版 4 份实现漂移的起点 |
+| `src/components/ui/InkPill.tsx` | 一屏唯一的墨色主行动（可渲染成 `<button>` 或路由 `<Link>`） | `children/onClick?/href?/type?='button'/size?='md'\|'sm'/glass?/wide?/disabled?` | 每个区域至多一个，放在该区域唯一的「下一步」上 | 开 `primary/secondary` 色调开关：需要第二种按钮时用 `CircleButton` 或文字链，不要再造彩色主按钮 |
+| `src/components/ui/CircleButton.tsx` | 图标圆钮（返回、播放、筛选、设置） | `ariaLabel`（**必填**）、`onClick?`、`size?: 'md'\|'sm'\|'xs'`、`tone?: 'paper'\|'ink'` | 只有图标、没有文案的动作 | 省略 `ariaLabel`：这些按钮大多只有图标，读屏用户会点不到（所以做成必填，而不是写注释提醒） |
+| `src/components/ui/Chip.tsx` | 标签 / 筛选 chip | `onClick?`（给了才可点）、`active?`、`tone?: 'default'\|'ink'\|'paper'\|'ember'` | 分类筛选、场景类别、难度标签 | 选中态用蓝色浅底：全站「选中」与「主行动」是同一个墨色，颜色语义只留两档 |
+| `src/components/ui/TurnDots.tsx` | 回合点：一排 16×3 短条 + 「1 / 4」读数（原型 `.turn-dots`），点亮到第几轮就亮几条 | `current`（1 起）、`total`（上限 12）、`className?` | 对话/练习的**回合**记账（AI 对话输入区上方、练习轮次） | 拿进度条表达离散回合：`progress` 会读成「还剩 3/4 的路」，而回合是「第几句」的计数；也不要在页面里手画一排名 `<i>` |
+| `src/components/ui/Paper.tsx` / `PaperList.tsx` | 纸面容器（`--card` 底 + `--hairline` 边 + `--shadow-paper`）与分组列表容器 | `Paper`: `pad?: 'sm'\|'md'\|'none'`、`size?`、`as?`；`PaperList`: `children/className` | 任何成块内容；列表用 `PaperList` + 行内 `divide-y` | 每条列表项各给一张带投影的卡：一屏十几张浮卡会让列表读成十几个并列结论 |
+| `src/components/ui/SectionHead.tsx` | 区段标题：衬线标题 + 右侧读数或「更多」 | `size?: 'lg'\|'md'\|'sm'`（`lg` 21/400 索引页、`md` 22/400、`sm` **17/650 场景列表分类**）、`title/meta?/link?: {label, href}`、`className?` | 页内分节 | 两种场景用同一档：分类标题是扫读锚点，21/400 在列表里会「虚」，17/650 在索引页又会「吵」；右侧读数也不要加浅底 chip（原型 `.group-head span` 只是 10.5px 三级字） |
+| `src/components/ui/StatBlock.tsx` | 读数块：小标签 + 衬线大数字 + 单位 + 说明 | `label/value/unit?/detail?` | 统计数字（首页两格、复习册顶格）。**我的页三格不用它**：原型是 `.stat-trio`（数字在上、说明在下、无纸卡无分隔线），v1.103 已改为页内内联 | 每处自己写 `text-2xl font-bold`，字号档位会互不相同 |
+| `src/components/ui/TimeScale.tsx` | 时间刻度：细刻度 + 每段主刻度 + 余烬指针 | `total/done/left/right?` | 首页章节头、场景大纲 hero | 用进度环：环只表达百分比，回答不了「总共几段 / 走到第几段」；而且两处若各算一遍，分母会一个写 6 一个写 5。细刻度步长由主刻度步长 / 8 派生（`--tl-major-step` / `--tl-minor-step` CSS 变量），保证大刻度与小刻度严格对齐，不再各用一套固定百分比 |
+| `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
+| `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
+| `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
+| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同布局的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'generic'\|'topic'\|'overview'\|'immersive'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；glow / 形态 / 沉浸态全部来自 L0 `@/lib/route/visual` 的 `resolveRouteVisual()`，骨架不自带第二份映射 | 逐页新增 `loading.tsx`、骨架自带 `motion.` / 网络请求或写死某一档 `page-glow--gX`：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者与真实页漂移 |
+
+**路由加载与错误边界（v1.116 新增，v1.118 收口单一真源）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`，只记录 `error.digest`）。`glow` / `immersive` / `skeletonPreset` 的唯一真源是 L0 `src/lib/route/visual.ts`（`resolveRouteVisual`）：`AppShell`（导航显隐）、`PageShell`（默认 glow）、`SubSceneLearnShell`、`DialogueClient` 与 `RouteLoading` 全部从这一份派生，页面不再传 `glow="gX"`、沉浸骨架的高度与色温随同一 `immersive` 标志切换。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
+
+**三条硬性约束（v1.89 起）**
+
+#### 底部输入区三段式与光层锚定（v1.103 新增，已接入）
+
+三件在原型里是「一条规则」、在我们这里曾经各写一份、于是逐屏漂移的东西，统一收口如下：
+
+| 件 | 原型依据 | 实现约定 |
+|----|----------|----------|
+| 输入 dock 的三段式 | `.dock{height:62px;padding:6px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:transparent;backdrop-filter:blur(16px);box-shadow:var(--shadow-dock)}` + `.reader-dock .dock{gap:6px}` | `globals.css` 的 `.dock` / `.reader-dock` 是唯一几何与玻璃真源（v1.109 示范页、v1.110 精学页、v1.112 底部导航接入）；`InputDock` 与示范/精学/导航共用；真半透明，页面晨光与雾团可透过胶囊。收束态（`notice`）不套这个壳 |
+| 底部渐隐层 `.bottom-fade` | 原型 `.dock-fade{height:136px;bottom:0;position:absolute;background:linear-gradient(0deg,rgba(250,248,245,.14),transparent)}` | `globals.css` 的 `.bottom-fade` 是全部 5 处底部胶囊共用的渐隐真源，最大 alpha ≤ 0.14（v1.120 由 0.42 降到 0.14/0.05）：只做轻雾过渡，不得在浅色晨光上形成实底白横带；悬浮栏一律 `absolute`/`fixed` 覆盖滚动区，滚动容器用 `pb-[88px]` 让位，不让 footer 占文档流切断词 chip |
+| dock 内的圆钮 | `.reader-dock .circle{box-shadow:none;border-color:var(--hairline);background:var(--card);color:var(--text)}` | `globals.css` 的 `.dock .circle-btn` 压平玻璃层并改 `color: var(--text-body)`；示范页播放圆钮内 `Icon name="play" size={20}`；页面把「进通话」放进 `InputDock` 的 **`leadingAction`** 插槽（左），键盘切换由 `AudioInputBar` 自带（右） |
+| 麦克风胶囊 | `.reader-dock .ink-pill{flex:1;height:50px;font-size:13px;padding:0 12px;gap:9px}`；文案在前、图标在后 | `globals.css` 的 `.reader-dock .ink-pill` 同时服务示范页/精学页 `InkPill` 与 `AudioInputBar` 主按钮（13px/600、px 12、gap 9，色 `var(--canvas)`），行间距 `gap-1.5` |
+| 对话流底色 | 11 屏 `page-glow g4` 直接衬在气泡下，**没有**对话区自铺底色 | `ActiveChatView` 的 `ConversationStage` 不再写 `bg-[var(--canvas)]`：一写就把洗色盖死 |
+| 晨光层的锚定 | 原型每屏是固定 844px 的 `.screen`，`.page-glow{position:absolute;inset:0}` 挂在**视口**上 | `PageShell` 的光层用 `fixed inset-0`（注意别被 `.page-glow` 里的 `position:absolute` 反压）；写成随文档高度会纵向抻长 radial，长页面读出另一种色温 |
+| 暖底正文色 | `#8A6448`（`.open-hint p` / `.streak-banner span` / `.bubble.me .zh`） | 新增 token `--peach-ink`；暖底上的说明文字用它，不要用灰字 `--faint` |
+
+另外两条本轮定稿：
+
+- **目标/提示这类气泡角标**里的图标必须**内联 SVG**，不要 `import Icon from '@/components/ui/Icon'`——chat 内核不允许 import `@/components/**`（分层硬规则），且 `Icon` 在模块顶层展开 JSX，被单测加载会撞 `React is not defined`。
+- **句内「跟读」行**不要用负外边距把它顶到卡片边上：`-mr-1` 会吃掉卡片内边距导致文字被裁；用 `px-[3px]` 补水平内边距即可。
+
+
+1. **颜色只能来自 token**：`src/styles/globals.css` 的 `:root` 是唯一真源（帆布/纸面/chip/发丝线/墨与字/余烬/晨雾/结果语义/两档投影/两套字族）。页面与组件不得新增一次性 `#hex` 或 `rgba(...)`；`tailwind.config.js` 里的旧色阶（`gray-*`、`blue-*`、`purple-*` 等）已重映射到语义 token，**属于过渡层**，新代码不要再用（迁移完成后整层删除）。
+2. **余烬橙只标「现在」**：当前环节、正在播的那一句、今日点。一屏最多一个墨色胶囊主行动；橙色不做大面积填色。
+3. **层级靠字号 / 字族 / 发丝线**：中文标题与数字用衬线（`.serif`），界面标签与按钮用无衬线。
+
+**排版骨架：间距一律照抄原型 CSS（v1.96）**
+
+原型真源是 `.temp/design-demos/style-refresh/dawn/dawn.css`（不在仓库内）。**间距、内边距、栅格列宽从它里面抄，
+不靠目测对齐**——目测最容易错的是「差 3px」，而 3px 在一屏里只表现为「整体比原型松散一点」，说不清、也改不准。
+
+对齐工具（都在 `.temp/`，一次性脚本，不入库）：
+
+| 脚本 | 作用 | 关键点 |
+|------|------|--------|
+| `mkcompare.mjs` | 逐屏截原型与实现 | 原型抓 `figure.frame > .screen`（**不是整页**：十六个机身横向排列，抓整页会拿到旁边两屏）；实现侧 390×844 @2x，并每 400ms 移除 `#__vconsole` |
+| `pair.py` | 左右拼图 `pair-<屏>.png` | 两侧统一缩到高 1000，便于逐屏比对 |
+| `parity.mjs` | 字号/字重/斜体/衬线直方图差异 | 只给「我们缺哪一档」，不给位置；定位用下一个 |
+| `boxcheck.mjs` | 指定文案的盒子几何（padding/margin/gap/宽高/y） | 两侧取「最深匹配元素 + 父 + 祖父」，直接读出哪个值不一样 |
+
+**视口差要记住**：原型 `.screen` 是 374px 宽（390 的机身里含 8px 边），我们是 390px。
+所以我们的可用宽度多 16px，**换行点会比原型晚**（同一个 22px 句子在原型折两行、我们一行）。
+这不是字号错，不要去调字号来「凑折行」。
+
+**三条结构判定（v1.96 定稿，改版式前先看这里）**
+
+| 判定 | 具体 | 反例 |
+|------|------|------|
+| 卡片只装「题面」 | 练习页 `.question-card` 里只有题型 / 情境 / 提示块；`提示 N / M` 行（`.hint-row`）与回答区（`.answer-zone`，含 84px 录音球、跳过这题）都在**卡片之外**的帆布上 | 把回答区塞进卡里：题面与操作挤成一块，录音球看起来像卡内的图标，而不是本页的主行动 |
+| 四条学习流程的底栏统一是 `.dock` | 卡片色胶囊（`rounded-full` + `p-1.5` + `shadow-float`），左右内缩 16、离底 14；示范 / 精学 / 练习 / 对话四屏一致 | 用「整条实心条 + 顶部 `border-t`」：一屏底部出现第二条发丝线，和卡片边缘互相打架（示范页曾经这样） |
+| 示范对话不套白卡 | 气泡直接铺在 `.body` 上，段间距 14；`BubbleShell` 自带底色与投影，外面再加一层卡会得到「卡里再卡」 | 给整段对话套一张 `Paper`：气泡的白底与卡的白底同色，细边消失、只剩阴影，读起来像列表而不是对话 |
+
+**关键骨架的确定数值（v1.97 定稿，改这些值前先量原型）**
+
+| 件 | 值 | 原型出处 |
+|----|----|----------|
+| 底部导航 | 外壳 `left/right 16`、`.nav-float`（安全区 + 14px 离底缝）；胶囊复用 `.dock`（`h 62` / `p 6` / `radius 999` / `background:transparent` / `border 1px rgba(255,255,255,.65)` / `blur(16px)`），`.nav-float .dock` 叠 `var(--shadow-paper), var(--shadow-dock)` 增加纸卡层次；单项 `h 50` / `min-w 50` / `px 11` / `gap 6` / `font 10.5/500`（选中 `bg ink` + `600` + `--shadow-pill`）；图标 19；`.nav-tab` 按压与 `.ink-pill` 同源（`transform scale .98`、保留 `--shadow-pill`），未选中轻染 `chip` | `.nav-float` / `.dock` / `.nav-tab` |
+| 学习流程面包屑 | `grid-template-columns: 34px 1fr`（**不是** `44px 1fr 44px`）——中间要放「子场景 / 当前句子」整行，留空尾列会把它压成省略号；圆形返回键 34、图标 15、`box-shadow: none` | `.rail-crumb` |
+| 场景卡片（封面轨） | `248 × 158`、`radius 18`、轨 `gap 12` + `margin 0 -16` + `padding 2 16 6` + 右侧 3% 渐隐 | `.cover-rail` / `.cover-card` |
+| 示范对话段间距 | 气泡之间 `14`，气泡不套卡 | `.body` 上的直接子元素 |
+| 首页快捷三格 | `grid 3` / `gap 8` / `mt 12`；格子 `radius 16` / `padding 10 4` / `gap 5` / `font 10`；**字形用 emoji（16px / line-height 1）**，不是线描图标 | `.quick-row` / `.quick` |
+| 首页头像 | 纸白圆 + 墨字（`bg card` + `border hairline` + `shadow-paper`），不是实心墨圆 | `.circle.aa` |
+
+**投影共四档（v1.92 收口三档，后补 `--shadow-dock` 为第四档）**
+
+| token | 用在哪 | 为什么是它 |
+|-------|--------|------------|
+| `--shadow-paper`（`shadow-paper` / Tailwind `shadow-card` 别名） | 一切卡片、纸面、列表、浮层内的控件 | 贴地接触影 `0 1px 2px .04` + 中距抬升影 `0 4px 10px -2px .06` + 远端扩散影 `0 12px 26px -8px .08`（暖灰 `90,70,50`）；单层 6% 在浅色晨光上读不出高度，三层轻叠加让「纸浮在帆布上」清晰可感又不发脏；内嵌浅底块（`bg-chip` / `bg-peach` / 提示条）不是纸卡，不加影 |
+| `--shadow-float`（`shadow-float`） | 弹层、抽屉、toast | 需要离开页面平面时才用；同一屏出现两个 float 会让「谁在最上」失去唯一答案 |
+| `--shadow-dock` | 所有底部悬浮胶囊 `.dock`（含底部导航） | 接触影 + 抬升影 + 顶边内高光三层；单层 `shadow-float` 压在四段 `.bottom-fade` 上高度感被洗白，不要再退回单层；底部导航另叠 `--shadow-paper` 呈纸卡高度，不新增第五档 token |
+| `--shadow-pill`（`shadow-pill`） | **只给墨色主行动胶囊** | 影子是「墨在纸上的一点厚度」（`rgba(28,26,23,.13)`），不是光晕；与 float 的暖灰不同源，混用会让贴底按钮看起来像浮起的卡片 |
+
+四个**状态描边环**（`0 0 0 Npx <半透明色>`，录音中的余烬环、通话挂断的危险环等）不是投影，而是「正在发生」的信号，保留并就地写在组件里；除此之外页面与组件不得再出现裸露的 `shadow-[…]`，也不要再在 JS 里写投影字符串常量——四档都在 `globals.css`，用 `var(--shadow-*)` 引用。
+
+**可点纸卡的按压反馈 `.card-press`（v1.123）**
+
+与 `.ink-pill:active`（`scale .98`）、`.circle-btn:active`（`scale .94`）共用同一套 0.16s 收缩语法，卡片幅度更轻（`scale .985`）；不新增投影档位。带 `.paper` / `shadow-paper` / `shadow-card` 的纸面卡按下时抬升影收平、底色轻染 `--chip`（保留 `--tw-ring-shadow` 选中环），内联投影封面卡（首页当前场景封面、主题封面卡）只做收缩；按压反馈只针对指针/触摸，键盘可达性由既有 `focus-visible` 承担。实现位于 `src/styles/globals.css` 的 `.paper` 段后：用独立 `scale` 属性而非 `transform`，避免被 Framer Motion 写入的内联 `transform` 覆盖；`:active` 沿祖先链命中，所以「`Paper` 包 `button`」的结构只需标在外层 `Paper` 上，禁用守卫用 `:has` 覆盖后代按钮，`cursor: pointer` 规避 iOS Safari 对非直接可点祖先不触发 `:active` 的 quirk。凡整卡可点的纸面（首页推荐场景行、首页当前场景封面、主题封面卡、综合演练卡、生词本词条卡、角色选择卡、分析报告维度卡）统一挂 `card-press`，并去掉原先分散的 `whileTap`；不可点的纸卡（首页读数卡、快捷三格、加载骨架）不得挂。
+
+**录音球的动效复用（v1.125）**
+
+练习页 84px 录音球（`PracticeStage`）不新造机制：录音时的呼吸晕复用 `.recording-animation`（`pulse-ring 1.5s`），球内三根跳动柱复用 `.audio-eq-bar`（`audio-eq 0.9s`、错峰 0.16s），点击一次性涟漪用 `.mic-tap`（`mic-tap 0.48s` 扩出淡出，`tapKey` 换 key 重放、不 remount 按钮），按下收缩用 `active:scale-[.94]`（静态按下变换，无持续动画）。前三者都登记在 `prefers-reduced-motion: reduce` 的关闭清单里；`.mic-tap` 规则必须写在该清单**之前**并设基态 `opacity: 0`，否则同权重后定义会覆盖 `animation: none` 且禁用动画后残留常驻环。对话输入条的 `RecordingWaveform` 与短语详情的 `.recording-animation` 各自按既有机制工作，不强行统一。
+
+**两个容易踩的 token 细节**
+
+| token | 为什么单独存在 |
+|------|----------------|
+| `--on-ink: #FFFDFA` | 压在墨色上的字/图标。它和 `--card` 同值但语义不同：卡片底色改深时不该连带改变墨底上的字。**历史坑**：这个 token 曾缺失，页面写 `text-[var(--on-ink)]` 会静默失效、继承正文深色，表现为「墨色按钮上的字几乎看不见」 |
+| `--line-strong: #DCD5CA` | 控件边框（输入框、圆钮）。`--hairline` 只用于内容分隔线，两档混用会让输入框看起来「没有边」 |
+
+**旧色阶与 token 同值（`tests/unit/styles/palette-sync.test.ts` 守着）**
+
+全站仍有约 280 处改造前就写下的 `text-gray-*` / `bg-emerald-*` 类名，它们靠 `tailwind.config.js`
+重定向到同一套 Dawn 调色板。于是同一个颜色有两个落点：`:root` 的 token 和 config 里的十六进制。
+两边一旦漂移，页面会一半新纸色、一半旧灰白——两处都「看起来对」，最难发现。因此：
+
+| 旧色阶 | token | 说明 |
+|--------|-------|------|
+| `gray-200 / 300 / 400 / 500 / 600 / 800 / 950` | `--hairline / --line-strong / --tick / --faint / --muted / --text-body / --ink` | **同值**，写 `text-gray-600` 与 `text-muted` 视觉等价 |
+| `gray-50 / 100 / 700 / 900` | 无对应 token | 过渡调色板的补充步进（`#FBF9F6` / `#F5F1EA` / `#5F5951` / `#26231F`），只在旧页面里出现 |
+| `ember-*` / `moss-*`（= `emerald` 等）/ `clay-*`（= `red` 等） | `--ember / --ember-ink / --peach-*`、`--ok / --ok-tint`、`--err / --err-tint` | 关键步进同值，中间步进是调色板补全 |
+| `blue / indigo / purple / violet / fuchsia / pink` | `--ink` 系 | 旧品牌第二色没有语义，整条收进墨色——「选中 / 主行动」只剩一档 |
+
+改 `:root` 里上述 token 的值时**必须同步** `tailwind.config.js` 的 `neutral` / `ember` / `moss` / `clay`
+（否则 `palette-sync` 用例红）。新代码仍只写语义名，旧名只减不增。
+
+> 自查一行：`node -e "…"` 式的 token 审计已进 `scripts/` 之外的临时脚本；提交前至少要确认**没有 `var(--x)` 引用了 `:root` 未定义的变量**（v1.89 收敛时一次性查出并修掉了 5 个别名：`--body`→`--text-body`、`--line`→`--hairline`、`--line-2`→`--line-strong`、`--icon-dim`→`--tick`、`--ink-2`→`--text-body`）。
+
+### 计算样式对齐的四条经验（v1.95，全屏逐项比对后沉淀）
+
+1. **同一「区段标题」在原型里不是一档**：`.group-head h2` = 21px/400（短语详情、角色选择、精学的「标准发音」「对话角色」），`.section-head h2` = 22px/400（首页「推荐场景」、场景大纲「学习路线」），`.scene-body .group-head h2` = 17px/650（场景列表分类）。`SectionHead` 因此保留 `lg`（21）/ `md`（22）/ `sm`（17·650）三档，不要合并。
+2. **原型文件尾部有覆盖规则，只看第一处定义会读错**：`dawn.css` 在 v2.9/v2.10 段里给首页 `.home-content.chapter` 覆写了 `.home-title` 24px/700、`.stat-card b` 26px、`.hero-bottom .ink-pill` 11.5px、`.reader-dock .ink-pill` 13px、`.tl-head b` 12px/600。改字号前必须搜完整文件、取最后一条命中的规则，并以 computed style 为准。
+3. **`<button>` 会吃掉继承来的 `font-style`**：点词句子里的每个词都是按钮，UA 样式把 `font-style: italic` 归零，于是「暖底斜体引用」一点词就整句变正体。`ClickableSentence` 用 `[font:inherit]` 一次性继承 family/style/weight/letter-spacing（保留 `whitespace-pre-wrap`）。
+4. **探针先校准路由再比数字**：`.temp/parity.mjs` 早前把「主题详情」指到 `/scene/{id}`（其实是场景大纲）、「短语详情」指到 `/phrase-library`，得到的差异全是假阳性；加上 `waitUntil:'networkidle'` 才不会把异步加载中的空屏当成「字号缺失」。
+
+### 晨光与层叠的三条硬约束（v1.93 新增，事故驱动）
+
+背景「看着不一样」通常不是色值错，而是三层实现细节被忽略。三条都是实测踩出来的：
+
+1. **动态拼出来的类名不要写进 `@layer components`**。Tailwind 会按源码文本裁剪这一层的组件类；
+   `` `page-glow--${glow}` `` 这种模板字符串，扫描器只看得到字面量出现过的那一档——改造中四个变体
+   只生成了 `g2`，其余页面背景退回纯画布色，肉眼判断成「背景颜色和原型不一样」。这些规则现在放在
+   `globals.css` 的 `@layer` **之外**，不参与裁剪。新增同类「按枚举拼类名」的样式必须照此办理。
+2. **光层用 `z-0`、内容用 `z-[1]`，不要用负 `z-index`**。负值只在最近的层叠上下文里生效；
+   容器不创建上下文时，光层会被容器自己那张不透明背景盖死（计算样式里有渐变、像素全是画布色）。
+   给容器加 `isolate` 能救光层，但会把页面里的 `position: fixed`（跟读面板、语法浮层、贴底动作区）
+   关进局部层叠上下文。两档正 `z-index` 同时避开这两个坑。
+3. **页面壳已经铺了画布底色，页面内层不要再铺一次**。`LearningStage` 根节点曾自带
+   `bg-[var(--canvas)]`，整块把晨光挡在后面。需要「局部换底」时才用 `--card` / `--chip`。
+
+> 排查手法（可复用）：Playwright 取 `getComputedStyle(光层).backgroundImage`，沿父链打印
+> `z-index/isolation/opacity/transform/filter/background`，再对截图上无文字的水平带取平均 RGB，
+> 与原型同一带位对比。字符串看起来对、像素不对时，问题一定在层叠或覆盖，不在色值。
+
+### 底部导航带（v1.83，v1.84 去掉「合并面板」）
+
+| 契约 | 说明 |
+|------|------|
+| 唯一事实源 | `--bottom-nav-h: 3.875rem`(62px，v1.86；原 5rem/80px) / `--bottom-nav-safe: env(safe-area-inset-bottom)` / `--float-gap: 14px` / `--bottom-reserve = 导航高度 + 14px 悬浮缝 + 8px 呼吸留白 + 安全区`（v1.113 再加 8px，避免最后一行紧贴胶囊上沿）。in-flow 内容用 `main` 的 `pb-[var(--bottom-reserve)]` 让位；固定悬浮动作栏用 `bottom: var(--bottom-dock-bottom)`（`.bottom-above-nav`：有导航时 `62 + 2×14 + 安全区`，与导航胶囊隔开 14px；沉浸页 `14 + 安全区`），**不写 `bottom-0`，也不叠 `safe-bottom` 以免双算** |
+| 导航盒高必须等于 token | 导航内层 `h-[calc(var(--bottom-nav-h)-1px)]` + `box-border`，`nav` 本身只有 `border-t`。v1.82 之前导航高由内容撑出（1+16+60=77px）而 token 写 80px，全站因此长期存在 3px 灰缝，各页只能自己拿白底板盖——那是糊症状。改导航内边距 / 图标尺寸 / 字号时，盒高不变（内容居中），所以不会再漂 |
+| 紧凑档只装三件东西（v1.86） | 62px 里放「21px 图标 + 10.5px 一行文字（`gap-0.5`）+ 2px 底部活动点」：`py-1` 外层 + 每项 `gap-0.5 px-3 py-1.5`。真机 360×645 上原 80px 导航吃掉 12% 屏高，而内容只需 45px，所以收下 18px。**要加第四件东西（角标、副标题、第二行）就必须同时改 token 与本表**，不允许再让内容反推高度（`tests/unit/components/bottom-nav.test.ts` 钉住 token 值 ≤ 4.5rem） |
+| 层叠顺序（v1.90 修正） | 滚动内容 < `.nav-fade` 渐隐带（`AppShell`，z-40）< `ActionDock` 贴底动作区（z-45）< 底部导航（z-50） | 渐隐带原来挂在 `<nav>` 里面：`<nav>` 是 fixed + z-50 的定位祖先，它画的 136px 渐隐永远盖住页面贴底动作区，`/phrase-detail` 实测把墨胶囊洗成 `rgb(86,84,81)`（纯墨应为 `rgb(28,26,23)`）。同时 `PageShell` 根节点不能有 `isolate`——那会把 fixed 子元素关进 z-index:auto 的层叠上下文，动作区的 z-45 直接失效。两条必须一起满足 |
+| **不做合并面板**（v1.84） | 页面底栏与全局导航**各自分层**：底栏用页面底色、导航用白底 + `border-t` + `-4px` 上投影。v1.82 试过「底栏改白底 + `data-merged-dock` + `:has()` 让导航投影让位」合成一整块白面板，v1.84 按用户意见撤销（`data-merged-dock` 与 `:has()` 规则一并删除）：那块「面板」把导航也画成了页面的一部分，两块都失去边界。**不要**再给 `BottomNav` 加 `showXxx` / 业务 prop 来换视觉，也不要靠页面私有标记去改导航 |
+
+
+### 逐屏迁移状态（v1.90，16 屏）
+
+改造口径：**只改呈现层**，业务逻辑、数据流、路由与 props 契约不动（唯一例外是已确认的三项：
+首页 hero 的「继续学习」直跳当前环节、去掉首页搜索框、学习流程内隐藏底部导航）。
+「已迁移」= 页头 / 动作区 / 卡片层级已换成原语，且 390×844 实测无横向溢出。
+
+| # | 屏 | 路由 | 状态 | 备注 |
+|---|----|------|------|------|
+| 1 | 首页 | `/` | 已迁移 | hero = 第一推荐场景（深链 `…/sub/<id>/demo`），刻度代替进度环；快捷三格曾是「看着能点但其实没有 `onClick`」的按钮，已改成只读块 |
+| 2 | 场景列表 | `/scene` | 已迁移 | `SceneCard` 重写为横向滚动封面 + 标题 + 「继续/开始」chip；分类 chip 吸顶 |
+| 3 | 主题详情 | `/topic/[topicId]` | 已迁移 | 大封面 + 幽灵读数；主题卡不写自己的跳转目标，一律给 `/overview` |
+| 4 | 场景大纲 | `/scene/[sceneId]/overview` | 已迁移 | 背景封面 + 章节刻度 + 环节行发丝线；底栏唯一墨胶囊「开始第 N 节」 |
+| 5 | 示范对话 | `…/sub/[id]/demo` | 已迁移 | 页头换 `StudyFlowHeader`；「我」的气泡改墨色，播放钮统一 `CircleButton` |
+| 6 | 逐句精学 | `…/sub/[id]/learn` | 已迁移 | 句子用 `.serif`（正体，无暖底斜体推荐句）；「对方可能这样答 / 换一种说法 / 我可以怎么答」发丝线并列分段，「这句的词与短语」自适应换行 |
+| 7 | 练习 | `…/sub/[id]/train` | 已迁移 | 题头读数与「跳过」同一行；提示/改用打字从彩色文字链降为下划线正文色 |
+| 8 | AI 对话 | `…/sub/[id]/dialogue` | 已迁移 | 气泡统一 `BubbleShell` 语法；播放条与输入条不再各写一套圆角阴影 |
+| 9 | 自主练习·选角色 | `…/open-practice/role-selection` | 已迁移 | 分析结论一张纸面卡（发丝线分段），难度选中 = 墨色实心；底部唯一墨胶囊 |
+| 10 | 自主练习·对话 | `…/open-practice/chat` | 已迁移 | `PageShell` 提供栏宽，输入区落在 `100dvh` 列底（不 fixed：键盘与收束态更稳）；撤销 toast 改墨底 |
+| 11 | 短语库 | `/phrase-library` | 已迁移 | 搜索框改纸面胶囊、分类 chip 吸顶滚动、短语卡 18px 圆角 + 发丝线 |
+| 12 | 短语详情 | `/phrase-detail` | 已迁移 | 词条主词 `.serif`；发音三块换 `SectionHead`；录音钮静止墨色 / 录音态余烬橙 |
+| 13 | 复习册 | `/vocab-book` | 已迁移 | `PageHead` + 渐变进度条（今日学习/时长，`--chip` 槽 + 余烬填充）+ `PaperList`；已掌握/待复习用刻度条而不是彩色块 |
+| 14 | 我的 | `/profile` | 已迁移 | 三格读数、今日进度发丝线条、徽章改衬线字标；设置项 `PaperList` |
+| 15 | 测试 | `/test` | 已迁移 | 报告页：总分 `.serif num` + 等级 chip（不再色块横幅）、维度分数只取 ok/err、建议用 `PaperList` 序号；**修掉「报告比视口长时滚不动」**（根节点 `overflow-y-auto`） |
+| 16 | 语音测试 | `/test-speech` | 已迁移 | ASR 自检页：诊断信息排正文、唯一墨胶囊「开始录音」 |
+
+三个已知遗留（不是本轮的迁移范围内）：
+
+| 遗留 | 现状 | 为什么不在这轮顺手做 |
+|------|------|----------------------|
+| 约 80 处 emoji 当图标 | 角色卡、徽章、环节提示仍在用 emoji | 需要为每个语义补 `Icon` 名称，并同步 `tests/unit` 里断言 emoji 文本的用例；混进视觉改造会让 diff 无法评审 |
+| `tailwind.config.js` 的旧色阶（`gray-*` / `blue-*` / `purple-*` / `primary`） | 已重映射到语义 token，但键名保留 | 删键会波及未迁移的页面；等这 16 屏稳定后再删，删完跑一次全站截图对比 |
+| `08-dialogue` 挂载即 `POST /api/open-test/speech` 返回 500 | 改造前就坏（`curl` 可复现，`git status` 无 `src/app/api/**` 改动） | 属语音服务配置问题，不是样式；需要单独排查 |
+
 ---
+
+### 一处 padding 只由一方给（v1.90 修正）
+
+底部让位只有一处真源：`AppShell` 的 `<main class="pb-[var(--bottom-reserve)]">`。
+`PageShell` 内层**不再**重复写同一个 padding——两处叠起来就是 124px 的空白尾巴，
+页面滚到底会看到一大块什么都没有（`/phrase-detail`、`/test` 都曾如此）。
 
 ## 分层边界
 
@@ -2231,7 +3027,7 @@ export interface WordCardProps {
 | 页面里 `fetch` + `getReader()` 手写 SSE | chunk 会切断多字节中文；abort 语义要自己实现 | `readSSEStream` / `runStreamingNarration` | 无（已收敛） |
 | 页面里 `scrollIntoView` / 手改 `scrollTop` | 依赖顺序与「流式占位是否已出字」耦合，也漏掉「用户正在读历史」这个边界 | `ChatSurface` 内部自带 `useAutoScroll(container: true)`；页面不要另挂第二个 | 已收敛（唯一剩余 `CallOverlay.tsx:142`：字幕锚点跟随，属沉浸层自身职责） |
 | 页面里自己拼 `sceneContext` / 自己截历史 | 三条链路口径会漂移，判定退化成「像不像在聊天」 | `buildPayloadForMessage` / `buildAnalyzePayload` | 已收敛（两页均经 `useTurnAnalysis`；`done.evaluation` 只作覆盖判定） |
-| 页面里自己写 `function BackButton(` | 4 份拷贝漂移过一次：`TopicDetailClient` 那份悄悄少了 `shadow-sm`/`border`/`hover`，肉眼分不清是漏写还是刻意变体 | `components/ui/BackButton`（只收 `onClick`，可选 `label`/`className`） | 已收敛（4 页均 import；`boundary-check.sh` 会 FAIL） |
+| 页面里自己写 `function BackButton(` | 4 份拷贝漂移过一次：`TopicDetailClient` 那份悄悄少了 `shadow-sm`/`border`/`hover`，肉眼分不清是漏写还是刻意变体 | `components/ui/BackButton`（只收 `onClick`，可选 `label`/`className`） | 已收敛（5 页均 import；`boundary-check.sh` 会 FAIL） |
 
 ### 层间依赖方向
 
@@ -2255,7 +3051,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 > **状态：L0/L1/L2/L3 全部已接入，两个页面（自主练习 `practice/chat` + AI 对话 `AIDialogueStage`）都已接线，无「待落地」项。**
 >
-> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `useCoverageLedger` / `undo-turn` / `coverage-ledger`（v1.19 两页均接入）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`MessagePanels`（v1.38，app 层装配件，两页面板挂载统一，见下）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`。
+> - **已接入**：`message-resource` / `translation-store` / `useMessageActions`（v1.33 新增，两页均改由 `useMessageActions` 统一接线）；`ReplyIntentSheet` / `useReplyIntent` / `reply-intent`（v1.30 两页均接入，v1.32 按评审结论收敛，v1.33 时序逻辑下沉到 `message-resource`）；`UndoLastTurnControl` / `useUndoLastTurn` / `undo-turn`（v1.19 两页均接入）；`useCoverageLedger` / `coverage-ledger`（v1.71 起 AI 页改由 `coverage` flow 插件持有账本，Hook 暂留供其他消费者/回退，不再由 AI 页引用）；`MessageList`（v1.35，两页 renderMessage 已统一）/ `resolveReplayState`（v1.35）；`MessagePanels`（v1.38，app 层装配件，两页面板挂载统一，见下）；`ChatSurface` / `InputDock` / `ConversationStage` / `AiMessage` / `UserMessage` / `MessageAction` / `useChatStreamTurn` / `useTurnAnalysis` / `useMessageReplay`（含 `selectReplaySource`）/ `useTranslation` / `useAutoScroll`（只经 `ChatSurface` 间接调用）/ `useVoiceTurn`（两页都用，键语义各自声明）/ `types` / `transports` / `message`；`dialogue-flow` 内核、`coverage` / `goal-guidance` 插件、`useDialogueFlow` / `useGoalDialogueTurn`、`flow-contributions`、`GoalGuidanceCard` / `GoalGuidanceLiveRegion` / `GoalGuidanceContribution`（v1.71，仅 AI 对话页接入）。
 > - **意图面板（v1.39 合并 v3 线）**：`ReplyIntentSheet` 已带拖拽关闭 / 角度手风琴 / 朗读 / 快速发送 / 双语化；两页不再各自直连，统一经 `MessagePanels` 的 `intentVoice` / `intentSend` 两个对象透传（朗读、停止、发送闸门仍在页面域）。
 > - **待落地**：无。`components/ui/BackButton` 已于 v1.6 落地（4 个页面均改为 import 共享件，页面内局部函数已删）。
 >
@@ -2265,8 +3061,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 页面 | 装配 | L1 / L0 使用 |
 |------|------|--------------|
-| 自主练习 `src/app/scene/[sceneId]/practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
-| AI 对话 `src/app/scene/[sceneId]/learn/[subSceneId]/components/AIDialogueStage.tsx` | `ConversationStage`（`:845`）→ `MessageList`（`:813`）+ `InputDock`（`:851`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（`:288`）、`useTurnAnalysis`（`:260`）、`useVoiceTurn`（`:182`，`captureKey: 'pending'`）、`useMessageReplay`（`:788`）、`useMessageActions`（`AIDialogueStage.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl`（`:794`） |
+| 自主练习 `src/app/scene/[sceneId]/open-practice/chat/page.tsx`（视图在 `src/app/_shared/scene-test/components/open-test/ActiveChatView.tsx`） | `ConversationStage`（`ActiveChatView.tsx:279`）→ `MessageList`（`:257`）+ `InputDock`（`:303`）+ 面板走 `overlaySlot` → `MessagePanels` | `useChatStreamTurn`（page `:228`）、`useTurnAnalysis`（`:334`）、`useVoiceTurn`（`:457`，`captureKey: 'transcript'`）、`useVoiceCall`（`:148`）、`useMessageActions`（`ActiveChatView.tsx`，统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`selectReplaySource`（`:255`）、`playAudioUrl`（`:272`） |
+| AI 对话 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/AIDialogueStage.tsx` | `ConversationStage` → `MessageList` + `InputDock` + 面板走 `overlaySlot` → `MessagePanels`；消息流尾贡献走 `flowContributions`，常驻 `GoalGuidanceLiveRegion` | `useDialogueFlow` + `coverage` / `goal-guidance` 插件（唯一会话真源）、`useGoalDialogueTurn`（替代页面直接组 transport/写消息/提交账本）、`useTurnAnalysis`、`useVoiceTurn`（`captureKey: 'pending'`）、`useMessageReplay`、`useMessageActions`（统一持有翻译 / 💡 意图 / 句子分析 / 听录音）、`playAudioUrl` |
 
 两页都**不再**持有：`new Audio`、`scrollIntoView` / 手改 `scrollTop`、`fetch('/api/translate')`、`fetch('/api/utterance-analysis')`、自写的 done 解析、自写的分析幂等判断。若你在某个页面又看到其中一项，那是回退，不是范本。
 
@@ -2284,7 +3080,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 `buildReplyIntentRequest` 的 `UiMessage → content` 映射现在只在 `useMessageActions.ts` 内部发生一次（`{ id, role, content: m.text }`）；页面不再自己拼请求，也就不存在两页各写一份映射的漂移。`content` 是协议字段、`text` 是界面字段，这个不一致是刻意的。
 
-**撤销接入事实（v1.19）**：AI 对话用 `useCoverageLedger` 替代六个覆盖真源，runTurn 返回 `TurnRunOutcome`，成功/failed+normal/aborted 由调用方 `commitTurn`，regenerate 失败回滚新轮次；入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与 `DialogueSummary`（summary）。自主练习用 `ConversationStore.peekLastTurn/removeLastTurn` 原子删除，入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与轮次上限 notice（variant=notice，到上限时动作行让位）；延迟播放统一收口到 `schedulePlayback`，撤销先清定时器并提升 `playbackEpoch`；`isSubmittingRef` 同时守 normal 与 regenerate，regenerate 失败不写错误气泡。两页 Toast 都提供「直接重新生成」。
+**撤销接入事实（v1.19，AI 页 v1.71 内核化）**：AI 对话改为调用 `flow.undoFromTurn(turnIndex)` 一次原子截断消息/轮次/插件切片（覆盖与引导一起回退），页面只负责清理消息级缓存、播放态与 pending 音频；不再有 `swapMessagesWithRollback`、账本 `truncateTo` 与消息 `reset` 的两次提交。入口在「我最后一句」气泡的动作行里（`UserMessage.actions` + variant=action）与 `DialogueSummary`（summary）。自主练习仍用 `ConversationStore.peekLastTurn/removeLastTurn` 原子删除，入口同上；延迟播放统一收口到 `schedulePlayback`，撤销先清定时器并提升 `playbackEpoch`；`isSubmittingRef` 同时守 normal 与 regenerate，regenerate 失败不写错误气泡。两页 Toast 都提供「直接重新生成」。
 
 ### 取代关系（按层）
 
@@ -2353,7 +3149,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 - [ ] 只有图标的按钮都传了 `ariaLabel`。
 - [ ] 新组件没有把 L4 的业务策略变成 props 布尔开关。
 - [ ] 依赖方向：共享件没有 import `@/app/**`，chat 内核没有 import `@/components/**`（`boundary-check.sh` 会 FAIL）。
-- [ ] 如果引入了本文档没有的新共享件，同步更新本文件与 `.trae/rules/project_rules.md` 第 2.1 节。
+- [ ] 如果引入了本文档没有的新共享件，同步更新本文件；新增文档时把它登记进 `docs/README.md` 的「文档清单」（唯一索引源）。
 
 ---
 
@@ -2371,6 +3167,94 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.133 | 2026-12-27 | 逐句精学页三项优化（用户 m02381）：① 数据层新增 `isPracticeSentence(role)`，跟读仅归我方句（`ask` / `alternative`），对方句（`utterance` / `reply`）只听；② 删去 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag` / `.pullquote`，改 `SentenceControls` + `ParallelSentenceList` 渲染全部并列同级句（你问：对方可能这样答只听、换一种说法听+跟读；你答：对方说只听、我可以怎么答全并列听+跟读）；③ 词区改「这句的词与短语」自适应换行圆角小卡，兼容不定数量单词与短语；同步渲染契约单测与视觉风格文档 | AI |
+| v1.134 | 2026-12-27 | 修正逐句精学页视觉重心：按「谁要说」分 focus / reference 两档，我方要开口说的话进 `.focus-paper` + 17px 衬线墨字（主句仍 22px），对方句退为裸纸面 14px 次级字 + 24px 轻喇叭；停用 `.assist-card` 与「对方说」桃色竖线，角色 pill 统一浅底；组内仍全部并列无推荐句；同步渲染契约单测与 `ui-interaction-style` v5.3 | AI |
+| v1.135 | 2026-12-27 | 你问屏改三级主次：`focus` 主句「我该怎么说」独占 `.focus-paper` 22px → `reference`「对方可能这样答」裸纸面 15px → `support`「换一种说法」裸纸面 13px + 轻喇叭；你答屏「对方说」统一 15px `reference`；`SectionHead` / `ParallelSentenceList` / `ParallelSentenceRow` 以 `EmphasisTier` 三档表 `TIER_STYLE` 收敛；同步渲染契约单测与 `ui-interaction-style` v5.4 | AI |
+| v1.136 | 2026-12-27 | 精学屏材质三分回补美感（用户反馈「感觉没有原来的好看啊 你再优化优化」）：主句「我该怎么说」裸纸面 24px / 1.24 墨字（听 + 跟读）；「对方可能这样答」恢复 `.paper-tray` 白纸托盘（圆角 22px + `--shadow-paper`、15.5px / 1.34 墨字、只听）；「换一种说法」整组 `.alt-note` 桃雾旁注（0.66 桃雾底、圆角 18px、无渐变无书脊、14.5px / 1.36 `--text-body`、译文 `--peach-ink`，听 + 跟读，quiet 喇叭改 `--peach-ink`）；角色 pill 统一墨色胶囊；你答屏「对方说」恢复浅桃竖线引文 16px，「我可以怎么答」为 `.paper-tray` 18px / 1.3 墨字并列组；删除 `.focus-paper`，新增 `--peach-line` / `.paper-tray` / `.alt-note`；渲染契约单测与 `ui-interaction-style` v5.5 同步 | AI |
+| v1.137 | 2026-12-27 | 去掉精学屏左上「你问 / 你答」角色胶囊（用户 m03491）：`RolePill` 删除，`StudyHead` 去掉 `mode` 参数、改 `justify-end` 只留右上「第 x / N 句」；句区标题已表达模式，材质三分与三级主次不变；同步渲染契约单测与 `ui-interaction-style` v5.6 | AI |
+| v1.138 | 2026-12-27 | 恢复精学屏左上墨色角色胶囊（用户「还是把你问跟你答加回去吧，然后还是黑色的背景」）：`RolePill` 回归，`StudyHead` 恢复 `mode` 与 `justify-between`，胶囊两种模式统一 `bg-[var(--ink)] text-[var(--on-ink)]`，右上仍为「第 x / N 句」；材质三分与三级主次不变；同步渲染契约单测与 `ui-interaction-style` v5.7 | AI |
+| v1.140 | 2026-12-27 | 练习页与对话页交互收敛：`PracticeStage` 每次录音识别结果覆盖前一次（不再拼接）、两类题底部导航统一加「上一题」圆钮（第 1 题禁用）、去掉底栏「已答对 / 已达成这一题的目标」重复状态文字；`CoverageMenu` 去掉「目标」下方细进度条，只留 `0 / N` 读数 | AI |
+| v1.139 | 2026-12-27 | 重排你问屏三档为严格单调递减（用户「重点是你需说什么；然后是用户可能怎么回答；最后才是你还可以怎么回答」）：唯一 `.paper-tray` 托盘 + 三层纸影给「我该怎么说」24px 墨字；「对方可能这样答」裸纸 15px `--text-body`；「换一种说法」裸纸 13px `--muted` + 轻控件；删除 `.alt-note` 与 `--peach-line`；黑底角色胶囊保留；渲染契约单测与 `ui-interaction-style` v5.8 同步 | AI |
+| v1.132 | 2026-12-27 | 示范对话英文台词接入全站唯一入口 `ClickableText`，与 AI 对话页一样支持点词看词卡（收藏时带原句、场景名与 sceneId）；测试补点词渲染契约与 `VocabContext` mock | AI |
+| v1.131 | 2026-12-27 | 示范对话 idle 底栏去掉与「播放对话」重复的 44px 播放圆钮，只保留主按钮 + 右侧「跳过」 | AI |
+| v1.130 | 2026-12-27 | 示范对话 idle 底栏改「播放对话」主按钮 + 右侧小按钮「跳过」（停播并直达 `/learn`），补渲染契约测试 | AI |
+| v1.129 | 2026-12-27 | `TimeScale` 细刻度步长改由主刻度步长 / 8 派生（CSS 变量 `--tl-major-step` / `--tl-minor-step`），消除大/小刻度错拍；首页 hero 去掉与「本场景 0 / N」「开始第 1 节」重复的「从第 1 节开始」小字 | AI |
+| v1.128 | 2026-12-27 | `useDictionary.retry()` 改拉 `/api/dictionaries?fresh=1`，绕开 CDN 5 分钟缓存，避免 DB 仍故障时重试命中旧条目把告警条误关 | AI |
+| v1.127 | 2026-12-26 | 同步性能/体验优化：字典层 4000ms 超时 + `staticFallbackSnapshot()` 构建期静态中文兜底（HC-002，告警改「当前显示的是静态兜底文案」，DB 仍唯一真源）；新增「SSR 首屏注入与请求代际守卫」节（`useSubSceneDetail(subSceneId, initialData?)` 请求代际守卫 P-21/ARCH-035、`PracticeStage.initialQuestions` 跳过客户端拉取与本地重试、`TrainClient` 首屏注入）；`audioLevel` 节流 ~15Hz（60ms）、`AudioInputBar` / `SpeakingPracticeSheet` / `CallOverlay` 波形统一 `transform: scaleY`、`CallOverlay` 去全屏 `backdrop-blur-2xl` 且字幕改 `scrollTop`；`scene/page.tsx` 滚动监听改 passive | AI |
+| v1.126 | 2026-12-26 | 架构师评审修正：`.mic-tap` 规则移到 `prefers-reduced-motion` 关闭清单之前并补基态 `opacity: 0`（修关闭规则被级联覆盖 + 禁用后残留常驻环）；`.nav-tab` 选中按压收敛为 `.ink-pill` 同源 `transform scale(.98)` 保留 `--shadow-pill`；`bottom-nav.test.ts` 补四档投影数量与 `.mic-tap` 规则顺序静态守卫 | AI |
+| v1.125 | 2026-12-26 | 底部导航加纸卡阴影（`--shadow-paper` + `--shadow-dock` 组合，不新增档位）与整枚 `.nav-tab` 按压反馈（移除图标上的 `motion.span whileTap`）；练习页录音球补录音呼吸晕、均衡器波形与点击涟漪，全部复用既有动画类并纳入 reduced-motion 清单 | AI |
+| v1.124 | 2026-12-26 | 评审修正：`.card-press:active` 收影改为只保留 `--tw-ring-offset-shadow` / `--tw-ring-shadow`，不再抹掉角色选择卡选中环；禁用守卫用 `:has` 覆盖后代按钮；补 `cursor: pointer` 规避 iOS Safari 祖先 `:active` quirk；`SceneCard` 退化为普通 `div`（移除空 `motion.div`）；文档与 `globals.css` 注释的投影档位统一为「四档」，并收窄按压契约对内联影封面卡与键盘按压的表述 | AI |
+| v1.123 | 2026-12-26 | 新增 `.card-press` 统一可点纸卡按压反馈（`scale .985` + 纸影收平 + 轻染 `chip`，0.16s），接入 7 处整卡可点纸面并收口原先分散的 `whileTap`；不可点纸卡不加按压态 | AI |
+| v1.122 | 2026-12-26 | `--shadow-paper` 由单层 `0 6px 18px rgba(90,70,50,.06)` 升级为三层轻暖灰影（接触 `.04` + 抬升 `.06` + 扩散 `.08`），全站纸卡统一立体感；补齐 `src/app/test/ClientComponent.tsx` 四张题目/结果卡与 `src/app/page.tsx` 三张加载骨架的 `shadow-paper`，13 条路由 Playwright 计算样式巡检无漏网卡片；不新增第四档投影 | AI |
+| v1.121 | 2026-12-26 | 学习页页头与场景大纲页完全统一：`GET /api/sub-scenes/[subSceneId]` 新增 `scene: { name, category, topicName }`（与大纲页 `getSceneOverviewScene` 同源），`StudyFlowHeader` 收敛为 `TopBar` 包装（44px 返回圆钮 + 眉标「分类 / 主题」+ 衬线场景名），删除 `FlowSteps` / `StageDots` / 子场景与 qapair 面包屑 / 四阶段轨；`demo` 服务端直接调用 `getSceneOverviewScene`，`learn` / `train` / `dialogue` 经 `data.scene` 透传；AI 目标触发器仍 portal 到页头右栏 `#sub-scene-header-slot`（绝对定位，不撑高 `TopBar`）；重写 `study-flow-header.test.ts` 为与 `TopBar` 逐像素一致守卫 | AI |
+| v1.120 | 2026-12-26 | 底部操作栏真悬浮收口：精学页 `LearningStage` footer 由流内 `relative flex-none` 改 `absolute inset-x-0 bottom-0`，滚动区 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方；`.bottom-fade` 最大 alpha 由 0.42 降到 0.14/0.05，消除晨光上的纸白横带（全站 5 处 dock 同步受益）；`bottom-nav.test.ts` 渐隐 alpha 断言收紧到 ≤0.2 并补 footer 绝对定位守卫 | AI |
+| v1.119 | 2026-12-26 | 抽屉交互与遮罩收口：新增 L0 `src/lib/sheet/drag.ts` 与 L1 `useSheetDrag`，`WordSheet` / `SpeakingPracticeSheet` / `UtteranceAnalysisSheet` / `ReplyIntentSheet` 四抽屉抓手条均可下拉关闭（原 `ReplyIntentSheet` 内联手势也归入同一机制）；`BottomSheet` 导出 `BOTTOM_SHEET_SCRIM_CLASS = 'bg-black/40'` 作遮罩唯一真源，替换跟读页 `bg-ember-ink/45` 橙褐遮罩与词卡冷蓝模糊底；新增 `sheet-drag.test.ts` 两份契约守卫 | AI |
+| v1.118 | 2026-12-26 | 按架构评审 P-15 抽 L0 `src/lib/route/visual.ts` 作为路由视觉契约唯一真源（glow / 沉浸态 / 骨架预设），`AppShell`、`PageShell`、`SubSceneLearnShell`、`loading.tsx`、`RouteLoading`、`DialogueClient` 全部派生，删除各页 `glow="gX"` 与骨架硬编码 `g2`；`RouteLoading` 预设 `dialogue` 改 `immersive` 以覆盖 4 类沉浸路由；`error.tsx` 只记 digest；`route-loading.test.ts` 改为契约单一真源守卫 | AI |
+| v1.117 | 2026-12-26 | `resolveRouteLoading()` 补齐顶层页 glow 映射（`/scene`·`/phrase-library` g2、`/vocab-book` g3、`/profile` g4），与各自 `PageShell glow` 一一对应，消除切换完成帧的色温跳变；`route-loading.test.ts` 补顶层映射断言 | AI |
+| v1.116 | 2026-12-26 | 页面跳转流畅度优化：新增 L2 `RouteLoading`（4 预设与目标页 glow/高度对齐）与唯一根 `app/loading.tsx`（pathname 驱动，避免双骨架闪烁）、根 `app/error.tsx`（可重试失败态）；`getSceneOverviewScene` 以 `React.cache(cachedCatalog(...))` 统一场景大纲与 SEO 读取并删除 `getSceneMetadata`，`getLanguageResourceCountsBySceneId` / `getSceneBasicInfo` 纳入目录缓存；取消 `/topic/[topicId]` 与 `/demo` 的 `force-dynamic`，主 CTA 改 `<Link>` / `usePrefetchOnIntent` 预热。新增 `tests/unit/components/route-loading.test.ts` 与 `tests/unit/lib/scene-overview-scene.test.ts` | AI |
+| v1.108 | 2026-12-25 | P2 第 1–3 项收口：抽 `BottomSheet`（含 `BOTTOM_SHEET_OVERLAY_CLASS` / `BOTTOM_SHEET_PANEL_BASE_CLASS`，4 处抽屉共用圆角/遮罩/限宽，保留各自进出动画）；错误/空/加载态复用 `EmptyState` / `LoadingSpinner` / `PreparingState`（`test` 页三态、`PracticeStage` 三态、`SubSceneLearnShell`、`InitializingView`）；删 `ActionDock.fade="sm"` 与 `BackGuardDialog` 默认业务文案、`InkPill` href 分支补 `disabled`；`AudioInputBar` 增 `placeholder`；`.bottom-fade` 成为导航渐隐与动作区遮罩唯一真源，清理 globals 里 `--shadow-pill` / `#B4552A` / `#CFC4B1` 重复字面量；`SpeakingPracticeSheet` 删 `PANEL_SHADOW`/`PRIMARY_SHADOW` 内联常量 | AI |
+| v1.110 | 2026-12-25 | 06 精学屏按原型 `.words` / `.reader-dock` 收口：词区 `mt-[9px]`、`words-head` 改 10px `--tertiary` 整行（原误用 11.5/650 墨色 `SectionHead`）、词 chip 喇叭图标改 `Icon name="speaker"` 12px `--tertiary`；`.alt-line` 分隔线由 `border-t` 改 `border-b`（对齐原型 `.alt-line{border-bottom}`）；底栏去掉不透明 `bg-[var(--canvas)]` 白条，改 `.bottom-fade` 136px 渐隐 + `.dock reader-dock` 悬浮胶囊，让底部晨光与雾团透出 | AI |
+| v1.111 | 2026-12-25 | 修流式录音「点停止后没反应」：`commitStreaming()` 在 `finalTranscriptRef` 为空时不再 `finish()`/abort 在途 SSE——服务端 `endSession` 排空分片与端点检测常慢于 `STOP_COMMIT_GRACE_MS`(250ms)，此前会丢掉即将到达的 `final`；改由 `onDone` 统一提交迟到文本或报「未检测到语音，请重试」。新增 `speech-recognition-stop.test.ts` 三条回归守卫。另将 `BackButton` 的返回箭头对齐原型 `#i-back`（15/20px、1.55、`--ink`），`.circle-btn--sm` 颜色改 `--ink` | AI |
+| v1.112 | 2026-12-25 | 底部导航改为真悬浮透明玻璃：`.nav-float` 离底 14px + 安全区，`.dock` 统一 `bg rgba(255,253,250,.45)` / `border rgba(255,255,255,.65)` / `blur(16px)`，`BottomNav` 复用 `.dock` 替代页面内手写 92% 不透明胶囊；`--bottom-reserve` 纳入 14px 悬浮缝；`.bottom-fade` 改四段渐隐（底部 14px 收实遮字、胶囊区透出晨光与雾团） | AI |
+| v1.115 | 2026-12-26 | 悬浮胶囊背景由 45% 纸白改为真正 `transparent`（仅靠 `blur(16px)` + 白边 + `--shadow-dock` 定义玻璃边界）；`.bottom-fade` 三段最大 alpha 由 0.96 降到 0.42；示范页底栏改绝对定位覆盖滚动区、`pb-[104px]` 对齐原型 `.demo-scroll`，使滚动内容从透明胶囊后穿过；补 `bottom-nav.test.ts` 与 `demo-dialogue-render.test.ts` 源码守卫 | AI |
+| v1.114 | 2026-12-25 | 悬浮胶囊新增专属 `--shadow-dock`（`0 2px 5px rgba(90,70,50,.12)` 接触影 + `0 14px 30px -8px rgba(90,70,50,.20)` 抬升影 + `inset 0 1px 0 rgba(255,255,255,.72)` 顶边高光），`.dock` 用它替换 `shadow-float`，提升离开渐隐层的立体感；同步文档 v1.114 | AI |
+| v1.113 | 2026-12-25 | 全站导航与操作栏统一悬浮：`ActionDock`、`test` 底栏、`InputDock`、练习页两条 sticky 操作栏、示范页底栏全部收口 `.dock` + `.bottom-fade`，消除剩余贴底白条；新增 `--bottom-dock-bottom` 与 `--float-gap`，`--bottom-reserve` 加 8px 呼吸留白避免正文被遮挡；同步 `bottom-nav.test.ts` 让位公式 | AI |
+| v1.109 | 2026-12-25 | 示范对话页音频按钮与原型计算样式逐项对齐：`Icon` 的 `play`/`speaker` 路径照抄原型 `#i-play`/`#i-volume`、线宽 1.55；气泡下方 26px 圆钮图标 12px/1.55；`.dock` / `.reader-dock` / `.reader-dock .ink-pill` 与 `.dock .circle-btn` 的颜色收进 `globals.css` 作为唯一真源（62px 胶囊、半透明纸白+白边+12px 模糊、gap 6、44px 播放圆钮 20px 图标色 `--text-body`、右侧 50px/13px/600 墨胶囊色 `--canvas`），示范页底栏改组合公共类，不再页面内另写一份几何与配色 | AI |
+| v1.107 | 2026-12-25 | P1 复用收口（全量审查后）：抽 `BottomToast`（4 处撤销/提示统一）、`PhraseAudioButton`（4 处词表/例句圆钮）与 `AudioStateGlyph`（3 份播放四态字形归一）；`TurnDots` 加 `mode="current"` 供开放对话复用；`Haze` 加 `detail` 档并替换场景大纲/短语详情内联雾团；`BackButton`/`SectionHead` 复用 `CircleButton`/`Icon`，`Chip` 支持 `tone="done"`、`id`；删 4 个零引用死文件与 profile 页 5 个死按钮；5 处状态光环改语义类 `.ring-recording`/`.ring-complete`/`.mic-orb-glow*`，17 处 `shadow-sm/lg/xl/2xl` 收敛到三档；修 `Icon.tsx` 顶层 JSX 在 Vitest 下 `React is not defined`；同步 BottomNav/AudioButton/CircularProgress 文档 | AI |
+| v1.106 | 2026-12-25 | 全量改动审查后的 P0 修复：`CallOverlay` 三处 `bg-[var(--card)]/[0.85]` 等 Tailwind v3 零产出语法改 `bg-card/85`、`hover:bg-card/15`、`bg-card/[0.04]`；`:root` 补 11 个 `-rgb` 通道并把 `tailwind.config.js` 的 `ok/err/muted/faint/body/tick/haze-*` 改为 `rgb(var(--x-rgb) / <alpha-value>)`（修 `border-ok/20` 透明度静默失效）；`AIDialogueStage` 去掉 `bg-[var(--chip)]` 不透明底色，让 08 屏洗色可见 | AI |
+| v1.105 | 2026-12-25 | 复用回收（子代理审查落地）：新增 `PreparingPractice`（原型 16 屏 `.loading-orb` 收进 globals.css，替换 open-practice / role-selection / chat 三处重复 `Loading`）；`Chip` 补 `id`、`Icon` 补 `repeat`，短语库 6 处与短语详情 2 处手写 `.chip` 改 `<Chip>`；短语详情收藏改 `<CircleButton>`、循环图标改 `<Icon name="repeat">`（去掉唯一剩余 lucide 依赖）；删短语库页内残留的洗色垫层（v1.104 已把洗色统一到 `PageShell`）。13 屏 hero 与 11 屏页头按原型收口 | AI |
+| v1.104 | 2026-12-25 | 光层锚定落到 CSS：`.page-glow` 由 `position:absolute` 改 `fixed`（此前 PageShell 的 `fixed` utility 被 @layer components 里的 `absolute` 反压，长页面仍把渐变纵向抻长）；删除短语库/详情页各自的页面局部洗色垫层，洗色唯一真源回到 `PageShell`；`:root` 补 `--tertiary: #ADA69C`（原型同值，与 `--faint` 一致，修掉 4 处 `var(--tertiary)` 未定义而继承墨色的静默失效，含 02 屏「N 个主题」读数与 13 屏提示小字） | AI |
+| v1.103 | 2026-12-25 | dock 收口为三段式（`InputDock.leadingAction` + 62px 纸壳 + `.dock .circle-btn` 压平）；对话框区去掉自铺底色（11 屏洗色可见）；`PageShell` 光层改 `fixed` 视口锚定（修「整页背景渐变不一样」）；新增 `--peach-ink`；场景页分类标题回到 `SectionHead size="sm"`（17/650）并去掉读数浅底；复习册删「共 N 个词」行、我的三格改内联 `.stat-trio`（不再用 `StatBlock`） | AI |
+| v1.102 | 2026-12-25 | 精学屏去掉「段间分隔线」：原型在 `.reader` 里不用线断段（`.assist` / `.words` 只靠 `margin-top: 9px`），我们原来的 `<Rule className="my-3" />` 每处平白多出 25px，三段叠起来把「换一种说法」挤到首屏之外；改为显式 `mt-[9px]` / `mt-3.5`。 | 精学屏左右对照（m04925） |
+| v1.101 | 2026-12-25 | 图标与选中语义对齐原型 markup（不是凭截图猜）：① `Icon` 补 `filter`（漏斗）与 `bookmark`（书签），路径照抄原型 `<symbol>`；底部导航「复习册」`cards`→`book`、短语库筛选 `sliders`→`filter`、短语详情收藏 `Heart`→`bookmark`。② `BottomNav` 只有**激活项**渲染文字——原型里只有 `.tab.active` 内含 `<span>`，未选中三枚是纯图标（各带 `sr-only` 名字）；上一轮「全 tab 都显示文字」是误判，已回退。③ 角色卡按 `.role-card` 重排：内边距 15、`你扮演` 改灰底小药丸（`.role-card .you`）、右侧常驻 chevron 取代「选中才出现的勾点」，选中态补 `inset 0 0 0 1.5px var(--tick-read)` 描边（`.role-card.on`）；难度档 padding 9/8、圆角 14、激活说明文字 72% `on-ink`。④ 首页标题回到 `.home-content.chapter .home-title` 的 24/400（原 700 偏粗）、副标题限宽 300 居中，并把整页顶部 18 与封面间距拆开补足（`PageHead` 共用基线仍是索引页的 14）。 | 图标/选中态逐项核对原型 HTML(m04860 起) |
+| v1.100 | 2026-12-25 | 视觉三审计（高度 / 背景色+图标 / 字号字重字距）回填：基础色改 `rgb(var(--x-rgb) / <alpha-value>)` 双写法（修好 52 处零产出的透明度修饰）；`.circle-btn` 改玻璃质感；衬线标题行高 1.2→1.38/1.41；新增 `--cover-holder`；主题封面补 150° 余烬薄雾层；角色卡选中改暖染渐变 | 颜色/高度/排版三份逐元素审计（`.temp/audit/`） |
+| v1.99 | 2026-12-25 | 定高审计回填：`BackButton` 增 `size`（44 / 34 两档对应原型 `.circle` 与 `.rail-crumb .circle.sm`）；句子工具钮 27、精学底栏与主按钮 50、提示 chip 28、首页头像 48 / 主 CTA 48、观看记录缩略图 50、角色开关 24×40、通话入口 44、短语详情收藏 44 / 发音钮 30 | 固定高度 = 视觉契约（m04442） |
+| v1.98 | 2026-12-25 | 补交互与骨架复核：`MessageAction` 增 `paper` 色调与 `sm`(26px) 尺寸（对齐原型 `.bubble-actions .circle`，投影改由色调声明），示范对话每句都渲染音量圆钮（无预生成录音时为禁用态 + 「这句还没有示范录音」，不再整行消失）；新增 `TurnDots` 并接入 AI 对话输入区上方（`turnCount + 1` / 问答对总数）；AI 对话输入区去掉会刷出通栏白带的 `className="bg-[var(--card)]"` | AI |
+| v1.97 | 2026-12-25 | 补「关键骨架的确定数值」：底部导航 62/50 与胶囊内外边距、学习流程面包屑改 `34px 1fr`（原 `44px 1fr 44px` 会把「子场景 / 当前句子」压成省略号）、场景封面卡 248×158、示范对话段间距 14、首页快捷格用 emoji、首页头像改纸白圆；练习页提示槽位移到卡外、回答区移出卡片、四屏底栏统一 `.dock` | AI |
+| v1.96 | 2026-12-25 | 新增「排版骨架：间距一律照抄原型 CSS」：对齐工具链（`mkcompare` / `pair` / `parity` / `boxcheck`）、374↔390 视口差的结论（换行点晚于原型不算错），以及三条结构判定（卡片只装题面、四条学习流程底栏统一 `.dock`、示范对话不套白卡）；`TimeScale` 补 `size` 两档、`StatBlock` 说明行回到 10px、`SceneCard` 首列 46px、练习页提示槽位改行内加粗＋下划线 | AI |
+| v1.95 | 2026-12-24 | 按原型计算样式逐屏对齐第二轮（探针 `.temp/parity.mjs`，14 屏对比图在 `.temp/compare/`）：① 页头统一：`StudyFlowHeader` 面包屑由 10px 灰 + 17px 衬线两行改回原型 06 屏一行 10px 淡字 / 10.5px/600 墨字；短语库 `PageHead` 31px 改 `TopBar` 17px（原型 12 屏 `.page-top`）；「我的」头像 56 渐变 + 22px 名 + 三格 32px 数字（原型 `.profile-head`/`.stat-trio`）。② 气泡与文案：`ChatBubble` 正文 15.5px 衬线、说话人 9.5px、译文 10.5px、`.goal-line` 10.5/650 `#B4552A`；示范对话示例英/中 15.5/10.5；短语详情例句 `.en-line` 14px 与译文 10.5px；首页按 `.home-content.chapter` 终稿覆写（标题 24/700、读数 26、主按钮 48/13、刻度头 12/600、推荐场景 22）。③ 练习/角色/大纲：题干 17px 衬线、题型 10/600 余烬橙 + ✦、提示与跳过改文字链；角色选择分析卡 19px 标题 / 11px 描述 / 11.5px 目标 + `.chip--done`；大纲 hero 主按钮新增 `InkPill size="xs"`（11.5/600，塞下整句）；场景列表分类 17/650。④ 组件原语加档：`SectionHead` 三档、`StatBlock` `sm|md|lg`、`InkPill` `md|sm|xs`、`Chip` `sm`、`.h-section-sm` / `.h-section-md` / `.chip--done`，收掉「21 vs 22 一号之差」的重复定义。⑤ 首页 hero 探测由串行查 20 个场景并发化（前 6 个 `Promise.all`），避免首屏十几秒；同步更新 `demo-dialogue-render.test.ts` 的译文分隔契约 | AI |
+| v1.94 | 2026-12-24 | 逐屏第五轮：把 12 个屏逐条对齐原型计算样式（方法见下），并补齐两个原语的档位：① **气泡**（`ChatBubble`/`BubbleShell`）改原型 `.bubble`：说话人 10→9.5、内边距 `px-4 py-3`→`px-[13px] py-[10px]`、正文字号 14→**15.5/1.32/-0.1**；示范对话的中英双行改 `serif 15.5/1.32` 与 `10.5/1.45`，分隔线由 `border-gray-200/70`、`border-white/25` 改 token（`--hairline` / `rgba(107,74,52,.14)` + `#8A6448`），CTA 15→13/600。② `SectionHead` 增 `size: 'lg'\|'sm'`，新增 `.h-section-sm`（17/650/`ls .01`，原型 `.scene-body .group-head h2`）；场景列表分类标题改 `sm`、主题卡标题字重 600→**650**（原型 16/650）。③ `StatBlock` 增 `size: 'lg'`（32px），「我的」三格改 lg。④「我的」页头由索引页大标题（31px）改为原型 `.profile-head`：56px 渐变头像 + **22px** 衬线名 + 11px 副行，连续学习一行 11.5→10；徽章由圆底小图标改为原型 `.badge-cell`（19px 衬线字形 + 10.5/600 名 + 9 条件）；设置行 13→12px、内边距 14/13。⑤ 短语库页头由 `.index-head`（31px 左对齐）改回原型 `.page-top`（返回圆钮 + 居中 17 衬线标题 + 筛选圆钮），走 `TopBar`。⑥ 练习屏：`提示 N/M` 加 `font-medium`、`要一点提示`/`改用打字` 11.5→10.5 且去 minor 下划线偏移、`跳过练习` 由描边按钮改回原型 `.skip-link` 文字链、`提交回答` 14→13、`本题会用到` 的裸 `text-gray-500` 改 `--faint`、`你的回答` 11.5→11、语音提示 12→10.5。⑦ 麦克风主按钮 14/500→**13/600**，「轮到你说了」10.5/500→**12/650**，角色等级卡 12.5/500→11/600 与 10→9。**验证方法**（可复用）：`.temp/parity.mjs` 逐屏 dump 两侧全部文本元素的 `font-size/weight/italic/serif` 直方图并只打印「只在一侧出现」的档位；`.temp/cssdump.mjs` 打印逐元素明细（含 class 与文本）；`.temp/mkcompare.mjs` + `.temp/compose.py` 生成 `.temp/compare/` 的逐屏左右对照图与 `index.html` 总览。 | AI |
+| v1.93 | 2026-12-24 | 逐句精学屏按原型「计算样式」对齐 + 晨光层叠修复（用户 m02400「要 1 比 1 还原」）：① **晨光没画出来**的根因是 `.page-glow--g1…g4` 写在 `@layer components` 里、靠模板字符串拼类名，Tailwind 只保留了恰好有字面量的一档（实测只剩 `g2`）；四条规则移到 `@layer` 之外，四档全部生成。② 光层由 `isolate` + `z-index:-1` 改为光层 `z-0`、内容 `z-[1]`（`PageShell`、`SubSceneLearnShell`、`DialogueClient` 三处），`.page-glow` 去掉 `z-index:-1`；`LearningStage` 两处根节点删掉 `bg-[var(--canvas)]`（不透明底色会盖住晨光）。③ 精学屏逐项对齐原型：主句 19→22px/1.28/-0.3、中文 11.5→12.5/1.55、assist 卡 `mt-[9px] p-2.5`、reply 15.5/1.26 与 11/1.45、暖底引用 17 italic/1.3 与 10.5/1.45、细线行 14/1.3 与 10/1.4、词条 chip 改 card 底 + hairline 边、页头 44/1fr/44 + `pt-[10px] pb-1` + 标题 17/1.15。④ 「我该怎么说」标签由 ember 胶囊改为 11.5/650 墨字；句首标签（基础/礼貌）从衬线 `<p>` 里搬出来走新增 `.pullquote-label` / `.alt-tag`，否则继承衬线+斜体像句子的一部分；跟读钮由 ember 胶囊改为原型 `.act`（无底色文字）。⑤ 暖底引用不再挂单句播放/跟读按钮（原型只有句子，按钮会挤掉约 60px 行宽、改变折行）；`learning-stage-render.test.ts` 改 4→3，`study-flow-header.test.ts` 改「当前阶段是奶油 chip」 | AI |
+| v1.82 | 2026-12-22 | 移动端纵向空间（用户 m08442→m08542，定稿 `dir-a3`）：① `StudyFlowHeader` 把 `StageDots` 并进 `FlowSteps` 那一行（`h-[30px]`，点阵靠右），页头 116px→86px；`#sub-scene-header-slot` 从「独占一行、绝对定位」改为「同行、流内」，因为绝对定位实测会压掉最后一个阶段名「AI 对话」；`FlowSteps` 连线由 `mx-1 min-w-[16px]` 改 `mx-0.5 min-w-[6px]`，让位给 76px 覆盖触发器后四个阶段名与触发器仍同排。② 精学页底部 `footer` 改白底 + 顶部分隔 + 上投影，与全局 `BottomNav` 合成一块面板（`data-merged-dock`）；`globals.css` 新增 `body:has([data-merged-dock]) .bottom-nav-shadow{box-shadow:none}`，并用 `data-merged-dock-underlay` 白底板补掉 `--bottom-nav-h`(80px) 与导航实际高度(77px) 的 3px 口径差。③ 主题封面解析抽成 `src/lib/scene-learning/topic-cover.ts`（`resolveTopicCover`：DB `cover_image` → 主题策展图 → 分类兜底 → 默认图），场景列表页改复用它，主题详情页头部由渐变文字卡改为「168px 封面 + 信息块」（信息与按钮不变）。面包屑与返回按钮按用户要求维持原状。`study-flow-header.test.ts` 增「轨道与点阵同行」用例、原 `min-h-[22px]` 断言改为 `h-[30px]` | AI |
+| v1.83 | 2026-12-22 | 评审修复（子代理 `contract-reviewer` 的 V-1/V-2 与 `runtime-reviewer` 的 A1/A4/B7/B8）：① **导航盒高改由 token 决定**（`BottomNav` 内层 `h-[calc(var(--bottom-nav-h)-1px)]`），实测导航 77→80px、精学页 footer 底边与导航顶边缝 **3px→0**，删除 v1.82 的 `data-merged-dock-underlay` 白底板（只盖了 `/learn` 一页，另两处 `.bottom-above-nav` 消费者仍带缝）；② **页头窄屏档位**：`FlowSteps` 在 ≤389px 用短名（示范/精学/练习）、≤359px 收起已完成勾选，实测 320/340/360/375/390/414/430 × demo·learn·dialogue 共 21 组无溢出、无重叠，页头恒 86px（v1.82 在 375/360/320 上对话阶段分别盖掉 6/21/56px）；③ 文档修正：`05-components` 的「布局」段与「验证」段改回单行契约（原文仍写「第三行 22px、绝对定位、页头 118px、`min-h-[22px]`」，与新契约互斥）、`arch-project-structure` 的 `scene-learning/` 职责补上「纯派生/映射逻辑」、新增「底部导航带」契约表；④ `resolveTopicCover` 对纯空白 `cover_image` 做 `trim` 兜底并新增 5 条单测，`study-flow-header.test.ts` 的「同一行」改用 div 开闭深度判定（旧写法把点阵拆回第二行也能通过）；⑤ 新增 `bottom-nav.test.ts` 钉住「导航盒高只能来自 token」 | AI |
+| v1.84 | 2026-12-22 | 撤销「底栏与导航合成一块白面板」（用户 m09093：底栏先不用和导航合成一块白面版）：精学页 `footer` 回到页面底色 `bg-[#F2F4F8]`，去掉 `data-merged-dock`、白底、`border-t` 与上投影；`globals.css` 删除 `body:has([data-merged-dock]) .bottom-nav-shadow{box-shadow:none}` 并留注释说明为何不再加回。保留 v1.83 的导航盒高 = token 与页头窄屏档位 | AI |
+| v1.88 | 2026-12-22 | 更正 v1.87：示范对话只播后端预生成音频，**不做实时 TTS**（用户反馈「不用补，这个要补音频路径的，不用实时 TTS，现在没有音频地址时就跳过」）。`DialogueClient` 删除 `ensureSpeechUrl` 引入、`preparing` 状态、按文本现合成分支与下一句 TTS 预热；`advance` 在 `audioUrl` 为空时直接 `noSound()` 按 `SILENT_READ_MS = 1300` 停留后推进下一句，保留 `playAudioUrl` 的预生成播放与播放层快照；`hasAudio` 改为 `Boolean(line.audioUrl && getAudioUrl(line.audioUrl))`，无地址的句子不渲染气泡下方音频按钮。测试同步：4 句样例（1 句 `audioUrl: null`）只渲染 3 个音频按钮、无地址句容器内无 `<button>`，并加源码守卫禁止 `ensureSpeechUrl` / `generateSpeech` / `preparing` 回来。验证：`pnpm verify` 96 files / 949 tests 全绿、`check:boundary` 0 FAIL、文档结构 50/50、`check:contract` PASS；Chromium 390×844 实测当前库（`qa_pairs.audio_url` 全为空）：8 句均跳过并推进、无音频按钮、0 次 `/api/open-test/speech` 请求、无报错。对应 `arch-project-structure` v3.63、`docs/README` v2.35 | AI |
+| v1.87 | 2026-12-22 | 示范对话页音频轮播去噪（用户反馈：下一句加载时「...」闪现、气泡内「播放中」影响气泡高度）：① `DialogueClient` 删除 `PlayingBadge`（`data-playing-badge`）与三点打字指示（`TYPING_MS` / `typing` / `LineVisual 'typing'`），整段台词直接依次出现，气泡在播放前后尺寸/高度完全一致；② 每句音频入口改挂在 `BubbleShell` 的 `actions` 插槽（气泡外壳之外、同侧对齐），复用 `MessageAction tone="audio"`（Play/Pause 图标、加载中转圈、`active`、三态 `aria-label`），与 AI 对话页重听按钮同款；播放态由 `useSyncExternalStore(subscribePlayback, getPlaybackSnapshot)` 驱动，不靠页面 `phase` 猜测；③ 无预生成录音的句子改为 `ensureSpeechUrl` 按文本现合成、当前句播放时预热下一句 TTS（**此条已被 v1.88 撤销**：不做实时 TTS，只播预生成音频）；`start` / `resume` / `playFrom` 统一先 `stopSpeech` + 清计时器 + 代数加一；④ 新增 `onLineAudio`：点当前句=暂停，点其他句=从该句起播继续往下轮播。`demo-dialogue-render.test.ts` 扩到 6 条（源码守卫禁止回退 + SSR 渲染断言：4 句 4 个按钮、初始全部 `aria-pressed="false"`、无状态条/打字指示；按钮位于气泡容器之外）。验证：`pnpm verify` 96 files / 949 tests 全绿、`check:boundary` 0 FAIL、文档结构 50/50；对应 `arch-project-structure` v3.62 | AI |
+| v1.86 | 2026-12-22 | 精学页密度档 + 底部导航收高 + 全站巡检（用户 m09374 真机反馈「正文信息太少、正文字体排版要优化、底部导航高度要优化」→ m09481/m09539 选定 B + ②）：① 精学卡按 B + ② 落地新字号阶梯（`p-3.5`、`SectionHead` 12.5、主句 21、`PrimaryReply` 19、`Utterance` 17、`PhraseRow` 15、中文 12.5–13.5），`LevelTag` 增 `variant="inline"` 句首内联（三种放法实测：独占一行 138px / 句首内联 120px / 并译文行 139px），「对方说」去白卡改紫色竖线；② `PracticeControls` 增 `size` / `iconOnly`，句内行跟读收成 24px 纯图标（主句、对方说、首选回应保留文字按钮——句内塞文字会把英文从 2 行挤到 3 行），**逐句跟读入口一个没少**（`learning-stage-render.test.ts` 计数用例原样通过）；③ `--bottom-nav-h` 5rem→**3.875rem**(62px)，导航项 `py-2`→`py-1`、图标 21px、文字 10.5px，底栏同步收到 `px-3.5 pb-2.5 pt-1.5` / 返回键 40px / 主按钮 15px，`bottom-nav.test.ts` 改为钉新 token 并加上界 4.5rem；④ 全站 11 条路由 360×645 巡检（`.temp/audit-pages.cjs`）：修掉场景总览主按钮长标题溢出按钮（`overflow-hidden px-3.5` + `min-w-0 truncate`）与短语库筛选 chips 在 360 宽被硬切（左右留白移进滚动容器、`px-3.5 py-1.5 text-[13px]`）。验证：`pnpm verify` 96 files / 945 tests 全绿、`check:boundary` 0 FAIL、文档结构 50/50 | AI |
+| v1.85 | 2026-12-22 | 主题详情卡头改「整块封面」（用户 m09220 定 B 案，对比稿 `.temp/design-demos/topic-hero-lab.html`）：`TopicDetailClient` 由「168px 封面 + 白底信息块」改为 **单块 `h-[268px]` 封面**，标题 / 场景数 / `topics.description`（DB 实测存的就是英文名）/ 等级标签 / 「继续学习」按钮全部压在图上，卡高 351→268、首屏多露出一条场景；可读性靠三层：① 底部压暗 `linear-gradient(to_top, rgba(6,12,24,0.92) 0%, 0.68 28%, 0.34 50%, 0.08 70%, 0.16 100%)`，② 标题 `drop-shadow` 与副标题 `text-shadow`，③ 按钮改玻璃态 `bg-[rgba(255,255,255,0.94)]` + 蓝字 `#3F63DC`。**注意**：`bg-white/94` 这类不在 Tailwind 透明度刻度上的写法会静默失效（实测按钮背景变透明），必须用任意值语法。15 张主题卡逐张过图 + 320/360/375/390/414/430 六档实测：卡高恒 268、标题恒单行、无横向溢出 | AI |
+| v1.81 | 2026-12-21 | 深链 / 新标签直达的返回兜底（用户 m07719）：`useBackGuard` 新增 `fallback?: string`，哨兵 `__studyBackGuard` 增加 `base`（哨兵下方历史条目数，压哨兵后 `history.length - 1`）；`base <= 1` 时页头返回 / 确认离开改走 `window.location.replace(fallback)` 到所属场景子场景列表页 `/scene/[sceneId]/overview`，不再原地不动；5 个调用点（示范对话、精学、练习、AI 对话、复盘）传 `fallback`；`study-back-guard.test.ts` 增 `base` 协议用例（共 5 条）。浏览器实测 `/train` 与 `/dialogue` 深链兜底通过。对应 `arch-project-structure` v3.59 | AI |
+| v1.80 | 2026-12-21 | 练习与对话拆页（用户 m07413）：`/train` 只承载 `PracticeStage`（练习题页，`active` 恒 `!isLoading`、去掉 `active` prop），新增 `/dialogue`（AI 对话 + 复盘同页，`view: 'dialogue' \| 'review'`）；复盘不压历史、由同页复盘守卫接管（「退出复盘？/留在复盘/退出」），`AIDialogueStage` 的 `armed` 去掉 `!isComplete` 改为 `userTurnCount > 0`、`active=false` 时 `stopSpeech`；删除 `__studyView` 协议，`study-history.ts` → `study-back-guard.ts`、`study-history.test.ts` → `study-back-guard.test.ts`（4 条）；按架构评审收口：新增 L1 `useHistoryBack()`，`StudyFlowHeader` 恢复必填 `onBack` 由页面/阶段注入（L2 不再触碰 `window.history`），`useBackGuard` 的 `at` 进入依赖，`/dialogue` 以 `key={subSceneId}` 重置会话、练习题页 `PracticeStage key={subSceneId}`；同步 `sub-scene-learn-shell.test.ts`（train 不再含页头/对话/复盘，复盘页头在 dialogue 页）、`study-flow-header.test.ts`；对应 `arch-project-structure` v3.58 | AI |
+| v1.79 | 2026-12-21 | 返回键改为浏览器回退、二级导航后退拦截（用户 m04694/m05633）：① `StudyFlowHeader` 删除 `onBack`，返回键始终渲染且固定 `window.history.back()`；② 新增 `lib/scene-learning/study-history.ts`（`__studyView` / `__studyBackGuard` 协议）、`hooks/useBackGuard.ts`（同 URL 哨兵 + popstate 拦截 + 原地恢复）、`components/ui/BackGuardDialog.tsx`；③ 示范对话删掉旧哨兵与 `history.go(-2)` 兜底，精学 / 练习 / AI 对话按「句 / 题 / 轮」拦截，第一页直接放行；④ `train/page.tsx` 改为 `practice → dialogue → review` 三视图各压一条历史条目，面板常驻、只切显隐；⑤ 新增 `study-history.test.ts`（7 条）并更新页头测试。验证：`pnpm verify` 94 files / 935 tests 全绿、`pnpm check:boundary` 0 FAIL、文档结构 50/50；对应 `arch-project-structure` v3.57 | AI |
+| v1.78 | 2026-12-20 | 页头面包屑、点阵与返回链修正（用户反馈）：① `StudyFlowHeader` 入参改为 `{ current, subSceneName, qapairTitle, dots?, onBack?, className? }`，面包屑显示真实子场景中文名（`sub_scenes.name` 中文部分）+ 当前 qapair 中文标题（`triggerTextCn`），不再用 `currentIndex / totalSubScenes` 显示「场景 x/y」；② `StageDots` 删除 `label` 与计数副标题，整体 `aria-hidden="true"`，纯只读无可见文本；③ 返回链按流程逆序退一步：逐句精学 → 同子场景 `/demo`，练习 → 同子场景 `/learn`，AI 对话（含复盘）→ 同子场景 `/train`，示范对话保留 `requestExit` 退出确认；④ `DemoDialogueAudioLine` 新增 `qaTitleCn`（所属 qa 的 `triggerTextCn`），`LearningStage` / `PracticeStage` / `AIDialogueStage` / `train/page.tsx` 各自从当前卡/题/目标/最近一条历史回查 qapair 标题传入页头；⑤ 重写 `study-flow-header.test.ts`（10 条）。验证：`pnpm verify` 93 files / 928 tests 全绿、`pnpm check:boundary` 0 FAIL、文档结构测试 50/50；对应 `arch-project-structure` v3.56 | AI |
+| v1.77 | 2026-12-20 | 示范对话页去掉二级导航（用户反馈）：`DialogueClient` 不再计算 `dotStates` / `dotsLabel`，也不再向 `StudyFlowHeader` 传 `dots`，二级行保留 22px 高度占位；点阵只保留在逐句精学（句）与练习（题），AI 对话、复盘与示范对话均不画点阵 | AI |
+| v1.76 | 2026-12-20 | 目标页去掉二级导航（用户反馈）：`AIDialogueStage` 与复盘页不再向 `StudyFlowHeader` 传 `dots`，二级行只保留右侧「本次目标」触发器并保留 22px 高度；点阵只用于有固定可数单位的示范（轮）/精学（句）/练习（题）。更新 `study-flow-header` 测试注释与文档进度来源表；对应 `arch-project-structure` v3.54 | AI |
+| v1.75 | 2026-12-20 | 学习流程导航统一为 D3：新增 L2 `StudyFlowHeader`（中文两级面包屑「场景 x/y / qapair 中文」+ 四阶段轨「示范对话 → 逐句精学 → 练习 → AI 对话」+ 只读点阵），删除旧 `SegmentProgress` / `StageProgressBar` / `SubSceneHeader` 与 `SubSceneLearnShell` 的 `variant` / `showHeader` / `currentStage` 开关；页头由各阶段自画（demo 在 `DialogueClient`、learn 在 `LearningStage`、practice 在 `PracticeStage`、AI 在 `AIDialogueStage` 的 `headerSlot`、复盘在 `train/page.tsx`），点阵单位依次为轮/句/题/目标；`#sub-scene-header-slot` 移到点阵行右侧，避免 AI 目标触发器挤掉中文 qapair；新增 `study-flow-header.test.ts`，重写 shell 测试。验证：12 个单测通过、src `tsc` 无新错误、390×844 四屏真实浏览器无溢出/无 console error，learn 下一句点阵推进、返回落 overview、AI 目标抽屉可开合 | AI |
+| v1.74 | 2026-12-20 | 练习答题阶段去掉重复的场景标题页头（用户反馈）：`SubSceneLearnShell` 新增 `showHeader?: boolean`（默认 true），`/train` 传 `showHeader={stage !== 2}`——练习阶段顶部三段步骤条已说明位置、题卡自带题号与题型，不再重复「场景 1/6 + 中英文标题」；AI 对话阶段恢复页头以保留 `#sub-scene-header-slot` 的目标触发器；结果页同属练习阶段也不再重复标题；新增 `sub-scene-learn-shell.test.ts` 钉住默认显示 / 关闭时不含标题和槽位 / 仅练习阶段关闭 | AI |
+| v1.73 | 2026-12-20 | 示范对话气泡样式与 AI 对话页完全对齐（用户反馈）：`DialogueClient` 删除自写气泡/头像「对」/「你」/非对称圆角/自定义渐变与发光，改用公共 `BubbleShell`（与 `ChatBubble` 同一实现）渲染每一句——左白底细边 + 标签「对方」、右 `surface="user"` 蓝紫渐变 + 标签「我」、16px 圆角、`shadow-md`、`px-4 py-3`、14px 正文、20px 气泡间距；译文改走与 AI 页译文相同的上边框区块；整段可见但不再按已播/未播淡化或发光，只在当前句气泡内显示「播放中」；打字指示复用同一外壳；新增 `demo-dialogue-render.test.ts` 源码守卫禁止退回自写样式/头像；390×844 浏览器实测无溢出、0 page error | AI |
+| v1.72 | 2026-12-20 | 对话流 Slice 0/1 评审加固：`patchMessage` 收窄为 `MessageAnnotationPatch` 白名单且运行时整包拒绝越界键；订阅通知逐 listener 隔离；`useGoalDialogueTurn` 先 `beginTurn` 再写 refs、`onBegin` 纳入 `try` 收尾；`goal-guidance` 的 `total` 支持 getter、`useDialogueFlow` 在插件身份变化时重建 runtime、AI 页插件数组改稳定引用；页面同时校验 flow 对齐与 coverage 账本对齐；同步对应设计文档 v1.2 | AI |
+| v1.71 | 2026-12-20 | 落地对话流内核与引导卡贡献（Slice 0/1，AI 对话页已接入）：① 新增 L0 `chat/flow/`（类型、注册表、状态机运行时、`goal-turn-data`）与 `coverage` / `goal-guidance` 插件，消息+轮次+业务切片单次 `commitTurn` 发布、`undoFromTurn` 原子截断、单插件错误隔离与晚到 `turnId+epoch` 拒绝；② 新增 L1 `useDialogueFlow` / `useGoalDialogueTurn`，AI 页不再直接用 `createMessageSessionStore` 或 `useCoverageLedger` 作为真源；③ 新增 L3 `flow-contributions` 与 `ChatSurface` 稳定内容包装/`observeRef`、`MessageList` 透传；④ 新增 L2 引导卡、常驻 live region 与页面贡献常量，卡片只在流尾、生成中保留上一张、完成不出卡；⑤ 补内核/派生/贡献/transport/auto-scroll 单测，`DialogueSummary` 继续走 `footerSlot`、`open-practice` 零改动；⑥ 更新 `ChatSurface` / `MessageList` / `useAutoScroll` 签名与接入事实 | AI |
+| v1.70 | 2026-12-20 | 逐句精学页按用户选定的 B 方向落地每句听读工具条与单主按钮底栏：① 新增 `PracticeControls`（无底色喇叭 icon 40×40 + 「麦克风 icon + 跟读」文字按钮，`data-practice-trigger`），主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说全部接入；② 撤掉句尾 44px 圆喇叭、v1.68 的 `SpeakingPracticeTrigger` 胶囊、`PassedBanner` 与页面 `passedResults`，跟读结果不保存、不落库，每次点都重挂面板从零开录评分；③ 底栏固定「48px 圆形返回 + 蓝色主按钮（下一句 / 完成本节）」，不再按通过态分叉；④ 进度条改按游标计；⑤ 新增 `learning-stage-render.test.ts` 钉住逐句入口数量、无通过态回显、固定底栏与初始不预挂面板；与全局 80px `BottomNav` 分层共存；同步本节契约表、反例与变更日志 | AI |
+| v1.69 | 2026-12-20 | 逐句精学页落句级跟读数据层（三方向共用前置，界面暂未改）：① `learning-stage-model.ts` 新增 `StudySentence` / `StudySentenceRole` / `studySentenceKey(cardId, role, index?)`，`LearningCard` 新增 `sentences`（主句 / 对方说 / 对方可能这样答 / 换一种说法 / 也可以这样说各一条，只带自己的示范音与中文）与 `practiceKey`（主目标句 key，空则空串），保留 `practice` 兼容现有入口；② `LearningStage` 的 `passedResults` 从 `Record<qaId, result>` 改为 `Record<sentenceKey, result>`，`markPassed` 忽略空 key，卡片完成态与 `PassedBanner` 分数取 `passedResults[currentCard.practiceKey]`，主句跟读入口行为不变；③ `learning-stage-model.test.ts` 追加 5 条句级用例；同步「逐句精学页」契约表、逻辑层导出与反例 | AI |
+| v1.68 | 2026-12-20 | 逐句精学页按反馈调整跟读入口与卡片圆角：① 取消吸底跟读大按钮，`SpeakingPracticeTrigger` 改为句内轻量描边胶囊（`h-9 rounded-full`），`user_asks` 贴在「我该怎么说」标题行右端、`user_responds` 贴在首选回应 `PrimaryReply` 浅蓝卡顶部左端，文案统一「跟读这句」，不再渲染在底部；② 吸底栏只做翻句导航：未通过时可跟读时右侧为轻量文字「下一句」/「跳过」，通过或无跟读内容时才出现蓝色主按钮「下一句」；③ 卡片 `section` 加 `scrollbar-hide` 与 `overflow-x-hidden`，修复右侧上下圆角被滚动条占位/横向溢出裁掉的问题；④ 通过态 `PassedBanner` 位于卡片顶部（`StudyHead` 之下），文案「跟读通过 · N 分 / 再练一次」；同步「逐句精学页」「公共跟读面板」「`LearningStage` 的 v10 排版」各节与反例 | AI |
+| v1.67 | 2026-12-20 | 逐句精学页内容重排（重点突出、词表降噪、跟读收口）：① 新增 L2 公共跟读面板 `src/components/practice/SpeakingPracticeSheet.tsx`：`SpeakingPracticeTrigger`（页面唯一触发入口）+ `SpeakingPracticeSheet`（portal 底部抽屉、打开即自动录音、结束出评分/逐词反馈/下一句，通过回调 `onPassed`、主按钮 `onNext`，卸载归还麦克风与音频）；② 新增 L0 `src/lib/scene-learning/practice-result.ts`：`PRACTICE_PASS_THRESHOLD` / `WEAK_WORD_THRESHOLD` 与 `buildPracticeVerdict(result, threshold)`，面板与单测共用；③ `LearningStage` 删除卡内 `SpeakingPracticeEmpty` 与 `ResultCard`，`passedResults` 作为完成态与分数单一真源，通过后卡片保留 `PassedBanner`、吸底主按钮转「下一句」，底部条件挂载面板；④ 词表两种题型统一为轻量圆角胶囊（点词弹 `WordSheet`、独立喇叭按钮，不在主视图展开释义/档位）；⑤ `user_asks` 以「我该怎么说」为主、「对方可能这样答」只作听觉参考，`user_responds` 先「对方说」再「我可以怎么答」并把首选回应做成跟读目标；⑥ `useSpeechRecognition` 直调点改为 3 处（新增公共面板）。验证：pnpm verify 86 files / 854 tests 全绿、boundary 0 FAIL、契约/评审自检通过、文档结构 100%，Chromium 390×844 实测卡片、词胶囊弹窗、面板自动录音→评分→再试一次/跳过/下一句与通过态 | AI |
+| v1.66 | 2026-12-20 | 浏览器实测抓到的三处「内部槽位名泄漏」+ 一处空白页缺陷：① `practice-guidance` 新增 `scaffoldSlotLabel(slot, i)`（未收录显示「第 N 个空」）与 `knownSlotLabels(slots)`（未收录整条丢弃），`slotLabelForLearner` 保持「这一项」；② `PracticeStage.tsx` 句型支架槽位标题改用 `scaffoldSlotLabel`（原显示「count · 还没选」）、结果页 `questionTitle` 改用 `knownSlotLabels`（原显示「句型练习 · count」「自由表达 · seating_preference / position」）；③ 练习页完成态改为**由 index 派生**（`const finished = !current`），删除独立 `finished` state，推进下标走 L0 新增 `nextQuestionIndex(index, queueLength)` 夹紧上限——修复快速连点「下一题」时 index 越界、两个分支都不渲染导致的整屏空白；④ `AudioInputBar` 三个纯图标按钮补 `aria-label`（发送 / 改用语音 / 改用打字）。验证：pnpm verify 85 files / 852 tests 全绿、boundary 0 FAIL、文档结构 100%，Chromium 实测连点 10 次不再空白且正确落到结果页 | AI |
+| v1.65 | 2026-12-19 | v10 视觉实现补齐：① 新增 L2 纯呈现件 `learn/components/StudyFlowBar.tsx`（`FlowSteps` 三步骤条：当前步蓝色加粗 + 浅蓝胶囊底；`SegmentProgress` 4px 分段条：已过 `#4F7CF0` / 当前柔光 / 未过 `#E4E9F2`），示范对话页与逐句精学页共用；② `SubSceneLearnShell` 新增 `variant?: 'classic' \| 'v10'`（默认 classic），`/learn` 传 v10、`/train` 仍走旧壳；③ `LearningStage` 按视觉稿重排你问卡（22px/700 主句 + 紫色你问 pill + 浅灰蓝「对方可能这样答」+ 两列浅底词表 + 细线分隔「换一种说法」）、你答卡（19px/600 两条同级回复 + 无 followUps 区块）、完成页（薄荷绿徽章 + 4 句迷你清单 + 40%/60% 主次按钮横排）与吸底栏，卡内只留角色 pill + 第 x/N 句；④ `SpeakingPracticeEmpty` 新增可选 `onResult`（上抛既有评测结果供外层换结果卡；阈值 60 与 1500ms 回调节奏不变，录音面板用 ref 调 `scrollTop` 自动滚入父级滚动区）；⑤ 示范对话整段 8 句进入页面即以未播淡化态可见（旧「只渲染 revealed 句」不再成立），idle 用底部「开始播放这段对话」替代中央播放圆钮；⑥ 呈现层单独把 `polite` 显示为「礼貌」（数据层 `levelLabel('polite') = '得体'` 被单测钉住，不改）。验证：pnpm verify 84 files / 809 tests 全绿、boundary 0 FAIL，Chromium 390×844 实测 /demo 与 /learn 全链路无 console error/overflow | AI |
+| v1.64 | 2026-12-19 | 学习页从「整页词表 + 逐句跟读」两屏改为逐句精学并新增逻辑层：① 新增「逐句精学页（v1.64 新增，已接入）」章节，写明每句一卡的字段与交互（`user_asks`：原句 + 对方可能这样答 + 换一种说法 + 这句的词；`user_responds`：对方说 + 你可以这样回（新 `alternatives`，旧数据回退 `followUps`）+ 这句的词，不展示 `followUps`；吸底「跟读这句 / 下一句 → / 跳过」→ 完成态「去练习 →」）；② 登记纯数据层 `learning-stage-model.ts`：`buildLearningCard` / `buildLearningCards` / `collectVocabularyHints` / `advanceSentence` / `buildCompletionView` 与宽松解析器，`train/page.tsx` 词提示改由 `collectVocabularyHints(qaPairs)` 汇总；③ 登记 `SpeakingPracticeEmpty` 新增 `startLabel` / `startSignal` / `hideStartButton` 契约，以及二次失败无声修复（副作用移出 `setState` 更新函数、完成态提交后再播示范音）；④ 同步示范对话页 `user_responds` 台词与音频口径（学习者回应取 `alternatives[0]`、空回退 `followUps[0]`，替代句无预生成音频 `audioUrl=null`）；⑤ §20 已接入清单与四屏视觉语言标题中的学习页改为逐句精学；旧两屏描述由本节取代 | AI |
+| v1.63 | 2026-12-19 | 页面交互/展示优化：逐句学习词表改两行网格（词+等级一行、释义另起一行）并把音频按钮与词块热区扩到 44px；子场景标题「中文 / English」分两行，避免 AI 对话头被右侧进度触发器截断；短语库补返回入口、去重「短语库」标题、每批 20 条 + 加载更多，`/phrase-library` 与 `/phrase-detail` 在底部导航归入复习册；话题页 0 子场景行禁用并标「建设中」，继续学习跳过空节点；`BackButton` 接入页补至 5 个 | AI |
+| v1.61 | 2026-12-18 | 学习流程改为独立逐句学习页 + 练习/AI 对话双阶段页，复盘并入 AI 对话结果态；`SubSceneHeader` 的说明由「四阶段共用」改为「学习流程共用」 | AI |
+| v1.60 | 2026-12-17 | 登记枚举字典层（已接入）：新增「枚举字典层」章节，列明 L0 `lib/dictionary/*`（含 `DictionaryValue` 契约在 `types.ts`、`translate` 回退链、`filter` 白名单解析）与数据层 `lib/db/dictionary`、L1 `useDictionary`、L2 `dictionary-context`、L4 `DictionaryProvider`（零 fetch、失败/重试中全程保留告警条、只暴露稳定错误码），以及 5 条不变量；分层速查表同步补条目 | AI |
+| v1.59 | 2026-12-16 | 新增「示范对话页」规格：由 qa_pair 派生带现成音频路径的台词（buildSubSceneAudioDialogue），对话页用无头像左右气泡 + revealed 游标驱动音频逐句渐进展开；暂停/继续/重播、回退弹窗确认、完成态进练习 | AI |
+| v1.58 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 http(s) URL（有道 CDN）浏览器直连，自有相对路径（COS:）才走 `/api/audio/proxy`；学习页词汇按钮因此直连有道，与词卡/复习册链路一致 | AI |
+| v1.57 | 2026-12-14 | 词卡/复习册单词发音改走有道词典 CDN 现成音频：新增 L0 `buildYoudaoAudioUrl` 并收口在 `lib/audioUrl.ts`，`playWord` 改为直连播放（无 TTS 兜底）；有道只认词/词组，例句 `playSentence` 保留服务器 TTS | AI |
+| v1.56 | 2026-12-14 | §20.6 答题三视图改为 **A 单卡流**：整题一张白卡 + 1px 分隔线分段（听力播放条行式化 / 选项行式带单选圈 / 判定长在卡内 / 产出六段同构 / 提示入口前移 / 语音输入行式 / 操作栏 `mt-auto` 贴底） |
+| v1.55 | 2026-12-14 | §20.6 追加「答题三视图的视觉规格」（听力选项三态圆标 / 反馈卡改白底描边 / 操作栏按钮同高同圆角 / 空槽改虚线「待填」/ 提示改左竖线批注 / 题头分段进度 / 播放占位改大播放键），并记两条附带约束：错误态按题内联、空输入禁用由 `disabled` 与样式同源表达。来源：练习页三视图重设计实测 | AI |
+| v1.54 | 2026-12-14 | §20.6 追加「四屏统一视觉语言」表（卡片圆角 / 小标签灰阶 / 主次动作横向 / 结论字号 / 任务页平底色）与「吸底栏与滚动容器的两条硬约束」：底栏必须与滚动容器底边齐平（容器不得带 `pb-*`，否则 `bottom:0` 停在 padding 上沿露缝——`LearningStage` 曾用 `pb-32`+`h-16` 叠出近 200px 空白）、栏前必须有 spacer（sticky 可见区止于自身顶边，否则最后一行说明被压在栏下半截）。来源：四屏重设计实测 | AI |
+| v1.53 | 2026-12-14 | §20.6 增「结果页（完成态）的装配」三条约束：两个出口横向并排（补练约 40%、开始对话撑满，未达门槛置灰不隐藏）、底栏置于滚动容器之外、每题的「可以这样说」由 `questionAnswerHint` 返回 `{ label, value }` 结构化对象而非拼好的字符串 | AI |
+| v1.52 | 2026-12-14 | 新增 §20.6 练习页装配规范：`useAudioPlayback` + `AudioButton` + L0 `practice-guidance`（`slotLabel`/`legalCandidates`/`roleFacts`/`humanizeJudgeText`）四条不变量（反馈后可改再提交、切题回顶+反馈滚入、操作栏 sticky 吸底、文案分层不泄漏内部字段）；§20.5 补「音频错误按题内联、错误态 aria-label 改重试播放」。来源：练习页两份评审（通用 UI + 英语讲师）整改 | AI |
+| v1.51 | 2026-12-14 | 音频层收口为「逻辑层 + UI 层」两层，删除三份页面实现：新增 L1 `useAudioPlayback`（两种来源 `url`/`tts`、全局互斥、`loading`/`playing` 阶段、失败可重试、`useAudioProgress`）与 L2 `AudioButton`（四态 + CSS 均衡器动画）；L0 `speech-player` 发布播放快照（`subscribePlayback`/`getPlaybackSnapshot`/`setPlaybackLoop`）并新增 `onError`/`loop`；**删除 URL→TTS 兜底**——有录音只播录音，没有才合成；删除 `useAudio`/`useSceneAudio`/`useVocabSpeech`，四个页面（练习/学习/详情/测试）不再渲染 `<audio>` 或持有 `audioRef` | AI |
+| v1.50 | 2026-12-14 | 新增 L1 `useSceneAudio`（§20.5）：录音 404 时用服务器 TTS 兜底，调用点不再判 URL 是否可用。记六条不变量（身份键不许变 / source 必须是 state / 复位需 activeOnceRef / 兜底 effect 带 source 守卫 / 停走 hook 的 stop 否则 speakingRef 不清导致「停了再点没反应」/ `<audio>` 必须真实挂载），并给 `useVocabSpeech` 补 `stop()`。接入 `PracticeStage` 听力题与 `LearningStage` 跟读屏 | AI |
+| v1.49 | 2026-12-14 | 词表发音改走服务器 TTS：删除 `useSpeechSynthesis`（浏览器 `speechSynthesis`，音色随用户系统变），新增 L1 `useVocabSpeech`（`playWord`/`playSentence` + 按文本区分 owner + 代数号守卫 + 卸载 `stopSpeech`）。实测：点 party 高亮 350ms 后点 waiting，前一段 `paused=true`、后一段在播，高亮只剩 waiting | AI |
+| v1.48 | 2026-12-14 | 新增 L1 `useSpeechSynthesis`（词表/句型即时朗读；支持检测、单段互斥、卸载 cancel）；学习页拆成「词汇/句型」与「逐句跟读（每组一屏）」两屏，词汇与句型可点读 | AI |
 | v1.47 | 2026-12-12 | 修 `VocabHost` 的 context 依赖数组漏 `activeKey` 导致「点开过的词永远蓝着、关词卡也擦不掉」（YG 从截图报出）：改为 `const ctx: VocabContextValue = host` 直接赋值，删掉手写的字段清单与依赖数组——手写镜像与真源之间没有一致性保证，漏项不会报错。同类形态已第三次出现，规矩写进 docs/02 §3.6 | AI |
 | v1.46 | 2026-12-12 | 按 HC-005 定稿把统计卡的「今日待复习 / 已掌握」从「显示 `—`」改为**不渲染**：没有值的指标不该占位置，占位符仍需解释等于把「功能未启用」的成本转给用户（`0` 则直接是错误信息）。`VocabBookStats` 保留两个字段，SRS 落地时只改渲染处 | AI |
 | v1.45 | 2026-12-12 | 补整句预取（HC-003）：`VocabContextValue` 新增 `prefetch(text, tokens)`（context 项数 9→12 的计数此前本就不齐，现改为实际 12 项）；触发时机是**本句第一次点词**而非挂载，`prefetchedRef` 按句文本去重、整句全失败才放开守卫；`useVocabHost` 用 `lookupRef` 保持 `prefetch` 引用终身不变，避免缓存版本 +1 时全站每个 `ClickableText` 跟着重渲染。实测：点 `trip` 发出 `lookup?words=when,will,you,come,back,from,your,trip`（整句一次），同句改点 `your` 零请求，换句点 `Come` 单独预取 `anytime,youre,are,always,welcome` | AI |
@@ -2406,6 +3290,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.16 | 2026-12-11 | 草稿出字改为「比例式时间预算」：删除 `nextDraftFrame`（按帧固定步长 + 按积压放大），L0 新增 `advanceDraft(shown, target, elapsedMs, { maxLatencyMs, maxStepPerFrame, settled, carry })`，每帧推进 `floor(剩余码点 × dt/τ + carry)`，τ 默认 350ms；`carry` 让「每帧不足一个字」也能连续推进，`settled`（已定稿前缀）直接落屏，`dt<=0` 不推进、单帧上限 6 码点、全程按码点（代理对不切半）；`useDraftReveal` 接收 `confirmedChars` 并在内部换算，时钟状态（shown/carry/last）放 ref，effect 依赖补 `settled`。根因：实测 800ms 上传下 DOM 变化 53 次/12s（median 34ms、p90 634ms、max 2051ms、>700ms 停滞 4 次），说明逐字已在动、冻的是「事件之间」——问题不是帧率，而是出字节奏绑在事件到达上 | AI |
 | v1.15 | 2026-12-11 | 静音余量再调到真人换气量级：句首 0.15s + 句尾 0.45s，接缝约 0.60s（上一版 0.10/0.30 只有 0.40s，用户听感仍偏紧凑）。参照系是实测句内停顿 0.32–0.35s，句间必须明显更长 | AI |
 | v1.14 | 2026-12-11 | 首尾静音余量由 0.02/0.05 调为 0.10/0.30：原来把每段约 0.95s 空档裁到只剩 0.07s，多段拼接后句子连成一串、听感过于紧凑。保留约 0.40s 换气，与句内实测停顿（0.32–0.35s）同量级；同时删除第 21 节重复的一整段 | AI |
+| v1.90 | 2026-12-23 | 补「逐屏迁移状态（16 屏）」：逐屏记录路由、状态与关键手法，并列出三个已知遗留（约 80 处 emoji 图标、`tailwind.config.js` 旧色阶键名待删、`08-dialogue` 挂载即 500 的语音接口属改造前既有缺陷）。同轮补完 9–16 屏：自主练习两页改用 `PageShell/TopBar/EmptyState`（内层重复的 `max-w-[430px]` 删除）、`TestAnalysis` 去 5 段维度 SVG/10 组等级配色/渐变雷达与页内第二套气泡、并修掉「报告比视口长时滚不动」；`RoleSelectionView` 难度选中态统一为墨色实心。同轮修掉两个外壳级缺陷：① 导航的 136px 渐隐带从 `<nav>`（fixed z-50 定位祖先）移出到 `AppShell`（`.nav-fade`，z-40），`ActionDock` 抬到 z-45，并把 `PageShell` 根节点的 `isolate` 换成只包住光晕——此前贴底动作区的墨胶囊会被渐隐带洗成 `rgb(86,84,81)`；② `PageShell` 内层不再重复 `pb-[var(--bottom-reserve)]`（与 `main` 叠成 124px 空白尾巴）。另新增 `tests/unit/styles/palette-sync.test.ts`（16 条断言）钉住 `tailwind.config.js` 旧色阶与 `:root` token 同值 | AI |
+| v1.89 | 2026-12-23 | 全站视觉改造落到「原语 + token」：新增 15 个 UI 原语与页面外壳（`src/components/ui/` 的 PageShell/PageHead/TopBar/InkPill/CircleButton/Chip/Paper/PaperList/SectionHead/StatBlock/TimeScale/ActionDock/EmptyState/Icon，`src/app/_shared/shell/AppShell.tsx`），把 44 个文件里 771 处硬编码 hex 一次性收敛到 `:root` token（`tailwind.config.js` 旧色阶降为过渡层），并修正 5 处「引用了未定义 CSS 变量」的静默失效（其中 `--on-ink` 缺失会让墨色按钮上的字不可见）。`ChatBubble` 的用户气泡由品牌渐变改为墨色；`AudioInputBar` 主按钮改为墨胶囊、录音态用余烬；`StudyFlowHeader` 与精学卡改用同一套页头/卡片语法；`vocab-book` 与 `phrase-library` 换成 `PageShell + PageHead` 结构 | AI |
 | v1.13 | 2026-12-11 | 第 19 节明确朗读开关：页面从 `?voice` 解析，缺省即开启，只有 `?voice=false` 才关闭。旧写法只认 `=== 'true'`，刷新、收藏、从历史记录重进都会丢参数并静默关掉朗读 | AI |
 | v1.12 | 2026-12-11 | 草稿气泡的「已定稿边界」改由服务端事实驱动：`composeDraft` / `splitDraftTail` 下沉到 L0（`src/lib/chat/draft-reveal.ts`），`useSpeechRecognition` 用单个 `{ text, confirmedChars }` 状态同时给出草稿与定稿长度（原生引擎恒 0，`undefined` 才回退标点启发式），`InterimBubble` / `ChatSurface` 增加 `confirmedChars` / `interimConfirmedChars` 透传；有定稿长度时精确切分、不再套 18 字上限与词边界，`0` 视为有效值（一个字符都没定稿），并做代理对（emoji）保护。根因：标点启发式在无标点长句、数字、专有名词上会把未定稿内容标成稳定，而 final/interim 的来源信息在拼接时被丢弃 | AI |
 | v1.11 | 2026-12-11 | 定位句间停顿的真正来源并修复：不是传输慢，而是 Azure TTS 每段自带 ~0.17s 头静音 + ~0.78s 尾静音（多段拼接每次累加 ≈0.95s）。新增 `scene-learning/audio-trim.ts`（`detectSilenceBounds` 能量阈值找有声区间 + `decodeMonoSamples` 单例 AudioContext 解码），预取时解码并随 blob 缓存裁切参数；`playAudioUrl` 在 `loadedmetadata` 后跳到 `trim.start`、`currentTime >= trim.end` 时提前 `settle()`（rAF 逐帧 + timeupdate 兜底）。`playSequence` 对首段也预取，最多等 250ms，并用播放代际 token 作废被顶替的一轮 | AI |
@@ -2419,4 +3305,5 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 | v1.3 | 2026-12-09 | 新增 `AiMessage`（L2）与 `UserMessage`（L2）条目：空占位判定、tone 透传、重听门槛、分析四态（含 failed 必须可重试）；迁移节改为「已接入 / 已落地未接入 / 待落地」三档，标注 `practice/chat/page.tsx` 已接入 `useChatStreamTurn`+`useTurnAnalysis`；选型决策树与检查清单同步 | AI |
 | v1.2 | 2026-12-09 | 新增 `MessageAction`（L2）条目与三态契约；`ChatSurface` 明确内含 `useAutoScroll(container: true)`；标题序号按文档顺序重排；迁移表补 `MessageAction` 已落地行 | AI |
 | v1.1 | 2026-12-09 | 新增「L3 组合容器与 chat 能力层（已落地）」一节：`src/components/chat/stage`（ChatSurface/InputDock/ConversationStage）与 `src/lib/chat`（types/transports/message/useChatStreamTurn/useTurnAnalysis/useMessageReplay/useTranslation/useAutoScroll）的真实签名与约束；「已知重复与迁移中目标」拆为「已落地（待接入）」与「待落地」两表，修正分层速查表与选型决策树 | AI |
+| v1.92 | 2026-12-24 | 投影收口为三档（`--shadow-paper` / `--shadow-float` / `--shadow-pill`），明确四个状态描边环是信号而非投影；补「短语库行 = 卡内发丝线」「复习册词条 = 独立纸卡（`.word-card`）」「短语详情学习状态行在主行动之后」三条版式结论；学习流程留白按原型分档（阅读 22 / 练习与对话 20） | AI |
 | v1.0 | 2026-12-09 | 初始版本：补齐公共组件与共享能力清单（L2 组件 3 项、L1 Hook 4 项、L0 能力 8 项、全局基础组件 5 项），新增「分层边界」与「已知重复与迁移中目标」 | AI |

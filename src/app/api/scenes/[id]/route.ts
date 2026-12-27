@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
-import { neon } from '@neondatabase/serverless'
+import { sql as neonSql } from '@/lib/db'
 
 // 禁用 Next.js 数据缓存
 export const dynamic = 'force-dynamic'
@@ -17,8 +17,7 @@ export async function GET(
   const { id } = params
 
   try {
-    // 使用 neon 客户端执行原始 SQL 查询
-    const neonSql = neon(process.env.DATABASE_URL || '')
+    // 使用共享 DB 客户端执行原始 SQL 查询
     const result = await neonSql`SELECT * FROM scenes WHERE id = ${id}`
     const sceneData = result[0]
     

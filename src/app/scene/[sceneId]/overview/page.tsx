@@ -1,18 +1,20 @@
 import { notFound } from 'next/navigation'
 import { Metadata } from 'next'
 import SceneOverviewClient from './SceneOverviewClient'
-import { getSubScenesBySceneId } from '@/lib/db/sub-scenes'
-import { getSceneMetadata, getAllSceneIds } from '@/lib/db/scenes'
+import {
+  getSubScenesBySceneId,
+  getPracticeProgressBySceneId,
+  getLanguageResourceCountsBySceneId,
+} from '@/lib/db/sub-scenes'
+import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
+import { getSceneOverviewScene } from '@/lib/db/scenes'
 import type { SceneInfo, SubSceneItem, SceneOverviewData } from './SceneOverviewClient'
 
+// 进度按用户隔离（getPracticeProgressBySceneId），本页必须动态渲染；
+// 不能再声明 generateStaticParams——它与 force-dynamic 互斥，构建期会触发
+// Next 的动态 bailout（DYNAMIC_SERVER_USAGE），此前还被误记成数据库故障。
 export const dynamic = 'force-dynamic'
-
-export async function generateStaticParams() {
-  const sceneIds = await getAllSceneIds()
-  return sceneIds.map((sceneId) => ({
-    sceneId,
-  }))
-}
 
 export async function generateMetadata({
   params,
@@ -20,7 +22,7 @@ export async function generateMetadata({
   params: { sceneId: string }
 }): Promise<Metadata> {
   const { sceneId } = params
-  const metadata = await getSceneMetadata(sceneId)
+  const metadata = await getSceneOverviewScene(sceneId)
 
   if (!metadata) {
     return {
@@ -29,43 +31,35 @@ export async function generateMetadata({
   }
 
   return {
-    title: `${metadata.title} - 场景大纲`,
+    title: `${metadata.name} - 场景大纲`,
     description: metadata.description,
   }
 }
 
 async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData | null> {
   try {
-    const { neon } = await import('@neondatabase/serverless')
-    const neonSql = neon(process.env.DATABASE_URL || '')
-
-    const [sceneResult, subScenesResult] = await Promise.all([
-      neonSql`SELECT s.id, s.name, s.description, s.category, s.difficulty, s.topic_id, t.name AS topic_name FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${sceneId}`,
+    const user = await getCurrentUser()
+    const [sceneRow, subScenesResult, progressRows, resourceRows] = await Promise.all([
+      getSceneOverviewScene(sceneId),
       getSubScenesBySceneId(sceneId),
+      getPracticeProgressBySceneId(sceneId, user.id),
+      getLanguageResourceCountsBySceneId(sceneId),
     ])
+    const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
+    const resourceMap = new Map(resourceRows.map((r) => [r.subSceneId, r]))
 
-    if (!sceneResult || sceneResult.length === 0) {
+    if (!sceneRow) {
       return null
     }
 
-    const sceneData = sceneResult[0] as {
-      id: string
-      name: string
-      description: string
-      category: string
-      difficulty: string
-      topic_id: string | null
-      topic_name: string | null
-    }
-
     const scene: SceneInfo = {
-      id: sceneData.id,
-      name: sceneData.name,
-      description: sceneData.description,
-      category: sceneData.category,
-      difficulty: sceneData.difficulty,
-      topicId: sceneData.topic_id,
-      topicName: sceneData.topic_name,
+      id: sceneRow.id,
+      name: sceneRow.name,
+      description: sceneRow.description,
+      category: sceneRow.category,
+      difficulty: sceneRow.difficulty,
+      topicId: sceneRow.topicId,
+      topicName: sceneRow.topicName,
     }
 
     const subScenes: SubSceneItem[] = subScenesResult.map((s) => ({
@@ -75,12 +69,29 @@ async function getSceneOverviewData(sceneId: string): Promise<SceneOverviewData 
       description: s.description,
       order: s.order,
       estimatedMinutes: s.estimatedMinutes,
+      // 大纲展示学习者视角（设计 6.3）：库里是编者视角的旁白
+      goal: toSubSceneGoal(s.description),
+      vocabularyCount: resourceMap.get(s.id)?.vocabularyCount ?? 0,
+      alternativeCount: resourceMap.get(s.id)?.alternativeCount ?? 0,
+      practice: progressMap.has(s.id)
+        ? {
+            total: progressMap.get(s.id)!.total,
+            attempted: progressMap.get(s.id)!.attempted,
+            passed: progressMap.get(s.id)!.passed,
+          }
+        : null,
+      lastAttemptAt: progressMap.get(s.id)?.lastAttemptAt
+        ? new Date(progressMap.get(s.id)!.lastAttemptAt as unknown as string).toISOString()
+        : null,
     }))
 
     return { scene, subScenes }
   } catch (error) {
+    // 查询失败不返回 null：null 会被页面翻译成 notFound()，于是数据库抖动一次
+    // 就变成「这个场景不存在」——失败被渲染成一条业务结论，排查时只能看到 404。
+    // 上抛交给 error.tsx / 上层，页面才不会替数据库撒谎。
     console.error(`[getSceneOverviewData] 获取场景 ${sceneId} 数据失败:`, error)
-    return null
+    throw error
   }
 }
 

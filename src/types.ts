@@ -3,8 +3,8 @@ export interface Scene {
   id: string;
   name: string;
   description: string;
-  category: string;  // 中文: 日常/职场/留学/旅行/社交
-  difficulty: string; // 中文: 初级/中级/高级
+  category: string;  // 字典 key（scene-category）：travel/food/shop/service/transit/social
+  difficulty: string; // 字典 key（scene-difficulty）：beginner/intermediate/advanced
   duration: number;  // 学习时长（分钟）
   tags: string[];
   createdAt?: string;  // 创建时间
@@ -229,38 +229,98 @@ export interface SubSceneDetailResponse {
   totalSubScenes: number
   /** 当前子场景在场景中的位置（1-based） */
   currentIndex: number
+  /** 所属场景的页头信息（与场景大纲页 TopBar 同源） */
+  scene: SceneHeaderInfo
+}
+
+/** 学习页 / 场景大纲页共用的页头场景信息（眉标 + 标题的唯一来源） */
+export interface SceneHeaderInfo {
+  name: string
+  category: string
+  topicName: string | null
 }
 
 /**
- * 选择题选项
+ * 练习题题型（V5）
+ *
+ * 题型由「考什么 × 给不给支架」定义，判定方式由答案空间决定：
+ * - LISTENING          听理解，封闭答案空间 → 选项索引硬判
+ * - CONTROLLED_OUTPUT  产出，开放答案空间，有 scaffold + hint → LLM judge
+ * - FREE_OUTPUT        产出，开放答案空间，无支架 → LLM judge
+ *
+ * 刻意不设 fill_blank：它只是 CONTROLLED_OUTPUT 的支架强度，不是另一种答案空间。
  */
-export interface ChoiceOption {
+export type PracticeQuestionType = 'LISTENING' | 'CONTROLLED_OUTPUT' | 'FREE_OUTPUT'
+
+/** 表达档位：basic 必须会 / natural 更自然 / polite 礼貌 */
+export type PracticeLevel = 'basic' | 'natural' | 'polite'
+
+/** LISTENING 选项：考「对方在说什么意图」，不是「我该回哪句」 */
+export interface IntentOption {
   id: string
-  text: string
+  intentCn: string
   isCorrect: boolean
 }
 
-/**
- * 填空题空格项
- */
-export interface BlankItem {
-  index: number
-  /** 正确答案（用于前端对比） */
-  answer: string
-  /** 备选答案（4 个选项，包含正确答案 + 3 个干扰项） */
-  options?: string[]
+/** CONTROLLED_OUTPUT 的句型支架：{slot} 占位 + 候选值 */
+export interface PracticeScaffold {
+  template: string
+  slots: { name: string; candidates: string[] }[]
 }
 
-/**
- * 练习题联合类型（选择题 / 填空题 / 问答题）
- * 支持两种对话模式：
- * - user_responds: 听问题选回答
- * - user_asks: 看场景选提问
- */
-export type PracticeQuestion =
-  | { type: 'choice'; qaId: string; audioUrl?: string; triggerText?: string; triggerTextCn?: string; scenarioHint?: string; options: ChoiceOption[]; explanation?: string; dialogueMode: DialogueMode }
-  | { type: 'fill_blank'; qaId: string; template: string; blanks: BlankItem[]; hint?: string; knowledgePoint?: string; scenarioHint?: string; dialogueMode: DialogueMode }
-  | { type: 'speaking'; qaId: string; triggerText: string; triggerTextCn: string; expectedAnswer?: string; expectedAnswers?: string[]; evaluationCriteria?: string[]; scenarioHint?: string; dialogueMode: DialogueMode }
+interface PracticeQuestionBase {
+  id: string
+  subSceneId: string
+  /** 这一题考的是哪个 qa_pair（服务端保证非空） */
+  qaId: string
+  /**
+   * 这道题对应对话回合的说话人顺序，由服务端从 qa_pair 带出：
+   * - user_responds：对方先开口 → 题面显示/播放对方台词（speakerText）；
+   * - user_asks：学习者先开口 → 题面没有「对方说」，speakerText 不下发。
+   */
+  dialogueMode: DialogueMode
+  order: number
+  level: PracticeLevel
+  /** 对方的话（仅 user_responds 有）；服务端从 qa_pair 抄写，与 triggerText 逐字一致 */
+  speakerText?: string
+  speakerTextCn?: string
+}
+
+/** 听理解：封闭答案空间，前端按 isCorrect 索引硬判，不调 LLM */
+export interface ListeningQuestion extends PracticeQuestionBase {
+  type: 'LISTENING'
+  audioUrl: string | null
+  intentOptions: IntentOption[]
+  explanation: string
+}
+
+/** 受控产出：开放答案空间，必有 scaffold + hint，由 LLM judge 判「任务是否完成」 */
+export interface ControlledOutputQuestion extends PracticeQuestionBase {
+  type: 'CONTROLLED_OUTPUT'
+  /** 对方这句话的音频（复用 qa_pair），用于「先听后说」 */
+  audioUrl?: string | null
+  situation: string
+  scaffold: PracticeScaffold
+  hint: string
+  intent: string
+  requiredSlots: string[]
+  slotTruth: Record<string, string>
+  /** 正例 few-shot，不是穷举答案表 */
+  acceptedResponses: string[]
+}
+
+/** 自由产出：开放答案空间，无支架，只有情境 + 对方的话 + 意图契约 */
+export interface FreeOutputQuestion extends PracticeQuestionBase {
+  type: 'FREE_OUTPUT'
+  audioUrl?: string | null
+  situation: string
+  intent: string
+  requiredSlots: string[]
+  slotTruth: Record<string, string>
+  acceptedResponses: string[]
+}
+
+export type PracticeQuestion = ListeningQuestion | ControlledOutputQuestion | FreeOutputQuestion
 
 /**
  * AI 模拟对话 API 请求体
@@ -326,7 +386,13 @@ export interface AIDialogueResponse {
   /** 本轮通过证据核实的覆盖记录 */
   newCoverage?: { qaId: string; evidence: string; turn: number }[]
   /** 下一个建议聚焦的功能点及提示（中文） */
-  nextFocus?: { id: string; hint: string }
+  nextFocus: { id: string; hint: string } | null
+  /** 是否已覆盖全部目标功能点（优先于轮次用尽）。 */
+  goalAchieved: boolean
+  /** 是否达到最大轮次。 */
+  exhausted: boolean
+  /** 仅 isComplete===true 时下发：achieved 优先于 exhausted。 */
+  finishReason?: 'achieved' | 'exhausted'
   /** AI 的下一句回应 */
   aiMessage: string
   /** 目标是否已达成或轮次是否已用尽 */
