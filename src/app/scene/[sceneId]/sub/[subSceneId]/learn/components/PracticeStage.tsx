@@ -116,6 +116,24 @@ interface AudioControls {
   onToggle: (audioUrl: string | null | undefined, text: string) => void
 }
 
+/** 底部导航的「上一题」圆钮：与精学页「上一句」同款，禁用态仍占位，位置恒定。 */
+function PrevQuestionButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label="上一题"
+      data-testid="practice-prev"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px disabled:opacity-35"
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m14.5 6-6 6 6 6" />
+      </svg>
+    </button>
+  )
+}
+
 // ============================================================
 // 通用：对方说的话
 // ============================================================
@@ -203,12 +221,16 @@ function ListeningView({
   sceneName,
   sceneId,
   onDone,
+  onPrev,
+  canPrev,
 }: {
   question: ListeningQuestion
   audio: AudioControls
   sceneName?: string
   sceneId?: string
   onDone: DoneHandler
+  onPrev: () => void
+  canPrev: boolean
 }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [reveal, setReveal] = useState(false)
@@ -428,12 +450,11 @@ function ListeningView({
       <div className="relative sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
         <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
         <div className="dock">
+        <PrevQuestionButton onClick={onPrev} disabled={!canPrev} />
         {!feedback ? (
           <button type="button" onClick={skip} className="inline-flex h-11 min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-[12px] border border-[var(--hairline)] bg-[var(--card)] px-3 text-[13px] font-semibold leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--canvas)] active:translate-y-px">
             跳过这题
           </button>
-        ) : correct ? (
-          <span className="text-[12.5px] text-[var(--ok)]">已答对</span>
         ) : (
           <button
             type="button"
@@ -472,12 +493,16 @@ function OpenOutputView({
   sceneName,
   sceneId,
   onDone,
+  onPrev,
+  canPrev,
 }: {
   question: ControlledOutputQuestion | FreeOutputQuestion
   audio: AudioControls
   sceneName?: string
   sceneId?: string
   onDone: DoneHandler
+  onPrev: () => void
+  canPrev: boolean
 }) {
   const isControlled = question.type === 'CONTROLLED_OUTPUT'
   const scaffold = isControlled ? (question as ControlledOutputQuestion).scaffold : null
@@ -526,8 +551,10 @@ function OpenOutputView({
 
   const { isSupported, isRecording, startRecording, stopRecording, browserCompatibility } = useSpeechRecognition({
     onResult: (text: string) => {
-      if (!text.trim()) return
-      setAnswer((prev) => (prev ? prev + ' ' + text.trim() : text.trim()))
+      const next = text.trim()
+      if (!next) return
+      // 每次录音识别结果覆盖上一次，不把多次录音拼接成一段
+      setAnswer(next)
       setErrorMsg('')
     },
     onError: (msg: string) => setErrorMsg(msg),
@@ -928,9 +955,8 @@ function OpenOutputView({
       <div className="relative sticky bottom-0 mt-auto -mx-5 px-4 pb-[14px] pt-2">
         <div aria-hidden className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
         <div className="dock">
-        {!feedback ? null : correct ? (
-          <span className="text-[12.5px] text-[var(--ok)]">已达成这一题的目标</span>
-        ) : (
+        <PrevQuestionButton onClick={onPrev} disabled={!canPrev} />
+        {!feedback ? null : !correct && (
           <button
             type="button"
             onClick={() => onDone(feedback.verdict, { answer: answer.trim(), hintLevel })}
@@ -1088,6 +1114,13 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
     },
     [queue, index]
   )
+
+  /** 返回上一题：停掉本题音频并把游标退一格，不改已记账的结果。 */
+  const handlePrev = useCallback(() => {
+    playback.stop()
+    setIndex((i) => Math.max(0, i - 1))
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [playback])
 
   /**
    * 通过率的分母是本子场景的**总题数**，不是本次答了几题。
@@ -1370,6 +1403,8 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
                   sceneName={sceneName}
                   sceneId={sceneId}
                   onDone={handleDone}
+                  onPrev={handlePrev}
+                  canPrev={index > 0}
                 />
               ) : (
                 <OpenOutputView
@@ -1378,6 +1413,8 @@ export default function PracticeStage({ subSceneId, onProceed, sceneName, sceneI
                   sceneName={sceneName}
                   sceneId={sceneId}
                   onDone={handleDone}
+                  onPrev={handlePrev}
+                  canPrev={index > 0}
                 />
               )}
             </motion.div>

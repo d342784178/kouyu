@@ -39,7 +39,6 @@ interface CoverageMenuProps {
 export default function CoverageMenu({ rubric, coveredOnce, coveredAfterHint, evidence, slotId }: CoverageMenuProps) {
   const done = coveredOnce.size + coveredAfterHint.size
   const total = rubric.length
-  const ratio = total === 0 ? 1 : done / total
   const [openId, setOpenId] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -78,7 +77,7 @@ export default function CoverageMenu({ rubric, coveredOnce, coveredAfterHint, ev
       {/*
         触发器要和左栏两行文字等高（约 34px），否则页头被它撑高，
         「挪上去省下的高度」又从页头还回去。h-7 = 28px，安全。
-        进度条压在触发器内部底边，不额外占一行——这是它敢进页头的前提。
+        进度读数直接放在触发器内，不再画底部细线（读起来像「目标」下面带下划线）。
       */}
       <button
         type="button"
@@ -104,9 +103,6 @@ export default function CoverageMenu({ rubric, coveredOnce, coveredAfterHint, ev
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
-        <span aria-hidden="true" className="absolute bottom-[3px] left-2.5 right-2.5 h-0.5 overflow-hidden rounded-full bg-[var(--hairline)]">
-          <span className="block h-full rounded-full bg-[var(--ember)] transition-all" style={{ width: (ratio * 100).toFixed(1) + '%' }} />
-        </span>
       </button>
 
       <AnimatePresence initial={false}>
