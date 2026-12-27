@@ -1,7 +1,7 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.7
-> 最后更新: 2026-12-19
+> 版本: v1.8
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -237,6 +237,39 @@ node scripts/apply-migration.mjs drizzle/0008_drop_subscene_language_resources.s
 
 ---
 
+### V5 生产发布流程（2026-12-27 实测）
+
+前提事实：Vercel 的 `Production` 环境变量 `DATABASE_URL` 与本地 `.env.local` 指向**不同 Neon 分支**，且生产库长期停留在 `0000` 迁移 + V4 内容（中文分类、`sub_scene_practice_questions`、`scenes.practice_content_cache`、`qa_pairs.learn_requirement`）。当前代码是 V5 契约，直接 `vercel --prod` 会因缺表 / 缺列 / 分类 key 不匹配而报错。发布顺序必须是「先库、再数据、后代码」：
+
+```bash
+# 1) 取生产环境变量到 .temp（含密钥，已在 .gitignore；不要打印或提交）
+vercel env pull .temp/.env.production --environment=production
+export DATABASE_URL="$(grep '^DATABASE_URL=' .temp/.env.production | cut -d= -f2- | tr -d '"')"
+
+# 2) 备份：有 pg_dump 时优先 pg_dump；本机无 pg_dump 可用 @neondatabase/serverless 逐表导出 JSON
+#    （本次产出 .temp/prod-backup-20261227.json，12 表 / 11058 行）
+
+# 3) 按 drizzle/meta/_journal.json 顺序应用 0002 → 0008
+for f in drizzle/0002_vocab.sql drizzle/0003_users.sql drizzle/0004_scene_content_model.sql \
+         drizzle/0005_practice_attempts_user.sql drizzle/0006_dictionaries.sql \
+         drizzle/0007_qa_language_resources.sql drizzle/0008_drop_subscene_language_resources.sql; do
+  node scripts/apply-migration.mjs "$f"
+done
+# 已知环境差异：0003 第 14 条 CREATE UNIQUE INDEX "user_vocab_user_id_vocab_id_unique"
+# 在生产库已存在时会报 42P07；核对剩余 15–18 条（FK / device_id 可空 / 旧索引清理）已执行即可。
+
+# 4) 同步 V5 内容表（dictionaries、topics、scenes、sub_scenes、qa_pairs、practice_questions）
+#    从 DEV 按外键逆序清空、正序批量插入；不动 users / user_vocab / user_scene_progress /
+#    practice_attempts 与短语、词库（两者已一致）。0004 明确「内容全量重建」，旧练习表不做数据迁移。
+pnpm check:dictionary   # 用生产 DATABASE_URL 校验 key 化分类与字典一致性
+
+# 5) 部署代码并冒烟（项目开启了 Vercel Authentication，须用 vercel curl 并显式 --deployment）
+vercel --prod --yes
+vercel curl /api/topics --deployment https://<prod-deployment>.vercel.app -- -s -i
+```
+
+注意：`vercel curl` 不带 `--deployment` 时会打到最新一次预览部署而非生产部署，冒烟结果可能误报 404。V5 的 57 条 `qa_pairs.audio_url` 目前全为空，本地 758 个现成音频均为 V4 旧 ID，因此示范对话 / 逐句精学按既定口径静默跳过，待 V5 音频生成上传后回填 `audio_url`。自定义域名 `oral-english.site` / `coordinationtrainer.cc` 已登记，尚未 alias 到本次生产部署。
+
 ### 数据库备份
 
 ```bash
@@ -409,6 +442,7 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2026-12-27 | 新增「V5 生产发布流程」：生产库与本地 `.env.local` 是不同 Neon 分支、发布顺序「先库 → 再数据 → 后代码」、0002–0008 迁移与 0003 唯一索引已存在时的处理、V5 内容表同步范围与用户表保留、生产库字典一致性校验、`vercel curl --deployment` 冒烟要点、V5 音频缺口与自定义域名未 alias 的现状 | AI |
 | v1.7 | 2026-12-19 | 修复 0007→0008 默认迁移顺序会静默清空语言资源的阻断风险：回填 SQL 内置进 `drizzle/0007_qa_language_resources.sql`（幂等、兼容旧列已删环境），迁移顺序简化为「按顺序 migrate 即可」；`.temp/backfill-qa-resources.cjs` 降级为离线质量复核工具 | AI |
 | v1.6 | 2026-12-19 | 手写迁移列表补入 `0007_qa_language_resources.sql`（qa_pairs 加 vocabulary / alternatives）与 `0008_drop_subscene_language_resources.sql`（删 sub_scenes 旧两列），journal idx 7/8；新增「语言资源迁移 0007 / 0008」执行顺序（0007 → `.temp/backfill-qa-resources.cjs` 回填 → 0008 → --stats）、回填现状（53 条 qa 中 52 条有词汇、53 条有替代，旧替代为 patterns 占位且 text_cn 为空）与无 down.sql 的说明 | AI |
 | v1.5 | 2026-12-17 | 迁移 0006 去除数据依赖：删除前后置断言，只改写命中的已知中文值，未命中值原样保留；一致性改由 `check:dictionary` 独立校验；本小节同步说明与自动执行前需先对齐数据 | AI |
