@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v2.37
+> 版本: v2.40
 > 最后更新: 2026-12-27
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -20,7 +20,7 @@
 | 刚加入项目，想跑起来 | [快速开始](./00-core/core-quickstart-v1.0.md) → [项目概述](./00-core/core-project-overview-v1.0.md) |
 | 想理解系统怎么设计 | [项目概述](./00-core/core-project-overview-v1.0.md) → [技术栈详解](./01-architecture/arch-tech-stack-v1.0.md) → [项目结构](./01-architecture/arch-project-structure-v1.0.md) → [数据库设计](./01-architecture/arch-database-schema-v1.0.md) |
 | 要写业务代码 | [编码规范](./02-development/dev-coding-standards-v1.0.md) → [项目结构](./01-architecture/arch-project-structure-v1.0.md) |
-| 要写对话/语音类 UI | [公共组件与共享能力](./05-components/ui-shared-components-v1.0.md) → [编码规范](./02-development/dev-coding-standards-v1.0.md) |
+| 要写对话/语音类 UI | [交互风格说明](./05-components/ui-interaction-style-v1.0.md) → [公共组件与共享能力](./05-components/ui-shared-components-v1.0.md) → [编码规范](./02-development/dev-coding-standards-v1.0.md) |
 | 要对接接口 | [API接口文档](./03-api/api-endpoints-v1.0.md) → [数据库设计](./01-architecture/arch-database-schema-v1.0.md) |
 | 要发布上线 | [部署流程](./04-operations/ops-deployment-v1.0.md) → [故障排查](./04-operations/ops-troubleshooting-v1.0.md) |
 
@@ -65,6 +65,7 @@
 
 ### 公共组件（05-components）
 
+- [交互风格说明文档](./05-components/ui-interaction-style-v1.0.md) — Dawn Chapter 暖纸晨光全站视觉与交互约定：色彩 token、字族字号、布局与悬浮底栏几何、共享原语规格、动效、九条硬约束与 16 屏风格映射
 - [公共组件与共享能力清单](./05-components/ui-shared-components-v1.0.md) — L2 语义组件（ChatBubble 家族 / MessageAction / AudioInputBar / CallOverlay）、L3 组合容器（ChatSurface / InputDock / ConversationStage）、L1 Hook（语音识别 / 通话 / 朗读 / 会话 store / 流式回合 / 单句分析 / 重听 / 译文 / 自动滚动）、L0 能力层（speech-player / 队列 / 流式朗读 / SSE / 会话真源 / 单句分析）的签名与复用约定，含分层边界、五条硬性禁止与迁移中目标
 
 ### 评审基线（06-review）
@@ -107,6 +108,9 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.40 | 2026-12-27 | 将 `demands/交互风格说明文档.md` 迁至 `docs/05-components/ui-interaction-style-v1.0.md` 并纳入文档清单（结构测试 TC-STRUCT-003/004）：补齐元信息、文档简介与目录，修正对内相对路径，角色入口补「交互风格说明」；视觉内容不变 | AI |
+| v2.39 | 2026-12-27 | `ui-shared-components` v1.130：示范对话 idle 底栏主按钮改「播放对话」、右侧加「跳过」直达逐句精学；不新增文档，文档清单不变 | AI |
+| v2.38 | 2026-12-27 | `ui-shared-components` v1.129：修复 `TimeScale` 大/小刻度错拍（细步长由主步长 / 8 派生）并去掉首页重复的「从第 1 节开始」小字；不新增文档，文档清单不变 | AI |
 | v2.37 | 2026-12-27 | 同步评审修补与 HC-002 契约回填：`api-endpoints` v2.27 补 `/api/dictionaries?fresh=1` 绕开 CDN 与 `/review` 200/503 口径、`ui-shared-components` v1.128 补 `useDictionary` 重试通道、`ops-troubleshooting` v1.14 补字典超时不取消底层 fetch 的限制、`human-confirmations` v1.3 与 `arch-review-contract` v2.3 / `arch-review-checklist` v1.4 完成 HC-002 回填；`ReviewStage` 显式失败态与重试、404 归因保留、复盘建议顺序稳定；不新增文档，文档清单不变 | AI |
 | v2.36 | 2026-12-26 | 同步本轮性能/体验优化：`arch-project-structure` v3.70、`arch-tech-stack` v1.5、`api-endpoints` v2.26、`ui-shared-components` v1.127、`human-confirmations` v1.2（HC-002 确认）、`ops-troubleshooting` v1.13（DYNAMIC_SERVER_USAGE 排查口径）；首页与 `/train` 改 SSR 首屏取数、目录缓存与纯目录短 CDN 缓存同口径、字典超时静态中文兜底、LLM 流式与取消信号、波形 `scaleY` 与电平节流；不新增文档，文档清单不变 | AI |
 | v2.35 | 2026-12-22 | 同步示范对话「只播预生成音频、不做实时 TTS」更正：`ui-shared-components` 升至 v1.88（删除 `ensureSpeechUrl` / `preparing` / 下一句 TTS 预热；无 `audioUrl` 的句子停留后跳过且不渲染音频按钮；测试断言 3 个按钮 + 源码禁止实时合成）、`arch-project-structure` 升至 v3.63（`/demo` 路由说明同步）；文档清单不变 | AI |

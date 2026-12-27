@@ -1,6 +1,32 @@
 # 语习集 - 交互风格说明文档
 
-> 视觉基线：Dawn Chapter（暖纸晨光） · 最后更新：2026-12-26 · 实现真源：`src/styles/globals.css`、`tailwind.config.js`、`src/components/ui/` · 组件契约：`docs/05-components/ui-shared-components-v1.0.md` v1.116
+> 版本: v5.1
+> 最后更新: 2026-12-27
+> 优先级: P1
+> 阅读时间: 12分钟
+> 视觉基线：Dawn Chapter（暖纸晨光） · 实现真源：`src/styles/globals.css`、`tailwind.config.js`、`src/components/ui/` · 组件契约：`./ui-shared-components-v1.0.md` v1.116
+
+---
+
+## 文档简介
+
+本文档是语习集全站视觉与交互风格的工程约定：定义 Dawn Chapter 暖纸晨光的色彩 token、字族与字号、布局与底栏几何、共享原语规格、动效与九条硬约束，以及 16 屏的晨光映射。实现真源在 `src/styles/globals.css` 与 `src/components/ui/`，组件分层契约见 [公共组件与共享能力清单](./ui-shared-components-v1.0.md)，编码约定见 [编码规范](../02-development/dev-coding-standards-v1.0.md)。文中以 `docs/`、`src/`、`.temp/` 开头的路径均相对仓库根目录。
+
+---
+
+## 目录
+
+- [1. 设计概述](#1-设计概述)
+- [2. 色彩系统](#2-色彩系统)
+- [3. 字体规范](#3-字体规范)
+- [4. 布局规范](#4-布局规范)
+- [5. 组件规范](#5-组件规范)
+- [6. 动效规范](#6-动效规范)
+- [7. 页面风格映射（16 屏）](#7-页面风格映射16-屏)
+- [8. 交互模式](#8-交互模式)
+- [9. 硬约束（改版必守）](#9-硬约束改版必守)
+- [10. 文件位置与维护](#10-文件位置与维护)
+- [变更日志](#变更日志)
 
 ---
 
@@ -26,7 +52,7 @@
 | 视觉原语与页面外壳 | `src/components/ui/` | 页面只装配，不内联样式串 |
 | 原型（视觉基准） | `.temp/design-demos/style-refresh/dawn/dawn.css`、`dawn-all.html` | 16 屏 HTML 原型；字号、固定高度、margin/padding、图标 `<symbol>` 以它为准 |
 | 逐屏对照图 | `.temp/compare/latest-pair-*.png`、`latest-grid-*.png` | 左原型 / 右实现，390×844@2x；仅保留最新一轮 |
-| 组件契约与硬约束 | `docs/05-components/ui-shared-components-v1.0.md`、`docs/02-development/dev-coding-standards-v1.0.md` | 共享件签名、接入状态、九条视觉硬约束 |
+| 组件契约与硬约束 | `./ui-shared-components-v1.0.md`、`../02-development/dev-coding-standards-v1.0.md` | 共享件签名、接入状态、九条视觉硬约束 |
 
 ---
 
@@ -282,9 +308,9 @@
 
 - 全局 token 与视觉基线：`/src/styles/globals.css`
 - Tailwind 别名：`/tailwind.config.js`
-- 共享原语：`/src/components/ui/`（详见 `docs/05-components/ui-shared-components-v1.0.md`）
+- 共享原语：`/src/components/ui/`（详见 `./ui-shared-components-v1.0.md`）
 - 底部导航：`/src/components/BottomNav.tsx`；场景卡片：`/src/app/SceneCard.tsx`
-- 视觉硬约束与测试：`docs/02-development/dev-coding-standards-v1.0.md`、`tests/unit/styles/palette-sync.test.ts`
+- 视觉硬约束与测试：`../02-development/dev-coding-standards-v1.0.md`、`tests/unit/styles/palette-sync.test.ts`
 
 ### 原型与验证
 
@@ -294,11 +320,11 @@
 
 ### 维护约定
 
-视觉 token 与共享原语变动时，本规范与 `docs/05-components/ui-shared-components-v1.0.md`、`docs/02-development/dev-coding-standards-v1.0.md` 同批更新、同一次提交；`docs/` 只收架构与工程约定，原型稿与过程性对比图留 `.temp/`。
+视觉 token 与共享原语变动时，本规范与 `./ui-shared-components-v1.0.md`、`../02-development/dev-coding-standards-v1.0.md` 同批更新、同一次提交；`docs/` 只收架构与工程约定，原型稿与过程性对比图留 `.temp/`。
 
 ---
 
-## 变更记录
+## 变更日志
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
@@ -308,3 +334,4 @@
 | Dawn v4（2026-12-26） | 2026-12-26 | 导航反馈：点击后即刻呈现与目标页同色温、同高度的骨架，等待结束不跳帧；服务端读失败上抛至根 `error.tsx` 的可重试失败态，不把故障翻译成「场景不存在」或空列表 |
 | Dawn v4（2026-12-25） | 2026-12-25 | 悬浮胶囊新增专属 `--shadow-dock` 双层暖灰投影 + 玻璃顶边内高光，替换单层 `shadow-float`；解决离底 14px 的胶囊压在四段渐隐层上时高度感被洗白的问题，全站 `.dock` 共用 |
 | Dawn v5（2026-12-26） | 2026-12-26 | 悬浮胶囊改为真正透明背景（`background: transparent` + `blur(16px)`，边界由白边与 `--shadow-dock` 定义），`.bottom-fade` 最大 alpha 从 0.96 降到 0.42；示范对话底栏改绝对定位覆盖滚动区（原型 `.dock-row`）+ 滚动内容 `pb-[104px]`，让内容从透明胶囊后穿过并淡出 |
+| 文档迁址（2026-12-27） | 2026-12-27 | 由 `demands/交互风格说明文档.md` 迁至 `docs/05-components/ui-interaction-style-v1.0.md`，纳入文档中心索引；补齐元信息、文档简介与目录，修正对内文档相对路径；视觉内容不变 | AI |
