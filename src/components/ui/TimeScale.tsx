@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 /**
  * 时间刻度：细刻度铺满 + 每段一根主刻度 + 余烬指针标「现在」。
@@ -41,9 +41,20 @@ export default function TimeScale({
   const ratio = Math.min(Math.max(done / safeTotal, 0), 1)
   // 主刻度按段数均分；段数超过 12 时主刻度会挤成一团，退化成只有细刻度
   const majorStep = safeTotal <= 12 ? 100 / safeTotal : null
+  // 细刻度必须是主刻度的整数分之一，否则两套 repeating-linear-gradient 会错拍：
+  // 每段 8 等分，大刻度与小刻度在 0、majorStep、2*majorStep… 严格重合。
+  const scaleVars = majorStep
+    ? ({
+        '--tl-major-step': `${majorStep}%`,
+        '--tl-minor-step': `${majorStep / 8}%`,
+      } as CSSProperties)
+    : undefined
 
   return (
-    <div className={(labelsPosition === 'below' ? 'flex flex-col ' : '') + (className ?? '')}>
+    <div
+      className={(labelsPosition === 'below' ? 'flex flex-col ' : '') + (className ?? '')}
+      style={scaleVars}
+    >
       <div className={labelsPosition === 'below' ? 'order-2 mt-[6px] flex items-baseline justify-between gap-3' : 'flex items-baseline justify-between gap-3'}>
         <span
           className={
@@ -61,14 +72,7 @@ export default function TimeScale({
         ) : null}
       </div>
       <div className={labelsPosition === 'below' ? 'order-1 tl-scale' : 'tl-scale'} aria-hidden>
-        {majorStep ? (
-          <span
-            className="tl-majors"
-            style={{
-              background: `repeating-linear-gradient(to right, #CFC4B1 0 1px, transparent 1px ${majorStep}%)`,
-            }}
-          />
-        ) : null}
+        {majorStep ? <span className="tl-majors" /> : null}
         <span className="tl-mark" style={{ left: `${ratio * 100}%` }} />
       </div>
     </div>

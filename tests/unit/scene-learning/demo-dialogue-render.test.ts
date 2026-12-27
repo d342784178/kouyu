@@ -16,6 +16,7 @@ import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { DictionaryContext } from '@/components/dict/dictionary-context'
+import { VocabContext, type VocabContextValue } from '@/components/vocab/vocab-context'
 import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
 
@@ -46,6 +47,21 @@ const LINES: DemoDialogueAudioLine[] = [
   { speaker: 'partner', en: LINE_TEXT[3], cn: '早上七点。', audioUrl: 'COS:/qa/q2_follow.mp3', qaTitleCn: '早餐时间' },
 ]
 
+const vocabValue = {
+  openWord: () => {},
+  closeWord: () => {},
+  prefetch: () => {},
+  bookedKeys: new Set<string>(),
+  activeKey: null,
+  bookItems: [],
+  bookStats: { total: 0, today: 0 },
+  bookLoading: false,
+  addToBook: async () => ({ status: 'added' }),
+  removeFromBook: async () => {},
+  ensureBookKeys: async () => {},
+  refreshBook: async () => {},
+} as unknown as VocabContextValue
+
 const renderDialogue = () =>
   renderToStaticMarkup(
     createElement(
@@ -59,17 +75,23 @@ const renderDialogue = () =>
           retry: () => {},
         } as unknown as DictionaryValue,
       },
-      createElement(DialogueClient, {
-        sceneId: 'travel.airport.1',
-        subSceneId: 'travel.airport.1_sub_1',
-        scene: { name: '机场值机与行李托运', category: 'travel', topicName: '机场与航班' },
-        goal: '完成值机',
-        lines: LINES,
-      }),
+      createElement(
+        VocabContext.Provider,
+        { value: vocabValue },
+        createElement(DialogueClient, {
+          sceneId: 'travel.airport.1',
+          subSceneId: 'travel.airport.1_sub_1',
+          scene: { name: '机场值机与行李托运', category: 'travel', topicName: '机场与航班' },
+          goal: '完成值机',
+          lines: LINES,
+        }),
+      ),
     ),
   )
 
 const count = (html: string, needle: string) => html.split(needle).length - 1
+/** 点词后句子被 token 包进 button/span，纯文本断言需先去标签 */
+const visibleText = (html: string) => html.replace(/<[^>]+>/g, '')
 
 describe('示范对话气泡与 AI 对话页共用外壳', () => {
   it('直接使用公共 BubbleShell，不再自写气泡样式或头像', () => {
@@ -131,7 +153,7 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     expect(count(html, 'aria-label="播放这句示范音频"')).toBe(4)
     expect(count(html, 'aria-pressed="false"')).toBe(4)
     const line1 = html.slice(html.indexOf('data-line-index="1"'), html.indexOf('data-line-index="2"'))
-    expect(line1).toContain(LINE_TEXT[1])
+    expect(visibleText(line1)).toContain(LINE_TEXT[1])
     // 这一句没有预生成录音：按钮存在但禁用，并带可读的说明
     expect(line1).toContain('这句还没有示范录音')
     expect(line1).toMatch(/<button[^>]*disabled/)
@@ -145,7 +167,7 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     expect(count(html, 'data-playing-badge')).toBe(0)
     // 未播放时不出现任何三点打字指示；无音频的句子也照常展示台词
     expect(count(html, 'animate-bounce')).toBe(0)
-    for (const en of LINE_TEXT) expect(html).toContain(en)
+    for (const en of LINE_TEXT) expect(visibleText(html)).toContain(en)
   })
 
   it('按钮排在气泡外壳之外（气泡容器闭合后才出现 actions 行）', () => {
@@ -160,5 +182,28 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     expect(footer).toContain('bottom-fade')
     expect(footer).toContain('data-dialogue-dock')
     expect(source.slice(0, source.indexOf('<footer'))).not.toContain('bottom-fade')
+  })
+
+  it('idle 底栏：主按钮「播放对话」+ 右侧小按钮「跳过」直达逐句精学', () => {
+    const html = renderDialogue()
+    const footer = html.slice(html.indexOf('data-dialogue-dock'))
+    expect(footer).toContain('播放对话')
+    expect(footer).not.toContain('开始播放这段对话')
+    expect(footer).toContain('跳过')
+    // 播放圆钮与「播放对话」重复，不再在 idle 底栏渲染第二个同义入口
+    expect(source).not.toContain('CircleButton')
+    expect(count(footer, 'aria-label="播放对话"')).toBe(0)
+    // 跳过是退路，字级与高度都比主按钮小一档
+    expect(source).toContain('text-[12px] font-medium leading-none text-[var(--muted)]')
+    expect(source).toContain("router.push('/scene/' + sceneId + '/sub/' + subSceneId + '/learn')")
+  })
+
+  it('英文台词与 AI 对话页一样可点词：复用全站唯一入口 ClickableText', () => {
+    expect(source).toContain("import { ClickableText } from '@/components/vocab/ClickableText'")
+    const html = renderDialogue()
+    // 四句英文的每个可查词都渲染成「查看 xxx 的释义」按钮，中文译文仍为纯文本
+    expect(count(html, 'aria-label="查看 reservation 的释义"')).toBe(1)
+    expect(count(html, 'aria-label="查看 breakfast 的释义"')).toBe(1)
+    expect(count(html, 'aria-label="查看 table 的释义"')).toBe(1)
   })
 })

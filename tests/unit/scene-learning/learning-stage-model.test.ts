@@ -5,6 +5,7 @@ import {
   buildLearningCard,
   buildLearningCards,
   collectVocabularyHints,
+  isPracticeSentence,
   levelLabel,
   parseAlternatives,
   parseFollowUps,
@@ -155,7 +156,14 @@ describe('advanceSentence / buildCompletionView', () => {
   })
 })
 
-describe('StudySentence：每一句都可跟读', () => {
+describe('StudySentence：每句各有音频，跟读资格只归我方句', () => {
+  it('我方句（ask / alternative）可跟读，对方句（utterance / reply）只听', () => {
+    expect(isPracticeSentence('ask')).toBe(true)
+    expect(isPracticeSentence('alternative')).toBe(true)
+    expect(isPracticeSentence('utterance')).toBe(false)
+    expect(isPracticeSentence('reply')).toBe(false)
+  })
+
   it('user_asks 的句子顺序是 主句 → 对方可能这样答 → 换一种说法，key 带卡片 id', () => {
     const card = buildLearningCard(ask)
     expect(card.sentences.map((s) => s.role)).toEqual(['ask', 'reply', 'reply', 'alternative'])

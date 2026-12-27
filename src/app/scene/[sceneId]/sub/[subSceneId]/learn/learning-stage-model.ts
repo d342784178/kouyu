@@ -32,10 +32,11 @@ export interface LearningReplyView {
 }
 
 /**
- * 卡片里每一个「可以跟读的句子」。
+ * 卡片里每一个带音频的句子。
  *
- * 跟读不再是某一句的特权：主句、对方说、对方可能这样答、换一种说法/也可以这样说
- * 都各是一条 StudySentence，带自己的稳定 key、中文与示范音。
+ * 主句、对方说、对方可能这样答、换一种说法/我可以怎么答
+ * 都各是一条 StudySentence，带自己的稳定 key、中文与示范音；
+ * 谁能跟读由 isPracticeSentence(role) 决定，不靠界面位置推断。
  * key 只在「这一张问答对」内唯一，拼上卡片 id 作为跨卡片的键。
  */
 export type StudySentenceRole = 'ask' | 'utterance' | 'reply' | 'alternative'
@@ -54,6 +55,14 @@ export function studySentenceKey(cardId: string, role: StudySentenceRole, index?
   return index === undefined ? `${cardId}:${role}` : `${cardId}:${role}:${index}`
 }
 
+/**
+ * 跟读资格只取决于说话人：我方句（你问的 ask、你答的 alternative）可听可跟读，
+ * 对方句（对方说的 utterance、对方可能这样答的 reply）只需听清，不提供跟读入口。
+ */
+export function isPracticeSentence(role: StudySentenceRole): boolean {
+  return role === 'ask' || role === 'alternative'
+}
+
 export interface LearningCard {
   id: string
   mode: 'user_asks' | 'user_responds'
@@ -67,11 +76,11 @@ export interface LearningCard {
   /** user_asks：换一种说法；user_responds：你可以这样回（为空时回退旧 followUps）。 */
   alternatives: LearningReplyView[]
   vocabulary: VocabularyItem[]
-  /** 这一屏所有可跟读的句子，按展示顺序排列。 */
+  /** 这一屏所有带音频的句子，按展示顺序排列（含只听不跟读的对方句）。 */
   sentences: StudySentence[]
-  /** 主目标句的稳定 key（将来保存结果时可用；v1.70 页面暂不读）；没有可跟读句子时为空串。 */
+  /** 我方主目标句的稳定 key（将来保存结果时可用；页面暂不读）；没有可跟读句子时为空串。 */
   practiceKey: string
-  /** 主目标句本身（兼容旧入口与测试保留；v1.70 LearningStage 已改为读 `sentences`）。 */
+  /** 我方主目标句本身（兼容旧入口与测试保留；LearningStage 已改为读 `sentences`）。 */
   practice: {
     text: string
     textCn: string

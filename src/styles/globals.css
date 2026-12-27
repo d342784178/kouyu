@@ -419,7 +419,7 @@ body {
 
   /* 原型 .dock / .reader-dock：底部悬浮胶囊的唯一几何真源。
      高度 62、内边距 6、半透明纸白 + 白边 + 12px 模糊；
-     .reader-dock 左侧 44px 播放圆钮、右侧 flex:1 的墨胶囊（13px/600、px 12、gap 9）。 */
+     .reader-dock 里的 flex:1 墨胶囊（13px/600、px 12、gap 9）；示范对话 idle 已去掉重复的左侧播放圆钮。 */
   .dock {
     display: flex;
     align-items: center;
@@ -516,37 +516,19 @@ body {
     border-bottom-left-radius: 7px;
   }
 
-  /* 「对方可能这样答」：白纸卡（原型 .assist），不是暖底——
-     暖底留给下面「换一种说法」里被推荐的那一句（.pullquote），
-     两者都暖就分不出哪一句是「照着说」 */
-  .assist-card {
+  /* 精学屏唯一视觉重心层（v1.139）：纸白 + 三层纸影。
+     只给「学习者要开口说的话」：你问的「我该怎么说」主句、你答的「我可以怎么答」并列组。
+     其余两组（对方可能这样答 / 换一种说法）一律裸纸面，靠字号与字色依次递减，
+     绝不再给第二、三档任何带底色的卡片——容器/底色比字号更能左右视线，
+     并列两块卡片会直接抹平「最基础提问」的第一优先级。 */
+  .paper-tray {
     background: var(--card);
-    border-radius: 24px;
+    border-radius: 22px;
+    box-shadow: var(--shadow-paper);
   }
 
-  /* 被推荐的那一句：暖底 + 2.5px 余烬书脊（原型 .pullquote） */
-  .pullquote {
-    background: linear-gradient(90deg, var(--peach-soft), var(--peach-tint));
-    border-left: 2.5px solid var(--ember);
-    border-radius: 0 16px 16px 0;
-  }
-
-  /*
-   * 句首小标签的两种形态，抄自原型：
-   *   .pullquote-label —— 暖底引用里的标注，是**独立一行**（在句子之上），
-   *   .alt-tag —— 细线备选行里的标注，是**行首一格**（与句子并排）。
-   * 两者的共同点是「无衬线、无底色、9.5px、淡色」：标签一旦用衬线或底色，
-   * 就会和句子本体抢层级，读者分不清哪一行才是要开口说的那句。
-   */
-  .pullquote-label {
-    margin-bottom: 3px;
-    color: var(--faint);
-    font-size: 9.5px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    line-height: 1.4;
-  }
-
+  /* 并列句行首的等级标注（.alt-tag）：无衬线、无底色、9.5px 淡字，
+     与句子并排，不抢衬线句子本体的层级 */
   .alt-tag {
     flex: none;
     padding-top: 2px;
@@ -657,7 +639,7 @@ body {
     position: absolute;
     inset: auto 0 4px;
     height: 9px;
-    background: repeating-linear-gradient(to right, #DDD4C6 0 1px, transparent 1px 2.4%);
+    background: repeating-linear-gradient(to right, #DDD4C6 0 1px, transparent 1px var(--tl-minor-step, 2.4%));
   }
 
   .tl-scale::after {
@@ -676,7 +658,7 @@ body {
     right: 0;
     bottom: 4px;
     height: 14px;
-    background: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 14.28%);
+    background: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px var(--tl-major-step, 14.28%));
   }
 
   /* 刻度指针＝细竖线 + 顶部实心倒三角（原型 .ruler-caret，1.5px 宽 / 25 高 / 三角 7 高）。

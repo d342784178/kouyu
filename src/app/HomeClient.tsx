@@ -132,13 +132,6 @@ export default function HomeClient({ data }: { data: HomeData }) {
               )}
             </div>
 
-            {firstSub ? (
-              <p className="mt-[9px] flex items-center justify-center gap-[5px] text-[11.5px] text-muted">
-                <span aria-hidden className="h-1 w-1 rounded-full bg-tick-read" />
-                从第 1 节开始{firstSub.title ? ` · ${firstSub.title}` : ''}
-              </p>
-            ) : null}
-
             <div className="mt-[13px] flex justify-center">
               <InkPill href={heroHref} className="h-12 gap-[7px] px-[22px] text-[13px]">
                 <Icon name="play" size={14} />

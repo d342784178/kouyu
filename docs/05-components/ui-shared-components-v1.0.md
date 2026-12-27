@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.128
+> 版本: v1.139
 > 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1176,7 +1176,7 @@ export function useAudioProgress(): { currentTime: number; duration: number; pro
 - **`onDone` 与 `onError` 分开**：前者推进队列，后者驱动「错误态 + 重试」；混成一个回调，失败会被当下一次正常结束。
 - **单测守卫**：`MockAudio` 没有 `addEventListener`，新增监听必须判 `typeof audio.addEventListener === 'function'`。
 
-**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（逐句精学卡内：目标句 / 对方说、对方可能这样答 / 你可以这样回、换一种说法、这句的词的朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
+**已接入**：`PracticeStage`（听力题「播放音频」）、`LearningStage`（逐句精学卡内：主句 / 对方说、对方可能这样答 / 我可以怎么答、换一种说法、这句的词与短语的朗读）、`phrase-detail`（大播放按钮 + 循环）、`test`（听力题）。**页面里不再渲染 `<audio>`，也没有 `audioRef`。**
 
 **反例**
 - 不要在页面里 `if (!audioUrl) return null` 把按钮藏掉：数据坏掉时用户连重试的机会都没有。
@@ -2514,7 +2514,8 @@ export interface WordCardProps {
 | 回退拦截 | 进页由 `useBackGuard` 压一条同 URL 哨兵，页头返回键与浏览器后退走同一条 `popstate`。第一轮还没播完时直接回上一阶段；已进入后续轮次时弹 `BackGuardDialog`「退出示范对话？」，取消留在原位，确认后停播并退一条。不再用 `history.go(-2)` + `router.replace` 的硬编码兜底（v1.79） |
 | 完成态 | 全部播完时底栏并排「重播」与「听完了，去学这 N 句」→ `/scene/[sceneId]/sub/[subSceneId]/learn` |
 | 顶部页头 | `<StudyFlowHeader scene={scene} onBack={goBack} />`：`scene` 来自 `demo/page.tsx` 的 `getSceneOverviewScene(sceneId)`，渲染结果与大纲页 `TopBar` 完全一致；不再随播放游标切换面包屑，也不画四阶段轨 |
-| 底栏按钮 | `idle` 为主按钮「开始播放这段对话」（替代旧中央播放圆钮）；`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
+| 底栏按钮 | `idle` 为墨胶囊主按钮「播放对话」+ 右侧小按钮「跳过」（停播并直达 `/learn`）；左侧 44px 播放圆钮与「播放对话」重复已去掉，不再有第二个同义入口。`playing` / `paused` 为暂停 / 继续 + 次按钮「重播」；`done` 为 CTA 与「重播」并排。播放 / 暂停 / 重播 / 退出确认机制不变 |
+| 点词 | 英文台词经全站唯一入口 `ClickableText` 渲染（`text` + `sentence` 均传原句，带 `scene.name` 与 `sceneId`），与 AI 对话页一样点词看词卡、收藏时带原句与场景；中文译文保持纯文本 |
 
 **反例**：不要在对话页自持 `useState<UiMessage`／`setMessages`（boundary 硬规则）；台词是只读剧本，用游标而非消息数组。不要在页面 `new Audio`（走 speech-player）。不要把 `qa_pairs.audio_url` 当 TTS 输入重新合成——它是现成 mp3。
 
@@ -2523,6 +2524,17 @@ export interface WordCardProps {
 ## 逐句精学页（v1.64 新增 / v1.67 重排 / v1.68 句内跟读入口 / v1.69 句级跟读数据层 / v1.70 每句听读工具条 + 单主按钮底栏，已接入）
 
 页面 `src/app/scene/[sceneId]/sub/[subSceneId]/learn/`（`page.tsx` + `components/LearningStage.tsx` + `learning-stage-model.ts`），跟读走公共面板 `src/components/practice/SpeakingPracticeSheet.tsx`，结果口径在 `src/lib/scene-learning/practice-result.ts`。2026-12-19 起学习页从旧的「整页词表 + 逐句跟读」两屏改为**逐句精学**：词表不再整页平铺，语言资源也不再来自 `sub_scenes.vocabulary / patterns`（两列与对应类型已删除），而是跟着每条 `qa_pairs` 的 `vocabulary` / `alternatives` 走；每句一张卡，卡片内完成「看懂这一句 → 学这句的词 / 换一种说法 → 吸底跟读这一句 → 下一句」。
+
+2026-12-27（v1.133 / v1.134 / v1.135 / v1.136 / v1.137 / v1.138 / v1.139，当前实现，用户 m02381「区分提问与回答场景 / 并列展示 / 词与短语排版」、两轮视觉主次反馈与「感觉没有原来的好看」的美感回补）：**视觉按教学主次分三档，组内全部并列同级；跟读资格按角色判定**。数据层新增 `isPracticeSentence(role)`，仅 `ask` / `alternative`（我方句）可跟读，`utterance` / `reply`（对方句）只保留喇叭听音。页面删除 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag` / `LEVEL_STYLE` 与 CSS `.pullquote` / `.pullquote-label`，统一由 `SentenceControls` 按角色渲染「喇叭」或「喇叭 + 麦 + 跟读」，由 `ParallelSentenceList` + `ParallelSentenceRow` 渲染所有并列句（发丝线分隔、句首 `.alt-tag` 等级标注、右侧控件）：
+- v1.134 把视觉重心移到「谁要说」：我方要开口说的话进 `.focus-paper`（纸白 + 发丝线、无投影），主句 22px、并列句 17px 衬线墨字；`.assist-card` 与「对方说」桃色竖线停用，两种模式角色 pill 统一浅底。
+- v1.135 你问屏改三级主次（`TIER_STYLE` + `data-emphasis="focus" | "reference" | "support"` 供单测钉住）：`focus`「我该怎么说」主句独占 `.focus-paper` 22px 墨字 → `reference`「对方可能这样答」裸纸面 15px `--text-body` 只听 → `support`「换一种说法」裸纸面 13px `--muted` + 24px 轻喇叭（仍听 + 跟读）。组内仍全部并列、无「唯一推荐句」；你答屏「对方说」统一为 15px `reference`，「我可以怎么答」仍是唯一 `focus-paper`（17px）。
+- v1.136 材质三分回补美感、不改主次顺序（用户反馈「感觉没有原来的好看啊 你再优化优化」）：主句「我该怎么说」从白卡回到晨光画布（裸纸 24px / 1.24 / −0.35px 墨字，听 + 跟读）；「对方可能这样答」恢复纸白托盘 `.paper-tray`（圆角 22px + `--shadow-paper`、15.5px / 1.34 墨字、只听）；「换一种说法」整组收进 `.alt-note` 桃雾旁注（`rgb(var(--peach-tint-rgb) / 0.66)`、圆角 18px、无渐变无书脊、14.5px / 1.36 `--text-body`、译文 `--peach-ink`，听 + 跟读，喇叭 quiet 改 `--peach-ink` 24px）；角色 pill 两种模式统一墨色胶囊（`--ink` 底 + `--on-ink` 字）；你答屏「对方说」恢复浅桃竖线引文（`border-l-2 border-[var(--peach-soft)] pl-3`、16px / 1.38 `--text-body`，只听），「我可以怎么答」为 `.paper-tray` 18px / 1.3 / −0.2px 墨字并列组（听 + 跟读）；删除 `.focus-paper`，新增 `--peach-line`、`.paper-tray`、`.alt-note`。
+- v1.137 去掉精学屏左上「你问 / 你答」角色胶囊（用户 m03491「把左上角的 你问 你答给去掉吧」）：模式由句区标题「我该怎么说 / 对方说」直接表达，`StudyHead` 只保留右上「第 x / N 句」（`justify-end`），不再用墨色胶囊抢主句的视觉重心；材质三分与三级主次不变。
+- v1.138 应用户要求恢复左上角色胶囊（用户「还是把你问跟你答加回去吧，然后还是黑色的背景」）：`StudyHead` 恢复 `mode` 参数与 `justify-between`，`RolePill` 两种模式统一墨底白字（`bg-[var(--ink)] text-[var(--on-ink)]`），右上仍保留「第 x / N 句」进度；材质三分与三级主次不变。
+- v1.139 重排你问屏三档为严格单调递减（用户「重点是你需说什么；然后是用户可能怎么回答；最后才是你还可以怎么回答」）：`.paper-tray` 纸白托盘 + 三层纸影只给「我该怎么说」主句（24px 墨字，听 + 跟读）；「对方可能这样答」改裸纸面 15px `--text-body`（只听）；「换一种说法」改裸纸面 13px `--muted` + 24px `--tertiary` 轻喇叭与 10px `--muted` 跟读；删除 `.alt-note` 与 `--peach-line`；黑底角色胶囊不变。你答屏维持「对方说」浅桃竖线引文 16px 与唯一 `.paper-tray`「我可以怎么答」18px。
+- `user_asks`（你问，v1.139 当前）：「我该怎么说」主句（唯一 `.paper-tray` 纸白托盘 + 三层纸影、`focus` 24px 墨字，听 + 跟读）→「对方可能这样答」（裸纸面 `reference` 15px `--text-body`，提示「先听清，再回应」，最多 3 条发丝线并列行，**只听、无跟读**）→「换一种说法」（裸纸面 `support` 13px `--muted`，提示「换句式，同样意思」，空则不编造；**听 + 跟读**）→「这句的词与短语 · 点词看释义」。主句示范音优先 `audioUrl`，无录音交 TTS。
+- `user_responds`（你答，v1.139 当前）：「对方说」（浅桃竖线引文 `reference` 16px `--text-body`，提示「先听清问题」，**只听、无跟读**）→「我可以怎么答」（唯一 `.paper-tray` 纸白托盘 `focus` 18px 全部并列同级发丝线行，提示「听一听，挑一句跟读」，**听 + 跟读**，删除「也可以这样说」「挑一句说」与暖底斜体推荐句）。
+- 词区标题改「这句的词与短语 · 点词看释义」，去掉定高 `nowrap` 的 `.chip`，改自适应换行的圆角小卡（词/短语可长可短、数量不固定，点词弹 `WordSheet`，独立 22px 圆形喇叭按钮）。
 
 2026-12-22（v1.86）按用户选定的 **B + ②**（真机 360×645 实测，对比稿 `.temp/design-demos/learn-density-lab2.html` / `learn-tag-lab.html`）把精学卡的字号与间距降成**一档阶梯**，目标是把「首屏能读到的内容」从 1 句抬到 1 句 + 2 条可能回答：① 卡片内边距 `p-5`→`p-3.5`、`PossibleReplies` 托盘 `mt-3 rounded-[16px] px-3 py-2.5`→`mt-2 rounded-[13px] px-3 py-2`；② 字号阶梯：`SectionHead` 15→12.5 / hint 10.5、`RolePill` 26px 高 12px 字→22px 高 11px 字、`StudyHead` 12→11、主句 24→21/1.32、`PrimaryReply` 21→19/1.32、`Utterance` 18→17、`PhraseRow` 16→15、中文统一 12.5–13.5（`#5F6A7E` 正文 / `#7A8699` 译文）；③ **等级徽章句首内联**（`LevelTag variant="inline"`，`h-4 rounded-[5px] px-1.5 text-[9.5px]`）——实测三种放法：独占一行 138px、句首内联 120px、并入译文行首 139px，句末角标因长句必掉行而放弃；④ **句内行只留图标形跟读**（`PracticeControls iconOnly`：`h-6 w-6` + `MicIcon 12`，`data-practice-trigger` 与 `aria-label="跟读：…"` 保留），主句 / 对方说 / 首选回应仍用带「跟读」二字的按钮——句内行再塞文字会把英文挤到三行（实测同一句从 2 行变 3 行）；⑤ 「对方说」去白卡改左侧紫色竖线 `border-l-[2.5px] border-[#D9D2FA] pl-2.5`，播放键并进标签行；⑥ 底栏 `px-4 pb-3 pt-2`→`px-3.5 pb-2.5 pt-1.5`、圆形返回 48→40（图标 20→18）、主按钮 17→15px。**跟读入口一个都没少**（`learning-stage-render.test.ts` 的逐句入口计数用例原样通过），减少的是「每条句子都占一行 40px 控制条」的重复。
 
@@ -2538,10 +2550,10 @@ export interface WordCardProps {
 |------|------|
 | 逻辑层 | `learning-stage-model.ts` 是纯数据层（无 React、无 DOM），页面与单测共用同一口径；只 `import type { LanguageLevel, VocabularyItem } from '@/lib/db/schema'`，不把 drizzle 带进客户端包 |
 | 卡片构建 | `buildLearningCards(qaPairs, failedQaIds)` 按 `order` 升序；`failedQaIds` 非空时只保留这些 qa（`?retry=` 定向重练），再逐条 `buildLearningCard(qa)` |
-| `user_asks`（你问） | 上层只回答一件事「我该怎么说」：蓝色小标「我该怎么说」+ `triggerText` 24px / 700（可点词、带音频）。`followUps` 最多 3 条收进浅灰卡「对方可能这样答」，右上角提示「先听清，再回应」，每条只留英文 + 中文 + 句下听读工具条（听见即可，不再展开分析）；`alternatives` 放「换一种说法」（最多 3 条，空则不编造）；末段「这句的 N 个词」；跟读目标 = `triggerText`，示范音优先 `audioUrl`，无录音交 TTS |
-| `user_responds`（你答） | 上层先给「听清对方」：「对方说」白底细边卡（紫色角色标 + 右侧「先听清问题」）+ 句下听读工具条；再给「我可以怎么答」（`SectionHead` 提示「挑一句说」）：首选 `alternatives[0]` 做成浅蓝 `PrimaryReply`（右档位标签，下方 21px 英文 + 中文 + 句下听读工具条），其余放「也可以这样说」行式列表；**旧数据 `alternatives` 为空时回退 `followUps`**，新数据的 `followUps` 是对方听到回答后的反应，**不展示**；末段「这句的 N 个词」；跟读目标 = `alternatives[0]`（回退时即 `followUps[0]`），示范音只用该条自己的 `audioUrl`，没有则 `null` 交 TTS |
-| 逐句词汇（v1.67） | `parseVocabulary` 清洗 `vocabulary`：无 word 丢弃、按 word 去重、非法 level 归 `natural`；空数组时整块隐藏。呈现为**轻量胶囊列表**（`flex flex-wrap gap-1.5`、`h-10 rounded-full bg-[#F5F7FB]`）：胶囊内只有词（14px / 600 `#3563E9`，点词弹 `WordSheet`）和一个独立喇叭按钮（`buildYoudaoAudioUrl(word,'us')`）。**主视图不再展开释义 / 档位**，词区不再占掉一整块视口，也不再整卡 `role="button"` |
-| 每句听读工具条（v1.70，v1.86 增 `size` / `iconOnly`） | 每一句英文下面固定一行 `PracticeControls`（`size="sm"` → 喇叭 24×24、跟读 `h-6 px-1.5 text-[11px]`；`iconOnly` → 跟读收成 `h-6 w-6` 纯图标，仅用于「对方可能这样答 / 换一种说法」这类句内行），两个平级入口：① `ListenButton variant="plain"` 无底色 40×40 喇叭 icon（`aria-label` 平时为「播放：{sentence}」、播放中为「播放：{sentence}（停止）」；`sceneAudioSource(audioUrl, text)` 在有 `audioUrl` 时只播该句原示范音，仅当 `audioUrl` 为空才按文本走 TTS，加载/播放失败进入红色错误态（不自动转 TTS、不撑出胶囊））；② 文字按钮「麦克风 icon + 跟读」（`data-practice-trigger`、`h-10`、`gap-1 px-2 text-[12.5px] font-semibold text-[#3563E9]`、`aria-label="跟读：{sentence}"`），贴在同一中文行下方左对齐（`-ml-2` 抵消内边距）。句子文本为空时整个工具条不渲染。**点击跟读先停当前播放，再以该句 key 打开公共面板**（面板自己开录、评分、给结果） |
+| `user_asks`（你问，v1.139 当前） | 「我该怎么说」主句（唯一 `.paper-tray` 纸白托盘 + 三层纸影、`focus` 24px / 1.24 / −0.35 墨字，听 + 跟读）→「对方可能这样答」（裸纸面 `reference` 15px / 1.36 `--text-body`，提示「先听清，再回应」，最多 3 条发丝线并列行，**只听、没有跟读**）→「换一种说法」（裸纸面 `support` 13px / 1.40 `--muted`、译文 `--faint`，提示「换句式，同样意思」，空则不编造；**听 + 跟读**）→「这句的词与短语 · 点词看释义」。主句示范音优先 `audioUrl`，无录音交 TTS |
+| `user_responds`（你答，v1.139 当前） | 「对方说」（浅桃竖线引文 `reference` 16px / 1.38 `--text-body`，提示「先听清问题」，**只听、没有跟读**）→「我可以怎么答」（唯一 `.paper-tray` 纸白托盘 `focus` 18px / 1.3 全部并列同级发丝线行，提示「听一听，挑一句跟读」，**听 + 跟读**；旧数据 `alternatives` 为空时回退 `followUps`，新数据的 `followUps` 是对方听到回答后的反应，不展示）→「这句的词与短语 · 点词看释义」。不再有「也可以这样说」「挑一句说」、暖底斜体首选句或 `PrimaryReply` |
+| 逐句词汇（v1.67，v1.133 改版） | `parseVocabulary` 清洗 `vocabulary`：无 word 丢弃、按 word 去重、非法 level 归 `natural`；空数组时整块隐藏。标题「这句的词与短语 · 点词看释义」（`aria-label="这句的 N 个词与短语"`）；列表 `ul mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2`，每项 `li inline-flex max-w-full items-center gap-0.5 rounded-[9px] bg-[var(--chip)] py-[3px] pl-[10px] pr-[3px]`：可点词 `ClickableText`（11.5px / 500 / 1.45、`min-w-0 break-words`，点词弹 `WordSheet`）+ 独立 22px 圆形喇叭按钮（`sceneAudioSource(buildYoudaoAudioUrl(word,'us'), word)`）。单词与短语（如 `table for two`、`in English`）按内容自然换行，不再用定高 `nowrap` 的 `.chip`；主视图不展开释义 / 档位，也不整卡 `role="button"` |
+| 每句听读控件（v1.139 当前） | `SentenceControls` 按 `isPracticeSentence(sentence.role)` 渲染两种形态：① 全部句子都有 `ListenButton variant="plain" size="sm"` 无底色喇叭 icon（`aria-label` 平时「播放：{sentence}」、播放中「播放：{sentence}（停止）」；`sceneAudioSource(audioUrl, text)` 有录音播该句原示范音，空才按文本 TTS，失败进红色错误态；`support` 档另传 `quiet`，缩为 24px / 13px `--tertiary` 轻喇叭）；② 仅 `ask` / `alternative` 并列显示「麦克风 icon + 跟读」文字按钮（focus / reference 档 `h-6 px-[3px] text-[10.5px] font-semibold text-[var(--ember)]`，`support` 档 `quiet` 用 `text-[10px] text-[var(--muted)]`（弱化橙色，不抢主句），`data-practice-trigger`、`aria-label="跟读：{sentence}"`），贴在同一行右侧。句子文本为空时不渲染。**点击跟读先停当前播放，再以该句 key 打开公共面板**（面板自己开录、评分、给结果） |
 | 单主按钮底栏（v1.70，v1.120 真悬浮） | `footer[data-learn-dock]` 改为 `absolute inset-x-0 bottom-0 z-[5]`，浮在滚动区之上；`.bottom-fade` 极轻渐隐（≤0.14）+ `.dock reader-dock` 透明玻璃胶囊（左 44px 返回圆钮 + 右侧 flex:1 墨胶囊），滚动容器 `SentenceCard` 补 `pb-[88px]` 让最后一行词 chip 可滚到胶囊上方。切句 / 关闭面板都先 `playback.stop()`；v1.82 的 `data-merged-dock` 白面板已在 v1.84 撤销 |
 | 跟读结果（v1.70 暂不保存） | 页面**不持有** `passedResults`，不渲染 `PassedBanner`，不显示「✓ 已通过 N 分 / 再练一次」，也不因结果改变卡片或底栏。`SpeakingPracticeSheet` 不传 `onPassed`；面板关闭/切句时条件卸载即丢弃本轮评分。再点同一句：组件重新挂载（`key={practiceSentence.key}` 只是稳定标识，卸载后重挂即新实例），从头开录、从零评分。模型输出中 `sentences` 被页面读取用于逐句渲染（角色、文本、示范音），`studySentenceKey` 生成各句稳定 key；`practiceKey` 与 `practice` 仅为兼容/将来持久化保留，v1.70 页面不读 |
 | 卡片滚动与圆角（v1.68） | 卡片 `section` 用 `scrollbar-hide flex h-full min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] bg-white p-5`：隐藏滚动条避免占位挤压右侧圆角，`overflow-x-hidden` 防止横向溢出破坏圆角裁切 |
@@ -2554,6 +2566,7 @@ export interface WordCardProps {
 |------|------|
 | `buildLearningCard(qa)` | 输出 `LearningCard`：`mode`、`roleLabel` / `roleNote`、`triggerText` / `triggerTextCn` / `triggerAudioUrl`、`followUps`（最多 3）、`alternatives`（`user_responds` 为空时回退 `followUps`，最多 3）、`vocabulary`、`practice: { text, textCn, demoAudioUrl }`（主目标句，保留给现有入口）、`sentences: StudySentence[]`、`practiceKey` |
 | `studySentenceKey(cardId, role, index?)` | 句级 key 的唯一生成处：`role` ∈ `ask` / `utterance` / `reply` / `alternative`；不带序号得 `id:role`（主句与对方说），带序号得 `id:role:index`（`reply` / `alternative`）。同卡内不重名、跨卡不撞，句序变化不会改掉主句与对方说的 key |
+| `isPracticeSentence(role)`（v1.133） | 跟读资格唯一真源：`ask` / `alternative`（我方句）返回 `true`，`utterance` / `reply`（对方句）返回 `false`；页面 `SentenceControls` 与单测共用 |
 | `LearningCard.sentences` / `practiceKey` | `StudySentence = { key, role, text, textCn, audioUrl, level? }`，按展示顺序排列：`user_asks` = 主句 `ask` → `followUps` 各一条 `reply` → `alternatives` 各一条 `alternative`；`user_responds` = 对方说 `utterance` → `alternatives`（或回退的 `followUps`）各一条 `alternative`。每句只带自己的示范音（`audioUrl`），不共用主句录音；空文本不入列。`practiceKey`：`user_asks` 为 `id:ask`（主句空则为空串），`user_responds` 为 `id:alternative:0`（无可回应句则为空串） |
 | `buildLearningCards(qaPairs, failedQaIds = [])` | 排序 + 可选定项过滤 + 逐条构卡 |
 | `collectVocabularyHints(qaPairs)` | 练习页词提示：遍历各 qa 的 `vocabulary`，按 `word` 去重汇总。`train/page.tsx` 用它从 `data.qaPairs` 生成 `vocabularyHints` 传给 `PracticeStage`，不再读已删除的 `data.subScene.vocabulary` |
@@ -2561,9 +2574,9 @@ export interface WordCardProps {
 | `buildCompletionView(total)` | 完成视图：`count`、`dots`、`title`、`subtitle` |
 | `parseVocabulary` / `parseAlternatives` / `parseFollowUps` 等 | 宽松解析旧数据与未迁移 `followUps`（snake_case / camelCase 字段兼容）；坏项跳过不抛错；`parseVocabulary` 对非法档位回退 `natural`，`parseAlternatives` 对非法 `level` 不输出档位（页面 `levelLabel` 回退「自然」）；`parseFollowUps` 无档位概念 |
 
-配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` 钉住：两种模式的跟读主目标、`user_asks` 的「对方可能这样答」最多 3 条、`user_responds` 空 `alternatives` 回退 `followUps` 且主目标为第一条、非法档位过滤与词汇去重、`collectVocabularyHints` 汇总去重、推进到完成态与完成视图文案；v1.69 追加句级用例：`sentences` 的角色 / key / 顺序（`user_asks` 与 `user_responds` 两种）、各句只带自己的示范音与中文、`user_responds` 回退 `followUps` 时仍生成 `alternative`、连可回应句都没有时 `practiceKey` 为空且只剩对方说、`studySentenceKey` 的跨卡唯一性。
+配套单测 `tests/unit/scene-learning/learning-stage-model.test.ts` 钉住：两种模式的跟读主目标、`user_asks` 的「对方可能这样答」最多 3 条、`user_responds` 空 `alternatives` 回退 `followUps` 且主目标为第一条、非法档位过滤与词汇去重、`collectVocabularyHints` 汇总去重、推进到完成态与完成视图文案；v1.69 追加句级用例：`sentences` 的角色 / key / 顺序（`user_asks` 与 `user_responds` 两种）、各句只带自己的示范音与中文、`user_responds` 回退 `followUps` 时仍生成 `alternative`、连可回应句都没有时 `practiceKey` 为空且只剩对方说、`studySentenceKey` 的跨卡唯一性；v1.133 追加 `isPracticeSentence` 按角色的跟读资格断言。
 
-另有 `tests/unit/scene-learning/learning-stage-render.test.ts`（v1.70）用 `renderToStaticMarkup` 钉住页面渲染契约：两种模式的每个可跟读句位都各有一个「喇叭 + 跟读」；页面不出现「已通过 / 再练一次 / 跟读通过」；底栏只有返回 + 主按钮（单卡末句直接「完成本节」，无跳过文字）；跟读面板初始不预挂；并用源码守卫禁止 `passedResults` / `PassedBanner` / `onPassed` 回到页面。
+另有 `tests/unit/scene-learning/learning-stage-render.test.ts`（v1.70，v1.133 / v1.134 / v1.135 / v1.136 / v1.137 / v1.138 / v1.139 收紧）用 `renderToStaticMarkup` 钉住页面渲染契约：我方句（主句 + 并列句）各有「喇叭 + 跟读」，对方句只有「播放：」没有「跟读：」（你问 2 个跟读 / 4 个播放、你答 2 个跟读 / 3 个播放）；无 `pullquote`、无「也可以这样说」「挑一句说」；v1.135 起追加三级主次断言、v1.136 改为钉住材质三分（`data-emphasis="focus" | "reference" | "support"`：「我该怎么说」focus 裸纸面 24px、「对方可能这样答」reference 走 `.paper-tray` 白纸托盘 15.5px 墨字、「换一种说法」support 走 `.alt-note` 桃雾旁注 14.5px `--text-body` 且排在 reference 之后；无 `focus-paper`；你答屏「对方说」保留浅桃竖线引文、「我可以怎么答」走 `.paper-tray` 18px）；v1.138 改回左上墨色「你问 / 你答」角色胶囊、右上「第 x / N 句」进度共存的断言；v1.139 钉住唯一 `.paper-tray`（`count=1`，落在「我该怎么说」focus 上）、15px `--text-body` reference 与 13px `--muted` support、无 `.alt-note`；词汇区为「这句的词与短语」换行卡片；页面不出现「已通过 / 再练一次 / 跟读通过」；底栏只有返回 + 主按钮（单卡末句直接「完成本节」，无跳过文字）；跟读面板初始不预挂；并用源码守卫禁止 `passedResults` / `PassedBanner` / `onPassed` 回到页面。
 
 ### 公共跟读面板 `SpeakingPracticeSheet`（v1.67 新增，已接入）
 
@@ -2785,7 +2798,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `src/components/ui/Paper.tsx` / `PaperList.tsx` | 纸面容器（`--card` 底 + `--hairline` 边 + `--shadow-paper`）与分组列表容器 | `Paper`: `pad?: 'sm'\|'md'\|'none'`、`size?`、`as?`；`PaperList`: `children/className` | 任何成块内容；列表用 `PaperList` + 行内 `divide-y` | 每条列表项各给一张带投影的卡：一屏十几张浮卡会让列表读成十几个并列结论 |
 | `src/components/ui/SectionHead.tsx` | 区段标题：衬线标题 + 右侧读数或「更多」 | `size?: 'lg'\|'md'\|'sm'`（`lg` 21/400 索引页、`md` 22/400、`sm` **17/650 场景列表分类**）、`title/meta?/link?: {label, href}`、`className?` | 页内分节 | 两种场景用同一档：分类标题是扫读锚点，21/400 在列表里会「虚」，17/650 在索引页又会「吵」；右侧读数也不要加浅底 chip（原型 `.group-head span` 只是 10.5px 三级字） |
 | `src/components/ui/StatBlock.tsx` | 读数块：小标签 + 衬线大数字 + 单位 + 说明 | `label/value/unit?/detail?` | 统计数字（首页两格、复习册顶格）。**我的页三格不用它**：原型是 `.stat-trio`（数字在上、说明在下、无纸卡无分隔线），v1.103 已改为页内内联 | 每处自己写 `text-2xl font-bold`，字号档位会互不相同 |
-| `src/components/ui/TimeScale.tsx` | 时间刻度：细刻度 + 每段主刻度 + 余烬指针 | `total/done/left/right?` | 首页章节头、场景大纲 hero | 用进度环：环只表达百分比，回答不了「总共几段 / 走到第几段」；而且两处若各算一遍，分母会一个写 6 一个写 5 |
+| `src/components/ui/TimeScale.tsx` | 时间刻度：细刻度 + 每段主刻度 + 余烬指针 | `total/done/left/right?` | 首页章节头、场景大纲 hero | 用进度环：环只表达百分比，回答不了「总共几段 / 走到第几段」；而且两处若各算一遍，分母会一个写 6 一个写 5。细刻度步长由主刻度步长 / 8 派生（`--tl-major-step` / `--tl-minor-step` CSS 变量），保证大刻度与小刻度严格对齐，不再各用一套固定百分比 |
 | `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
 | `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
 | `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
@@ -2950,7 +2963,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | 3 | 主题详情 | `/topic/[topicId]` | 已迁移 | 大封面 + 幽灵读数；主题卡不写自己的跳转目标，一律给 `/overview` |
 | 4 | 场景大纲 | `/scene/[sceneId]/overview` | 已迁移 | 背景封面 + 章节刻度 + 环节行发丝线；底栏唯一墨胶囊「开始第 N 节」 |
 | 5 | 示范对话 | `…/sub/[id]/demo` | 已迁移 | 页头换 `StudyFlowHeader`；「我」的气泡改墨色，播放钮统一 `CircleButton` |
-| 6 | 逐句精学 | `…/sub/[id]/learn` | 已迁移 | 句子用 `.serif`；「对方可能这样答 / 换一种说法 / 这句的 3 个词」改为发丝线分段 |
+| 6 | 逐句精学 | `…/sub/[id]/learn` | 已迁移 | 句子用 `.serif`（正体，无暖底斜体推荐句）；「对方可能这样答 / 换一种说法 / 我可以怎么答」发丝线并列分段，「这句的词与短语」自适应换行 |
 | 7 | 练习 | `…/sub/[id]/train` | 已迁移 | 题头读数与「跳过」同一行；提示/改用打字从彩色文字链降为下划线正文色 |
 | 8 | AI 对话 | `…/sub/[id]/dialogue` | 已迁移 | 气泡统一 `BubbleShell` 语法；播放条与输入条不再各写一套圆角阴影 |
 | 9 | 自主练习·选角色 | `…/open-practice/role-selection` | 已迁移 | 分析结论一张纸面卡（发丝线分段），难度选中 = 墨色实心；底部唯一墨胶囊 |
@@ -3154,6 +3167,17 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.133 | 2026-12-27 | 逐句精学页三项优化（用户 m02381）：① 数据层新增 `isPracticeSentence(role)`，跟读仅归我方句（`ask` / `alternative`），对方句（`utterance` / `reply`）只听；② 删去 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag` / `.pullquote`，改 `SentenceControls` + `ParallelSentenceList` 渲染全部并列同级句（你问：对方可能这样答只听、换一种说法听+跟读；你答：对方说只听、我可以怎么答全并列听+跟读）；③ 词区改「这句的词与短语」自适应换行圆角小卡，兼容不定数量单词与短语；同步渲染契约单测与视觉风格文档 | AI |
+| v1.134 | 2026-12-27 | 修正逐句精学页视觉重心：按「谁要说」分 focus / reference 两档，我方要开口说的话进 `.focus-paper` + 17px 衬线墨字（主句仍 22px），对方句退为裸纸面 14px 次级字 + 24px 轻喇叭；停用 `.assist-card` 与「对方说」桃色竖线，角色 pill 统一浅底；组内仍全部并列无推荐句；同步渲染契约单测与 `ui-interaction-style` v5.3 | AI |
+| v1.135 | 2026-12-27 | 你问屏改三级主次：`focus` 主句「我该怎么说」独占 `.focus-paper` 22px → `reference`「对方可能这样答」裸纸面 15px → `support`「换一种说法」裸纸面 13px + 轻喇叭；你答屏「对方说」统一 15px `reference`；`SectionHead` / `ParallelSentenceList` / `ParallelSentenceRow` 以 `EmphasisTier` 三档表 `TIER_STYLE` 收敛；同步渲染契约单测与 `ui-interaction-style` v5.4 | AI |
+| v1.136 | 2026-12-27 | 精学屏材质三分回补美感（用户反馈「感觉没有原来的好看啊 你再优化优化」）：主句「我该怎么说」裸纸面 24px / 1.24 墨字（听 + 跟读）；「对方可能这样答」恢复 `.paper-tray` 白纸托盘（圆角 22px + `--shadow-paper`、15.5px / 1.34 墨字、只听）；「换一种说法」整组 `.alt-note` 桃雾旁注（0.66 桃雾底、圆角 18px、无渐变无书脊、14.5px / 1.36 `--text-body`、译文 `--peach-ink`，听 + 跟读，quiet 喇叭改 `--peach-ink`）；角色 pill 统一墨色胶囊；你答屏「对方说」恢复浅桃竖线引文 16px，「我可以怎么答」为 `.paper-tray` 18px / 1.3 墨字并列组；删除 `.focus-paper`，新增 `--peach-line` / `.paper-tray` / `.alt-note`；渲染契约单测与 `ui-interaction-style` v5.5 同步 | AI |
+| v1.137 | 2026-12-27 | 去掉精学屏左上「你问 / 你答」角色胶囊（用户 m03491）：`RolePill` 删除，`StudyHead` 去掉 `mode` 参数、改 `justify-end` 只留右上「第 x / N 句」；句区标题已表达模式，材质三分与三级主次不变；同步渲染契约单测与 `ui-interaction-style` v5.6 | AI |
+| v1.138 | 2026-12-27 | 恢复精学屏左上墨色角色胶囊（用户「还是把你问跟你答加回去吧，然后还是黑色的背景」）：`RolePill` 回归，`StudyHead` 恢复 `mode` 与 `justify-between`，胶囊两种模式统一 `bg-[var(--ink)] text-[var(--on-ink)]`，右上仍为「第 x / N 句」；材质三分与三级主次不变；同步渲染契约单测与 `ui-interaction-style` v5.7 | AI |
+| v1.139 | 2026-12-27 | 重排你问屏三档为严格单调递减（用户「重点是你需说什么；然后是用户可能怎么回答；最后才是你还可以怎么回答」）：唯一 `.paper-tray` 托盘 + 三层纸影给「我该怎么说」24px 墨字；「对方可能这样答」裸纸 15px `--text-body`；「换一种说法」裸纸 13px `--muted` + 轻控件；删除 `.alt-note` 与 `--peach-line`；黑底角色胶囊保留；渲染契约单测与 `ui-interaction-style` v5.8 同步 | AI |
+| v1.132 | 2026-12-27 | 示范对话英文台词接入全站唯一入口 `ClickableText`，与 AI 对话页一样支持点词看词卡（收藏时带原句、场景名与 sceneId）；测试补点词渲染契约与 `VocabContext` mock | AI |
+| v1.131 | 2026-12-27 | 示范对话 idle 底栏去掉与「播放对话」重复的 44px 播放圆钮，只保留主按钮 + 右侧「跳过」 | AI |
+| v1.130 | 2026-12-27 | 示范对话 idle 底栏改「播放对话」主按钮 + 右侧小按钮「跳过」（停播并直达 `/learn`），补渲染契约测试 | AI |
+| v1.129 | 2026-12-27 | `TimeScale` 细刻度步长改由主刻度步长 / 8 派生（CSS 变量 `--tl-major-step` / `--tl-minor-step`），消除大/小刻度错拍；首页 hero 去掉与「本场景 0 / N」「开始第 1 节」重复的「从第 1 节开始」小字 | AI |
 | v1.128 | 2026-12-27 | `useDictionary.retry()` 改拉 `/api/dictionaries?fresh=1`，绕开 CDN 5 分钟缓存，避免 DB 仍故障时重试命中旧条目把告警条误关 | AI |
 | v1.127 | 2026-12-26 | 同步性能/体验优化：字典层 4000ms 超时 + `staticFallbackSnapshot()` 构建期静态中文兜底（HC-002，告警改「当前显示的是静态兜底文案」，DB 仍唯一真源）；新增「SSR 首屏注入与请求代际守卫」节（`useSubSceneDetail(subSceneId, initialData?)` 请求代际守卫 P-21/ARCH-035、`PracticeStage.initialQuestions` 跳过客户端拉取与本地重试、`TrainClient` 首屏注入）；`audioLevel` 节流 ~15Hz（60ms）、`AudioInputBar` / `SpeakingPracticeSheet` / `CallOverlay` 波形统一 `transform: scaleY`、`CallOverlay` 去全屏 `backdrop-blur-2xl` 且字幕改 `scrollTop`；`scene/page.tsx` 滚动监听改 passive | AI |
 | v1.126 | 2026-12-26 | 架构师评审修正：`.mic-tap` 规则移到 `prefers-reduced-motion` 关闭清单之前并补基态 `opacity: 0`（修关闭规则被级联覆盖 + 禁用后残留常驻环）；`.nav-tab` 选中按压收敛为 `.ink-pill` 同源 `transform scale(.98)` 保留 `--shadow-pill`；`bottom-nav.test.ts` 补四档投影数量与 `.mic-tap` 规则顺序静态守卫 | AI |

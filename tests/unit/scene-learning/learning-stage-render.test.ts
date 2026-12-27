@@ -4,7 +4,8 @@
  * 这里不用 @testing-library/react：仓库 vitest 跑 node 环境、include 只收
  * tests/unit 下的 .test.ts，为了几条渲染断言引入 jsdom + testing-library 是
  * 拿新依赖换一次检查。LearningStage 的初始渲染已经能钉住 v1.70 的四条硬边界：
- *   1. 每个可跟读句位都渲染「喇叭 + 跟读」，不是只有主句一个入口；
+ *   1. 我方句渲染「喇叭 + 跟读」，对方句只有喇叭、没有跟读入口；
+ *      并列说法一律同级，没有暖底推荐句；
  *   2. 页面不存在「已通过 / 再练一次 / 跟读通过」这类结果回显；
  *   3. 底栏固定为「上一句 + 下一句 / 完成本节」，不再按通过态分叉；
  *   4. 跟读面板只在有选中句子时挂载，初始状态不预挂。
@@ -86,26 +87,58 @@ const renderStage = (qaPairs: QAPair[]) =>
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
 describe('逐句精学页 v1.70 渲染契约', () => {
-  it('你问卡：主句、每个可能回答各有一个喇叭 + 跟读，暖底引用的替代说法走点词发音', () => {
+  it('你问卡：我方主句与换一种说法都可听可跟读，对方可能这样答只听', () => {
     const html = renderStage([ask])
-    // 1 主句 + 2 followUps；暖底引用（featured alternative）不挂单句按钮：
-    // 原型 .pullquote 只有句子本体、文字占满整行，按钮会挤掉约 60px 行宽，
-    // 让本该折成两行的句子变成一行（与原型行宽对不上）。该句仍可点词发音。
-    expect(count(html, 'data-practice-trigger="true"')).toBe(3)
-    expect(count(html, 'aria-label="跟读：')).toBe(3)
-    expect(count(html, 'aria-label="播放：')).toBe(3)
+    // 跟读仅 1 主句 + 1 换一种说法；播放覆盖 1 主句 + 2 对方回答 + 1 换一种说法
+    expect(count(html, 'data-practice-trigger="true"')).toBe(2)
+    expect(count(html, 'aria-label="跟读：')).toBe(2)
+    expect(count(html, 'aria-label="播放：')).toBe(4)
     expect(html).toContain('我该怎么说')
     expect(html).toContain('对方可能这样答')
     expect(html).toContain('换一种说法')
+    expect(html).toContain('这句的词与短语 · 点词看释义')
+    expect(html).toContain('aria-label="这句的 1 个词与短语"')
+    expect(html).not.toContain('pullquote')
+    // v1.138：左上恢复墨色「你问 / 你答」角色胶囊，右上保留进度
+    expect(html).toContain('bg-[var(--ink)] px-[9px] text-[10px] font-semibold leading-none text-[var(--on-ink)]')
+    expect(html).toContain('>你问<')
+    expect(html).not.toContain('>你答<')
+    expect(html).toContain('第 1 / 1 句')
+    // 三级主次（v1.139 严格单调递减）：我该怎么说（唯一 .paper-tray 纸白托盘 + 24px 墨字）>
+    // 对方可能这样答（裸纸面 15px --text-body）> 换一种说法（裸纸面 13px --muted + 轻控件）
+    expect(html).not.toContain('focus-paper')
+    expect(html).not.toContain('alt-note')
+    expect(html).toMatch(/<div[^>]*class="paper-tray[^"]*"[^>]*data-emphasis="focus"[^>]*>[\s\S]*?我该怎么说/)
+    expect(html).toMatch(/<section[^>]*aria-label="对方可能这样答"[^>]*data-emphasis="reference"/)
+    expect(html).toMatch(/<section[^>]*aria-label="换一种说法"[^>]*data-emphasis="support"/)
+    expect(count(html, 'paper-tray')).toBe(1)
+    expect(html).toContain('text-[24px] leading-[1.24]')
+    expect(html).toContain('text-[15px] leading-[1.36] text-[var(--text-body)]')
+    expect(html).toContain('text-[13px] leading-[1.4] text-[var(--muted)]')
+    expect(html.indexOf('aria-label="对方可能这样答"')).toBeLessThan(html.indexOf('aria-label="换一种说法"'))
   })
 
-  it('你答卡：对方说与每条可回应句各有一个喇叭 + 跟读', () => {
+  it('你答卡：对方说只听，每条并列回答都可听可跟读且同级', () => {
     const html = renderStage([respond])
-    // 1 对方说 + 2 可回应句
-    expect(count(html, 'data-practice-trigger="true"')).toBe(3)
+    // 跟读仅 2 条我方回答；播放覆盖 1 对方说 + 2 我方回答
+    expect(count(html, 'data-practice-trigger="true"')).toBe(2)
+    expect(count(html, 'aria-label="跟读：')).toBe(2)
+    expect(count(html, 'aria-label="播放：')).toBe(3)
     expect(html).toContain('对方说')
     expect(html).toContain('我可以怎么答')
-    expect(html).toContain('也可以这样说')
+    expect(html).not.toContain('也可以这样说')
+    expect(html).not.toContain('pullquote')
+    expect(html).not.toContain('挑一句说')
+    expect(html).toContain('bg-[var(--ink)] px-[9px] text-[10px] font-semibold leading-none text-[var(--on-ink)]')
+    expect(html).toContain('>你答<')
+    expect(html).not.toContain('>你问<')
+    expect(html).toContain('第 1 / 1 句')
+    // 「我可以怎么答」是唯一 focus 区块（白纸托盘 18px）；「对方说」降为参考（浅桃竖线引文，16px）
+    expect(html).toMatch(/<div[^>]*aria-label="对方说"[^>]*data-emphasis="reference"/)
+    expect(html).toMatch(/<section[^>]*class="paper-tray[^"]*"[^>]*aria-label="我可以怎么答"[^>]*data-emphasis="focus"/)
+    expect(html).not.toContain('focus-paper')
+    expect(html).toContain('border-[var(--peach-soft)]')
+    expect(html).toContain('text-[18px] leading-[1.3]')
   })
 
   it('页面不渲染任何通过态或重练回显', () => {

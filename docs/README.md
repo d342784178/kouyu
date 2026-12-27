@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v2.40
+> 版本: v2.49
 > 最后更新: 2026-12-27
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -108,6 +108,15 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.43 | 2026-12-27 | 逐句精学页三项优化（用户 m02381）：跟读资格按角色分（`isPracticeSentence`：对方句只听、我方句听+跟读）、并列句同级展示（删暖底斜体推荐句）、词区「这句的词与短语」自适应换行；同步 `ui-shared-components` v1.133、`ui-interaction-style` v5.2、`arch-project-structure` v3.71；文档清单不变 | AI |
+| v2.44 | 2026-12-27 | 修正逐句精学页视觉重心：按「谁要说」分 focus / reference 两档，我方要开口说的话进 `.focus-paper` 纸白发丝线层，对方句褪为 14px 裸纸面参考；同步 `ui-shared-components` v1.134、`ui-interaction-style` v5.3、`arch-project-structure` v3.72；文档清单不变 | AI |
+| v2.45 | 2026-12-27 | 你问屏视觉改三级主次：主句「我该怎么说」独占 `.focus-paper` → 「对方可能这样答」15px → 「换一种说法」13px，组内仍并列无推荐句；同步 `ui-shared-components` v1.135、`ui-interaction-style` v5.4、`arch-project-structure` v3.73；文档清单不变 | AI |
+| v2.46 | 2026-12-27 | 精学屏改「材质三分」回补美感并保持三级主次：主句「我该怎么说」裸纸面 24px → 「对方可能这样答」白纸托盘 `.paper-tray` 15.5px → 「换一种说法」桃雾旁注 `.alt-note` 14.5px，组内仍并列无推荐句；同步 `ui-shared-components` v1.136、`ui-interaction-style` v5.5、`arch-project-structure` v3.74；文档清单不变 | AI |
+| v2.47 | 2026-12-27 | 精学屏去掉左上「你问 / 你答」角色胶囊，顶栏只留右上「第 x / N 句」进度；同步 `ui-shared-components` v1.137、`ui-interaction-style` v5.6、`arch-project-structure` v3.75；文档清单不变 | AI |
+| v2.48 | 2026-12-27 | 精学屏恢复左上墨色「你问 / 你答」角色胶囊，右上保留「第 x / N 句」进度；同步 `ui-shared-components` v1.138、`ui-interaction-style` v5.7、`arch-project-structure` v3.76；文档清单不变 | AI |
+| v2.49 | 2026-12-27 | 你问屏三档主次重排为严格单调递减：唯一纸白托盘给「我该怎么说」24px →「对方可能这样答」裸纸 15px →「换一种说法」裸纸 13px，黑底角色胶囊保留；同步 `ui-shared-components` v1.139、`ui-interaction-style` v5.8、`arch-project-structure` v3.77；文档清单不变 | AI |
+| v2.42 | 2026-12-27 | `ui-shared-components` v1.132：示范对话英文台词接入 `ClickableText` 支持点词；不新增文档，文档清单不变 | AI |
+| v2.41 | 2026-12-27 | `ui-shared-components` v1.131：示范对话 idle 底栏去掉与「播放对话」重复的 44px 播放圆钮；不新增文档，文档清单不变 | AI |
 | v2.40 | 2026-12-27 | 将 `demands/交互风格说明文档.md` 迁至 `docs/05-components/ui-interaction-style-v1.0.md` 并纳入文档清单（结构测试 TC-STRUCT-003/004）：补齐元信息、文档简介与目录，修正对内相对路径，角色入口补「交互风格说明」；视觉内容不变 | AI |
 | v2.39 | 2026-12-27 | `ui-shared-components` v1.130：示范对话 idle 底栏主按钮改「播放对话」、右侧加「跳过」直达逐句精学；不新增文档，文档清单不变 | AI |
 | v2.38 | 2026-12-27 | `ui-shared-components` v1.129：修复 `TimeScale` 大/小刻度错拍（细步长由主步长 / 8 派生）并去掉首页重复的「从第 1 节开始」小字；不新增文档，文档清单不变 | AI |

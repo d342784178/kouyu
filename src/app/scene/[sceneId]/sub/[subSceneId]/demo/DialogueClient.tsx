@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { usePathname, useRouter } from 'next/navigation'
 import { BubbleShell } from '@/components/chat/ChatBubble'
 import MessageAction from '@/components/chat/MessageAction'
-import CircleButton from '@/components/ui/CircleButton'
+import { ClickableText } from '@/components/vocab/ClickableText'
 import Icon from '@/components/ui/Icon'
 import BackGuardDialog from '@/components/ui/BackGuardDialog'
 import { useBackGuard } from '@/hooks/useBackGuard'
@@ -308,6 +308,13 @@ export default function DialogueClient({
     'ink-pill transition-opacity duration-200 hover:opacity-90'
   const secondaryBtn =
     'inline-flex h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-4 text-[13.5px] font-medium leading-none text-[var(--text-body)] transition-colors duration-200 hover:bg-[var(--chip)] active:translate-y-px'
+  /** 跳过是退路：比主按钮小一档、低一档字色，不与「播放对话」争主次 */
+  const skipBtn =
+    'inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-3 text-[12px] font-medium leading-none text-[var(--muted)] transition-colors duration-200 hover:bg-[var(--chip)] active:translate-y-px'
+  const goLearn = () => {
+    pause()
+    router.push('/scene/' + sceneId + '/sub/' + subSceneId + '/learn')
+  }
 
   return (
     <div className="relative flex h-[calc(100dvh-var(--bottom-reserve))] flex-col overflow-hidden bg-[var(--canvas)]" data-dialogue-page>
@@ -394,7 +401,7 @@ export default function DialogueClient({
                             }
                           >
                             <div data-bubble-en className="serif text-[15.5px] leading-[1.32] tracking-[-0.1px] whitespace-pre-wrap">
-                              {line.en}
+                              <ClickableText text={line.en} sentence={line.en} sceneName={scene.name} sceneId={sceneId} />
                             </div>
                             {line.cn && (
                               <div
@@ -429,15 +436,16 @@ export default function DialogueClient({
         >
           {/* 渐隐带从底栏下沿向上铺 136px，盖住胶囊背后与滚动区末端 */}
           <div aria-hidden="true" className="bottom-fade pointer-events-none absolute inset-x-0 bottom-0 z-0" />
-          {/* 原型 .reader-dock .dock：左侧 44px 播放圆钮 + 右侧墨胶囊（胶囊内不带三角） */}
+          {/* idle：墨胶囊「播放对话」占主位 + 右侧小按钮「跳过」；
+              播放圆钮与「播放对话」重复，已去掉，不再有第二个同义入口 */}
           <div className="dock reader-dock relative z-[1] w-full">
           {phase === 'idle' ? (
             <>
-              <CircleButton ariaLabel="播放这段对话" onClick={start}>
-                <Icon name="play" size={20} />
-              </CircleButton>
               <button type="button" onClick={start} className={primaryBtn}>
-                开始播放这段对话
+                播放对话
+              </button>
+              <button type="button" onClick={goLearn} className={skipBtn}>
+                跳过
               </button>
             </>
           ) : phase === 'done' ? (
