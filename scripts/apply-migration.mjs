@@ -45,6 +45,15 @@ if (!fs.existsSync(file)) {
   process.exit(1)
 }
 
+// 0010 会在一次收口里删旧列并清理 JSONB 译文键。本执行器走 neon-http，
+// 逐条自动提交且不写 drizzle 迁移账本：后续任一语句失败都无法回滚。
+// 拒绝必须在 loadEnv / 建立连接之前，保证误调用不会碰到数据库。
+if (path.basename(file) === '0010_i18n_contract.sql') {
+  console.error('[apply-migration] 拒绝执行 0010_i18n_contract.sql：该迁移必须在单一事务中运行并写入迁移账本。')
+  console.error('[apply-migration] 请先核对 drizzle.__drizzle_migrations，仅让 0010 待执行，再使用 pnpm db:migrate（drizzle-kit migrate）。')
+  process.exit(1)
+}
+
 loadEnv()
 if (!process.env.DATABASE_URL) {
   console.error('[apply-migration] DATABASE_URL 未设置（进程环境与 .env.local 都没有）')

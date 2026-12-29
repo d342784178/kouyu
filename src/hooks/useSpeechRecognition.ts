@@ -1,4 +1,6 @@
 'use client'
+import { useTranslations } from 'next-intl'
+import { localizeRuntimeMessage } from '@/i18n/runtime-messages'
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { PronunciationAssessmentResult } from '@/types'
@@ -218,6 +220,7 @@ export function useSpeechRecognition({
   onPronunciationResult,
   onAudioCaptured,
 }: UseSpeechRecognitionOptions): UseSpeechRecognitionReturn {
+  const t = useTranslations('runtime')
   // 状态
   const [browserCompatibility, setBrowserCompatibility] = useState<BrowserCompatibility>({
     hasSpeechRecognition: false,
@@ -312,6 +315,11 @@ export function useSpeechRecognition({
   useEffect(() => {
     onErrorRef.current = onError
   }, [onError])
+
+  /** 回调与 state 共用一个出口：对调用方展示当前语言，内部仍保留规范中文事实。 */
+  const emitError = useCallback((message: string) => {
+    if (message) onErrorRef.current?.(localizeRuntimeMessage(message, t))
+  }, [t])
 
   useEffect(() => {
     onPronunciationResultRef.current = onPronunciationResult
@@ -446,7 +454,7 @@ export function useSpeechRecognition({
 
       if (errorMessage) {
         setError(errorMessage)
-        onErrorRef.current?.(errorMessage)
+        emitError(errorMessage)
       }
       hasResultRef.current = false
       setIsRecording(false)
@@ -530,7 +538,7 @@ export function useSpeechRecognition({
     if (!browserCompatibility.hasGetUserMedia) {
       const msg = '浏览器不支持麦克风访问'
       setError(msg)
-      onErrorRef.current?.(msg)
+      emitError(msg)
       return false
     }
 
@@ -552,7 +560,7 @@ export function useSpeechRecognition({
         }
       }
       setError(errorMessage)
-      onErrorRef.current?.(errorMessage)
+      emitError(errorMessage)
       return false
     }
   }, [browserCompatibility.hasGetUserMedia])
@@ -857,7 +865,7 @@ export function useSpeechRecognition({
           console.error('[useSpeechRecognition] 服务端处理失败:', err)
           const errorMessage = err instanceof Error ? err.message : '处理失败'
           setError(errorMessage)
-          onErrorRef.current?.(errorMessage)
+          emitError(errorMessage)
           setIsRecognizing(false)
           setIsAssessing(false)
         }
@@ -895,7 +903,7 @@ export function useSpeechRecognition({
       }
 
       setError(errorMessage)
-      onErrorRef.current?.(errorMessage)
+      emitError(errorMessage)
       setIsRecording(false)
       isRecordingRef.current = false
       cleanup()
@@ -911,14 +919,14 @@ export function useSpeechRecognition({
     if (!browserCompatibility.isSupported) {
       const msg = browserCompatibility.unsupportedReason || '您的浏览器不支持语音识别'
       setError(msg)
-      onErrorRef.current?.(msg)
+      emitError(msg)
       return
     }
 
     if (!recognitionRef.current) {
       const msg = '语音识别初始化失败，请刷新页面重试'
       setError(msg)
-      onErrorRef.current?.(msg)
+      emitError(msg)
       return
     }
 
@@ -984,7 +992,7 @@ export function useSpeechRecognition({
       }
 
       setError(errorMessage)
-      onErrorRef.current?.(errorMessage)
+      emitError(errorMessage)
       setIsRecording(false)
       isRecordingRef.current = false
       cleanup()
@@ -1167,14 +1175,14 @@ export function useSpeechRecognition({
           if (!hasResultRef.current) {
             const msg = '未检测到语音，请重试'
             setError(msg)
-            onErrorRef.current?.(msg)
+            emitError(msg)
           }
           finish()
         },
         onError: (message) => {
           if (!isCurrent()) return
           setError(message)
-          onErrorRef.current?.(message)
+          emitError(message)
           finish()
         },
       })
@@ -1208,7 +1216,7 @@ export function useSpeechRecognition({
       }
 
       setError(errorMessage)
-      onErrorRef.current?.(errorMessage)
+      emitError(errorMessage)
       setIsRecording(false)
       isRecordingRef.current = false
       setIsRecognizing(false)
@@ -1342,7 +1350,7 @@ export function useSpeechRecognition({
     interimConfirmedChars: draft.confirmedChars,
     startRecording,
     stopRecording,
-    error,
+    error: error ? localizeRuntimeMessage(error, t) : null,
     audioLevel,
     browserCompatibility,
     permissionStatus,

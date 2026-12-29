@@ -7,6 +7,8 @@
  */
 
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
+import type { TextTranslator } from '@/i18n/translator'
+import { translatePracticeEnglish } from '@/lib/i18n/default-practice-translator'
 
 export const PRACTICE_PASS_THRESHOLD = 60
 /** 逐词反馈里低于这个分数的词，才算「需要再练」。 */
@@ -43,18 +45,19 @@ function weakWordsOf(words: WordFeedback[] | undefined): WordFeedback[] {
  */
 export function buildPracticeVerdict(
   result: PronunciationAssessmentResult,
-  threshold = PRACTICE_PASS_THRESHOLD
+  threshold = PRACTICE_PASS_THRESHOLD,
+  t: TextTranslator = translatePracticeEnglish
 ): PracticeVerdict {
   const score = clampScore(result.pronunciationScore)
   const passed = score >= threshold
   const weakWords = weakWordsOf(result.wordFeedback)
-
   if (passed) {
+    const high = score >= 85
     return {
       score,
       passed,
-      title: '说得不错',
-      comment: score >= 85 ? '发音清楚，节奏也很稳，继续保持这个状态' : '已经顺利通过，再跟读一遍会更流利',
+      title: t(high ? 'verdict.passedHighTitle' : 'verdict.passedTitle'),
+      comment: t(high ? 'verdict.passedHighComment' : 'verdict.passedComment'),
       weakWords,
     }
   }
@@ -63,8 +66,8 @@ export function buildPracticeVerdict(
     return {
       score,
       passed,
-      title: '差一点，再试一次',
-      comment: '先听一遍示范，把标出来的词读清楚，再来一次',
+      title: t('verdict.almostTitle'),
+      comment: t('verdict.almostComment'),
       weakWords,
     }
   }
@@ -72,8 +75,8 @@ export function buildPracticeVerdict(
   return {
     score,
     passed,
-    title: '慢一点，再读一遍',
-    comment: '跟着示范的节奏，一个词一个词地说清楚',
+    title: t('verdict.retryTitle'),
+    comment: t('verdict.retryComment'),
     weakWords,
   }
 }

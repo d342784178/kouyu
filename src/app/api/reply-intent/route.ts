@@ -6,6 +6,8 @@ import {
   buildReplyIntentUserPrompt,
   parseReplyIntent,
 } from '@/lib/chat/reply-intent'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -29,6 +31,10 @@ export const revalidate = 0
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
+    const resolvedLocale = resolveRequestLocale(request, body?.locale)
+    if (resolvedLocale.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolvedLocale)
+    const locale = resolvedLocale.locale
+    const [t, rt] = await Promise.all([getServerT(locale, 'server'), getServerT(locale, 'replyIntent')])
     const aiText = typeof body?.aiText === 'string' ? body.aiText.trim() : ''
     const history = Array.isArray(body?.history) ? body.history : []
     const sceneContext = typeof body?.sceneContext === 'string' ? body.sceneContext.trim() : ''
@@ -38,7 +44,7 @@ export async function POST(request: NextRequest) {
     const difficultyLevel = typeof body?.difficultyLevel === 'string' ? body.difficultyLevel.trim() : ''
 
     if (!aiText) {
-      return NextResponse.json({ error: 'aiText is required', code: 'EMPTY_AI_TEXT' }, { status: 400 })
+      return NextResponse.json({ error: t('api.replyIntent.aiTextRequired'), code: 'EMPTY_AI_TEXT' }, { status: 400 })
     }
 
     // 客户端 L0 已把历史截到 9 条（recent=8 + 开场白 1），这里的上限不是窗口策略，
@@ -66,9 +72,9 @@ export async function POST(request: NextRequest) {
             aiRole: aiRole || undefined,
             dialogueGoal: dialogueGoal || undefined,
             difficultyLevel: difficultyLevel || undefined,
-          }),
+          }, locale),
           '返回结构：',
-          buildReplyIntentJsonShape(),
+          buildReplyIntentJsonShape(locale),
         ].join('\n'),
       },
       {
@@ -90,11 +96,11 @@ export async function POST(request: NextRequest) {
     // translation（约 3 组 × 2-3 句 × 20 字），实测 600-900 token——900 会在
     // 中段截断，表现是「最后一组缺 examples」而不是报错，很难看出是预算不够。
     const result = await callLLMForScene('dialogue-generation', messages, 0.4, 1400)
-    const parsed = parseReplyIntent(result.content)
+    const parsed = parseReplyIntent(result.content, rt)
 
     if (!parsed) {
       return NextResponse.json(
-        { error: 'model returned unparsable content', code: 'UNPARSABLE_MODEL_OUTPUT' },
+        { error: t('api.common.unparsableModelOutput'), code: 'UNPARSABLE_MODEL_OUTPUT' },
         { status: 502 },
       )
     }
@@ -106,6 +112,7 @@ export async function POST(request: NextRequest) {
     // 不记的话，LLM 超时、上游 429、result.content 为 undefined 在线上长得一模一样，
     // 只能靠猜。
     console.error('[POST /api/reply-intent] 分析失败:', error)
-    return NextResponse.json({ error: 'internal error', code: 'INTERNAL_ERROR' }, { status: 500 })
+    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
+    return NextResponse.json({ error: t('api.replyIntent.internalError'), code: 'INTERNAL_ERROR' }, { status: 500 })
   }
 }

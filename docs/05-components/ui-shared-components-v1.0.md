@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.140
-> 最后更新: 2026-12-27
+> 版本: v1.146
+> 最后更新: 2026-12-29
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -1869,15 +1869,15 @@ export default function ReplyIntentSheet(props: ReplyIntentSheetProps): JSX.Elem
 - **「已复制」只能在写入成功之后亮（v1.31 修）**：`navigator.clipboard.writeText` 返回 Promise，非安全上下文（http 局域网调试、部分内嵌 WebView）里它是 **reject 而不是 throw**，`try/catch` 接不到。旧写法先 `setCopiedText` 再吞掉 Promise，结果是控制台一条 unhandled rejection、界面上却已经打出「已复制，去输入框粘贴吧」——用户粘出上一句旧内容时只会怀疑自己点错了。现在 `.then(onOk, onErr)`：成功才亮反馈，拒绝静默不亮。
 - **芯片 `key` 不能用文案**：模型完全可能在同一角度里给出两句一字不差的话，文案撞 key 会触发重复 key 警告并让 React 复用错节点，「已复制」高亮会串到另一句上。用 `angle.key + '-' + i`。
 
-**角度标题由谁给**：`angles[].key` 只有四个固定值（`direct / confirm / expand / followup`），中文 `title` 与 `hint` 一律由 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）回填，模型只产 `examples`（每句是 `{ text, translation }`）。让模型写标题会得到四个同义短语，界面看起来像四段重复内容。
+**角度标题由谁给（多语言 v1.143）**：`angles[].key` 只有四个固定值（`direct / confirm / expand / followup`）。模型只产 `key` 与 `examples`（每句是 `{ text, translation }`），标题/提示由服务端路由注入当前 locale 的 `replyIntent` 目录 translator 后，调用 L0 `parseReplyIntent(result, rt)` 从固定 key 的 `angles.<key>.title/hint` 回填。`ANGLE_LABEL` 旧中文常量表已移除；新增支持语言只需补目录翻译，不让模型自由写标题（会得到同义短语），也不让面板自造文案。
 
-**例句译文必须与英文同源（v1.34）**：`translation` 与 `text` 出自同一次 LLM 调用，**不要**事后调 `/api/translate` 补。这些英文是模型刚生成的，除了它自己没人知道想表达什么；事后翻译既多一次往返、又多一套缓存（`useTranslation` 的按 id 缓存不适用于「一组匿名句子」），还会在「策略意图」与「字面意思」之间错位——同一句在不同角度下会被翻成两种口气。`translation` 为空串（模型漏给）时面板不渲染那一行，句子仍可复制/朗读/发送：缺一行中文不该让一句可用的英文作废。
+**例句辅助解释必须与英文同源（v1.34；多语言 v1.143）**：`translation` 与 `text` 出自同一次 LLM 调用，**不要**事后调 `/api/translate` 补。这里的 `translation` 是支持语言的学习者解释（说明这句在此情境传达什么），不一定是直译。模型刚生成的建议除了它自己没人知道想表达什么；事后翻译多一次往返/缓存，且会让策略意图与字面意思错位。`zh` 显示中文解释；`en` 显示英文解释性 note，`aiTranslation` 为空不显示英文译英文。字段为空串（`en` 的 `aiTranslation` 或模型漏给）时面板不渲染那一行，句子仍可复制/朗读/发送；旧字段名与 `reply-intent-source-zh` / `reply-intent-example-zh` 是兼容 DOM 选择器，非中文界面不保证其节点存在。
 
-**面板只读数据，不查表（v1.32 修）**：`parseReplyIntent` 已经把 `title` / `hint` 写进 `angles[]`，面板渲染时直接读 `angle.title` / `angle.hint`，**不要**再写 `const meta = ANGLE_LABEL[angle.key]`。后者会让同一份文案有两个真源：改 `ANGLE_LABEL` 时数据里是新的、面板显示旧的（或反过来），而且面板一旦查表就绕过了「未知 key 在解析时丢弃」这条闸门。组件里不应 import `ANGLE_LABEL`。
+**面板只读数据，不查表（v1.32 修，v1.143 延续）**：服务端 `parseReplyIntent` 已经把当前 locale 的 `title` / `hint` 写进响应 `angles[]`，面板渲染时直接读 `angle.title` / `angle.hint`，**不要**在组件里引入 `replyIntent` 目录查表或保留旧 `ANGLE_LABEL`。否则同一份文案有两个真源（服务端与客户端可能来自不同 locale/版本），而且面板查表会绕过「未知 key 在解析时丢弃」闸门。组件只依赖 API 响应；切换界面语言由 React 重挂清掉旧 locale 的意图资源，不把上一个语言的标题混进当前响应。
 
 **测试选择器**：`reply-intent-sheet / reply-intent-close / reply-intent-source / reply-intent-source-zh / reply-intent-summary / reply-intent-angle / reply-intent-angle-toggle / reply-intent-chip / reply-intent-example-zh / reply-intent-drag / reply-intent-speak / reply-intent-send / reply-intent-send-dialog / reply-intent-send-cancel / reply-intent-send-confirm`，以及抽屉本体上的属性选择器 `[data-phase]`（值 `enter / open / exit`，用于断言「真的滑了」）。`reply-intent-angle`、`reply-intent-angle-toggle`、`reply-intent-chip`、`reply-intent-speak`、`reply-intent-send` 在页面上都是**复数**，断言要 `count()` 或 `nth()`，直接 `getByTestId(...).click()` 必然 strict mode violation。折叠态 chip 不在 DOM 里：要数「每组至少一句」必须逐组点 `reply-intent-angle-toggle` 展开。
 
-**E2E 的 intent mock 必须照服务端出参，不是模型出参（v1.33 修）**：`/api/reply-intent` 返回的 `angles[]` 已经被 `parseReplyIntent` 回填了 `title` / `hint`（`src/lib/chat/reply-intent.ts:184-185`），而模型原始出参 `RawReplyIntent` 只有 `key` / `examples`。mock 若照模型出参写，面板的角度标题行会渲染成**只有箭头的一行空白**——但 `aria-expanded` 断言对这种缺陷完全免疫，测试照样绿。所以 mock 要带 `title` / `hint`，并至少一处断言标题文案（`toContainText('直接回答')`）。这条同样是「数据里是 A、界面上是 B」的一个具体面。
+**E2E 的 intent mock 必须照服务端出参，不是模型出参（v1.33 修；v1.143 更新）**：`/api/reply-intent` 返回的 `angles[]` 已由路由传当前 locale translator、经 `parseReplyIntent` 回填 `title` / `hint`（源文案在 `messages/<locale>/reply-intent.json` 的 `replyIntent.angles.*`），模型原始出参只有 `key` / `examples`。mock 若照模型出参写，面板角度标题行只剩箭头空白；而 `aria-expanded` 断言完全免疫，测试照样绿。所以 mock 要带 `title` / `hint`，至少一处断言标题文案与当前 locale 目录一致（例如 zh 的「直接回答」）；默认英文界面下的测试用英文目录值，不能把历史中文硬编码期望套到所有语言。
 
 **何时复用它**：任何「AI 说了什么、我该怎么接」的展开面板。数据由 `useReplyIntent` + `reply-intent`（L1/L0）准备。
 
@@ -2281,28 +2281,44 @@ export function isLookupable(token: Token): boolean
 // L1 的 useVocabHost 要推导它，而 L1 不得依赖 L2（ARCH-037）。
 export type WordCardView =
   | { status: 'loading'; word: string }
-  | { status: 'ready'; entry: WordEntry; fallbackFrom?: string }
+  | { status: 'ready'; entry: LocalizedWordEntry; fallbackFrom?: string }
   | { status: 'notfound'; word: string }
   | { status: 'error'; word: string }
 
-export interface WordEntry {
+// canonical（vocabulary 表 / 写入边界）：只含英文，例句带稳定 id 供 overlay 对齐
+export interface CanonicalWordExample {
+  id: string; en: string; from: 'dict' | 'scene' | 'ai'
+}
+export interface CanonicalWordEntry {
   id: string; word: string; type: 'word' | 'phrase'
   phonetic: string | null; phoneticUs: string | null
-  translation: string | null; definition: string | null
-  examples: WordExample[]          // { en, zh, from: 'dict' | 'scene' | 'ai' }
+  definition: string | null; examples: CanonicalWordExample[]
   frequency: number; bnc: number; tags: string[]
   isIelts: boolean; collins: number | null; oxford: boolean
   exchange: string | null; source: 'ecdict' | 'ai' | 'manual'
 }
+// localized（API / UI 读取边界）：按当前 locale 合并；en 例句 translation 为空串
+export interface WordExample { en: string; translation: string; from: 'dict' | 'scene' | 'ai' }
+export interface LocalizedWordEntry {
+  id: string; word: string; type: 'word' | 'phrase'
+  phonetic: string | null; phoneticUs: string | null
+  meaning: string | null; definition: string | null   // meaning=当前支持语言展示释义（可回退英文）；definition=canonical 英文
+  examples: WordExample[]
+  frequency: number; bnc: number; tags: string[]
+  isIelts: boolean; collins: number | null; oxford: boolean
+  exchange: string | null; source: 'ecdict' | 'ai' | 'manual'
+}
+// 兼容别名，已废弃：新代码在读取/UI 边界用 LocalizedWordEntry，存储边界用 CanonicalWordEntry
+export type WordEntry = LocalizedWordEntry
 export interface LookupTarget { key: string; fallbackKeys?: string[] }
 export interface WordLookup {
   ensure(targets: LookupTarget[]): Promise<void>
-  get(key: string): WordEntry | null | undefined   // null=查过没有，undefined=还没查
+  get(key: string): LocalizedWordEntry | null | undefined   // null=查过没有，undefined=还没查
   loading: boolean
   isPending(key: string): boolean
   failedKeys: Set<string>
   retry(key: string): Promise<void>
-  explain(word: string): Promise<WordEntry | null>
+  explain(word: string): Promise<LocalizedWordEntry | null>
   clear(): void
   /** 缓存版本号：每次缓存变化 +1。这是消费方判断「缓存变了」的唯一信号（见下面的坑）。 */
   version: number
@@ -2316,7 +2332,7 @@ export async function playSentence(sentence: string, owner?: string): Promise<bo
 export function buildYoudaoAudioUrl(word: string, accent: Accent): string
 
 // senses.ts
-export function splitSenses(translation: string | null | undefined): string[]
+export function splitSenses(meaning: string | null | undefined): string[]
 
 // book-filter.ts
 export function filterBookItems(items: VocabBookItem[], options?: FilterOptions): VocabBookItem[]
@@ -2331,7 +2347,7 @@ export function readAddOutcome(res: { ok: boolean; status: number; code: string 
 export function resolveWordView(input: ResolveInput): WordCardView
 ```
 
-**`splitSenses` 存在的理由（一次真实的显示缺陷）**：ECDICT 的 `translation` 里义项分隔符**有两种并存**——真实换行，与**字面量反斜杠 + n**（CSV 导入时转义未还原）。库里两种都有，不处理就会在词卡上显示成一整行带反斜杠的乱码。实现必须先 `replace(/\\r\\n|\\n/g, '\n')` 再按 `\n` 切。凡是消费 `translation` 的地方都走它，不要各自 `split('\n')`。
+**`splitSenses` 存在的理由（一次真实的显示缺陷）**：旧 ECDICT 释义（现由 zh overlay 投影为 `meaning`）里义项分隔符**有两种并存**——真实换行，与**字面量反斜杠 + n**（CSV 导入时转义未还原）。库里两种都有，不处理就会在词卡上显示成一整行带反斜杠的乱码。实现必须先 `replace(/\\r\\n|\\n/g, '\n')` 再按 `\n` 切。词义的展示字段已统一为 `meaning`；凡是消费这类多义项释义（包括兼容层映射出的 `meaning`）的地方都走它，不要各自 `split('\n')`。
 
 **`buildYoudaoAudioUrl` 为什么收口在 `lib/audioUrl.ts`**：有道发音链接（英式 type=1 / 美式 type=2）只在一处拼，词卡与复习册都 import 它，不让「口音→type」与词编码逻辑散落。实测 type=0 与 type=2 是同一段美音（md5 一致）；有道只认词/词组，整句带标点返回 500，所以例句 `playSentence` 仍走服务器 TTS。`playWord` 直连播放、无 TTS 兜底——有道失败时按 error 态重试，不偷偷换声源。
 
@@ -2341,16 +2357,16 @@ export function resolveWordView(input: ResolveInput): WordCardView
 
 ```ts
 export function useWordLookup(options?: {
-  request?: (keys: string[]) => Promise<Record<string, WordEntry | null>>
-  explainRequest?: (word: string, context?: string) => Promise<WordEntry | null>
+  request?: (keys: string[]) => Promise<Record<string, LocalizedWordEntry | null>>
+  explainRequest?: (word: string, context?: string) => Promise<LocalizedWordEntry | null>
 }): WordLookup
 ```
 
-**四条缓存规则**：命中不发请求；在途合并（同 key 的第二次 `ensure` 复用同一个 promise）；查无写 `null` 负缓存；**网络失败不写缓存**（只进 `failedKeys`，可重试）。`ensure` 只查缺失的 key，按 40 个一片（与服务端 `MAX_WORDS` 对齐）。LRU 上限 500。
+**五条缓存规则**：命中不发请求；在途合并（同 key 的第二次 `ensure` 复用同一个 promise）；查无写 `null` 负缓存；**网络失败不写缓存**（只进 `failedKeys`，可重试）；**缓存、在途、失败与待处理集合按 locale 代次隔离**。切换 locale 或调用 `clear` 会换代并同步清空；旧代请求的响应/异常/清理不得写新代缓存、标记新代失败、删除新代 inflight/pending 或触发 `notify`，旧闭包的 `ensure` 也不得继续发起下一分片。`ensure` 只查缺失的 key，按 40 个一片（与服务端 `MAX_WORDS` 对齐）。LRU 上限 500。纯状态机在 L0 `src/lib/vocab/lookup-session.ts`（`createLookupSession`），Hook 负责在 render 时同步 locale、持有最新请求实现引用并暴露 `version`；延迟 Promise 回归见 `tests/unit/hooks/lookup-session.test.ts`。
 
-**所有「要不要发请求」的判断读 `ref` 不读 `state`**：`setState` 的 updater 不是同步执行的，靠它里面的副作用决定流程等于让判断晚一拍——连点两次会发两次请求。这条教训的原文在 `src/lib/chat/useTranslation.ts:16-18`。
+**所有「要不要发请求」的判断读同步会话状态，不读 React `state`**：`setState` 的 updater 不是同步执行的，靠它里面的副作用决定流程等于让判断晚一拍——连点两次会发两次请求。当前会话的 Map/Set/代次由 L0 控制器闭包同步读写（原实现为 Hook 的 `ref`），`version` 只负责通知再渲染。这条教训的原文在 `src/lib/chat/useTranslation.ts:16-18`。
 
-**必须暴露 `version`（一次真实缺陷，值得单列）**：缓存住在 `cacheRef`（`Map`），查完只调 `forceRender()` 触发重渲染；但返回对象是 `useMemo` 出来的，依赖里没有任何「缓存变了」的信号，引用不变。下游 `useVocabHost` 的 `view = useMemo(..., [active, explaining, lookup])` 因此永远算出 `status: 'loading'`——**词卡一直转圈，直到点第二个词才显示第一个词的内容**。修法是在接口上加 `version: number`（每次缓存变化 +1），并让消费方把它写进依赖数组（`[active, explaining, lookup, lookup.version]`）。
+**必须暴露 `version`（一次真实缺陷，值得单列）**：缓存住在会话控制器内（原为 Hook 的 `cacheRef`），查完只调 `forceRender()` 触发重渲染；但返回对象是 `useMemo` 出来的，依赖里没有任何「缓存变了」的信号，引用不变。下游 `useVocabHost` 的 `view = useMemo(..., [active, explaining, lookup])` 因此永远算出 `status: 'loading'`——**词卡一直转圈，直到点第二个词才显示第一个词的内容**。修法是在接口上加 `version: number`（每次缓存变化 +1），并让消费方把它写进依赖数组（`[active, explaining, lookup, lookup.version]`）。
 
 > 通用结论：**以 ref 为存储的 Hook，返回对象必须带一个可比较的版本信号**。否则「缓存变了」这件事在 React 的依赖图里不可见，下游 `useMemo` 会把它缓存成常量。
 
@@ -2365,7 +2381,7 @@ export function useVocabBook(options?: {
   removeRequest?: (sw: string) => Promise<void>
 }): {
   keys: Set<string>; items: VocabBookItem[]; stats: VocabBookStats; loading: boolean
-  add(entry: WordEntry, meta?: BookMeta): Promise<AddOutcome>
+  add(entry: LocalizedWordEntry, meta?: BookMeta): Promise<AddOutcome>
   remove(sw: string): Promise<void>
   /** 只拉收藏键（几十字节）：句子下划线用，首次点词时触发 */
   ensureKeys(): Promise<void>
@@ -2455,7 +2471,7 @@ export function ClickableText(props: ClickableTextProps): JSX.Element
 ```ts
 export type WordCardView =
   | { status: 'loading' }
-  | { status: 'ready'; entry: WordEntry }
+  | { status: 'ready'; entry: LocalizedWordEntry }
   | { status: 'notfound'; word: string }
   | { status: 'error'; word: string }
 
@@ -2475,7 +2491,7 @@ export interface WordCardProps {
 
 `WordSheet` 是底部抽屉外壳（与 `UtteranceAnalysisSheet` 同构）：遮罩用 `BOTTOM_SHEET_SCRIM_CLASS`（`bg-black/40`，普通透明黑，不染橙、不模糊）、面板 `borderRadius: 24px 24px 0 0`、抓手条 38×4（触摸热区 24px，`touch-action:none`）、`maxHeight: 78vh`、`paddingBottom: calc(20px + env(safe-area-inset-bottom))`、`z-[70]`、`role="dialog"` `aria-modal`、锁 body overflow、Esc 关闭、**抓手条下拉关闭**（`useSheetDrag`，88px 或 0.6px/ms）、framer-motion `y: 100% → 0`（0.28s，`[0.32,0.72,0,1]`；拖拽位移挂在内层 div，与外层入场动画不抢同一个 `y`）。
 
-`WordCard` 只接数据与回调，**不自己查词、不自己发请求**。信息层级：词头（24px）+ 音标 + 英/美按钮 → 标签行（雅思 / 短语 / 柯林斯★ / BNC）→ 中文义项（最多 4 条，多条带序号）→ 英文释义 `<details>` **默认折叠**（功能词的英文释义极长，`of` 有十余条，展开会淹没中文）→ 例句（最多 2 条，可发音）→ 来源 → 主按钮「加入复习册 / 已在复习册」。
+`WordCard` 只接数据与回调，**不自己查词、不自己发请求**。信息层级：词头（24px）+ 音标 + 英/美按钮 → 标签行（雅思 / 短语 / 柯林斯★ / BNC）→ 当前支持语言的展示义项 `meaning`（最多 4 条，多条带序号；英文界面无中文时回退英文 canonical）→ 英文释义 `<details>` **默认折叠**（功能词的英文释义极长，`of` 有十余条，展开会淹没中文）→ 例句（最多 2 条，可发音）→ 来源 → 主按钮「加入复习册 / 已在复习册」。
 
 **`view` 是判别联合而不是 `entry | null` + `loading` 布尔**：`loading` / `notfound` / `error` 三态在界面上的动作完全不同（转圈 / 「AI 释义」/「重试」），用布尔拼会让「查过没有」和「还没查」共用同一个分支。
 
@@ -2483,7 +2499,7 @@ export interface WordCardProps {
 
 `page.tsx` 用 `Suspense` 包 `VocabBookClient`；后者**只从 `useVocab()` 取数据，不自己发请求**。结构：标题 → 渐变统计卡（total / scenes；`dueToday` 与 `mastered` 暂不渲染，见下）→ 搜索框 → 三个筛选 chip（`aria-pressed`）→ 列表（词形 + 音标 + 雅思标签 + 首条义项 + 来自场景 + 播放/移出）→ 两种空态文案 → 底部「移出 + 撤销」浮层（`fixed` above nav、`z-[60]`、`bg-[#1F2937]`、5s 自动消失）。
 
-**撤销时用列表项字段重拼一个最小 `WordEntry`** 交给 `addToBook`（`source: 'ecdict'`，其余空）：撤销的语义是「把刚才删掉的那条放回去」，不是「重新查一次词」。
+**撤销时用列表项字段重拼一个最小 `LocalizedWordEntry`** 交给 `addToBook`（`source: 'ecdict'`，其余空）：撤销的语义是「把刚才删掉的那条放回去」，不是「重新查一次词」。
 
 **`VocabBookItem` 必须带 `sceneId`（v1.44 修，M-8）**：只带 `sceneName` 时，撤销会把那条收藏的场景归因永久丢掉（行已删除，`COALESCE(EXCLUDED.scene_id, ...)` 无从取旧值）。`listBook` 的 SELECT 本来已取 `uv.scene_id`，只是没映射出来。
 
@@ -3163,10 +3179,25 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 ---
 
+---
+
+## 多语言接入约定（已落地 zh / en）
+
+- **字典 Provider**：`src/app/_shared/dict/DictionaryProvider.tsx` 由 `[locale]/layout.tsx` 以 `key={locale}` 重挂并传入当前 locale 的服务端快照，切换语言不会保留旧快照；`useDictionary` 的 retry 请求显式带 `locale` 且 `no-store`，错误横幅使用 next-intl `common` 词条，字典 label 按当前 locale 查表。
+- **页面导航与文案**：站内导航使用 `src/i18n/navigation.ts` 的 locale-aware `Link/useRouter`，不要直接 `next/link` 绕开前缀；基础/功能/自动抽取文案分别从 `messages` 或 `useAutoT()` 取，英文不能回退展示中文常量。页面不得直接调翻译/生词服务；词卡通过 `useWordLookup`/`VocabHost` 现有边界传 locale，服务端返回本地化视图。
+- **Hook 与运行时消息**：`src/i18n/runtime-messages.ts` 仅把 Hook 冒出的已知中文运行时错误映射为英文，未知消息原样保留；`useSpeechRecognition` 等语音 Hook 不改变英语识别/合成目标。新增 Hook 错误优先返回稳定 code 或同时登记消息目录，不要靠逐字符串替换。
+- **语言切换器**：`src/app/[locale]/profile/LocaleSwitcher.tsx` 已接入「我的」的设置列表首行（首屏可见，不被固定底部导航遮挡），属页面/设置区私有装配，不提升为通用原语。它用 `language` 消息命名空间的 `switch/zh/en` 词条，两个选项为带 `aria-pressed` 的按钮；切换经 next-intl `router.replace` 写 `NEXT_LOCALE`，保留 pathname、query 与 hash，随后由 `[locale]/layout` 按新 locale 重挂 Provider。只切界面/解释语言，语音与题目目标语仍固定英语；滑块/按钮的墨色选中态沿用 `bg-ink/text-on-ink` 与 `bg-chip`。旧中文硬编码注释/兜底不属于已完成中性化，范围与残余见多语言架构文档第十二节。修改共享件签名或新增消息接口时同步本节与架构文档。
+
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.145 | 2026-12-29 | §40 `useWordLookup` 缓存规则增补 locale 代次隔离：旧响应/异常/最终清理不得污染新代；实现拆出纯 L0 `lookup-session.ts`，并补延迟 Promise 回归 | AI |
+| v1.146 | 2026-12-29 | §40 多义项释义消费字段由旧 `translation` 表述校正为 `meaning`（兼容层映射后统一走 `splitSenses`）；其余无行为变更 | AI |
+| v1.144 | 2026-12-29 | §39/40/41/44 词表类型同步：`LocalizedWordEntry` 为主（`meaning` + 例句 `{ en, translation, from }`），新增存储边界 `CanonicalWordEntry` / `CanonicalWordExample`，明确 `WordEntry` 废弃别名与原 `WordExample`；`splitSenses(meaning)`、Hook/WordCard/撤销签名及词卡展示描述同步 | AI |
+| v1.143 | 2026-12-29 | 多语言可扩展性收尾同步：ReplyIntent 角度标题/提示由服务端按 locale 的 `replyIntent` 目录回填（移除 ANGLE_LABEL）；辅助解释字段改为支持语言解释、en 无英文译文，兼容字段/选择器边界；mock 断言改按目录当前 locale | AI |
+| v1.142 | 2026-12-28 | 补记语言切换器落地：`profile/LocaleSwitcher.tsx` 接入「我的」设置列表首行，展开 `language.switch/zh/en` 使用方式、保留 query/hash 与写 cookie、Provider 重挂及只切支持语言的边界 | AI |
+| v1.141 | 2026-12-28 | 新增多语言接入约定：`DictionaryProvider` 按 locale 重挂/清缓存、locale-aware 导航与消息读取、Hook 运行时消息映射边界、语音目标不变；标明 LocaleSwitcher 非通用原语及残余范围 | AI |
 | v1.133 | 2026-12-27 | 逐句精学页三项优化（用户 m02381）：① 数据层新增 `isPracticeSentence(role)`，跟读仅归我方句（`ask` / `alternative`），对方句（`utterance` / `reply`）只听；② 删去 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag` / `.pullquote`，改 `SentenceControls` + `ParallelSentenceList` 渲染全部并列同级句（你问：对方可能这样答只听、换一种说法听+跟读；你答：对方说只听、我可以怎么答全并列听+跟读）；③ 词区改「这句的词与短语」自适应换行圆角小卡，兼容不定数量单词与短语；同步渲染契约单测与视觉风格文档 | AI |
 | v1.134 | 2026-12-27 | 修正逐句精学页视觉重心：按「谁要说」分 focus / reference 两档，我方要开口说的话进 `.focus-paper` + 17px 衬线墨字（主句仍 22px），对方句退为裸纸面 14px 次级字 + 24px 轻喇叭；停用 `.assist-card` 与「对方说」桃色竖线，角色 pill 统一浅底；组内仍全部并列无推荐句；同步渲染契约单测与 `ui-interaction-style` v5.3 | AI |
 | v1.135 | 2026-12-27 | 你问屏改三级主次：`focus` 主句「我该怎么说」独占 `.focus-paper` 22px → `reference`「对方可能这样答」裸纸面 15px → `support`「换一种说法」裸纸面 13px + 轻喇叭；你答屏「对方说」统一 15px `reference`；`SectionHead` / `ParallelSentenceList` / `ParallelSentenceRow` 以 `EmphasisTier` 三档表 `TIER_STYLE` 收敛；同步渲染契约单测与 `ui-interaction-style` v5.4 | AI |

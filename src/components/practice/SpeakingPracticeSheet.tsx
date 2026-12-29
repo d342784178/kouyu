@@ -1,4 +1,7 @@
 'use client'
+import { useTranslations } from 'next-intl'
+import { localizeRuntimeMessage } from '@/i18n/runtime-messages'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSheetDrag } from '@/hooks/useSheetDrag'
@@ -106,18 +109,18 @@ function DemoListenButton({
 }: {
   state: AudioButtonState
   onClick: () => void
-}) {
+}) { const __t = useAutoT();
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={state === 'playing' ? '停止播放示范' : '听示范发音'}
+      aria-label={state === 'playing' ? __t("a_e6a09526359f") : __t("a_cf75f960009b")}
       aria-busy={state === 'loading'}
       data-audio-state={state}
       className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--card)] px-3.5 text-[13px] font-semibold leading-none text-[var(--ember-ink)] shadow-paper transition-colors hover:bg-[var(--chip)] active:scale-[.98]"
     >
       <AudioStateGlyph state={state} iconSize={17} bars={4} icon="speaker-outline" />
-      {state === 'playing' ? '停止' : '示范'}
+      {state === 'playing' ? __t("a_a17f70a8d3d6") : __t("a_b8c788ec8b09")}
     </button>
   )
 }
@@ -168,7 +171,7 @@ function ScoreBar({ label, score, color }: { label: string; score: number; color
   )
 }
 
-function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
+function ScoreRing({ verdict }: { verdict: PracticeVerdict }) { const __t = useAutoT();
   const color = verdict.passed ? PASS_COLOR : FAIL_COLOR
   const circumference = 2 * Math.PI * 58
   const offset = circumference * (1 - verdict.score / 100)
@@ -202,8 +205,7 @@ function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
           {verdict.score}
         </span>
         <span className="ml-[3px] text-[15px] font-bold leading-none" style={{ color }}>
-          分
-        </span>
+          {__t("a_0d7416e2e222")}</span>
       </div>
       <span
         className="absolute right-0 top-0 z-[2] grid h-8 w-8 place-items-center rounded-full text-white"
@@ -223,10 +225,11 @@ function ScoreRing({ verdict }: { verdict: PracticeVerdict }) {
  */
 export function SpeakingPracticeTrigger({
   onClick,
-  label = '跟读练习',
+  label: labelProp,
   className = '',
   disabled = false,
-}: SpeakingPracticeTriggerProps) {
+}: SpeakingPracticeTriggerProps) { const __t = useAutoT();
+  const label = labelProp ?? __t("a_74c34402a739")
   return (
     <button
       type="button"
@@ -265,9 +268,12 @@ export function SpeakingPracticeSheet({
   onNext,
   onSkip,
   onClose,
-  nextLabel = '下一句',
+  nextLabel: nextLabelProp,
   skipLabel,
-}: SpeakingPracticeSheetProps) {
+}: SpeakingPracticeSheetProps) { const __t = useAutoT();
+  const tPractice = useTranslations('practice')
+  const tRuntime = useTranslations('runtime')
+  const nextLabel = nextLabelProp ?? __t("a_2774dcd2025e")
   const [assessment, setAssessment] = useState<PronunciationAssessmentResult | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [transcript, setTranscript] = useState('')
@@ -275,7 +281,7 @@ export function SpeakingPracticeSheet({
   const startedRef = useRef(false)
   const playback = useAudioPlayback()
 
-  const verdict = assessment ? buildPracticeVerdict(assessment, passThreshold) : null
+  const verdict = assessment ? buildPracticeVerdict(assessment, passThreshold, tPractice) : null
   const demoSource = sceneAudioSource(demoAudioUrl ?? null, sentence)
   const demoState = playback.stateOf(demoSource)
 
@@ -283,10 +289,10 @@ export function SpeakingPracticeSheet({
     (result: PronunciationAssessmentResult) => {
       if (!aliveRef.current) return
       setAssessment(result)
-      const passed = buildPracticeVerdict(result, passThreshold).passed
+      const passed = buildPracticeVerdict(result, passThreshold, tPractice).passed
       if (passed) onPassed?.(result)
     },
-    [onPassed, passThreshold]
+    [onPassed, passThreshold, tPractice]
   )
 
   const handleVoiceInput = useCallback((text: string) => {
@@ -356,7 +362,7 @@ export function SpeakingPracticeSheet({
       if (startedRef.current) return
       if (!supportedRef.current) {
         startedRef.current = true
-        setErrorMessage(browserCompatibility.unsupportedReason || '当前浏览器不支持语音识别，请换一个浏览器再试')
+        setErrorMessage(localizeRuntimeMessage(browserCompatibility.unsupportedReason || '您的浏览器不支持语音识别', tRuntime))
         return
       }
       startedRef.current = true
@@ -451,7 +457,7 @@ export function SpeakingPracticeSheet({
       <motion.section
         role="dialog"
         aria-modal="true"
-        aria-label="跟读练习"
+        aria-label={__t("a_74c34402a739")}
         data-practice-stage={stage}
         className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[24px] bg-[var(--card)] shadow-float"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}
@@ -478,15 +484,15 @@ export function SpeakingPracticeSheet({
 
         <header className="flex flex-none items-start gap-3 px-5 pb-2 pt-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--ink)]">跟读练习</h2>
+            <h2 className="text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--ink)]">{__t("a_74c34402a739")}</h2>
             <p className="mt-0.5 truncate text-[12px] font-medium leading-[1.4] text-[var(--muted)]">
-              {stepLabel || '先听示范，再开口'}
+              {stepLabel || __t("a_fb4161699e32")}
             </p>
           </div>
           <button
             type="button"
             onClick={close}
-            aria-label="关闭跟读练习"
+            aria-label={__t("a_f6a33c16458a")}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--chip)] text-[var(--muted)] transition-colors hover:bg-[var(--hairline)] hover:text-[var(--ink)]"
           >
             <CloseIcon />
@@ -497,7 +503,7 @@ export function SpeakingPracticeSheet({
           <div className="rounded-[18px] bg-[var(--chip)] px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold leading-[1.4] tracking-[0.02em] text-[var(--muted)]">跟读这句</p>
+                <p className="text-[12px] font-semibold leading-[1.4] tracking-[0.02em] text-[var(--muted)]">{__t("a_9ddd9e5d0937")}</p>
                 <p className="mt-1 break-words text-[19px] font-bold leading-[1.38] tracking-[-0.01em] text-[var(--ink)]" data-practice-target>
                   {sentence}
                 </p>
@@ -512,21 +518,21 @@ export function SpeakingPracticeSheet({
               <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                 <Spinner className="h-5 w-5" />
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">正在打开麦克风…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">第一次使用需要允许麦克风权限</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">{__t("a_78111bbed348")}</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">{__t("a_7cbc9dde9662")}</p>
             </div>
           )}
 
           {stage === 'recording' && (
-            <div className="mt-5 flex flex-col items-center px-2 text-center" role="group" aria-label="正在录音" data-practice-recording>
+            <div className="mt-5 flex flex-col items-center px-2 text-center" role="group" aria-label={__t("a_fc731efb56c1")} data-practice-recording>
               <div className="relative grid h-[104px] w-[104px] place-items-center">
                 <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-ember/10" />
                 <span className="relative grid h-[84px] w-[84px] place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                   <MicIcon size={32} />
                 </span>
               </div>
-              <p className="mt-3 text-[17px] font-bold leading-[1.4] text-[var(--ink)]">正在听你读…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">读完点下方「说完了」，会自动评分</p>
+              <p className="mt-3 text-[17px] font-bold leading-[1.4] text-[var(--ink)]">{__t("a_8437aab038fa")}</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">{__t("a_939e143b36a0")}</p>
               <div className="mt-3">
                 <LiveWaveform level={audioLevel} />
               </div>
@@ -543,8 +549,8 @@ export function SpeakingPracticeSheet({
               <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--chip)] text-[var(--ember)]">
                 <Spinner className="h-5 w-5" />
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">正在评分…</p>
-              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">正在分析发音、流利度和完整度</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">{__t("a_57fd9652065e")}</p>
+              <p className="mt-1 text-[13px] leading-[1.6] text-[var(--muted)]">{__t("a_f8f141bae2dd")}</p>
             </div>
           )}
 
@@ -553,10 +559,10 @@ export function SpeakingPracticeSheet({
               <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--peach-tint)] text-[var(--ember-ink)]">
                 <span className="text-[24px] font-bold leading-none">!</span>
               </span>
-              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">这次没能开始录音</p>
-              <p className="mt-1.5 break-words text-[13px] leading-[1.6] text-[var(--muted)]">{errorMessage || '麦克风不可用，请稍后再试'}</p>
+              <p className="mt-3 text-[16px] font-semibold leading-[1.4] text-[var(--ink)]">{__t("a_b6747e5cb815")}</p>
+              <p className="mt-1.5 break-words text-[13px] leading-[1.6] text-[var(--muted)]">{errorMessage || __t("a_c74770a14b95")}</p>
               {isSupported && (
-                <p className="mt-2 text-[12px] leading-[1.6] text-[var(--faint)]">请在浏览器地址栏允许麦克风权限后重试</p>
+                <p className="mt-2 text-[12px] leading-[1.6] text-[var(--faint)]">{__t("a_bbe4086fb5ef")}</p>
               )}
             </div>
           )}
@@ -570,20 +576,20 @@ export function SpeakingPracticeSheet({
               <p className="mt-1.5 max-w-[320px] text-[13px] font-normal leading-[1.6] text-[var(--text-body)]">{verdict.comment}</p>
 
               <div className="mt-4 w-full space-y-2 rounded-[16px] bg-[var(--chip)] p-3.5">
-                <ScoreBar label="准确度" score={assessment.accuracyScore} color="bg-[var(--ember)]" />
-                <ScoreBar label="流畅度" score={assessment.fluencyScore} color="bg-[var(--ok)]" />
-                <ScoreBar label="完整度" score={assessment.completenessScore} color="bg-[var(--ember-ink)]" />
+                <ScoreBar label={__t("a_ae28102ded67")} score={assessment.accuracyScore} color="bg-[var(--ember)]" />
+                <ScoreBar label={__t("a_3ab8ad32d443")} score={assessment.fluencyScore} color="bg-[var(--ok)]" />
+                <ScoreBar label={__t("a_d5d7517017e1")} score={assessment.completenessScore} color="bg-[var(--ember-ink)]" />
               </div>
 
               {verdict.weakWords.length > 0 && (
                 <div className="mt-3 w-full text-left">
-                  <p className="text-[12px] font-semibold leading-[1.4] text-[var(--muted)]">再练这几个词</p>
+                  <p className="text-[12px] font-semibold leading-[1.4] text-[var(--muted)]">{__t("a_e13e4c096e99")}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {verdict.weakWords.map((word, index) => (
                       <span
                         key={`${word.word}-${index}`}
                         className="inline-flex h-8 items-center rounded-full border border-[var(--ember)] bg-[var(--peach-tint)] px-2.5 text-[13px] font-semibold text-[var(--ember)]"
-                        title={`得分 ${Math.round(word.accuracyScore)}${word.errorType && word.errorType !== 'None' ? ` · ${word.errorType}` : ''}`}
+                        title={__t("a_531730165068", Math.round(word.accuracyScore), word.errorType && word.errorType !== 'None' ? ` · ${word.errorType}` : '')}
                       >
                         {word.word}
                       </span>
@@ -596,7 +602,7 @@ export function SpeakingPracticeSheet({
                 <button
                   type="button"
                   onClick={isPlaying ? pauseRecording : playRecording}
-                  aria-label={isPlaying ? '暂停我的录音' : '听我的录音'}
+                  aria-label={isPlaying ? __t("a_e36058fecc3c") : __t("a_b208376e5d1c")}
                   className="mt-3.5 inline-flex h-11 items-center gap-1.5 rounded-full bg-[var(--card)] px-4 text-[13px] font-semibold text-[var(--text-body)] shadow-paper transition-colors hover:bg-[var(--canvas)]"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -609,7 +615,7 @@ export function SpeakingPracticeSheet({
                       <polygon points="5 3 19 12 5 21 5 3" />
                     )}
                   </svg>
-                  {isPlaying ? '暂停录音' : '听我的录音'}
+                  {isPlaying ? __t("a_ccfe53572368") : __t("a_b208376e5d1c")}
                 </button>
               )}
             </div>
@@ -621,32 +627,29 @@ export function SpeakingPracticeSheet({
             <button
               type="button"
               onClick={stopRecording}
-              aria-label="结束录音并评分"
+              aria-label={__t("a_7d91f4f5e360")}
               className={primaryClass}
              
             >
               <StopIcon />
-              说完了，评分
-            </button>
+              {__t("a_3f2db75e9753")}</button>
           ) : stage === 'starting' || stage === 'processing' ? (
             <button type="button" disabled className={primaryClass + ' opacity-60'}>
-              {stage === 'processing' ? '正在评分…' : '正在准备…'}
+              {stage === 'processing' ? __t("a_57fd9652065e") : __t("a_572335f8359c")}
             </button>
           ) : stage === 'error' ? (
             <>
               <button type="button" onClick={close} className={secondaryClass}>
-                关闭
-              </button>
+                {__t("a_6c14bd7f6f9e")}</button>
               {isSupported ? (
                 <button type="button" onClick={retry} className={primaryClass}>
-                  重试
-                </button>
+                  {__t("a_e2d53a6d3a6a")}</button>
               ) : null}
             </>
           ) : stage === 'result' && verdict ? (
             <>
               <button type="button" onClick={verdict.passed ? retry : toggleDemo} className={secondaryClass}>
-                {verdict.passed ? '再读一遍' : '听示范'}
+                {verdict.passed ? __t("a_c9fd662973d6") : __t("a_04058784b065")}
               </button>
               {verdict.passed ? (
                 <button type="button" onClick={handleNext} className={primaryClass}>
@@ -655,8 +658,7 @@ export function SpeakingPracticeSheet({
                 </button>
               ) : (
                 <button type="button" onClick={retry} className={primaryClass}>
-                  再试一次
-                </button>
+                  {__t("a_ab6b7d8c4c37")}</button>
               )}
             </>
           ) : null}
@@ -668,7 +670,7 @@ export function SpeakingPracticeSheet({
             onClick={handleSkip}
             className="mx-auto mt-1 h-9 shrink-0 px-3 text-[13px] font-semibold text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
           >
-            {skipLabel || '先跳过'}
+            {skipLabel || __t("a_43f737d82b8f")}
           </button>
         )}
         </div>

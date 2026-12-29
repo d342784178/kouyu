@@ -14,25 +14,33 @@ const ctx = {
 }
 
 describe('buildAnalysisSystemPrompt', () => {
-  it('把双方身份、交际目的、场景与难度写进提示词', () => {
+  it('把双方身份、交际目的、场景与难度写进稳定的英文提示词', () => {
     const prompt = buildAnalysisSystemPrompt(ctx)
-    expect(prompt).toContain('学习者扮演：顾客')
-    expect(prompt).toContain('你（AI）扮演：前台')
-    expect(prompt).toContain('本次交际目的：办理入住')
-    expect(prompt).toContain('场景：酒店：入住')
-    expect(prompt).toContain('语域得体')
+    expect(prompt).toContain('Learner role: 顾客. AI partner role: 前台.')
+    expect(prompt).toContain('Communicative goal: 办理入住')
+    expect(prompt).toContain('Scene: 酒店：入住')
+    expect(prompt).toContain('focus on register and naturalness')
+    expect(prompt).toContain('in clear, learner-friendly English')
   })
 
   it('要求三层判断互不替代', () => {
     const prompt = buildAnalysisSystemPrompt(ctx)
-    expect(prompt).toContain('语用层')
-    expect(prompt).toContain('语法层')
-    expect(prompt).toContain('表达层')
+    expect(prompt).toContain('Judge three independent layers')
+    expect(prompt).toContain('1) pragmatic')
+    expect(prompt).toContain('2) accuracy')
+    expect(prompt).toContain('3) naturalness')
   })
 
   it('缺身份时如实标注未指定，不编造角色', () => {
     const prompt = buildAnalysisSystemPrompt({})
-    expect(prompt).toContain('（未指定）')
+    expect(prompt).toContain('Learner role: unspecified. AI partner role: unspecified.')
+  })
+
+  it('非英语界面只改变解释字段的输出语言，英语改写仍为练习目标', () => {
+    const prompt = buildAnalysisSystemPrompt(ctx, 'zh')
+    expect(prompt).toContain('in clear, learner-friendly Simplified Chinese')
+    expect(prompt).toContain('Keep English example utterances, betterExpression and quoted evidence in English')
+    expect(prompt).toContain('Learner role: 顾客')
   })
 })
 
@@ -43,25 +51,27 @@ describe('buildAnalysisUserPrompt', () => {
       userText: 'Give me a room.',
       aiMessage: 'Good evening, how can I help you?',
       aiResponse: 'Sorry, could you repeat that?',
-      conversationHistory: [{ role: 'assistant', content: 'Good evening, how can I help you?' }],
+      conversationHistory: [{ role: 'assistant', content: 'Good evening, how can I help you?' }, { role: 'user', content: 'Hello.' }],
     })
-    expect(text).toContain('对方听完这句之后的回应：Sorry, could you repeat that?')
-    expect(text).toContain('pass 应为 false')
-    expect(text).toContain('AI（前台）')
+    expect(text).toContain('The other speaker responded: Sorry, could you repeat that?')
+    expect(text).toContain('pass should be false')
+    expect(text).toContain('AI (前台)')
+    expect(text).toContain('Learner (顾客)')
+    expect(text).toContain('Write every explanatory learner-facing field in English')
   })
 
-  it('三层各有明确职责：语用归模型、语法只看形式、表达看地道', () => {
+  it('三层各有明确职责：语用看场合、语法只看形式、表达看地道', () => {
     const text = buildAnalysisSystemPrompt(ctx)
-    expect(text).toContain('该不该这么说')
-    expect(text).toContain('时态、冠词、介词、主谓一致、词性、句子结构')
-    expect(text).toContain('母语者会不会这样说')
+    expect(text).toContain('roles, relationship and setting')
+    expect(text).toContain('tense, articles, prepositions, agreement, word class, sentence structure')
+    expect(text).toContain('a native speaker would say it')
     // 得体与否不下硬规则：提示词只交代看哪些因素，判断权留给模型
-    expect(text).not.toContain('无论加不加 please')
+    expect(text).not.toContain('no matter whether please is added')
   })
 
   it('没有回应时不留悬空提示', () => {
     const text = buildAnalysisUserPrompt({ ...ctx, userText: 'hi' })
-    expect(text).not.toContain('pass 应为 false')
+    expect(text).not.toContain('pass should be false')
   })
 
   it('历史超过窗口时保留开场白与最近若干条', () => {

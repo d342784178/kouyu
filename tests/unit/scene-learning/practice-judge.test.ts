@@ -5,6 +5,7 @@ import {
   isVerbatimEvidence,
   parseJudgeOutput,
 } from '@/lib/scene-learning/practice-judge'
+import { practiceT } from '../../helpers/catalog-translator'
 
 const INPUT = {
   purpose: '表达座位偏好，请求坐在靠窗位置',
@@ -101,7 +102,7 @@ describe('practice-judge 理由拼装', () => {
       missingSlots: [],
       evidence: { seating_preference: 'sit near the window', position: 'window' },
       userAnswer: INPUT.userAnswer,
-    })
+    }, practiceT.zh)
     expect(text).toBe('这一题要说的信息都传达到位了。')
     // 拼装结果里不可能出现语料外的词——这是结构性保证
     expect(text).not.toContain('ready')
@@ -114,7 +115,7 @@ describe('practice-judge 理由拼装', () => {
       missingSlots: ['position'],
       evidence: { seating_preference: 'sit' },
       userAnswer: INPUT.userAnswer,
-    })
+    }, practiceT.zh)
     // seating_preference 不在词表里，只能说条数，不能把实现词画到屏幕上
     expect(text).not.toContain('seating_preference')
     expect(text).toContain('还缺')
@@ -127,7 +128,7 @@ describe('practice-judge 理由拼装', () => {
       missingSlots: ['name'],
       evidence: { seat_type: 'window' },
       userAnswer: 'I would like a window seat.',
-    })
+    }, practiceT.zh)
     expect(text).toContain('预订姓名')
     expect(text).toContain('座位偏好')
     expect(text).not.toContain('name')
@@ -140,7 +141,7 @@ describe('practice-judge 理由拼装', () => {
       missingSlots: [],
       evidence: {},
       userAnswer: INPUT.userAnswer,
-    })
+    }, practiceT.zh)
     // 两个槽位词表都收录了，就都说出来——比「等两项信息」更具体。
     expect(text).toBe('还缺座位偏好、位置，再试一次。')
   })
@@ -152,8 +153,8 @@ describe('practice-judge 理由拼装', () => {
       missingSlots: [],
       evidence: {},
       userAnswer: INPUT.userAnswer,
-    })
-    expect(text).toBe('还缺两项信息，再试一次。')
+    }, practiceT.zh)
+    expect(text).toBe('还缺2项信息，再试一次。')
     expect(text).not.toContain('mystery_slot')
   })
 })

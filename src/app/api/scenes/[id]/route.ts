@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
+import { getSceneById } from '@/lib/db/scenes'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 // 禁用 Next.js 数据缓存
 export const dynamic = 'force-dynamic'
@@ -15,32 +18,16 @@ export async function GET(
   }
 ) {
   const { id } = params
+  const resolved = resolveRequestLocale(request as any)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
+  const locale = resolved.locale
+  const t = await getServerT(locale, 'server')
 
   try {
     // 使用共享 DB 客户端执行原始 SQL 查询
-    const result = await neonSql`SELECT * FROM scenes WHERE id = ${id}`
-    const sceneData = result[0]
-    
-    if (!sceneData) {
-      return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
-    }
-    
-    let tags = sceneData.tags
-    if (typeof tags === 'string') {
-      tags = JSON.parse(tags)
-    }
-    
-    // 构建响应数据
-    const scene = {
-      id: sceneData.id,
-      name: sceneData.name,
-      category: sceneData.category,
-      description: sceneData.description,
-      difficulty: sceneData.difficulty,
-      duration: sceneData.duration,
-      tags: tags || [],
-      createdAt: sceneData.created_at,
-      updatedAt: sceneData.updated_at
+    const scene = await getSceneById(id, locale)
+    if (!scene) {
+      return NextResponse.json({ error: t('api.scene.notFound') }, { status: 404 })
     }
     
     return NextResponse.json(scene, { 
@@ -53,6 +40,6 @@ export async function GET(
     })
   } catch (error) {
     console.error('Error in GET /api/scenes/[id]:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: t('api.common.internalError') }, { status: 500 })
   }
 }

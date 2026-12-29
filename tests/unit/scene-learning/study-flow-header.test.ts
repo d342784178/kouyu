@@ -11,9 +11,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DictionaryContext } from '@/components/dict/dictionary-context'
 import TopBar from '@/components/ui/TopBar'
-import { StudyFlowHeader } from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar'
+import { StudyFlowHeader } from '@/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar'
 import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { SceneHeaderInfo } from '@/types'
+import { withZhCatalog } from '../helpers/intl'
 
 ;(globalThis as unknown as { React: typeof React }).React = React
 
@@ -36,11 +37,11 @@ const visibleText = (html: string) =>
 
 function renderHeader(scene: SceneHeaderInfo = SCENE) {
   return renderToStaticMarkup(
-    React.createElement(
+    withZhCatalog(React.createElement(
       DictionaryContext.Provider,
       { value: dict },
       React.createElement(StudyFlowHeader, { scene, onBack: () => {} }),
-    ),
+    )),
   )
 }
 
@@ -48,11 +49,11 @@ describe('StudyFlowHeader 与场景大纲页 TopBar 一致', () => {
   it('渲染结果与同参数 TopBar 完全一致（只有 data-study-flow-header 标记除外）', () => {
     const header = renderHeader()
     const topBar = renderToStaticMarkup(
-      React.createElement(TopBar, {
+      withZhCatalog(React.createElement(TopBar, {
         onBack: () => {},
         kicker: '出国旅行 / 机场与航班',
         title: SCENE.name,
-      }),
+      })),
     )
     expect(header.replace(' data-study-flow-header=""', '')).toBe(topBar)
   })
@@ -91,7 +92,7 @@ describe('StudyFlowHeader 与场景大纲页 TopBar 一致', () => {
     const source = readFileSync(
       path.join(
         process.cwd(),
-        'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx',
+        'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/StudyFlowBar.tsx',
       ),
       'utf8',
     )
@@ -110,7 +111,7 @@ describe('StudyFlowHeader 与场景大纲页 TopBar 一致', () => {
       'utf8',
     )
     expect(api).toContain('getSubSceneDetail')
-    expect(sharedSource).toContain('getSceneOverviewScene(subScene.sceneId)')
+    expect(sharedSource).toContain('getSceneOverviewScene(subScene.sceneId, locale)')
     expect(sharedSource).toContain('scene: { name: scene.name, category: scene.category, topicName: scene.topicName }')
   })
 })

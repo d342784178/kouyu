@@ -42,7 +42,7 @@ Difficulty (${difficulty}): ${instruction}
 Start the conversation with a natural, friendly English greeting (1-2 sentences).
 Rules:
 - Speak only as ${aiRole}, never as ${userRole}
-- Output only the English sentence, no explanations or Chinese text`
+- Output only the English sentence, no explanations or text in any other language`
 }
 
 /**
@@ -69,7 +69,7 @@ Rules:
 - Speak only as ${aiRole}, never switch roles
 - Keep responses concise (1-2 sentences)
 - If the user's reply is off-topic, gently redirect: e.g. "I'm not sure I follow. I was asking about [topic]."
-- Output only the English response, no explanations or Chinese text`
+- Output only the English response, no explanations or text in any other language`
 }
 
 /**
@@ -167,5 +167,5 @@ Goal: ${dialogueGoal}${traitsSection}${phrasesSection}
 Start the conversation with a natural, friendly English greeting (1-2 sentences).
 Rules:
 - Speak only as ${aiRole}
-- Output only the English sentence, no explanations or Chinese text`
+- Output only the English sentence, no explanations or text in any other language`
 }

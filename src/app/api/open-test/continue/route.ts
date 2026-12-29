@@ -1,6 +1,9 @@
+import { NextRequest } from 'next/server'
 import { callLLMStreamForScene, LLMMessage } from '@/lib/llm'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import { createSSEResponse } from '@/lib/scene-learning/sse-server'
 import { generateContinuePrompt } from '@/lib/prompts/role-play-prompts'
+import { getServerT } from '@/i18n/messages'
 
 /**
  * HTTP 入参形状：请求体里的「一句对话」。
@@ -16,6 +19,12 @@ interface ConversationTurn {
   content: string
 }
 
+/** Canonical English defaults for LLM role-play setup prompts (never UI display copy). */
+const PROMPT_DEFAULT_SCENE = 'Everyday conversation'
+const PROMPT_DEFAULT_AI_ROLE = 'conversation partner'
+const PROMPT_DEFAULT_USER_ROLE = 'learner'
+const PROMPT_DEFAULT_GOAL = 'Have a natural conversation'
+
 /**
  * POST /api/open-test/continue — 流式角色扮演对话。
  *
@@ -23,20 +32,25 @@ interface ConversationTurn {
  * 本路由只做一件事：把 LLM token 流原样转成 SSE delta 事件；
  * 分句、合成、播放由客户端流水线负责（职责分离）。
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  let locale = resolveRequestLocale(request).locale
   try {
     const body: any = await request.json()
+    const resolved = resolveRequestLocale(request, body?.locale)
+    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
+    locale = resolved.locale
+    const t = await getServerT(locale, 'server')
     const { conversation, difficultyLevel, scene, aiRole, userRole, dialogueGoal, round, maxRounds } = body
 
     if (!difficultyLevel || !conversation || !Array.isArray(conversation) || conversation.length === 0) {
-      return Response.json({ error: '缺少必要的参数' }, { status: 400 })
+      return Response.json({ error: t('api.common.missingParams') }, { status: 400 })
     }
 
     const systemPrompt = generateContinuePrompt(
-      scene || '餐厅',
-      aiRole || '服务员',
-      userRole || '顾客',
-      dialogueGoal || '顾客与服务员对话',
+      scene || PROMPT_DEFAULT_SCENE,
+      aiRole || PROMPT_DEFAULT_AI_ROLE,
+      userRole || PROMPT_DEFAULT_USER_ROLE,
+      dialogueGoal || PROMPT_DEFAULT_GOAL,
       difficultyLevel
     )
     const messages: LLMMessage[] = [
@@ -58,7 +72,7 @@ export async function POST(request: Request) {
 
       const content = fullText.trim()
       if (!content) {
-        write.send('error', { message: '未成功提取到回复' })
+        write.send('error', { message: t('api.dialogue.noReply') })
         return
       }
 
@@ -84,7 +98,9 @@ export async function POST(request: Request) {
       })
     }, { signal: request.signal })
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : '对话生成API错误'
+    const errorMessage = error instanceof Error
+      ? error.message
+      : (await getServerT(locale, 'server'))('api.dialogue.generateFailed')
     console.error('[对话生成流式] 处理错误:', errorMessage)
     return Response.json({ error: errorMessage }, { status: 500 })
   }

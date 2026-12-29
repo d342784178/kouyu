@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
@@ -90,7 +91,7 @@ export function BubbleShell({
    */
   animateIn?: boolean
   children: ReactNode
-}) {
+}) { const __t = useAutoT();
   const isAI = side === 'left'
   const surfaceClass = surface === 'user' ? USER_CLASS : TONE_CLASS[tone]
   return (
@@ -102,7 +103,7 @@ export function BubbleShell({
     >
       <div className="max-w-[84%] min-w-0">
         <div className={'mb-1.5 text-[9.5px] tracking-[0.04em] ' + (isAI ? 'text-[var(--muted)]' : 'text-right text-[var(--muted)]')}>
-          {label || (isAI ? 'AI 助手' : '我')}
+          {label || (isAI ? __t("a_5341ec296262") : __t("a_34f201bc507e"))}
         </div>
         <div
           className={
@@ -123,7 +124,7 @@ export function BubbleShell({
   )
 }
 
-export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label, renderText }: ChatBubbleProps) {
+export function ChatBubble({ role, text, tone = 'default', actions, children, trailing, label, renderText }: ChatBubbleProps) { const __t = useAutoT();
   const isAI = role === 'assistant'
   return (
     <BubbleShell
@@ -145,10 +146,9 @@ export function ChatBubble({ role, text, tone = 'default', actions, children, tr
             <circle cx="12" cy="12" r="8" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          对话目标
-        </span>
+          {__t("a_34f7240da6e1")}</span>
       )}
-      {isAI && tone === 'hint' && <span className="text-xs text-[var(--ember)] font-medium block mb-1.5">💡 提示</span>}
+      {isAI && tone === 'hint' && <span className="text-xs text-[var(--ember)] font-medium block mb-1.5">{__t("a_32eacc544e66")}</span>}
       <div className="leading-relaxed whitespace-pre-wrap">
         {renderText ? renderText(text) : text}
         {trailing}
@@ -195,18 +195,18 @@ function DraftText({ text, confirmedChars }: { text: string; confirmedChars?: nu
 /** 语音识别中的临时气泡：同一外壳，虚线灰底表示"还没定稿" */
 export function InterimBubble({
   text,
-  label = '识别中...',
+  label: labelProp,
   confirmedChars,
 }: {
   text: string
   label?: string
   /** 已定稿的字符数（UTF-16）；不传则退回本地启发式。 */
   confirmedChars?: number
-}) {
+}) { const __t = useAutoT();
+  const label = labelProp ?? __t("a_04f8cce1f193")
   return (
     <BubbleShell side="right" tone="interim" label={label} animateIn={false}>
       <DraftText text={text} confirmedChars={confirmedChars} />
     </BubbleShell>
   )
 }
-

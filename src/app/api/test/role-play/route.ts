@@ -13,8 +13,8 @@ import {
   validateModelForRolePlay,
   rolePlayTestCases,
   DEFAULT_VALIDATION_CONFIG
-} from '@/app/test/role-play/test-runner'
-import type { ModelValidationConfig } from '@/app/test/role-play/test-cases'
+} from '@/app/[locale]/test/role-play/test-runner'
+import type { ModelValidationConfig } from '@/app/[locale]/test/role-play/test-cases'
 
 export async function POST(request: Request) {
   try {

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getScenesPage } from '@/lib/db/scenes'
 import { parseCategoryFilter } from '@/lib/dictionary/filter'
+import { applyLocaleCacheHeaders, invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -11,6 +13,9 @@ const CATALOG_HEADERS = {
 }
 
 export async function GET(request: NextRequest) {
+  const resolved = resolveRequestLocale(request)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
+  const t = await getServerT(resolved.locale, 'server')
   try {
     const { searchParams } = new URL(request.url)
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
@@ -18,15 +23,15 @@ export async function GET(request: NextRequest) {
     const filter = parseCategoryFilter(searchParams.get('category'))
     if (!filter.ok) {
       return NextResponse.json(
-        { error: '不支持的分类参数', code: 'INVALID_CATEGORY', details: { category: filter.category } },
+        { error: t('api.scene.invalidCategory'), code: 'INVALID_CATEGORY', details: { category: filter.category } },
         { status: 400 }
       )
     }
     const search = searchParams.get('search')
-    const result = await getScenesPage(filter.category, search, page, pageSize)
-    return NextResponse.json(result, { status: 200, headers: CATALOG_HEADERS })
+    const result = await getScenesPage(resolved.locale, filter.category, search, page, pageSize)
+    return applyLocaleCacheHeaders(NextResponse.json(result, { status: 200 }), resolved, CATALOG_HEADERS['Cache-Control'])
   } catch (error) {
     console.error('Error fetching scenes:', error)
-    return NextResponse.json({ error: '场景加载失败，请重试', code: 'SCENES_LOAD_FAILED' }, { status: 500 })
+    return NextResponse.json({ error: t('api.scene.loadListFailed'), code: 'SCENES_LOAD_FAILED' }, { status: 500 })
   }
 }

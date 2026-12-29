@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 /**
  * ReplyIntentSheet —— LLM 回复「意图分析」结果面板（L2 展示件）。
@@ -137,7 +138,7 @@ function ExampleRow({
   onRequestSend: (example: ReplyExample) => void
   /** 停朗读；不传时朗读按钮只是「播一次」。 */
   onStop?: () => void
-}) {
+}) { const __t = useAutoT();
   const { text, translation } = example
   return (
     <div className="flex items-start gap-0.5 rounded-lg border border-gray-200 bg-[var(--card)] transition-colors hover:border-[var(--ember)]">
@@ -146,7 +147,7 @@ function ExampleRow({
         onClick={() => onCopy(slotKey, text)}
         className="min-w-0 flex-1 rounded-lg px-2.5 py-2 text-left hover:bg-blue-50/60"
         // 复制是纯本地交互：剪贴板写入不走网络，不碰 boundary-check 的禁令。
-        aria-label={copied ? '已复制' : `复制这句话：${text}`}
+        aria-label={copied ? __t("a_e381a5763d5f") : __t("a_3bc48c2755fa", text)}
         data-testid="reply-intent-chip"
       >
         <span className="block text-sm text-gray-700">{text}</span>
@@ -160,7 +161,7 @@ function ExampleRow({
             {translation}
           </span>
         ) : null}
-        {copied && <span className="mt-1 block text-xs text-[var(--ember)]">已复制，去输入框粘贴吧</span>}
+        {copied && <span className="mt-1 block text-xs text-[var(--ember)]">{__t("a_c52f2806f7d2")}</span>}
       </button>
 
       {canSpeak && (
@@ -169,7 +170,7 @@ function ExampleRow({
           // 正在播这一句时是「停」，不是「再播一遍」：toggle 由这里判定，
           // 音频互斥在 L1，本层只表达用户意图。
           onClick={() => (speaking && onStop ? onStop() : onSpeak(text, slotKey))}
-          aria-label={speaking ? '停止朗读这句话' : `朗读这句话：${text}`}
+          aria-label={speaking ? __t("a_ed13c96afe5e") : __t("a_235749bc0909", text)}
           aria-pressed={speaking}
           className={
             'mt-1 shrink-0 rounded-full p-1.5 transition-colors hover:bg-gray-100 ' +
@@ -192,7 +193,7 @@ function ExampleRow({
           disabled={!canSend || Boolean(sendBlockedReason)}
           // 禁用必须带原因：按钮灰着而没有任何解释，用户只会反复点。
           title={sendBlockedReason ?? undefined}
-          aria-label={sendBlockedReason ? `发送这句话（${sendBlockedReason}）` : `发送这句话：${text}`}
+          aria-label={sendBlockedReason ? __t("a_29e49a518b38", sendBlockedReason) : __t("a_677e5733222c", text)}
           className="mt-1 mr-1 shrink-0 rounded-full p-1.5 text-[var(--faint)] transition-colors hover:bg-blue-50 hover:text-[var(--ember)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[var(--faint)]"
           data-testid="reply-intent-send"
         >
@@ -213,7 +214,7 @@ export default function ReplyIntentSheet({
   onStopSpeak,
   onSend,
   sendBlockedReason = null,
-}: ReplyIntentSheetProps) {
+}: ReplyIntentSheetProps) { const __t = useAutoT();
   /**
    * 已复制的那一句用**位置键**（angle.key-i）标识，不用文案。
    *
@@ -408,7 +409,7 @@ export default function ReplyIntentSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="回复意图分析"
+        aria-label={__t("a_ed16c1c842b4")}
         className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-2xl bg-[var(--card)] shadow-float"
         onClick={(e) => e.stopPropagation()}
         style={{ transform: drawerOffset, transition: drawerTransition }}
@@ -429,13 +430,13 @@ export default function ReplyIntentSheet({
 
           <div className="flex items-start justify-between px-5 pb-2 pt-1">
             <div>
-              <h2 className="text-base font-semibold text-gray-900">这条回复在等什么</h2>
+              <h2 className="text-base font-semibold text-gray-900">{__t("a_8997cb9d7591")}</h2>
               {label && <p className="mt-0.5 text-xs text-gray-500">{label}</p>}
             </div>
             <button
               type="button"
               onClick={requestClose}
-              aria-label="关闭分析面板"
+              aria-label={__t("a_68a187f4362d")}
               className="rounded-full p-1.5 text-[var(--faint)] transition-colors hover:bg-gray-100 hover:text-[var(--muted)]"
               data-testid="reply-intent-close"
             >
@@ -486,7 +487,7 @@ export default function ReplyIntentSheet({
             会出现「数据里是 A、界面上是 B」，而单测断言的字段 UI 根本不读。
           */}
           <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--faint)]">你可以这样回</p>
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--faint)]">{__t("a_56ee85da81df")}</p>
             <div className="space-y-1">
               {intent.angles.map((angle) => {
                 const open = openKey === angle.key
@@ -546,7 +547,7 @@ export default function ReplyIntentSheet({
           style={{ zIndex: 110 }}
           role="dialog"
           aria-modal="true"
-          aria-label="确认发送这句话"
+          aria-label={__t("a_0e730c8e109a")}
           data-testid="reply-intent-send-dialog"
           onClick={() => setPendingSend(null)}
         >
@@ -554,7 +555,7 @@ export default function ReplyIntentSheet({
             className="w-full max-w-md rounded-2xl bg-[var(--card)] p-5 shadow-float"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-base font-semibold text-gray-900">发送这句话？</h2>
+            <h2 className="text-base font-semibold text-gray-900">{__t("a_5e10ed43af9f")}</h2>
             <p className="mt-2 rounded-lg bg-[var(--chip)] px-3 py-2 text-sm leading-relaxed text-gray-700">
               {pendingSend.text}
             </p>
@@ -566,8 +567,7 @@ export default function ReplyIntentSheet({
               <p className="mt-1 px-3 text-xs leading-relaxed text-gray-500">{pendingSend.translation}</p>
             ) : null}
             <p className="mt-2 text-xs text-gray-500">
-              发送后它就是你的发言，AI 会接着回复；这条建议面板会关闭。
-            </p>
+              {__t("a_d5f22943ce40")}</p>
 
             <div className="mt-5 flex gap-2">
               <button
@@ -577,16 +577,14 @@ export default function ReplyIntentSheet({
                 className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--chip)]"
                 data-testid="reply-intent-send-cancel"
               >
-                取消
-              </button>
+                {__t("a_4d0b4688c787")}</button>
               <button
                 type="button"
                 onClick={handleConfirmSend}
                 className="flex-1 rounded-xl bg-[var(--ember)] py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
                 data-testid="reply-intent-send-confirm"
               >
-                发送
-              </button>
+                {__t("a_1214d633a448")}</button>
             </div>
           </div>
         </div>,

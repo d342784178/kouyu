@@ -1,0 +1,137 @@
+{
+  "server": {
+    "api": {
+      "emptyValue": "（空）",
+      "unsupportedLocale": "不支持的语言：{locale}",
+      "unknownError": "未知错误",
+      "common": {
+        "missingParams": "缺少必要的参数",
+        "internalError": "服务器错误",
+        "textRequired": "缺少 text",
+        "unparsableModelOutput": "模型返回内容无法解析"
+      },
+      "scene": {
+        "notFound": "场景不存在",
+        "subSceneNotFound": "子场景不存在",
+        "noPracticeContent": "场景暂无练习内容",
+        "loadListFailed": "场景加载失败，请重试",
+        "loadSubScenesFailed": "子场景列表加载失败，请重试",
+        "loadPracticeContentFailed": "练习配置加载失败，请重试",
+        "loadPracticeFailed": "练习题加载失败，请重试",
+        "loadAttemptsFailed": "作答记录加载失败，请重试",
+        "invalidCategory": "不支持的分类参数"
+      },
+      "topic": {
+        "notFound": "主题不存在",
+        "invalidCategory": "不支持的分类参数"
+      },
+      "dictionary": {
+        "invalidType": "不支持的字典类型",
+        "loadFailed": "字典加载失败，请重试"
+      },
+      "phrase": {
+        "notFound": "短语不存在",
+        "loadFailed": "短语加载失败",
+        "detailLoadFailed": "短语加载失败"
+      },
+      "vocab": {
+        "wordsRequired": "需要提供 words",
+        "swRequired": "需要提供 sw",
+        "lookupFailed": "查询失败",
+        "bookReadFailed": "读取复习册失败",
+        "bookInvalidBody": "请求体不是有效的 JSON",
+        "bookUnknownWord": "词库中没有这个词",
+        "bookSaveFailed": "加入复习册失败",
+        "bookKeysFailed": "读取收藏键失败",
+        "bookNotInBook": "不在复习册中",
+        "bookRemoveFailed": "移出复习册失败",
+        "explain": {
+          "rateLimited": "请求过于频繁",
+          "invalidBody": "请求体不是有效的 JSON",
+          "invalidWords": "需要提供单词 word",
+          "generationFailed": "释义生成失败",
+          "serviceUnavailable": "释义服务不可用"
+        }
+      },
+      "practice": {
+        "rateLimited": "提交太频繁，请稍后再试",
+        "invalidBody": "缺少 questionId 或 rawAnswer",
+        "questionNotFound": "题目不存在",
+        "listeningCorrect": "你听出了对方这句话的目的。",
+        "listeningWrongFallback": "这句话的目的不是这个，注意对方说的关键信息。",
+        "notEvaluated": "这次没有拿到判定结果，请重试一次",
+        "judgeUnavailable": "判定服务暂时不可用，请稍后再试",
+        "speakingMissingParams": "缺少必要参数",
+        "goodAnswer": "表达正确",
+        "tryAgain": "再试一次",
+        "needsImprovement": "需要改进",
+        "evaluationComplete": "评测完成",
+        "evaluateSpeakingInvalidBody": "缺少必要参数",
+        "evaluationFailed": "评测失败，请重试"
+      },
+      "evaluation": {
+        "missingParams": "缺少必要的参数",
+        "missingParamsDetails": "请提供题目(question)和用户答案(userAnswer)",
+        "patternMissingParamsDetails": "请提供句型模板(template)和用户答案(userAnswers)",
+        "roleplayMissingParamsDetails": "请提供对话目标(dialogueGoal)和用户答案(userAnswer)",
+        "answerSubmitted": "回答已提交。",
+        "patternAnswerSubmitted": "答案已提交。",
+        "keepPractisingSuggestion": "继续保持良好的学习习惯",
+        "keepPractising": "请继续练习，加油！",
+        "naturalnessFallback": "回答已提交，请继续练习。",
+        "vocabularyFeedbackFallback": "词汇使用基本合理。",
+        "suggestionTopicWords": "尝试使用更多场景相关词汇",
+        "suggestionNaturalFlow": "注意语言的自然流畅度"
+      },
+      "review": {
+        "polishFallback": "可以更地道",
+        "issueFallback": "表达需要改进",
+        "loadFailed": "复盘分析失败，请重试"
+      },
+      "dialogue": {
+        "initiateMissingParamsDetails": "请提供场景、AI角色、用户角色、对话目标和难度等级",
+        "analyzeMissingParamsDetails": "请提供测试题目(topic)",
+        "analysisMissingParamsDetails": "请提供对话历史(conversation)",
+        "noReply": "未成功提取到回复",
+        "noReplyDetails": "大模型返回的响应中未包含有效的回复",
+        "chatNoReplyDetails": "大模型返回的响应中未包含有效的英文回复",
+        "initFailed": "对话初始化API错误",
+        "generateFailed": "对话生成API错误",
+        "analysisCompleted": "对话分析完成",
+        "analysisUnavailable": "评测服务暂时不可用，请稍后重试",
+        "analysisFlowUnavailable": "评测服务暂时不可用，无法完成本次对话分析，请稍后重试。",
+        "pronunciationFallback": "发音评估完成，综合得分 {score} 分。{focus}",
+        "pronunciationFocusWords": "建议重点练习以下单词：{words}",
+        "wordListSeparator": "、",
+        "errorType": {
+          "mispronunciation": "发音错误",
+          "omission": "遗漏",
+          "insertion": "多余"
+        },
+        "analysisDefaultScene": "餐厅",
+        "analysisDefaultRoleFirst": "顾客",
+        "analysisDefaultRoleSecond": "服务员",
+        "analysisDefaultGoal": "完成对话练习",
+        "chatAnalysisDefaultScene": "餐厅",
+        "chatAnalysisDefaultRoleFirst": "顾客",
+        "chatAnalysisDefaultRoleSecond": "服务员",
+        "chatAnalysisDefaultGoal": "顾客与服务员开始对话"
+      },
+      "translate": {
+        "emptyTranslation": "翻译结果为空",
+        "serviceUnavailable": "翻译服务不可用"
+      },
+      "alternatives": {
+        "failedToGenerate": "替代表达生成失败"
+      },
+      "replyIntent": {
+        "aiTextRequired": "缺少 aiText",
+        "internalError": "内部错误"
+      },
+      "utterance": {
+        "userTextRequired": "缺少 userText",
+        "analysisFailed": "分析失败"
+      }
+    }
+  }
+}

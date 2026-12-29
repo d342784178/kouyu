@@ -47,7 +47,7 @@ describe('buildSceneDemoDialogue', () => {
 
   it('user_responds 有 alternatives 时学习者说 alternatives[0]，而不是 followUps[0]', () => {
     const groups = buildSceneDemoDialogue(subs, qas as never)
-    expect(groups[1].lines[1]).toMatchObject({ speaker: 'learner', en: 'Certainly, here it is.', cn: '当然，给您。' })
+    expect(groups[1].lines[1]).toMatchObject({ speaker: 'learner', en: 'Certainly, here it is.' })
     expect(groups[1].lines.map((l) => l.en)).not.toContain('Thank you.')
   })
 
@@ -72,19 +72,10 @@ describe('buildSceneDemoDialogue', () => {
 })
 
 describe('toSubSceneGoal', () => {
-  it('第三人称旁白改成学习者视角', () => {
-    expect(toSubSceneGoal('旅客向前台确认预订信息')).toBe('你向前台确认预订信息')
-    expect(toSubSceneGoal('顾客在餐厅点餐')).toBe('你在餐厅点餐')
-    expect(toSubSceneGoal('顾客入座后，服务员上前打招呼并提供菜单。')).toBe('你入座后，服务员上前打招呼并提供菜单。')
-    expect(toSubSceneGoal('用餐结束，顾客礼貌请求结账并支付。')).toBe('用餐结束，你礼貌请求结账并支付。')
-  })
-
-  it('宾语位置的对方名词不被改写', () => {
-    expect(toSubSceneGoal('为顾客提供菜单并介绍今日特价。')).toBe('为顾客提供菜单并介绍今日特价。')
-  })
-
-  it('已经是你视角的句子不动', () => {
-    expect(toSubSceneGoal('向服务员询问推荐菜品')).toBe('向服务员询问推荐菜品')
+  it('canonical 与 overlay 都直接展示数据中的学习者视角原文，不做语言相关改写', () => {
+    expect(toSubSceneGoal('Confirm your reservation at the front desk.')).toBe('Confirm your reservation at the front desk.')
+    expect(toSubSceneGoal('你在餐厅点餐')).toBe('你在餐厅点餐')
+    expect(toSubSceneGoal('  Customers order at the counter.  ')).toBe('Customers order at the counter.')
   })
 
   it('空描述返回空字符串', () => {

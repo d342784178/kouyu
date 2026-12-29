@@ -9,7 +9,7 @@ const makeQA = (
   id: string,
   cn: string,
   followUps: unknown[] = [],
-  opts: { mode?: 'user_responds' | 'user_asks'; trigger?: string; usageNote?: string | null; alternatives?: unknown[] } = {}
+  opts: { mode?: 'user_responds' | 'user_asks'; trigger?: string; usageNote?: string | null; alternatives?: unknown[]; learningGoal?: string | null } = {}
 ): QAPair => ({
   id,
   triggerText: opts.trigger || id + '-en',
@@ -23,6 +23,7 @@ const makeQA = (
   scenarioHint: null,
   scenarioHintCn: null,
   usageNote: opts.usageNote === undefined ? null : opts.usageNote,
+  learningGoal: opts.learningGoal ?? null,
   audioUrl: null,
   order: 1,
   subSceneId: 's',
@@ -33,9 +34,9 @@ const makeQA = (
 describe('dialogue 目标驱动引擎', () => {
   const qas = [makeQA('q1', '办入住'), makeQA('q2', '问设施')]
 
-  it('QA_Pair 降级为量规：goal 有学生视角中文时直接用', () => {
-    const rubric = buildRubric([makeQA('q1', '办入住', [{ text: 'Check in, please.' }], { usageNote: '用户需办理入住' })])
-    expect(rubric[0].goal).toBe('用户需办理入住')
+  it('QA_Pair 降级为量规：goal 只读 canonical learningGoal，不用中文展示字段', () => {
+    const rubric = buildRubric([makeQA('q1', '办入住', [{ text: 'Check in, please.' }], { usageNote: '用户需办理入住', learningGoal: 'Check in to the hotel.' })])
+    expect(rubric[0].goal).toBe('Check in to the hotel.')
     expect(rubric[0].referenceExpressions).toEqual(['Check in, please.'])
     expect(rubric[0].id).toBe('q1')
   })
@@ -92,39 +93,40 @@ describe('dialogue 目标驱动引擎', () => {
     expect(item.aiResponseHints).toBeUndefined()
   })
 
-  it('user_responds 的 goal 优先取 alternative 的中文兜底', () => {
+  it('user_responds 的 goal 只取 canonical learningGoal，不取 alternative 中文兜底', () => {
     const qa = makeQA('q1', '欢迎！您有预订吗？',
       [{ text: 'Sure, here are the keys.', text_cn: '好的，这是房卡。' }],
       {
         trigger: 'Welcome! Do you have a reservation?',
         usageNote: '服务员欢迎客人并询问预订',
+        learningGoal: 'Reserve a table for two under Smith.',
         alternatives: [{ text: 'Yes, a table for two under Smith.', text_cn: '有的，史密斯订的两人桌。', level: 'natural' }],
       })
     const [item] = buildRubric([qa])
-    expect(item.goal).toBe('有的，史密斯订的两人桌。')
+    expect(item.goal).toBe('Reserve a table for two under Smith.')
   })
 
-  it('goal 是学生视角：顾客视角 usageNote 直接用，绝不用服务员台词', () => {
+  it('goal 是学生视角的 canonical，不依赖中文 usageNote 或服务员台词', () => {
     const qa = makeQA('q1', '欢迎！您有预订吗？', [{ text: 'Yes, under Smith.', text_cn: '有的，预订名是史密斯。' }],
-      { usageNote: '用户需根据实际情况回应是否预订' })
+      { usageNote: '用户需根据实际情况回应是否预订', learningGoal: 'Respond whether you have a reservation.' })
     const [item] = buildRubric([qa])
-    expect(item.goal).toBe('用户需根据实际情况回应是否预订')
+    expect(item.goal).toBe('Respond whether you have a reservation.')
     expect(item.goal).not.toBe('欢迎！您有预订吗？')
   })
 
-  it('goal 视角归一：服务员视角 usageNote 用学生台词兜底', () => {
+  it('中文 usageNote 即使像服务员视角也不会污染 canonical goal', () => {
     const qa = makeQA('q1', '欢迎！您有预订吗？', [{ text: 'Thank you, we will be ready soon.', text_cn: '谢谢，我们很快就好。' }],
-      { usageNote: '服务员离开时的礼貌用语' })
+      { usageNote: '服务员离开时的礼貌用语', learningGoal: 'Thank the staff politely.' })
     const [item] = buildRubric([qa])
-    expect(item.goal).toBe('谢谢，我们很快就好。')
-    expect(item.goal).not.toContain('服务员')
+    expect(item.goal).toBe('Thank the staff politely.')
+    expect(item.goal).not.toMatch(/[\u4e00-\u9fff]/)
   })
 
   // ---- 话语归属：user_asks（学生先说，对方回应）----
   it('user_asks：triggerText 是学生主动台词，AI 不先说（防止角色反转）', () => {
     const qa = makeQA('q1', '你们有什么推荐的吗？',
       [{ text: 'Our signature dish is grilled salmon.' }],
-      { mode: 'user_asks', trigger: 'What do you recommend?', usageNote: '用户主动询问推荐菜品' })
+      { mode: 'user_asks', trigger: 'What do you recommend?', usageNote: '用户主动询问推荐菜品', learningGoal: 'Ask for a dish recommendation.' })
     const [item] = buildRubric([qa])
     // 学生主动说 triggerText
     expect(item.expectedExpressions).toEqual(['What do you recommend?'])
@@ -134,7 +136,7 @@ describe('dialogue 目标驱动引擎', () => {
     // AI 回应参考 = followUps
     expect(item.aiResponseHints).toEqual(['Our signature dish is grilled salmon.'])
     // 目标仍是学生视角
-    expect(item.goal).toBe('用户主动询问推荐菜品')
+    expect(item.goal).toBe('Ask for a dish recommendation.')
   })
 
   it('user_asks：alternatives 不替代 trigger 作为学生主台词，followUps 仍是对方回答', () => {
@@ -161,13 +163,12 @@ describe('dialogue 目标驱动引擎', () => {
     expect(item.aiPrompt).toBeUndefined()
   })
 
-  it('user_asks 的 goal 在学生中文 trigger 缺失时用学生台词兜底', () => {
+  it('user_asks 的 goal 不因中文 trigger 译文变化而变化', () => {
     const qa = makeQA('q1', '询问天气',
       [{ text: 'It is sunny today.', text_cn: '今天是晴天。' }],
-      { mode: 'user_asks', trigger: "What's the weather like?", usageNote: '馆员根据天气给出回答' })
+      { mode: 'user_asks', trigger: "What's the weather like?", usageNote: '馆员根据天气给出回答', learningGoal: 'Ask what the weather is like.' })
     const [item] = buildRubric([qa])
-    // usageNote 是对方视角（馆员开头）→ 用 triggerCn 兜底（学生主动那句话的中文）
-    expect(item.goal).toBe('询问天气')
+    expect(item.goal).toBe('Ask what the weather is like.')
     expect(item.goal).not.toContain('馆员')
   })
 })

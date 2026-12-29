@@ -1,7 +1,7 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { Link, usePathname } from '@/i18n/navigation'
 import Icon from './ui/Icon'
 import type { IconName } from './ui/Icon'
 
@@ -24,17 +24,18 @@ import type { IconName } from './ui/Icon'
  * - 导航在不在由 AppShell 按路由决定，这里不接收任何「显示/隐藏/变体」参数。
  */
 
-const NAV_ITEMS: { path: string; label: string; icon: IconName }[] = [
-  { path: '/', label: '首页', icon: 'home' },
+const NAV_ITEMS: { path: string; key: 'home' | 'scenes' | 'vocabBook' | 'profile'; icon: IconName }[] = [
+  { path: '/', key: 'home', icon: 'home' },
   // 第三位是复习册：它承接的是「我学过的词」，与首页/场景学习同属学习主链路。
   // 短语库被挤下去之后仍有入口（首页的短语库卡片）；它和短语详情是复习册的二级页。
-  { path: '/scene', label: '场景学习', icon: 'compass' },
-  { path: '/vocab-book', label: '复习册', icon: 'book' },
-  { path: '/profile', label: '我的', icon: 'user' },
+  { path: '/scene', key: 'scenes', icon: 'compass' },
+  { path: '/vocab-book', key: 'vocabBook', icon: 'book' },
+  { path: '/profile', key: 'profile', icon: 'user' },
 ]
 
 export default function BottomNav() {
   const pathname = usePathname() ?? '/'
+  const t = useTranslations('nav')
 
   const isActive = (path: string) => {
     if (path === '/') return pathname === '/'
@@ -59,8 +60,9 @@ export default function BottomNav() {
         {/* 与示范/精学/输入底栏共用 globals.css 的 .dock（半透明纸白 + 16px 模糊）；
             外层 nav 已留 14px 离底间距，胶囊真正悬在页面的晨光与雾团之上。 */}
         <div className="dock pointer-events-auto flex-1 justify-between">
-          {NAV_ITEMS.map(({ path, label, icon }) => {
+          {NAV_ITEMS.map(({ path, key, icon }) => {
             const active = isActive(path)
+            const label = t(key)
             return (
               <Link
                 key={path}

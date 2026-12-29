@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.27
-> 最后更新: 2026-12-27
+> 版本: v2.33
+> 最后更新: 2026-12-29
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -875,14 +875,17 @@ interface ReplyIntentRequest {
   aiRole?: string                    // AI 扮演的角色名
   dialogueGoal?: string              // 本轮交际目的
   difficultyLevel?: string           // 难度等级
+  locale?: 'zh' | 'en'               // 可选：显式界面/解释支持语言；客户端默认应显式传
 }
 ```
+
+`locale` 只决定**解释语言**，不决定练习目标语。服务端用 `resolveRequestLocale(request, body?.locale)`：显式 query/body/header → cookie → `Accept-Language` → 默认 `en`；显式非法值（含空串）返回 400 `UNSUPPORTED_LOCALE`，错误文案按可解析语言取 `server` 目录，私有 `no-store`。客户端 `useReplyIntent` 的默认请求在 JSON body 显式带 `locale: getClientLocale()`（活动 locale 来自 `<html lang>`），不依赖旧 cookie 时序。
 
 **历史窗口由客户端截好后送来**（L0 `buildReplyIntentRequest` → `selectHistoryWindow`，两端保留：开场白交代身份、末尾交代聊到哪）。服务端**不再截一次**——两边各截一次会让模型看到的上下文与页面看到的悄悄不一致。
 
 服务端只做**长度兜底**，不做窗口语义：`MAX_HISTORY = 20` 条（超了保留首条 + 末尾 19 条，首条通常是开场白）、`MAX_CONTENT = 2000` 字符/条。这两条是防超长 prompt 打爆上下文，不是第二个截断策略——客户端的窗口决定"看到什么"，这里的上限只决定"最多能塞多少"。
 
-#### 响应示例
+#### 响应示例（`locale=zh`）
 
 ```json
 {
@@ -890,57 +893,52 @@ interface ReplyIntentRequest {
   "summary": { "tag": "是非问句", "line": "他在等你确认温度。潜台词是「我马上就能做」。" },
   "angles": [
     {
-      "key": "direct", "title": "直接回答", "hint": "正面给出对方要的信息",
+      "key": "direct", "title": "直接回答", "hint": "直接回答问题",
       "examples": [{ "text": "Hot, please.", "translation": "热的，谢谢。" }]
     },
     {
-      "key": "confirm", "title": "确认澄清", "hint": "先复述确认再答",
+      "key": "confirm", "title": "确认澄清", "hint": "先确认再回答",
       "examples": [
         { "text": "Sorry, hot or iced?", "translation": "抱歉，热的还是冰的？" },
         { "text": "Do you mean for here?", "translation": "你是指在这儿喝吗？" }
       ]
     },
     {
-      "key": "expand", "title": "补充展开", "hint": "在答案上多给一点",
+      "key": "expand", "title": "补充展开", "hint": "在回答上多补充一点",
       "examples": [{ "text": "Hot, with oat milk if you have it.", "translation": "热的，有燕麦奶的话加燕麦奶。" }]
     }
   ]
 }
 ```
 
-- `summary.tag`：意图类型标签（如「是非问句」「要信息」，服务端截到 40 字符）；`summary.line`：他在等什么 + 一句潜台词，中文（截到 200 字符）。长度上限在服务端解析层做，防止模型偶发长篇把面板撑开。
-- `aiTranslation`：被分析那句 AI 回复的中文意思（服务端截到 300 字符）。**缺失不算失败**（返回空串），与 `summary` 缺失不同——后者是核心结论没了。原句本身由客户端 store 从请求体回填为 `ReplyIntent.sourceText`，与 `aiTranslation` 配对使用：译文是对**这段文字**的翻译，两处各取一次就会出现「原句是 A、译文在说 B」。
-- `angles[].key` 只取四个固定值 `direct | confirm | expand | followup`，**模型只产 `examples`**。未知 key 在解析时丢弃。
-- `angles[].examples[]` 是 `{ text, translation }`：`text` 是可直接说出口的英文，`translation` 是这句的中文意思（服务端截到 120 字符）。译文与英文**同源产出**（同一次 LLM 调用），不事后调 `/api/translate`——这些英文是模型刚生成的，除了它自己没人知道想表达什么；事后翻译既多一次往返、又多一套缓存，还会在「策略意图」与「字面意思」之间错位。
-- `examples[]` 元素也接受**纯字符串**（旧形状）：解析时归一为 `{ text, translation: '' }`，句子仍可复制/朗读/发送，只是少一行中文。`translation` 为空串时面板不渲染那一行，不占位、不显示「（无）」。
-- `angles[].title` / `angles[].hint`：**响应里就带着**，由服务端解析层用 `ANGLE_LABEL`（`src/lib/chat/reply-intent.ts`）按 key 回填，不是客户端面板现查表。这样"模型产什么、界面显示什么"只有一份真源，面板拿到数据直接渲染。
-
-  回填发生在 **L0 `parseReplyIntent`**（`src/lib/chat/reply-intent.ts:184-185`）：服务端 route 与客户端解析走的是同一个函数，所以两侧规则天然一致、再跑一遍是幂等的。
-- 响应**不带 id 与原文**：消息 id 与 `sourceText` 都由客户端 store 回填（`RawReplyIntent → ReplyIntent`），`sourceText` 取自同一请求的 `aiText`。
+- `summary.tag` / `summary.line`：模型按当前支持语言生成的展示标签与解释（标签服务端截到 40 字符，解释截到 200 字符；截断是防长输出撑开面板的止损线）。`zh` 如以上示例；`en` 用清晰、学习者友好的英文解释交际意图，**不泄露固定机器键**。
+- `aiTranslation`：仅在支持语言翻译英文目标内容时（注册表 `translatesTarget: true`，当前为 `zh`）是被分析 AI 英文原句的自然译文，截到 300 字符。`en` 界面时提示词明确要求**空串，不生成英文译英文**；解析层仍容错缺失→`''`（缺失不算失败，只有 `summary` 缺失/无效才算核心结论失败）。原句由客户端 store 从请求体回填为 `ReplyIntent.sourceText`，与 `aiTranslation` 配对：译文对应**这段文字**。
+- `angles[].key` 只取四个固定枚举 `direct | confirm | expand | followup`；模型只产 `key` 与 `examples`，未知 key 在解析时丢弃；服务端保留至少 2 个有效角度。`angles[].title` / `angles[].hint` **不是模型自由生成，也不在面板查表**：路由用 `getServerT(locale, 'replyIntent')` 取得当前 locale 目录 translator，`parseReplyIntent(result.content, rt)` 按固定 key 填 `angles.<key>.title/hint`。目录是唯一文案真源，改用新语言只加翻译数据；面板仍只读响应里的 `title/hint`。
+- `angles[].examples[]` 的 `text` 是可直接说出口的英文目标建议；`translation` 是当前支持语言的学习者解释（说明这句在此情境下传达什么，服务端截到 120 字符），**与英文建议同一次模型调用产出**，不事后调 `/api/translate`，避免多一次往返与缓存、或把策略意图翻成死板字面意思。`zh` 给中文解释；`en` 给英文解释性 note，不生成「英文译英文」；输出为空时客户端不渲染该辅助行。
+- `examples[]` 元素兼容旧纯字符串：解析归一为 `{ text, translation: '' }`，句子仍可复制/朗读/发送，只是不显示额外解释行。UI 的 `data-testid`（`reply-intent-source-zh`、`reply-intent-example-zh`）是遗留稳定选择器名，不代表非中文界面还会显示中文。
+- 响应不带 `id` 与原文：消息 `id` 与 `sourceText` 由客户端 store 回填（`RawReplyIntent → ReplyIntent`），`sourceText` 取自同一请求的 `aiText`。客户端共享 locale 的旧缓存由布局按 locale 重挂清理，不能拿切语言前的翻译结果给当前界面复用。
 
 #### 闸门与错误响应
 
-解析后必须满足「summary 非空 + 至少 2 个有效角度」，否则一律 502——**绝不 200 空壳**：那会让面板显示"他什么都没等"，把失败伪装成结论。
+解析后必须满足「summary 非空 + 至少 2 个有效角度」，否则一律 502——**绝不 200 空壳**：那会让面板显示"他什么都没等"，把失败伪装成结论。错误的人类可读 `error` 取当前支持的 `server` 目录（随 `locale` 变化），调用方分支只认稳定 `code`：
 
 ```json
-{ "error": "aiText is required", "code": "EMPTY_AI_TEXT" }              // 400 - 缺少 aiText
+{ "error": "aiText is required", "code": "EMPTY_AI_TEXT" }                 // 400 - 缺少 aiText（英文默认目录）
 { "error": "model returned unparsable content", "code": "UNPARSABLE_MODEL_OUTPUT" } // 502 - 解析不出结构 / 角度不足 2 个
 { "error": "internal error", "code": "INTERNAL_ERROR" }                 // 500 - 服务异常
 ```
 
-`code` 是给调用方分支用的稳定标识（`error` 是给人看的话术，措辞会改、`code` 不会）。服务端异常路径统一走 `console.error('[POST /api/reply-intent] 分析失败:', error)` 留痕——静默 500 会让"模型超时"和"代码抛错"在日志里长得一样。
+`code` 是给调用方分支用的稳定标识（`error` 是给人看的话术，措辞会改、`code` 不会）；上述英文默认文案取自 `messages/en/server.json` 的 `server.api.*`；`zh` 对应中文目录，未翻译键逐叶回退英文。服务端异常路径统一走 `console.error('[POST /api/reply-intent] 分析失败:', error)` 留痕——静默 500 会让"模型超时"和"代码抛错"在日志里长得一样。非法 JSON 在 try 捕获，语言只能从请求 URL/header/cookie 解析；客户端显式 body locale 不足以决定这种早期错误，默认实现同时在可解析的常规调用里由 cookie/正文保证一致。
 
 #### 生成参数
 
-`callLLMForScene('dialogue-generation', messages, 0.4, 1400)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **1400**（GLM 非推理模型，全为 content 预算）。v2.11 起由 900 提到 1400：双语之后每句多一个中文 `translation`，实测 600–900 token，900 会在中段截断——表现是「最后一组缺 examples」而不是报错，很难看出是预算不够。
-
----
+`callLLMForScene('dialogue-generation', messages, 0.4, 1400)`。温度 **0.4**：这是"从固定策略里选"的收敛任务，0.7 会让四个角度互相串味；`maxTokens` **1400**（GLM 非推理模型，全为 content 预算）。v2.11 起由 900 提到 1400：双语后每句多一个解释字段，实测 600–900 token，900 会中段截断——表现是「最后一组缺 examples」而非报错，不容易看出是预算不够。系统提示是稳定英文指令框架，支持语言名取注册表 `promptName`（如 `Simplified Chinese` / `English`），是否要求译文取 `translatesTarget`；`english` 目标例句与 JSON 结构始终不变。
 
 ## 翻译API
 
 ### POST /api/translate
 
-把 AI 对话气泡中的英文翻译成中文，供学习者对照理解。使用 question-evaluation 场景模型，提示词要求只返回中文译文。
+把 AI 对话气泡中的英文目标内容翻译成当前界面/解释支持语言，供学习者对照理解。请求体可带 `locale`（解析规则与 `/api/reply-intent` 相同）；`zh` 返回简体中文，`en`（目标语本身，不翻译英文到英文）直接返回 `{ "translation": "", "skipped": true }` 不调用模型。其他支持语言由注册表 `promptName` 驱动提示词并只返回译文。
 
 #### 请求体
 
@@ -958,12 +956,17 @@ interface TranslateRequest {
 }
 ```
 
+`locale=en` 或注册表 `translatesTarget=false` 的支持语言：
+```json
+{ "translation": "", "skipped": true }
+```
+
 #### 错误响应
 
 ```json
-{ "error": "text is required" }        // 400 - 缺少 text
-{ "error": "翻译结果为空" }            // 502 - 模型返回空
-{ "error": "..." }                     // 500 - 翻译服务异常
+{ "error": "text is required" }                         // 400 - 缺少 text（英文默认目录）
+{ "error": "Empty translation" }                        // 502 - 模型返回空（英文默认目录）
+{ "error": "..." }                                      // 500 - 翻译服务异常（原始上游 message 直出，勿用作 UI 文案）
 ```
 
 ---
@@ -1591,7 +1594,7 @@ interface GuidedRoleplayEvaluateRequest {
       "type": "word",
       "phonetic": ".rezә'veiʃәn",
       "phoneticUs": null,
-      "translation": "n. 保留, 预定, 保留品, 保留地\n[经] 预定, 预约, 权益保留",
+      "meaning": "n. 保留, 预定, 保留品, 保留地\n[经] 预定, 预约, 权益保留",
       "definition": "n. a district that is reserved for particular purpose",
       "examples": [],
       "frequency": 0,
@@ -1611,7 +1614,8 @@ interface GuidedRoleplayEvaluateRequest {
 #### 语义约定
 
 - **不存在的词显式给 `null`**，不是省略该键：调用方据此区分「查过但没有」（负缓存）与「还没查」（`undefined`），这两种状态在词卡上是两个完全不同的界面（「没有释义 + AI 释义按钮」vs「转圈」）。
-- `translation` 的义项分隔符可能是真实换行，也可能是**字面量反斜杠 n**（ECDICT 的 CSV 导入转义未还原，库里两种并存），消费方必须同时处理，见 `src/lib/vocab/senses.ts`。
+- `meaning` 是当前支持语言的展示释义（无可用 overlay 时可为英文 canonical 回退）；`definition` 与例句 `en` 始终是 canonical 英语，不被本地化覆盖。旧 ECDICT 义项的义项分隔符可能是真实换行，也可能是**字面量反斜杠 n**（CSV 导入转义未还原）；消费方统一用 `splitSenses(meaning)` 处理，见 `src/lib/vocab/senses.ts`。
+- v1.8 起新响应写 `meaning` 与例句 `translation`；旧义项键 `translation` 与旧例句键 `zh` 不再输出。
 
 #### 错误响应
 
@@ -1646,9 +1650,9 @@ interface GuidedRoleplayEvaluateRequest {
     "word": "smudge-proof",
     "type": "word",
     "phonetic": "smʌdʒ pruːf",
-    "translation": "adj. 防晕染的, 不易蹭花的",
+    "meaning": "adj. 防晕染的, 不易蹭花的",
     "definition": "not easily smeared or blurred",
-    "examples": [{ "en": "This mascara is smudge-proof.", "zh": "这款睫毛膏防晕染。", "from": "ai" }],
+    "examples": [{ "en": "This mascara is smudge-proof.", "translation": "这款睫毛膏防晕染。", "from": "ai" }],
     "frequency": 0, "bnc": 0, "tags": [], "isIelts": false,
     "collins": null, "oxford": false, "exchange": null,
     "source": "ai"
@@ -1659,6 +1663,7 @@ interface GuidedRoleplayEvaluateRequest {
 #### 契约要点
 
 - **回写必须在响应返回前 `await` 完成**：响应一发出，路由函数即被冻结，之后发起的异步回写会静默丢失——看起来「写了」，下次再查还是没有。回写失败只记日志，不影响本次响应（用户已经拿到释义，写库只是让下次更快）。
+- **模型 wire 与本地化边界（v1.8）**：结构化模型输出以 `meaning` 为首选、例句用 `{ en, translation, from }`；`translation`（旧义项）与 `zh`（旧例句解释）仅作为历史响应兼容读取，不写入新提示词。支持的界面语言下 `meaning` 为该语言解释，缺失时为英文 canonical；英文目标语界面的例句 `translation: ''` 表示无需英文译文。写回分两层：canonical 只更新英文 `definition` 与带稳定 `id` 的 `examples`；`source='runtime'` overlay payload 为 `{ meaning, examples: [{ id, translation }] }`，仅对 `translatesTarget=true` 的语言写入。
 - 限流 **20 次/分钟/设备**，超限 `429 RATE_LIMITED`。计数表是模块级 Map，容量上限 5000 条（超出先清过期的、再按插入序丢最早的）。
 - **限流键是 `user_id`**，不是设备。曾经的失效形态值得记住：当键取 `deviceId` 且无 cookie 时每次生成新 id，`count` 恒为 1，任何不保存 cookie 的调用方都能无限调用——`Set-Cookie` 漏签一个出口就足以让限流彻底失效。绑定到用户后这条路径不存在。
 - 多实例部署时每个实例各算各的，需要换共享存储——这条限制是已知失效条件，不是实现缺陷。
@@ -1684,7 +1689,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | filter | string | 否 | `all`（默认） / `ielts`。`recent`（最近 7 天）**只在客户端**由 `filterBookItems` 完成——服务端再实现一份就是第二个真源，同一筛选在两个入口会给出不同结果；服务端收到 `recent` 按 `all` 处理 |
-| q | string | 否 | 关键词，同时匹配词形与中文释义 |
+| q | string | 否 | 关键词，同时匹配词形、英文 canonical 与当前 locale 的显示释义 |
 | sceneId | string | 否 | 只取来自该场景的词 |
 | limit | number | 否 | 默认 30 |
 | offset | number | 否 | 默认 0 |
@@ -1698,7 +1703,7 @@ interface GuidedRoleplayEvaluateRequest {
       "sw": "reservation",
       "word": "reservation",
       "phonetic": ".rezә'veiʃәn",
-      "translation": "n. 保留, 预定, 保留品, 保留地",
+      "meaning": "n. 保留, 预定, 保留品, 保留地",
       "isIelts": true,
       "sceneName": "餐厅预订",
       "sentence": "I made a reservation for two.",
@@ -1839,10 +1844,28 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+---
+
+## 多语言请求与响应契约（zh / en 首批）
+
+- **locale 解析（`resolveRequestLocale`）**：`?locale=` query → 请求体 `body.locale` → `x-app-locale` → `NEXT_LOCALE` cookie → `Accept-Language` → 默认 `en`（`DEFAULT_LOCALE`）。显式来源值不在白名单时（包含 `?locale=`、`body.locale:""`、空的显式 `x-app-locale` 等空值，不再静默落回默认 locale），带校验的路由返回 400 `{code:"UNSUPPORTED_LOCALE", error}`，`error` 按最终 locale 输出；未知隐式值才回退默认。客户端通常从 `<html lang>` 经 `getClientLocale()` 显式带到 query/body/header。本轮已补内容类读取、短语/词库 explain、作答/复盘及若干口语校验入口的错误本地化；并非全站所有边界路由均已迁移，残余见架构文档 12.2。
+- **缓存**：合法 query locale 的公共目录/字典/短语读取可沿用路由 `public` 缓存头（locale 进入缓存 key）；从 body/header/cookie/Accept-Language/默认解析的响应一律 `private, no-store`；校验失败的错误响应（包括 400 `UNSUPPORTED_LOCALE`）也不共享缓存；用户进度、作答记录与词书私有数据始终不共享缓存。
+- **内容形状**：zh 返回由 published + 哈希匹配 overlay 合并后的展示文本（`triggerTranslation/translation/meaning` 等），en 不返回译文层与 zh 专用字段；音频、目标英文句、选项 id/对错、`requiredSlots/slotTruth/isCorrect/level` 等判定事实不随语言改变。缺少 zh overlay 或过期逐字段回退英文 canonical。
+- **POST `/api/practice/attempt`**：判定输入取 canonical 题目/槽位事实；展示理由按当前 locale 生成。新作答（含 skipped）写 `questionHash/completed/missingSlots/evidence/feedbackLocale` 并保留 `reasoning`；`questionHash` 与读取时的 `currentQuestionHash` 均为整道 canonical 题目投影（含 id、qaId、type、level 及判定/题面字段），不是只哈希 `content`；`evaluated:false` 不落库。`GET /api/sub-scenes/[subSceneId]/practice/attempts` 接受 locale，返回 `displayAnswer`（当前版本题目的听力选项 id 按当前语言文案还原；版本已不匹配时保留记录的原始作答 id/值，不用新选项重解释）、按当前结构化事实重渲染的 `reasoning`、`reasoningStale`（题面版本已变化时为 true；同语言旧记录保留历史自由文本供阅读并标 stale，异语旧 reasoning 为 null，调用方须尊重 stale 标记）。当前题面版本的 zh LISTENING 答错反馈在 POST 与 GET 重放都只取校验通过的中文 overlay `explanation`，缺失/失效时用确定性中文兜底，不把展示层回退的英文 canonical explanation 当作中文反馈；GET 用于传递来源的内部 `feedbackExplanation` 不出现在响应中。主要错误响应含稳定 `code` 与当前语言 `error`。
+- **POST `/api/vocab/explain`、GET `/api/vocab/lookup`**：en 已有 canonical `definition` 直接展示且不写 overlay；非 en 有有效 overlay 时直接复用；zh 仅有英文 canonical 回退时，AI 基于 canonical definition/examples 生成中文支持释义与译文，写 `source="runtime"` 已发布哈希绑定 overlay，不覆盖 canonical，也不覆盖人工/LLM overlay；生成例句译文按 canonical 英文文本对齐并使用真实 canonical id（旧 canonical 缺/空 id 的例句在读取、对齐、写回全链统一用只读合成 id `legacy_<原数组位置>`，不写回库），模型改写/遗漏/多返回的对应项被丢弃。模型 wire 字段保持语言中性：`meaning` 是当前支持语言释义，例句 `translation` 是当前支持语言译文；旧顶层 `translation`（作义项）与例句 `zh` 只在 `locale=zh` 兼容读取，其他 locale（含未来第三语言）一并不采用，避免把中文写入错误语言的 overlay。`saveAiWord` 返回布尔值：只有真正插入/更新 runtime overlay 才为 `true`，被 `source='runtime'` 守卫拦下或其他不写入情形返回 `false`。canonical fallback 在调用 LLM 前记 `vocab.explain.overlay_attempt`；独立失败指标 `vocab.explain.overlay_failed` 区分 `llm_error` / `invalid_output` / `save_failed` / `save_skipped`；仅确认持久化成功才记 `vocab.explain.overlay_build`，不得用尝试次数冒充构建数。查不到的词由 AI 生成。生成条目要求英文 `definition`（落 `vocabulary`，examples 带稳定 id，不写中文列）与当前支持语言释义（落 overlay）均非空。429、400、502、500 等错误含稳定 `code` 与当前 locale 的 `error`，响应保留原有 cookie/状态语义。其中 429 与非法 JSON 在只能解析请求体之前返回，locale 取 query/header/cookie/Accept-Language/默认而无法取 `body.locale`；默认词卡客户端已把 locale 同时放 query，自接调用方也应显式带 `?locale=` 或 header。`GET /api/dict` 等其它路由按 locale 合并规则同理。
+- **短语详情与目录/词书搜索**：`GET /api/phrases/[id]` 对示例行的 `phrase_id` 一并参与 canonical 哈希与按 `phraseId` 的 overlay 合并，返回当前 locale 的示例译文；不能因展示模型丢了 `phrase_id` 而把仍有效的 zh overlay 误判过期。`GET /api/scenes` 的搜索命中取 canonical 英文场景字段与当前 locale overlay 的并集，`GET /api/vocab/book` 的 `q` 取 canonical 英文词义/场景字段与当前 locale overlay 的并集；返回展示与分页仍按当前 locale，en 不读取 zh overlay。
+- **反馈类 AI 与语音**：`feedbackLanguageInstruction(locale)` 约束解释/提示/建议的输出语言；目标英语句、acceptedResponses、JSON key 保持英语。`/api/translate` 英译英返回 skipped；所有 ASR/TTS/评估的语言参数由 `TARGET_SPEECH` 兜底为英语白名单，interface locale 只影响说明文案。个别低层错误/兜底仍可能硬编码中文，调用方应以 `code` 做机器判断；完整偏差见架构文档第十二节。
+
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.33 | 2026-12-29 | 词表 runtime overlay 评审修补：旧 `zh`/旧 `translation` 仅 zh 兼容、缺 id 例句全链复用只读 `legacy_N`、保存返回布尔值；补充 attempt/failed/build 指标口径（仅真正持久化算 build），并纠正 locale 默认值为 `en` | AI |
+| v2.32 | 2026-12-29 | 词表 API 中性化：`lookup/explain/book` 响应示例改为 `meaning`、例句 `translation`；明确 canonical 英语、当前 locale 显示释义、模型旧字段只读兼容与 runtime overlay 写回形状；词书 `q` 匹配 canonical∪当前 locale 释义 | AI |
+| v2.31 | 2026-12-29 | 多语言可扩展性收尾同步：`reply-intent` 支持显式 locale、按注册表提示语言与是否译文、四角度标题/提示改 `replyIntent` 目录回填（移除 ANGLE_LABEL）、响应错误取 server 目录并区分稳定 code、说明 en 无英文译文/说明字段及客户端显式 locale；`translate` 补 en `skipped` 与按支持语言生成说明 | AI |
+| v2.30 | 2026-12-29 | 第二轮复审修订：GET 重放 zh LISTENING 错题只接受可信本地解释、缺失中文兜底；内部来源字段不出 API；细化 reasoningStale（同语旧文本保留、异语 null）；说明 vocab/explain 的 429/非法 JSON 无法读 body.locale 及默认客户端改带 query locale | AI（复核第二轮独立评审） |
+| v2.29 | 2026-12-29 | 独立评审后修订多语言契约：显式空 locale 400 与错误响应私有缓存；attempts 整题 canonical 哈希、过期题面保留原作答、听力中文解释语言边界；vocab explain 有效 overlay/仅英文回退时的生成策略、例句文本对齐、人工/LLM overlay 不被覆盖、全部错误分支本地化；短语详情含 phrase_id 的示例 overlay 合并、场景/词书 canonical∪overlay 搜索；说明只修了核心与列举路径、残余见架构文档 12.2 | AI（复核独立评审修复） |
+| v2.28 | 2026-12-28 | 新增多语言 API 契约：locale 解析优先级、400 UNSUPPORTED_LOCALE、public/private 缓存边界、字段与判定边界、practice attempts 结构化与按当前 locale 重渲染、vocab runtime overlay、反馈类 AI/语音目标语固定与残余中文错误说明 | AI |
 | v2.27 | 2026-12-27 | 评审修补：`/api/dictionaries` 增 `?fresh=1` 绕开 CDN 旧条目（告警条重试通道），刷新缓存口径与静态中文兜底说明；`/api/sub-scenes/[subSceneId]` 恢复 `Scene not found` 与 `Sub-scene not found` 两种 404 归因；`/api/sub-scenes/[subSceneId]/review` 对齐 200（含全部 qaId 不匹配）与 503 口径、明确建议按对话原序返回 | AI |
 | v2.26 | 2026-12-26 | 同步纯目录缓存与共享 L0 取数：`/api/scenes`、`/api/topics`、`/api/topics/[id]` 增 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`（与 `cachedCatalog` 60s 同口径；用户进度接口仍 `no-store`）；`/api/sub-scenes/[subSceneId]`、`/practice` 改为复用 L0 取数；`GET /practice` 失败改 503 `PRACTICE_LOAD_FAILED`；`POST /ai-dialogue` 接入 `request.signal` 取消与流式行缓冲/超时；`POST /review` 改并发 3 + `request.signal`，全量失败返 503 `REVIEW_LOAD_FAILED`、子场景不存在返 404 `REVIEW_SUBSCENE_NOT_FOUND` | AI |
 | v2.25 | 2026-12-26 | `GET /api/sub-scenes/[subSceneId]` 响应新增 `scene: { name, category, topicName }`（取自与大纲页同源的 `getSceneOverviewScene`），供所有学习阶段页头与场景大纲页保持一致；所属场景不存在时返回 404 `Scene not found` | AI |

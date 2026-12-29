@@ -1,0 +1,137 @@
+{
+  "server": {
+    "api": {
+      "emptyValue": "(empty)",
+      "unsupportedLocale": "Unsupported locale: {locale}",
+      "unknownError": "Unknown error",
+      "common": {
+        "missingParams": "Missing required parameters",
+        "internalError": "Internal server error",
+        "textRequired": "text is required",
+        "unparsableModelOutput": "model returned unparsable content"
+      },
+      "scene": {
+        "notFound": "Scene not found",
+        "subSceneNotFound": "Sub-scene not found",
+        "noPracticeContent": "No practice content is available for this scene",
+        "loadListFailed": "Failed to load scenes. Please try again.",
+        "loadSubScenesFailed": "Failed to load sub-scenes. Please try again.",
+        "loadPracticeContentFailed": "Failed to load practice content. Please try again.",
+        "loadPracticeFailed": "Failed to load practice questions. Please try again.",
+        "loadAttemptsFailed": "Could not load practice history. Please try again.",
+        "invalidCategory": "Unsupported category parameter"
+      },
+      "topic": {
+        "notFound": "Topic not found",
+        "invalidCategory": "Unsupported category parameter"
+      },
+      "dictionary": {
+        "invalidType": "Unsupported dictionary type",
+        "loadFailed": "Failed to load dictionaries. Please try again."
+      },
+      "phrase": {
+        "notFound": "Phrase not found",
+        "loadFailed": "Failed to load phrases",
+        "detailLoadFailed": "Failed to load phrase"
+      },
+      "vocab": {
+        "wordsRequired": "words is required",
+        "swRequired": "sw is required",
+        "lookupFailed": "Lookup failed",
+        "bookReadFailed": "Could not load vocabulary book",
+        "bookInvalidBody": "body is not json",
+        "bookUnknownWord": "Word not found in the dictionary",
+        "bookSaveFailed": "Could not save to vocabulary book",
+        "bookKeysFailed": "Could not load saved keys",
+        "bookNotInBook": "Not in the vocabulary book",
+        "bookRemoveFailed": "Could not remove from vocabulary book",
+        "explain": {
+          "rateLimited": "Too many requests. Please try again shortly.",
+          "invalidBody": "body is not json",
+          "invalidWords": "word is required",
+          "generationFailed": "Explanation generation failed. Please try again.",
+          "serviceUnavailable": "Explanation service is unavailable. Please try again later."
+        }
+      },
+      "practice": {
+        "rateLimited": "Too many submissions. Please try again shortly.",
+        "invalidBody": "questionId and rawAnswer are required",
+        "questionNotFound": "Question not found",
+        "listeningCorrect": "You understood the speaker's purpose.",
+        "listeningWrongFallback": "That is not the speaker's purpose. Listen for the key information.",
+        "notEvaluated": "We could not evaluate this answer. Please try again.",
+        "judgeUnavailable": "Evaluation is temporarily unavailable. Please try again shortly.",
+        "speakingMissingParams": "Missing required parameters",
+        "goodAnswer": "Good answer.",
+        "tryAgain": "Try again.",
+        "needsImprovement": "Needs improvement.",
+        "evaluationComplete": "Evaluation complete",
+        "evaluateSpeakingInvalidBody": "userAnswer and expectedAnswer are required",
+        "evaluationFailed": "Evaluation failed. Please try again."
+      },
+      "evaluation": {
+        "missingParams": "Missing required parameters",
+        "missingParamsDetails": "Provide the question and userAnswer.",
+        "patternMissingParamsDetails": "Provide the template and userAnswers.",
+        "roleplayMissingParamsDetails": "Provide the dialogueGoal and userAnswer.",
+        "answerSubmitted": "Your answer was submitted.",
+        "patternAnswerSubmitted": "Your answer was submitted.",
+        "keepPractisingSuggestion": "Keep practising a little every day.",
+        "keepPractising": "Keep practising!",
+        "naturalnessFallback": "Your answer was submitted. Keep practising.",
+        "vocabularyFeedbackFallback": "Your word choice is reasonable for this answer.",
+        "suggestionTopicWords": "Try using more topic-specific words.",
+        "suggestionNaturalFlow": "Pay attention to natural flow."
+      },
+      "review": {
+        "polishFallback": "Try this more natural wording.",
+        "issueFallback": "This expression needs improvement.",
+        "loadFailed": "Review analysis failed. Please try again."
+      },
+      "dialogue": {
+        "initiateMissingParamsDetails": "Provide the scene, AI role, user role, dialogue goal and difficulty level.",
+        "analyzeMissingParamsDetails": "Provide the topic.",
+        "analysisMissingParamsDetails": "Provide the conversation history.",
+        "noReply": "No reply was generated",
+        "noReplyDetails": "The model response did not contain a usable reply.",
+        "chatNoReplyDetails": "The model response did not contain a valid English reply.",
+        "initFailed": "Dialogue initialization failed",
+        "generateFailed": "Dialogue generation failed",
+        "analysisCompleted": "Conversation analysis completed.",
+        "analysisUnavailable": "Assessment is temporarily unavailable. Please try again later.",
+        "analysisFlowUnavailable": "Analysis is temporarily unavailable. We could not complete this conversation report; please try again later.",
+        "pronunciationFallback": "Pronunciation assessment completed with an overall score of {score}/100.{focus}",
+        "pronunciationFocusWords": " Focus on practising these words: {words}",
+        "wordListSeparator": ", ",
+        "errorType": {
+          "mispronunciation": "Mispronunciation",
+          "omission": "Omission",
+          "insertion": "Insertion"
+        },
+        "analysisDefaultScene": "Everyday conversation",
+        "analysisDefaultRoleFirst": "conversation partner",
+        "analysisDefaultRoleSecond": "learner",
+        "analysisDefaultGoal": "Complete the conversation practice",
+        "chatAnalysisDefaultScene": "Everyday conversation",
+        "chatAnalysisDefaultRoleFirst": "conversation partner",
+        "chatAnalysisDefaultRoleSecond": "learner",
+        "chatAnalysisDefaultGoal": "Have a conversation practice"
+      },
+      "translate": {
+        "emptyTranslation": "Empty translation",
+        "serviceUnavailable": "Translation service is unavailable"
+      },
+      "alternatives": {
+        "failedToGenerate": "Failed to generate alternatives"
+      },
+      "replyIntent": {
+        "aiTextRequired": "aiText is required",
+        "internalError": "internal error"
+      },
+      "utterance": {
+        "userTextRequired": "userText is required",
+        "analysisFailed": "Analysis failed"
+      }
+    }
+  }
+}

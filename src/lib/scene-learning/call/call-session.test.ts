@@ -567,7 +567,7 @@ describe('CallSession 状态机与竞态', () => {
     await toSpeaking(env)
     const epochBefore = env.session.getEpoch()
 
-    env.asr.emitFinal('嗯')
+    env.asr.emitFinal('uh-huh')
     await flush()
 
     expect(env.tts.handles[0].aborted).toBe(false)

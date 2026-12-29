@@ -1,0 +1,435 @@
+{
+  "learn": {
+    "coverage": {
+      "chip": "目标",
+      "triggerCollapsed": "点击展开清单",
+      "triggerExpanded": "点击收起清单",
+      "triggerLabel": "本次目标，已覆盖 {covered} / {total}，{action}",
+      "drawerTitle": "本次目标",
+      "drawerHint": "说出这些功能点就算达成，说法不限",
+      "evidence": "依据",
+      "collapse": "收起",
+      "evidenceLine": "第 {turn} 轮：“{evidence}”"
+    },
+    "guidance": {
+      "heading": "下一个目标",
+      "progress": "已完成 {covered} / {total}",
+      "footnote": "下一句试着用英语说出来，说法和顺序都不限",
+      "announcement": "下一个目标：{hint}。已完成 {covered} / {total}"
+    },
+    "shell": {
+      "title": "加载失败",
+      "retry": "重试",
+      "errors": {
+        "http": "加载失败，请重试",
+        "network": "网络错误，请检查连接后重试"
+      }
+    },
+    "levels": {
+      "basic": "基础",
+      "natural": "自然",
+      "polite": "得体",
+      "politeDisplay": "礼貌"
+    },
+    "stage": {
+      "listenStopLabel": "{label}（停止）",
+      "listenLabel": "播放：{text}",
+      "practiceLabel": "跟读：{text}",
+      "practice": "跟读",
+      "rolePill": {
+        "ask": "你问",
+        "answer": "你答"
+      },
+      "progress": "第 {index} / {total} 句",
+      "askTargetTitle": "我该怎么说",
+      "vocabSectionLabel": "这句的 {count} 个词与短语",
+      "vocabHeading": "这句的词与短语 · 点词看释义",
+      "playWord": "播放 {word} 的发音",
+      "utterance": "对方说",
+      "utteranceHint": "先听清问题",
+      "sentenceAria": "第 {index} / {total} 句精学内容",
+      "replies": {
+        "title": "对方可能这样答",
+        "hint": "先听清，再回应"
+      },
+      "alternativesAsk": {
+        "title": "换一种说法",
+        "hint": "换句式，同样意思"
+      },
+      "answers": {
+        "title": "我可以怎么答",
+        "hint": "听一听，挑一句跟读"
+      },
+      "completion": {
+        "sectionAria": "本节完成",
+        "badgeAria": "{count} 句全部完成",
+        "listAria": "已经学完的 {count} 句",
+        "restart": "再跟读一遍",
+        "proceed": "去练习",
+        "title": "{count} 句都学完了",
+        "subtitle": "接下来用 3 道题巩固这些说法"
+      },
+      "notification": {
+        "closeAria": "关闭通知"
+      },
+      "empty": "暂无问答对内容",
+      "retryBanner": "定向重练：仅展示 {count} 个未通过的问答对",
+      "prevAria": "上一句",
+      "finish": "完成本节",
+      "next": "下一句",
+      "skipForNow": "先跳过",
+      "back": {
+        "title": "退出逐句精学？",
+        "description": "当前精学进度不会保留，确定返回上一阶段吗？",
+        "cancel": "继续学习",
+        "confirm": "退出"
+      }
+    },
+    "practice": {
+      "types": {
+        "LISTENING": "听力理解",
+        "CONTROLLED_OUTPUT": "控制性表达",
+        "FREE_OUTPUT": "自由表达"
+      },
+      "prevAria": "上一题",
+      "audio": {
+        "retryAria": "重试播放这段音频",
+        "playOtherAria": "播放对方说的话",
+        "unavailableTitle": "这段录音暂时播不出来",
+        "tapToListenTitle": "点一下，听对方说了什么",
+        "retrySub": "可以点左边按钮重试",
+        "replayHintSub": "听不清可以重听，选好答案再作答",
+        "speakerLabel": "对方说",
+        "playThisAria": "播放这段音频",
+        "play": "播放",
+        "unavailableInline": "这段录音暂时播不出来，可以点按钮重试"
+      },
+      "listening": {
+        "prompt": "听对方说的话，选出这句话的目的是什么。",
+        "revealOriginal": "录音不可用，先看原文再作答",
+        "optionsGroupAria": "选择这句话的目的",
+        "retryFailed": "这次没有拿到判定结果，请再点一次",
+        "networkError": "网络错误，请重试",
+        "correct": "听对了",
+        "incorrect": "这次没听对",
+        "correctAnswerLabel": "正确答案：",
+        "skip": "跳过这题",
+        "retryAudio": "再听一遍",
+        "next": "下一题"
+      },
+      "open": {
+        "emptyAnswerError": "先说一句，再提交",
+        "retryFailed": "这次没有拿到判定结果，请再提交一次",
+        "networkError": "网络错误，请重试",
+        "leadFirst": "这一轮你先开口",
+        "factsPrefix": "你要说清楚",
+        "scaffoldLead": "照着这个句型说",
+        "blank": "待填",
+        "slotNotChosen": "· 还没选",
+        "scaffoldNote": "选好词后，自己把整句说出来。参考说法在提交后出现。",
+        "hintCounter": "提示 {level} / {max}",
+        "askHint": "要一点提示",
+        "hintUsedUp": "已用完",
+        "yourAnswer": "你的回答",
+        "attemptSuffix": "· 第 {attempt} 次",
+        "switchToVoice": "改用语音",
+        "switchToTyping": "改用打字",
+        "placeholder": "用英语写下你的回答",
+        "stopRecordingAria": "停止录音",
+        "startRecordingAria": "开始录音",
+        "recordingCaption": "正在录音，说完点一下停止",
+        "idleCaption": "点一下，说出你的回答",
+        "skip": "跳过这题",
+        "correctHeading": "信息传达到位",
+        "incorrectHeading": "还差一点",
+        "mispickWithLabel": "你选的「{picked}」不是这里的事实（{label}）：情境里是「{want}」。",
+        "mispickPlain": "你选的「{picked}」不是这里的事实：情境里是「{want}」。",
+        "missingPrefix": "还没说到",
+        "samplePrefix": "可以这么说",
+        "reviseNote": "改一句再提交就行，不用从头说。",
+        "skipForNow": "先跳过",
+        "next": "下一题",
+        "submitting": "判定中…",
+        "submitRevision": "提交修改",
+        "submitAnswer": "提交回答"
+      },
+      "slots": {
+        "name": "预订姓名",
+        "partySize": "用餐人数",
+        "seatPreference": "座位偏好",
+        "seatNumber": "座位号",
+        "seatArea": "座位区域",
+        "arrivalTime": "到店时间",
+        "date": "日期",
+        "dish": "菜品",
+        "drink": "饮品",
+        "phone": "联系电话",
+        "purpose": "用餐目的",
+        "allergy": "忌口",
+        "allergen": "过敏原",
+        "note": "备注",
+        "count": "数量",
+        "place": "地点",
+        "location": "位置",
+        "destination": "目的地",
+        "city": "城市",
+        "finalCity": "最终城市",
+        "transferCity": "中转城市",
+        "stopoverCity": "经停城市",
+        "direction": "方向",
+        "ingredient": "食材",
+        "mainDish": "主菜",
+        "sideDish": "配菜",
+        "firstCourse": "头盘",
+        "firstItem": "第一道",
+        "secondItem": "第二道",
+        "noMoreItems": "是否再点",
+        "menu": "菜单",
+        "language": "语言",
+        "doneness": "熟度",
+        "spiceTolerance": "吃辣程度",
+        "bestItem": "想了解的菜",
+        "dishAttribute": "菜品特点",
+        "spiceLevel": "辣度",
+        "document": "证件",
+        "flightNumber": "航班号",
+        "bagCount": "行李件数",
+        "weight": "重量",
+        "claimLocation": "取行李处",
+        "infoType": "信息类型",
+        "speed": "速度",
+        "transport": "交通方式",
+        "manner": "方式",
+        "service": "服务项目",
+        "fee": "费用",
+        "duration": "时长",
+        "paymentMethod": "支付方式",
+        "referenceObject": "参照物",
+        "sights": "沿途景观",
+        "stop": "站点",
+        "lineInfo": "线路",
+        "turnDirection": "转向",
+        "building": "建筑",
+        "machine": "设备",
+        "itemDescription": "物品",
+        "task": "事项",
+        "request": "请求",
+        "repetitionRequest": "重复请求",
+        "wordType": "说法",
+        "action1": "第 1 步",
+        "action2": "第 2 步",
+        "confirmationPhrase": "确认用语",
+        "questionType": "问题类型",
+        "focus": "重点",
+        "statusExpression": "状态",
+        "requestStyle": "请求方式",
+        "whichSide": "哪一侧",
+        "blankN": "第 {index} 个空"
+      },
+      "results": {
+        "correctPurposeLabel": "正确目的",
+        "sampleLabel": "可以这样说",
+        "heard": "听出「{said}」",
+        "titleWithLabels": "{type} · {labels}",
+        "loading": "加载练习题中…",
+        "loadFailed": "加载练习题失败，请重试",
+        "loadErrorTitle": "加载失败",
+        "reload": "重新加载",
+        "emptyTitle": "还没有练习题",
+        "emptyDesc": "这个子场景还没有练习题，可以直接进入 AI 对话",
+        "startDialogue": "开始 AI 对话",
+        "progressTotal": "{total, plural, other {/ # 题}}",
+        "progressType": "· {type}",
+        "skipPractice": "跳过练习",
+        "vocabHint": "本题会用到：",
+        "skipPromptBody": "跳过后直接进入 AI 对话，本次没答对的题不会被记成通过；完成页仍按真实答对率显示（{passed}/{total}）。",
+        "continuePractice": "继续练习",
+        "confirmSkip": "确定跳过",
+        "scoreOfTotal": "{passed} / {total} 题",
+        "scoreCaption": "本次答对",
+        "thresholdMarker": "{threshold}% 可进对话",
+        "gateOpen": "已经过线，<b>可以开始对话</b>{remaining, plural, =0 {。} other {；剩下 {remaining} 题随时可以补。}}",
+        "gateClosed": "还差 <b>{remaining} 题</b>到 {threshold}%。先把下面这几句说出来，再进对话。",
+        "failedHeading": "还没通过 · {count} 题",
+        "yourAnswer": "你的回答",
+        "skippedAnswer": "（跳过了这一题）",
+        "passedHeading": "通过 · {count} 题",
+        "redoFailed": "补练这 {count} 题"
+      },
+      "back": {
+        "title": "退出练习？",
+        "description": "本轮练习进度不会保留，确定返回上一阶段吗？",
+        "cancel": "继续练习",
+        "confirm": "退出"
+      }
+    },
+    "analysis": {
+      "wordErrors": {
+        "Omission": "漏读",
+        "Insertion": "多读",
+        "Mispronunciation": "发音不准"
+      },
+      "phonemeErrors": {
+        "Omission": "漏读了这个音",
+        "Insertion": "多读了这个音",
+        "Mispronunciation": "这个音的发音需要调整"
+      },
+      "rating": {
+        "excellent": "非常棒！",
+        "good": "不错，继续加油！",
+        "practice": "再多练几次"
+      },
+      "coach": {
+        "focusHint": "下面这几个音要重点练：",
+        "attention": "注意这里",
+        "allGood": "✓ 每个音都发得不错！",
+        "slowReadAria": "老师慢读 {word}",
+        "generating": "生成中...",
+        "slowRead": "老师慢读"
+      },
+      "tabs": {
+        "expression": "表达分析",
+        "pronunciation": "发音分析",
+        "pronunciationNone": "发音分析（无音频）"
+      },
+      "header": {
+        "close": "关闭",
+        "title": "这句话的分析",
+        "subtitle": "逐句纠错与反馈"
+      },
+      "reason": "判断依据：{reason}",
+      "yours": "你说的",
+      "playVoiceAria": "播放这句的语音",
+      "notEvaluatedNotice": "这一轮没有拿到分析结果（模型返回为空或超时）。可以返回对话继续说，或者再说一遍这句话重新分析。",
+      "badges": {
+        "semanticPass": "✓ 语义通过",
+        "needsWork": "! 需改进",
+        "notAnalyzed": "未生成分析"
+      },
+      "pragmatic": {
+        "title": "这样说合适吗",
+        "appropriate": "符合身份与场合",
+        "inappropriate": "身份或场合不合适",
+        "issueLabel": "问题",
+        "betterLabel": "更得体的说法"
+      },
+      "grammar": {
+        "title": "语法与表达",
+        "correct": "语法正确",
+        "incorrect": "语法有误",
+        "natural": "表达地道",
+        "unnatural": "不够地道",
+        "issueLabel": "问题",
+        "betterLabel": "更地道的说法",
+        "allGood": "这句的语法与措辞都没有问题。"
+      },
+      "alternatives": {
+        "title": "学习更多地道表达",
+        "loading": "正在生成更地道的说法…",
+        "error": "没能生成，网络或模型暂时没响应",
+        "retry": "重试",
+        "empty": "这句已经很自然了，没有更地道的替代说法"
+      },
+      "pronunciation": {
+        "compareTitle": "整句听音对比",
+        "slowSentenceAria": "老师慢速朗读整句",
+        "normalSentenceAria": "老师常速朗读整句",
+        "normal": "老师常速",
+        "selfAria": "听自己的录音",
+        "self": "听自己",
+        "scoreTitle": "发音综合评分",
+        "accuracy": "准确度",
+        "fluency": "流畅度",
+        "completeness": "完整度",
+        "prosody": "韵律",
+        "basisSelf": "ℹ️ 自由回答无固定参考句，发音评估基于你自己说出的内容逐词打分。",
+        "basisTarget": "ℹ️ 跟读练习，发音评估基于目标句对齐打分。",
+        "ipaNote": "音标采用国际音标 IPA；若显示为一个串，是同一单词的多个音节。",
+        "improveTitle": "可以提升的发音",
+        "wordsTitle": "逐词发音",
+        "wordsLegend": "红色为需重点练习的词"
+      },
+      "footer": {
+        "back": "返回对话"
+      }
+    },
+    "dialogue": {
+      "sceneGoal": "顺利完成「{sceneName}」场景的交际任务",
+      "intentGoalSeparator": "；",
+      "openingFallback": "轮到你先开口啦：{prompt}",
+      "coverage": "已覆盖 {covered} / {total} 个功能点",
+      "emptyHint": "等待对话开始...",
+      "coverageUnavailableAlert": "覆盖进度暂不可用，请刷新页面后重试。",
+      "summary": {
+        "title": "对话完成！本次表现分",
+        "scoreOutOf": "满分 {max} 分",
+        "onePass": "🎯 一次通过率",
+        "hinted": "💡 提示后通过",
+        "failed": "🔁 未通过",
+        "pronunciationNote": "发音质量在「单句分析」里逐句查看",
+        "details": "查看详细反馈"
+      },
+      "blocked": {
+        "coverageUnavailable": "覆盖进度暂不可用，请刷新后重试",
+        "ended": "本段对话已结束",
+        "busy": "正在生成回复，稍后再发"
+      },
+      "undo": {
+        "single": "已撤销上一轮",
+        "multiple": "已撤销到第 {turn} 轮"
+      },
+      "back": {
+        "title": "退出 AI 对话？",
+        "description": "本轮 AI 对话进度不会保留，确定返回上一阶段吗？",
+        "cancel": "继续对话",
+        "confirm": "退出"
+      }
+    }
+  },
+  "review": {
+    "performance": {
+      "title": "练习题 · {attempted} 题做过",
+      "pass": "通过 {passed}/{total}（{rate}%）",
+      "row": "第 {order} 题 · {type}"
+    },
+    "errors": {
+      "loadFailed": "复盘建议加载失败，请稍后重试",
+      "retry": "重试"
+    },
+    "highlights": {
+      "unanswered": "（未作答）",
+      "betterLabel": "更地道的说法",
+      "viewAnalysis": "查看这句的完整分析（含发音）"
+    },
+    "heading": "这一轮的结果",
+    "subheading": "先看结论，再看可以怎么改",
+    "metrics": {
+      "onePass": "一次通过",
+      "prompted": "提示后通过",
+      "failed": "未通过"
+    },
+    "pronunciationNote": "发音质量在「单句分析」里逐句查看",
+    "empty": {
+      "title": "这一轮没有收集到建议",
+      "description": "可以完成学习，或回到前面重新练一遍"
+    },
+    "sections": {
+      "issues": "这些环节再练练",
+      "polish": "说对了，还能更地道"
+    },
+    "meta": {
+      "count": "{count} 条"
+    },
+    "retry": "重练 {count} 句",
+    "complete": "完成学习",
+    "sheet": {
+      "title": "这一句的完整分析",
+      "close": "关闭",
+      "semanticPass": "语义：通过",
+      "semanticFail": "语义：未通过",
+      "expressionIssue": "表达问题：{issue}",
+      "betterExpression": "更好说法：{better}",
+      "pronunciationScore": "发音得分：{score}"
+    }
+  }
+}

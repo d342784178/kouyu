@@ -30,7 +30,8 @@ describe('流式录音主动停止的收尾契约', () => {
   it('onDone 在整轮无文本时给出明确失败提示，而不是静默收尾', () => {
     const done = source.slice(source.indexOf('onDone: () => {'), source.indexOf('onError: (message) => {'))
     expect(done).toContain('未检测到语音，请重试')
-    expect(done).toContain('onErrorRef.current?.(msg)')
+    // 对外提示统一走 emitError：回调收到的文字按当前界面语言呈现，原中文仍是内部事实。
+    expect(done).toContain('emitError(msg)')
     expect(done).toContain('finish()')
   })
 

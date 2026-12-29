@@ -10,6 +10,9 @@
  */
 import { sql as neonSql } from './index'
 import { cachedCatalog } from './cache'
+import type { AppLocale } from '@/i18n/locales'
+import { loadUsableOverlays } from './localizations'
+import { localizeScene } from '@/lib/i18n/merge'
 
 export interface HomeScene {
   id: string
@@ -34,9 +37,9 @@ export interface HomeData {
   subScenes: { id: string; title?: string }[]
 }
 
-async function loadHomeData(): Promise<HomeData> {
+async function loadHomeData(locale: AppLocale): Promise<HomeData> {
   const sceneRows = await neonSql`
-    SELECT s.id, s.name, s.category, s.description, s.difficulty,
+    SELECT s.id, s.name, s.category, s.description, s.difficulty, s.tags,
            s.duration, s.topic_id, s.created_at, s.updated_at,
            (SELECT count(*)::int FROM sub_scenes ss WHERE ss.scene_id = s.id) AS sub_scene_count
     FROM scenes s
@@ -44,7 +47,7 @@ async function loadHomeData(): Promise<HomeData> {
     LIMIT 20
   `
 
-  const scenes: HomeScene[] = (sceneRows as {
+  type RawScene = {
     id: string
     name: string
     category: string
@@ -55,7 +58,14 @@ async function loadHomeData(): Promise<HomeData> {
     created_at: string | null
     updated_at: string | null
     sub_scene_count: number
-  }[]).map((row) => ({
+    tags: string | string[] | null
+  }
+  const rawRows = sceneRows as RawScene[]
+  const canonicalById = new Map(rawRows.map((row) => [row.id, row as unknown as Record<string, any>]))
+  const overlays = await loadUsableOverlays('scene', rawRows.map((row) => row.id), locale, canonicalById)
+  const scenes: HomeScene[] = rawRows.map((raw) => {
+    const row = localizeScene(raw, locale, overlays.get(raw.id)) as RawScene
+    return {
     id: row.id,
     name: row.name,
     category: row.category,
@@ -66,7 +76,7 @@ async function loadHomeData(): Promise<HomeData> {
     createdAt: row.created_at ?? undefined,
     updatedAt: row.updated_at ?? undefined,
     subSceneCount: Number(row.sub_scene_count || 0),
-  }))
+  }}).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, locale))
 
   const hero = scenes.find((scene) => scene.subSceneCount > 0) ?? scenes[0] ?? null
   const subRows = hero
@@ -81,4 +91,9 @@ async function loadHomeData(): Promise<HomeData> {
 }
 
 /** 首页目录数据：60s TTL + 在途去重；失败上抛交由 error.tsx 呈现可重试失败态 */
-export const getHomeData = cachedCatalog(['home-data'], loadHomeData)
+// Locale is an argument of the cached function, so it is part of both Next's
+// cache key and the in-flight key. Never enumerate languages in code.
+const cachedHomeData = cachedCatalog(['home-data'], loadHomeData)
+export function getHomeData(locale: AppLocale): Promise<HomeData> {
+  return cachedHomeData(locale)
+}

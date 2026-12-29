@@ -10,23 +10,27 @@ import {
   getQAPairsBySubSceneId,
   getSubScenesBySceneId,
   getPracticeQuestionsWithQaBySubSceneId,
+  getCanonicalQAPairsBySubSceneId,
 } from './sub-scenes'
 import { getSceneOverviewScene } from './scenes'
 import type { PracticeQuestion, SubSceneDetailResponse } from '@/types'
+import { DEFAULT_LOCALE, translatesTarget, type AppLocale } from '@/i18n/locales'
+import { loadUsableOverlays } from './localizations'
+import { localizePracticeContent } from '@/lib/i18n/merge'
 
 /** 区分「子场景不存在」与「所属场景不存在」，保留 API 的 404 归因契约 */
 export type SubSceneDetailResult =
   | { data: SubSceneDetailResponse; missing: null }
   | { data: null; missing: 'SUB_SCENE_NOT_FOUND' | 'SCENE_NOT_FOUND' }
 
-export async function getSubSceneDetail(subSceneId: string): Promise<SubSceneDetailResult> {
-  const subScene = await getSubSceneById(subSceneId)
+export async function getSubSceneDetail(subSceneId: string, locale: AppLocale = DEFAULT_LOCALE): Promise<SubSceneDetailResult> {
+  const subScene = await getSubSceneById(subSceneId, locale)
   if (!subScene) return { data: null, missing: 'SUB_SCENE_NOT_FOUND' }
 
   const [qaPairs, allSubScenes, scene] = await Promise.all([
-    getQAPairsBySubSceneId(subSceneId),
-    getSubScenesBySceneId(subScene.sceneId),
-    getSceneOverviewScene(subScene.sceneId),
+    getQAPairsBySubSceneId(subSceneId, locale),
+    getSubScenesBySceneId(subScene.sceneId, locale),
+    getSceneOverviewScene(subScene.sceneId, locale),
   ])
   if (!scene) return { data: null, missing: 'SCENE_NOT_FOUND' }
 
@@ -43,19 +47,23 @@ export async function getSubSceneDetail(subSceneId: string): Promise<SubSceneDet
   }
 }
 
-export async function getSubScenePractice(subSceneId: string): Promise<PracticeQuestion[]> {
+export async function getSubScenePractice(subSceneId: string, locale: AppLocale = DEFAULT_LOCALE): Promise<PracticeQuestion[]> {
   const rows = await getPracticeQuestionsWithQaBySubSceneId(subSceneId)
-  return rows.map(({ question: q, triggerText, triggerTextCn, dialogueMode }) => {
-    const content = { ...(q.content as object) } as Record<string, unknown>
+  const canonicalQas = await getCanonicalQAPairsBySubSceneId(subSceneId)
+  const [practiceOverlays, qaOverlays] = await Promise.all([
+    loadUsableOverlays('practice_question', rows.map((r) => r.question.id), locale, new Map(rows.map((r) => [r.question.id, r.question as unknown as Record<string, any>]))),
+    loadUsableOverlays('qa_pair', canonicalQas.map((q) => q.id), locale, new Map(canonicalQas.map((q) => [q.id, q as unknown as Record<string, any>]))),
+  ])
+  return rows.map(({ question: q, triggerText, dialogueMode, qaId }) => {
+    const content = localizePracticeContent(q.content as Record<string, any>, locale, practiceOverlays.get(q.id))
     // 只有「对方先开口」才有对方台词可显示；user_asks 的 triggerText 是学习者自己的话，
     // 不能下发成 speakerText，否则前端会把它当「对方说」摆出来。
     if (dialogueMode === 'user_responds') {
       content.speakerText = triggerText
-      content.speakerTextCn = triggerTextCn
     } else {
       delete content.speakerText
-      delete content.speakerTextCn
     }
+    if (translatesTarget(locale) && content.speakerText) content.speakerTextTranslation = qaOverlays.get(qaId)?.triggerTranslation
     return {
       ...content,
       id: q.id,
@@ -70,10 +78,10 @@ export async function getSubScenePractice(subSceneId: string): Promise<PracticeQ
 }
 
 /** /train 首屏取齐详情与题目：两个查询并行，且均走 cachedCatalog */
-export async function getTrainData(subSceneId: string) {
+export async function getTrainData(subSceneId: string, locale: AppLocale = DEFAULT_LOCALE) {
   const [detailResult, questions] = await Promise.all([
-    getSubSceneDetail(subSceneId),
-    getSubScenePractice(subSceneId),
+    getSubSceneDetail(subSceneId, locale),
+    getSubScenePractice(subSceneId, locale),
   ])
   if (!detailResult.data) return null
   return { detail: detailResult.data, questions }

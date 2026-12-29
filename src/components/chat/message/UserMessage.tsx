@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import type { ReactNode } from 'react'
 import { Pause, Volume2 } from 'lucide-react'
@@ -49,7 +50,7 @@ export default function UserMessage({
   actions,
   label,
   renderText,
-}: UserMessageProps) {
+}: UserMessageProps) { const __t = useAutoT();
   const analysis = message.utteranceAnalysis
 
   /**
@@ -67,30 +68,30 @@ export default function UserMessage({
   const readyTone = status === 'pass' ? 'pass' : status === 'warn' ? 'warn' : 'neutral'
   const readyGlyph = status === 'pass' ? '✓' : status === 'warn' ? '!' : '?'
   const readyLabel =
-    status === 'pass' ? '查看单句分析' : status === 'warn' ? '查看纠错建议' : '查看本轮原话'
+    status === 'pass' ? __t("a_e9a01212c3b5") : status === 'warn' ? __t("a_88e16aa77bf6") : __t("a_215f29f36022")
   const readyTitle =
     status === 'pass'
-      ? '查看单句分析'
+      ? __t("a_e9a01212c3b5")
       : status === 'warn'
-        ? '还能说得更好，点我看纠错建议'
-        : '本轮未生成分析，点开查看原话'
+        ? __t("a_1592be63bbd3")
+        : __t("a_fb1164d6ea0d")
 
   const analysisAction = onOpenAnalysis ? (
     analysisState === 'failed' ? (
       // 失败态用带文字的按钮：只画一个黄色 ! 会被理解为"这句有问题"，
       // 与"分析没拿到"是两件完全不同的事。
       <MessageAction
-        ariaLabel="分析失败，点击重试"
-        label="分析失败，重试"
-        title="这句话暂时没能分析出来，再点一次重试"
+        ariaLabel={__t("a_72e5e0ad283f")}
+        label={__t("a_64a3a9d94e6a")}
+        title={__t("a_31510539648c")}
         onClick={() => onOpenAnalysis(message)}
         tone="warn"
       />
     ) : (
       <MessageAction
         size="sm"
-        ariaLabel={analysisState === 'ready' ? readyLabel : '分析这句话'}
-        title={analysisState === 'ready' ? readyTitle : '分析这句话（语用 / 语法 / 表达）'}
+        ariaLabel={analysisState === 'ready' ? readyLabel : __t("a_47098b0dd140")}
+        title={analysisState === 'ready' ? readyTitle : __t("a_2770cb6b01e5")}
         onClick={() => onOpenAnalysis(message)}
         loading={requesting}
         tone={analysisState === 'ready' ? readyTone : 'neutral'}
@@ -102,7 +103,7 @@ export default function UserMessage({
 
   const recordingAction = onPlayRecording && recordingUrl ? (
     <MessageAction
-      ariaLabel={playingRecording ? '暂停我的录音' : '播放我的录音'}
+      ariaLabel={playingRecording ? __t("a_e36058fecc3c") : __t("a_b68a42a66bd4")}
       onClick={() => onPlayRecording(message)}
       active={playingRecording}
       size="sm"

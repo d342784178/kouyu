@@ -1,7 +1,9 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
 import { generateInitiatePrompt, generateContinuePrompt, generateAnalysisPrompt } from '@/lib/prompts'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 // HTTP 入参形状（不是消息模型）：服务端只读 role/content 两件，
 // 界面字段（audioUrls、分析结果）不参与请求，也不该被当成契约的一部分。
@@ -28,10 +30,19 @@ interface ChatResponse {
   round: number
 }
 
-export async function POST(request: Request) {
+/** Canonical English defaults for LLM role-play setup prompts (never UI display copy). */
+const PROMPT_DEFAULT_AI_ROLE = 'conversation partner'
+const PROMPT_DEFAULT_USER_ROLE = 'learner'
+const PROMPT_DEFAULT_GOAL = 'Have a natural English conversation'
+
+export async function POST(request: NextRequest) {
   try {
     const startTime = Date.now()
     const body: any = await request.json()
+    const resolved = resolveRequestLocale(request, body?.locale)
+    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
+    const locale = resolved.locale
+    const t = await getServerT(locale, 'server')
     const { sceneId, testId, conversation, round, maxRounds, isInitialization, analysisRequest, scene, aiRole, userRole, dialogueGoal, difficultyLevel } = body
 
     console.log('[大模型对话] 开始处理:', new Date().toISOString())
@@ -49,18 +60,18 @@ export async function POST(request: Request) {
       // 对话初始化：使用通用提示词生成器
       systemPrompt = generateInitiatePrompt(
         scene || '',
-        aiRole || 'AI助手',
-        userRole || '用户',
-        dialogueGoal || '进行对话',
+        aiRole || PROMPT_DEFAULT_AI_ROLE,
+        userRole || PROMPT_DEFAULT_USER_ROLE,
+        dialogueGoal || PROMPT_DEFAULT_GOAL,
         difficultyLevel || 'medium'
       )
     } else {
       // 继续对话：使用通用提示词生成器
       systemPrompt = generateContinuePrompt(
         scene || '',
-        aiRole || 'AI助手',
-        userRole || '用户',
-        dialogueGoal || '进行对话',
+        aiRole || PROMPT_DEFAULT_AI_ROLE,
+        userRole || PROMPT_DEFAULT_USER_ROLE,
+        dialogueGoal || PROMPT_DEFAULT_GOAL,
         difficultyLevel || 'medium'
       )
     }
@@ -81,7 +92,7 @@ export async function POST(request: Request) {
     // GLM API 要求 system 消息后必须有 user 消息
     // 如果只有 system 消息（如分析请求），添加一个默认的 user 消息
     if (messages.length === 1) {
-      messages.push({ role: 'user', content: '请根据以上要求完成任务。' })
+      messages.push({ role: 'user', content: 'Follow the instructions above.' })
     }
 
     console.log('[大模型对话] 调用LLM API...')
@@ -100,9 +111,9 @@ export async function POST(request: Request) {
     if (analysisRequest) {
       // 处理题目分析请求的响应
       let analysisResult = {
-        scene: '餐厅',
-        roles: ['顾客', '服务员'],
-        dialogueGoal: '顾客与服务员开始对话'
+        scene: t('api.dialogue.chatAnalysisDefaultScene'),
+        roles: [t('api.dialogue.chatAnalysisDefaultRoleFirst'), t('api.dialogue.chatAnalysisDefaultRoleSecond')],
+        dialogueGoal: t('api.dialogue.chatAnalysisDefaultGoal'),
       }
       
       try {
@@ -142,8 +153,8 @@ export async function POST(request: Request) {
         console.error('[大模型对话] 未成功提取到回复')
         return NextResponse.json(
           {
-            error: '未成功提取到回复',
-            details: '大模型返回的响应中未包含有效的英文回复'
+            error: t('api.dialogue.noReply'),
+            details: t('api.dialogue.chatNoReplyDetails')
           },
           {
             status: 500
@@ -186,7 +197,8 @@ export async function POST(request: Request) {
       return NextResponse.json(chatResponse)
     }
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : '大模型集成API错误'
+    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
+    const errorMessage = error instanceof Error ? error.message : t('api.common.internalError')
     console.error('[大模型对话] 处理错误:', errorMessage)
     // 返回真实错误信息
     return NextResponse.json(

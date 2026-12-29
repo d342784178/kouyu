@@ -19,18 +19,20 @@ import { DictionaryContext } from '@/components/dict/dictionary-context'
 import { VocabContext, type VocabContextValue } from '@/components/vocab/vocab-context'
 import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { DemoDialogueAudioLine } from '@/lib/scene-learning/demo-dialogue'
+import { withZhCatalog } from '../helpers/intl'
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/scene/s-coffee/sub/sub-1/demo',
+  Link: () => null,
 }))
 
-import DialogueClient from '@/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient'
+import DialogueClient from '@/app/[locale]/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient'
 
 ;(globalThis as unknown as { React: typeof React }).React = React
 
 const source = readFileSync(
-  path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient.tsx'),
+  path.join(process.cwd(), 'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient.tsx'),
   'utf8',
 )
 
@@ -64,7 +66,7 @@ const vocabValue = {
 
 const renderDialogue = () =>
   renderToStaticMarkup(
-    createElement(
+    withZhCatalog(createElement(
       DictionaryContext.Provider,
       {
         value: {
@@ -86,7 +88,7 @@ const renderDialogue = () =>
           lines: LINES,
         }),
       ),
-    ),
+    )),
   )
 
 const count = (html: string, needle: string) => html.split(needle).length - 1
@@ -97,7 +99,7 @@ describe('示范对话气泡与 AI 对话页共用外壳', () => {
   it('直接使用公共 BubbleShell，不再自写气泡样式或头像', () => {
     expect(source).toContain("import { BubbleShell } from '@/components/chat/ChatBubble'")
     expect(source).toContain('<BubbleShell')
-    expect(source).toContain("label={me ? '我' : '对方'}")
+    expect(source).toContain('label={me ? __t("a_34f201bc507e") : __t("a_51c29d677d87")}')
     for (const banned of [
       'DemoAvatar',
       'GRADIENT_ME',

@@ -3,6 +3,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import * as sdk from "microsoft-cognitiveservices-speech-sdk"
 import { generateSSML, normalizeDifficultyLevel, type DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+import { resolveTargetVoice, TARGET_SPEECH } from '@/i18n/target-speech'
 
 interface SpeechOptions {
   text: string
@@ -18,7 +19,7 @@ interface SpeechResult {
   warning?: string
 }
 
-const DEFAULT_VOICE = 'en-US-AriaNeural'
+const DEFAULT_VOICE = TARGET_SPEECH.defaultVoice
 const OUTPUT_FORMAT = sdk.SpeechSynthesisOutputFormat.Audio16Khz32KBitRateMonoMp3
 /** 诊断开关：DEBUG_TTS=1 时打印池命中与合成耗时。 */
 const DEBUG = process.env.DEBUG_TTS === '1'
@@ -159,9 +160,10 @@ function discard(voice: string, synth: sdk.SpeechSynthesizer): void {
  * 幂等：已有热实例 + 预热中的实例达到 count 就直接返回。
  */
 export async function warmUpSpeech(
-  voice: string = DEFAULT_VOICE,
+  requestedVoice: string = DEFAULT_VOICE,
   count: number = WARMUP_INSTANCES,
 ): Promise<number> {
+  const voice = resolveTargetVoice(requestedVoice)
   const target = Math.max(1, Math.min(count, POOL_MAX))
   const idle = pool.idle.get(voice)?.length ?? 0
   const warming = pool.warming.get(voice) ?? 0
@@ -206,7 +208,7 @@ async function warmOne(voice: string): Promise<boolean> {
  */
 export async function generateSpeech({
   text,
-  voice = DEFAULT_VOICE,
+  voice: requestedVoice = DEFAULT_VOICE,
   difficultyLevel: rawDifficultyLevel = 'medium'
 }: SpeechOptions): Promise<SpeechResult> {
   if (!text || text.trim() === '') {
@@ -215,6 +217,9 @@ export async function generateSpeech({
 
   // 调用方可能来自 HTTP body 或数据库：非三档值时按 medium 处理，避免读配置抛错。
   const difficultyLevel = normalizeDifficultyLevel(rawDifficultyLevel)
+  // TTS is always English target speech. Rejecting/falling back here covers
+  // direct library callers as well as every HTTP endpoint.
+  const voice = resolveTargetVoice(requestedVoice)
   const ssml = generateSSML(text, difficultyLevel, voice)
 
   const t0 = Date.now()

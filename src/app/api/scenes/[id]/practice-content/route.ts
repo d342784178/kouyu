@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
-import { getSubScenesBySceneId, getQAPairsBySceneId } from '@/lib/db/sub-scenes'
+import { getSubScenesBySceneId, getLocalizedQAPairsBySceneId } from '@/lib/db/sub-scenes'
+import { getSceneBasicInfo } from '@/lib/db/scenes'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import type { VocabularyItem } from '@/lib/db/schema'
 import { resolveDictionaryText } from '@/lib/db/dictionary'
 import { buildPracticeContent } from '@/lib/scene-learning/practice-content'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -16,37 +19,34 @@ export const revalidate = 0
  * 路由只负责取数与拼响应——规则写在路由里既没法测，也会被下一个路由复制一份。
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   const { id } = params
+  const resolved = resolveRequestLocale(request as any)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
+  const locale = resolved.locale
+  const t = await getServerT(locale, 'server')
 
   try {
-    const [sceneRows, subScenes, qaPairs] = await Promise.all([
-      neonSql`SELECT id, name, category, description, difficulty FROM scenes WHERE id = ${id}`,
-      getSubScenesBySceneId(id),
-      getQAPairsBySceneId(id),
+    const [scene, subScenes, qaPairs] = await Promise.all([
+      getSceneBasicInfo(id, locale),
+      getSubScenesBySceneId(id, locale),
+      getLocalizedQAPairsBySceneId(id, locale),
     ])
 
-    if (!sceneRows || sceneRows.length === 0) {
-      return NextResponse.json({ error: '场景不存在', code: 'SCENE_NOT_FOUND' }, { status: 404 })
+    if (!scene) {
+      return NextResponse.json({ error: t('api.scene.notFound'), code: 'SCENE_NOT_FOUND' }, { status: 404 })
     }
     if (subScenes.length === 0) {
-      return NextResponse.json({ error: '场景暂无练习内容', code: 'NO_PRACTICE_CONTENT' }, { status: 404 })
+      return NextResponse.json({ error: t('api.scene.noPracticeContent'), code: 'NO_PRACTICE_CONTENT' }, { status: 404 })
     }
 
-    const scene = sceneRows[0] as {
-      id: string
-      name: string
-      category: string
-      difficulty: string
-      description: string
-    }
     // 分类/难度在库里是字典 key；服务端另给一份中文名，供 LLM 提示词与角色选择页这类
     // 非字典消费者直接使用（行为与迁移前一致），前端展示仍走 useDict().t() 解析 key。
     const [categoryName, difficultyName] = await Promise.all([
-      resolveDictionaryText('scene-category', scene.category, 'zh'),
-      resolveDictionaryText('scene-difficulty', scene.difficulty, 'zh'),
+      resolveDictionaryText('scene-category', scene.category, locale),
+      resolveDictionaryText('scene-difficulty', scene.difficulty, locale),
     ])
     // 核心表达的真源是各 qa.vocabulary：按 qa 出现顺序汇总、按词去重，最多带 8 条进分析。
     const vocabulary: VocabularyItem[] = Array.from(
@@ -61,7 +61,8 @@ export async function GET(
       scene,
       subScenes.map((s) => ({ name: s.name })),
       qaPairs,
-      vocabulary
+      vocabulary,
+      await getServerT(locale, 'practice')
     )
 
     return NextResponse.json(
@@ -82,7 +83,7 @@ export async function GET(
   } catch (error) {
     console.error(`[GET /api/scenes/${id}/practice-content]`, error)
     return NextResponse.json(
-      { error: '练习配置加载失败，请重试', code: 'PRACTICE_CONTENT_LOAD_FAILED' },
+      { error: t('api.scene.loadPracticeContentFailed'), code: 'PRACTICE_CONTENT_LOAD_FAILED' },
       { status: 503 }
     )
   }
