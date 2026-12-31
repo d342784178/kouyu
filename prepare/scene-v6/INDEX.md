@@ -6,13 +6,14 @@
 
 - 薄包装：`prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs`，委托 `prepare/scene-v6/cli.ts`。
 - `package.json`：`content:canonical` / `content:overlay` / `test:content-v6`。
+- Overlay 翻译默认使用 Claude Haiku 5.5（`V5_API_TOKEN` + codekey Anthropic 协议），仅在无该 token 时回退 GLM-4-flash；可用 `V5_OVERLAY_MODEL` / `V5_OVERLAY_API_BASE` / `V5_OVERLAY_API_KEY` / `V5_OVERLAY_PROVIDER` 覆盖。
 - 常用参数：`V5_CAPTURE_DIR`（逐阶段模型响应捕获）、`V5_MAX_ATTEMPTS`、`V5_DATA_DIR`、`--apply`（显式写库，默认只出 `.temp/` 草稿）。
 
 ## 模块索引（11 个文件）
 
 | 文件 | 职责 | 关键导出 |
 |---|---|---|
-| `cli.ts` | 命令入口、模型客户端环境适配、子场景循环与事件输出 | `runCli`、`generationClientFromV5Env`、`reviewClientFromV5Env` |
+| `cli.ts` | 命令入口、模型客户端环境适配、子场景循环与事件输出 | `runCli`、`generationClientFromV5Env`、`overlayClientFromV5Env`、`reviewClientFromV5Env` |
 | `pipeline.ts` | canonical 编排（plan-first、全局预算、两级重试、QA 级跳过、重索引）与 DB 产物机械门 | `generateCanonicalBundle`、`generateMetadata`、`validateCanonicalArtifact`、`insertCanonicalArtifact` |
 | `dialogue-plan.ts` | 内部对话计划、场景账本、角色契约、分支与计划一致性 | `DIALOGUE_PLAN_SYSTEM`、`validateDialoguePlan`、`buildPlanContextForStage`、`roleContractForQa`、`checkPlanConsistency` |
 | `prompts.ts` | 全部生成/复核提示词（canonical、functional 政策、overlay） | `QA_SYSTEM`、`RESOURCE_SYSTEM`、`PRACTICE_SYSTEM`、`REVIEW_CANONICAL_SYSTEM`、`overlaySystem` |

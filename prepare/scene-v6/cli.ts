@@ -120,7 +120,7 @@ async function runOverlay(args: ReturnType<typeof parse>) {
     console.log('PUBLISHED ' + type + ':' + id + ' locale=' + locale + ' sourceHash=' + published.sourceHash)
     return
   }
-  const client = generationClientFromV5Env(); const reviewer = reviewClientFromV5Env()
+  const client = overlayClientFromV5Env(); const reviewer = reviewClientFromV5Env()
   if (client.model.trim() === reviewer.model.trim()) throw new Error('REVIEWER_MUST_DIFFER_FROM_GENERATOR')
   console.log('GEN overlay ' + type + ':' + id + ' locale=' + locale + ' model=' + client.model + ' reviewer=' + reviewer.model)
   const result = await generateOverlayFromDatabase(repo, type, id, locale, { client, reviewer, maxAttempts: 3, onEvent: (e) => { if (/passed|rejected|blocked|request/.test(String(e.event))) console.log('  ' + JSON.stringify(e)) } })
@@ -151,4 +151,14 @@ export function reviewClientFromV5Env(env: Env = process.env): LlmClient {
   const apiKey = env.V5_REVIEW_API_KEY?.trim() || env.V5_SEMANTIC_TOKEN?.trim() || env.GLM_API_KEY?.trim() || ''
   const model = env.V5_REVIEW_MODEL?.trim() || env.V5_SEMANTIC_MODEL?.trim() || 'glm-4-flash'
   return { ...createLlmClient({ provider, apiBase, apiKey, model }), reviewer: true }
+}
+
+/** Overlay translation defaults to Claude Haiku 5.5 (Anthropic protocol), falling back to GLM-4-flash when only GLM_API_KEY is present. Override with V5_OVERLAY_* env vars. */
+export function overlayClientFromV5Env(env: Env = process.env): LlmClient {
+  if (hasAll(env, ['V5_OVERLAY_API_BASE', 'V5_OVERLAY_API_KEY', 'V5_OVERLAY_MODEL'])) return createLlmClient({ provider: (env.V5_OVERLAY_PROVIDER?.trim() || 'openai') as 'openai' | 'anthropic', apiBase: String(env.V5_OVERLAY_API_BASE), apiKey: String(env.V5_OVERLAY_API_KEY), model: String(env.V5_OVERLAY_MODEL) })
+  const apiKey = env.V5_OVERLAY_API_KEY?.trim() || env.V5_API_TOKEN?.trim() || ''
+  if (apiKey) return createLlmClient({ provider: (env.V5_OVERLAY_PROVIDER?.trim() || 'anthropic') as 'openai' | 'anthropic', apiBase: env.V5_OVERLAY_API_BASE?.trim() || 'https://codekey.ai', apiKey, model: env.V5_OVERLAY_MODEL?.trim() || 'claude-haiku-5-5' })
+  const glmKey = env.GLM_API_KEY?.trim() || ''
+  if (glmKey) return createLlmClient({ provider: 'openai', apiBase: env.V5_OVERLAY_API_BASE?.trim() || 'https://open.bigmodel.cn/api/paas/v4', apiKey: glmKey, model: env.V5_OVERLAY_MODEL?.trim() || 'glm-4-flash' })
+  throw new Error('MISSING_OVERLAY_API_KEY: set V5_API_TOKEN, GLM_API_KEY or V5_OVERLAY_API_KEY')
 }
