@@ -168,7 +168,7 @@ describe('overlay English canonical -> support translation orchestrator', () => 
     expect(result.entityType).toBe('scene')
   })
   it('rejects unsupported locale/entity and non-independent reviewers before any translation call', async () => {
-    const cases: [string, string, Mutable, string][] = [['unknown locale', 'qa_pair', qaRow, 'fr'], ['English needs no overlay', 'qa_pair', qaRow, 'en'], ['unsupported domain', 'phrase', qaRow, 'zh'], ['missing canonical id', 'qa_pair', mutate(qaRow, (d) => { d.id = '  ' }), 'zh']]
+    const cases: [string, string, Mutable, string][] = [['unknown locale', 'qa_pair', qaRow, 'ru'], ['English needs no overlay', 'qa_pair', qaRow, 'en'], ['unsupported domain', 'phrase', qaRow, 'zh'], ['missing canonical id', 'qa_pair', mutate(qaRow, (d) => { d.id = '  ' }), 'zh']]
     for (const [label, type, row, locale] of cases) {
       const client = scriptedClient('translator-model', [QA_ZH]); const reviewer = scriptedClient('zh-editor-model', [{ issues: [] }], true)
       await expect(generateOverlay(type as Mutable, row, locale, { client, reviewer }), label).rejects.toThrow()

@@ -53,11 +53,11 @@ describe('请求 locale 的显式非法语义', () => {
   })
 
   it('不支持的 query 仍保留被拒绝值并标记为非公共缓存', () => {
-    const resolved = resolveRequestLocale(request('http://localhost/api/scenes?locale=fr'))
-    expect(resolved).toMatchObject({ locale: 'en', explicitPublic: false, invalidExplicit: 'fr' })
+    const resolved = resolveRequestLocale(request('http://localhost/api/scenes?locale=ru'))
+    expect(resolved).toMatchObject({ locale: 'en', explicitPublic: false, invalidExplicit: 'ru' })
     const response = applyLocaleCacheHeaders(NextResponse.json({}), resolved, 'public, s-maxage=60')
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-    return invalidLocaleResponse(request('http://localhost/x?locale=fr'), resolved).then((rejected) => {
+    return invalidLocaleResponse(request('http://localhost/x?locale=ru'), resolved).then((rejected) => {
       expect(rejected.status).toBe(400)
     })
   })
@@ -84,17 +84,17 @@ describe('请求 locale 的显式非法语义', () => {
     const bodyRejected = await bodyResponse.json()
     expect(bodyRejected.code).toBe('UNSUPPORTED_LOCALE')
 
-    const headerResolved = resolveRequestLocale(request('http://localhost/api/x', { headers: { 'x-app-locale': 'de' } }))
-    expect(headerResolved.invalidExplicit).toBe('de')
+    const headerResolved = resolveRequestLocale(request('http://localhost/api/x', { headers: { 'x-app-locale': 'ru' } }))
+    expect(headerResolved.invalidExplicit).toBe('ru')
     const headerResponse = await invalidLocaleResponse(request('http://localhost/api/x'), headerResolved)
     const headerRejected = await headerResponse.json()
-    expect(headerRejected).toMatchObject({ code: 'UNSUPPORTED_LOCALE', error: 'Unsupported locale: de' })
+    expect(headerRejected).toMatchObject({ code: 'UNSUPPORTED_LOCALE', error: 'Unsupported locale: ru' })
 
-    const invalidEnglishQuery = resolveRequestLocale(request('http://localhost/api/x?locale=fr', { headers: { cookie: 'NEXT_LOCALE=en' } }))
-    const englishResponse = await invalidLocaleResponse(request('http://localhost/api/x?locale=fr'), invalidEnglishQuery)
+    const invalidEnglishQuery = resolveRequestLocale(request('http://localhost/api/x?locale=ru', { headers: { cookie: 'NEXT_LOCALE=en' } }))
+    const englishResponse = await invalidLocaleResponse(request('http://localhost/api/x?locale=ru'), invalidEnglishQuery)
     const englishRejected = await englishResponse.json()
     // An unsupported explicit locale falls back to the default support locale for the error text.
-    expect(englishRejected).toMatchObject({ code: 'UNSUPPORTED_LOCALE', error: 'Unsupported locale: fr' })
+    expect(englishRejected).toMatchObject({ code: 'UNSUPPORTED_LOCALE', error: 'Unsupported locale: ru' })
   })
 })
 
@@ -107,7 +107,7 @@ describe('内容读取路由对显式非法 locale 统一 400', () => {
     { name: 'sub-scene practice', call: (id, req) => getSubScenePractice(req, { params: { subSceneId: id } }) },
   ]
 
-  for (const locale of ['fr', '']) {
+  for (const locale of ['ru', '']) {
     for (const route of routes) {
       it(`${route.name} rejects locale=${JSON.stringify(locale)} before reading data`, async () => {
         const req = request(`http://localhost/api/test?locale=${locale}`)

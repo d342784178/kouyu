@@ -28,6 +28,10 @@ export interface LocaleConfig {
 export const LOCALES = [
   { code: 'zh', bcp47: 'zh-CN', label: '简体中文', dir: 'ltr', promptName: 'Simplified Chinese', translatesTarget: true },
   { code: 'ja', bcp47: 'ja-JP', label: '日本語', dir: 'ltr', promptName: 'Japanese', translatesTarget: true },
+  { code: 'ko', bcp47: 'ko-KR', label: '한국어', dir: 'ltr', promptName: 'Korean', translatesTarget: true },
+  { code: 'es', bcp47: 'es-ES', label: 'Español', dir: 'ltr', promptName: 'Spanish', translatesTarget: true },
+  { code: 'fr', bcp47: 'fr-FR', label: 'Français', dir: 'ltr', promptName: 'French', translatesTarget: true },
+  { code: 'de', bcp47: 'de-DE', label: 'Deutsch', dir: 'ltr', promptName: 'German', translatesTarget: true },
   { code: 'en', bcp47: 'en', label: 'English', dir: 'ltr', promptName: 'English', translatesTarget: false },
 ] as const satisfies readonly LocaleConfig[]
 

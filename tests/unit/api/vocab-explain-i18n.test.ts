@@ -617,7 +617,7 @@ describe('POST /api/vocab/explain route integration (repo/LLM/identity/device mo
     // Unregistered locales fall back to the English catalog, never to zh copy.
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      expect(await explainErrorMessage('generation_failed', 'es' as AppLocale)).toBe('Explanation generation failed. Please try again.')
+      expect(await explainErrorMessage('generation_failed', 'ru' as AppLocale)).toBe('Explanation generation failed. Please try again.')
     } finally {
       warnSpy.mockRestore()
     }

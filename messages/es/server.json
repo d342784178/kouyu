@@ -1,0 +1,137 @@
+{
+  "server": {
+    "api": {
+      "emptyValue": "(vacío)",
+      "unsupportedLocale": "Configuración regional no admitida: {locale}",
+      "unknownError": "Error desconocido",
+      "common": {
+        "missingParams": "Faltan parámetros obligatorios",
+        "internalError": "Error interno del servidor",
+        "textRequired": "se requiere texto",
+        "unparsableModelOutput": "el modelo devolvió contenido no procesable"
+      },
+      "scene": {
+        "notFound": "Escena no encontrada",
+        "subSceneNotFound": "Subescena no encontrada",
+        "noPracticeContent": "No hay contenido de práctica disponible para esta escena",
+        "loadListFailed": "Error al cargar escenas. Inténtalo de nuevo.",
+        "loadSubScenesFailed": "Error al cargar subescenas. Inténtalo de nuevo.",
+        "loadPracticeContentFailed": "Error al cargar contenido de práctica. Inténtalo de nuevo.",
+        "loadPracticeFailed": "Error al cargar preguntas de práctica. Inténtalo de nuevo.",
+        "loadAttemptsFailed": "No se pudo cargar el historial de práctica. Inténtalo de nuevo.",
+        "invalidCategory": "Parámetro de categoría no admitido"
+      },
+      "topic": {
+        "notFound": "Tema no encontrado",
+        "invalidCategory": "Parámetro de categoría no admitido"
+      },
+      "dictionary": {
+        "invalidType": "Tipo de diccionario no admitido",
+        "loadFailed": "Error al cargar diccionarios. Inténtalo de nuevo."
+      },
+      "phrase": {
+        "notFound": "Frase no encontrada",
+        "loadFailed": "Error al cargar frases",
+        "detailLoadFailed": "Error al cargar frase"
+      },
+      "vocab": {
+        "wordsRequired": "se requieren palabras",
+        "swRequired": "se requiere sw",
+        "lookupFailed": "Error de búsqueda",
+        "bookReadFailed": "No se pudo cargar el libro de vocabulario",
+        "bookInvalidBody": "body no es JSON",
+        "bookUnknownWord": "Palabra no encontrada en el diccionario",
+        "bookSaveFailed": "No se pudo guardar en el libro de vocabulario",
+        "bookKeysFailed": "No se pudieron cargar las claves guardadas",
+        "bookNotInBook": "No está en el libro de vocabulario",
+        "bookRemoveFailed": "No se pudo eliminar del libro de vocabulario",
+        "explain": {
+          "rateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en breve.",
+          "invalidBody": "body no es JSON",
+          "invalidWords": "se requiere palabra",
+          "generationFailed": "Error al generar explicación. Inténtalo de nuevo.",
+          "serviceUnavailable": "Servicio de explicación no disponible. Inténtalo de nuevo más tarde."
+        }
+      },
+      "practice": {
+        "rateLimited": "Demasiados envíos. Inténtalo de nuevo en breve.",
+        "invalidBody": "se requieren questionId y rawAnswer",
+        "questionNotFound": "Pregunta no encontrada",
+        "listeningCorrect": "Entendiste el propósito del hablante.",
+        "listeningWrongFallback": "Ese no es el propósito del hablante. Escucha la información clave.",
+        "notEvaluated": "No pudimos evaluar esta respuesta. Inténtalo de nuevo.",
+        "judgeUnavailable": "La evaluación no está disponible temporalmente. Inténtalo de nuevo en breve.",
+        "speakingMissingParams": "Faltan parámetros requeridos",
+        "goodAnswer": "Buena respuesta.",
+        "tryAgain": "Inténtalo de nuevo.",
+        "needsImprovement": "Necesita mejora.",
+        "evaluationComplete": "Evaluación completa",
+        "evaluateSpeakingInvalidBody": "userAnswer y expectedAnswer son requeridos",
+        "evaluationFailed": "Falló la evaluación. Inténtalo de nuevo."
+      },
+      "evaluation": {
+        "missingParams": "Faltan parámetros requeridos",
+        "missingParamsDetails": "Proporciona la pregunta y userAnswer.",
+        "patternMissingParamsDetails": "Proporciona la plantilla y userAnswers.",
+        "roleplayMissingParamsDetails": "Proporciona el objetivo del diálogo y userAnswer.",
+        "answerSubmitted": "Tu respuesta fue enviada.",
+        "patternAnswerSubmitted": "Tu respuesta fue enviada.",
+        "keepPractisingSuggestion": "Sigue practicando un poco cada día.",
+        "keepPractising": "¡Sigue practicando!",
+        "naturalnessFallback": "Tu respuesta fue enviada. Sigue practicando.",
+        "vocabularyFeedbackFallback": "Tu elección de palabras es razonable para esta respuesta.",
+        "suggestionTopicWords": "Intenta usar más palabras específicas del tema.",
+        "suggestionNaturalFlow": "Presta atención al flujo natural."
+      },
+      "review": {
+        "polishFallback": "Prueba esta redacción más natural.",
+        "issueFallback": "Esta expresión necesita mejora.",
+        "loadFailed": "Falló el análisis de revisión. Inténtalo de nuevo."
+      },
+      "dialogue": {
+        "initiateMissingParamsDetails": "Proporciona la escena, el rol de la IA, el rol del usuario, el objetivo del diálogo y el nivel de dificultad.",
+        "analyzeMissingParamsDetails": "Proporciona el tema.",
+        "analysisMissingParamsDetails": "Proporciona el historial de conversación.",
+        "noReply": "No se generó ninguna respuesta",
+        "noReplyDetails": "La respuesta del modelo no contenía una respuesta usable.",
+        "chatNoReplyDetails": "La respuesta del modelo no contenía una respuesta en inglés válida.",
+        "initFailed": "Falló la inicialización del diálogo",
+        "generateFailed": "Falló la generación del diálogo",
+        "analysisCompleted": "Análisis de conversación completado.",
+        "analysisUnavailable": "La evaluación no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+        "analysisFlowUnavailable": "El análisis no está disponible temporalmente. No pudimos completar este informe de conversación; inténtalo de nuevo más tarde.",
+        "pronunciationFallback": "Evaluación de pronunciación completada con una puntuación general de {score}/100.{focus}",
+        "pronunciationFocusWords": " Enfócate en practicar estas palabras: {words}",
+        "wordListSeparator": ", ",
+        "errorType": {
+          "mispronunciation": "Pronunciación incorrecta",
+          "omission": "Omisión",
+          "insertion": "Inserción"
+        },
+        "analysisDefaultScene": "Conversación cotidiana",
+        "analysisDefaultRoleFirst": "compañero de conversación",
+        "analysisDefaultRoleSecond": "estudiante",
+        "analysisDefaultGoal": "Completar la práctica de conversación",
+        "chatAnalysisDefaultScene": "Conversación cotidiana",
+        "chatAnalysisDefaultRoleFirst": "compañero de conversación",
+        "chatAnalysisDefaultRoleSecond": "estudiante",
+        "chatAnalysisDefaultGoal": "Practicar una conversación"
+      },
+      "translate": {
+        "emptyTranslation": "Traducción vacía",
+        "serviceUnavailable": "El servicio de traducción no está disponible"
+      },
+      "alternatives": {
+        "failedToGenerate": "Falló la generación de alternativas"
+      },
+      "replyIntent": {
+        "aiTextRequired": "aiText es obligatorio",
+        "internalError": "error interno"
+      },
+      "utterance": {
+        "userTextRequired": "userText es obligatorio",
+        "analysisFailed": "El análisis falló"
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # 语习集 · 多语言架构（V4）
 
-> 版本: v1.36
-> 最后更新: 2026-12-30
+> 版本: v1.37
+> 最后更新: 2026-12-31
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -470,3 +470,9 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 - 一致性机制：自包含 `ATOMIC_RESOURCE_SYSTEM`；计划模式逐个 QA 失败隔离并重新索引；条件模式词汇可为空、user_responds 的对方反应必须重写；语义槽名由编译器从类别/框架派生；CO 干扰项由编译器从本 QA 规范 span 派生并经语法证明与同义排除；类型化 `situationSource` / `roleContract` 约束角色归属；计数溢出（alternatives 3→2、acceptedResponses 4→3）做确定性归一化。
 - 收敛保护：两级重试（纯格式错误用低温 schema 修复）、共享 `retry.ts`、错误反馈上限 5、条件练习题 16 次调用上限、全局 5 分钟截止、局部语义修复 `repair.ts`（最多 2 QA 一次定向重写，仍过全部门槛）；独立取证复核强制逐字举证与证据形状一次修复。
 - 发布边界：脚本默认只产出 `.temp/` 草稿；正式库/产物/overlay 需显式 `--apply`，本次定稿未写正式库。真实复跑统计与过程证据见 `.temp/v5-regeneration-and-overlay-evaluation-20261230.md`。
+
+
+## 九之二、UI 界面文案多语种扩展（v1.37）
+
+- `src/i18n/locales.ts` 注册 7 种支持语言：zh、en、ja、ko、es、fr、de；`messages/<locale>.json` 与 `messages/<locale>/{auto,catalog,learn,open,practice,reply-intent,runtime,server}.json` 与英文基线 key/占位符严格对齐（5495 叶子字符串，0 key 偏差、0 占位符偏差）。
+- 翻译由 `claude-haiku-5-5` 自动完成并逐条校验 ICU/标签占位符，复杂复数 ICU 与品牌专名在不匹配时安全回退英文；内容与 UI 文案两层独立，内容 overlay 仍需发布后才生效。

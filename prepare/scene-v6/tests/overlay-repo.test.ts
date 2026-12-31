@@ -115,7 +115,7 @@ describe('overlay repository draft boundary', () => {
   })
   it('rejects missing provenance, ids, target locales, unsupported domains and missing canonical rows', async () => {
     for (const [label, change, message] of [
-      ['blank model', (d: Mutable) => { d.model = '  ' }, 'OVERLAY_DRAFT_PROVENANCE_MISSING'], ['blank prompt', (d: Mutable) => { d.promptVersion = '' }, 'OVERLAY_DRAFT_PROVENANCE_MISSING'], ['blank id', (d: Mutable) => { d.canonicalId = '   ' }, 'OVERLAY_CANONICAL_ID_MISSING'], ['target language', (d: Mutable) => { d.locale = 'en' }, 'OVERLAY_LOCALE_IS_CANONICAL_TARGET'], ['unknown language', (d: Mutable) => { d.locale = 'fr' }, 'OVERLAY_LOCALE_UNSUPPORTED'], ['foreign domain', (d: Mutable) => { d.entityType = 'phrase' }, 'OVERLAY_UNSUPPORTED_ENTITY_TYPE'],
+      ['blank model', (d: Mutable) => { d.model = '  ' }, 'OVERLAY_DRAFT_PROVENANCE_MISSING'], ['blank prompt', (d: Mutable) => { d.promptVersion = '' }, 'OVERLAY_DRAFT_PROVENANCE_MISSING'], ['blank id', (d: Mutable) => { d.canonicalId = '   ' }, 'OVERLAY_CANONICAL_ID_MISSING'], ['target language', (d: Mutable) => { d.locale = 'en' }, 'OVERLAY_LOCALE_IS_CANONICAL_TARGET'], ['unknown language', (d: Mutable) => { d.locale = 'ru' }, 'OVERLAY_LOCALE_UNSUPPORTED'], ['foreign domain', (d: Mutable) => { d.entityType = 'phrase' }, 'OVERLAY_UNSUPPORTED_ENTITY_TYPE'],
     ] as [string, (d: Mutable) => void, string][]) {
       const h = overlayHarness(); await expect(h.repo.saveDraft(mutate(VALID_RESULT, change)), label).rejects.toThrow(message); expect(h.calls, label).toHaveLength(0)
     }
@@ -180,7 +180,7 @@ describe('overlay repository publish boundary', () => {
     expect(updates(h)).toHaveLength(1); expect(h.store.get(keyOf('qa_pair', QA_ID, 'zh'))?.status).toBe('draft')
   })
   it('rejects invalid publish requests and missing canonical rows before any update', async () => {
-    for (const [label, type, locale, message] of [['unsupported domain', 'phrase', 'zh', 'OVERLAY_UNSUPPORTED_ENTITY_TYPE'], ['target language', 'qa_pair', 'en', 'OVERLAY_LOCALE_IS_CANONICAL_TARGET'], ['unknown locale', 'qa_pair', 'fr', 'OVERLAY_LOCALE_UNSUPPORTED']] as const) {
+    for (const [label, type, locale, message] of [['unsupported domain', 'phrase', 'zh', 'OVERLAY_UNSUPPORTED_ENTITY_TYPE'], ['target language', 'qa_pair', 'en', 'OVERLAY_LOCALE_IS_CANONICAL_TARGET'], ['unknown locale', 'qa_pair', 'ru', 'OVERLAY_LOCALE_UNSUPPORTED']] as const) {
       const h = overlayHarness(); await expect(h.repo.publishDraft(type as Mutable, QA_ID, locale), label).rejects.toThrow(message); expect(h.calls, label).toHaveLength(0)
     }
     const missing = overlayHarness([]); await expect(missing.repo.publishDraft('qa_pair', QA_ID, 'zh')).rejects.toThrow('OVERLAY_CANONICAL_ROW_NOT_FOUND'); expect(updates(missing)).toHaveLength(0); expect(missing.calls).toHaveLength(1)
