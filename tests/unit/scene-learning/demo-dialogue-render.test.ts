@@ -172,6 +172,17 @@ describe('示范对话音频状态只落在气泡下方的按钮上（v1.87，v1
     for (const en of LINE_TEXT) expect(visibleText(html)).toContain(en)
   })
 
+  it('双方气泡共用同一档纸面阴影：右侧学习者气泡也有 shadow-paper', () => {
+    const html = renderDialogue()
+    const them = html.slice(html.indexOf('data-line-index="0"'), html.indexOf('data-line-index="1"'))
+    const me = html.slice(html.indexOf('data-line-index="1"'), html.indexOf('data-line-index="2"'))
+    expect(them).toContain('shadow-paper')
+    expect(them).toContain('bubble-partner')
+    expect(me).toContain('shadow-paper')
+    expect(me).toContain('bubble-me')
+    expect(me).not.toContain('bubble-partner')
+  })
+
   it('按钮排在气泡外壳之外（气泡容器闭合后才出现 actions 行）', () => {
     const html = renderDialogue()
     // BubbleShell 的 actions 行紧跟在气泡 div 之后，且与气泡同侧对齐

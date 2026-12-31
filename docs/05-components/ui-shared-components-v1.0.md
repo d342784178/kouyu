@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.146
-> 最后更新: 2026-12-29
+> 版本: v1.147
+> 最后更新: 2026-12-31
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -125,11 +125,11 @@ export function InterimBubble(props: {
 
 | tone | 视觉 | 用途 |
 |------|------|------|
-| `default` | `--card` 纸面 + `--hairline` 细边，左下收角 7px（`bubble-partner`） | 普通对话 |
+| `default` | `--card` 纸面 + `--hairline` 细边 + `shadow-paper` 三层暖灰影，左下收角 7px（`bubble-partner`） | 普通对话 |
 | `hint` | `--peach-tint` 底 + `--peach-soft` 边，气泡内前缀「提示」 | 系统给出的提示句 |
 | `goal` | `--card` 纸面 + 左侧 2px `--ember` 书脊，**不做绿底** | 目标句 / 待达成表达 |
 | `interim` | `--chip` 灰底虚线 | 语音识别未定稿占位 |
-| （学习者） | `.bubble-me`：`linear-gradient(180deg, --peach-soft, --peach-tint)` + 右下收角 7px | 学习者自己说的话 |
+| （学习者） | `.bubble-me`：`linear-gradient(180deg, --peach-soft, --peach-tint)` + `shadow-paper` + 右下收角 7px | 学习者自己说的话 |
 
 > **不要给「我」的气泡用墨色实底（v1.91 纠正）**：墨色是「主行动」的颜色，一屏只能出现一次。
 > 气泡一旦也变墨，Reader 屏上「下一步」胶囊就不再是唯一的重点。原型 `.bubble.me` 用的是奶油渐变，
@@ -3192,6 +3192,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.147 | 2026-12-31 | 对话双方气泡统一带 `shadow-paper`：`BubbleShell` 不再对 `surface=user` 省略阴影，示范对话右侧「我」的桃色气泡与 AI 对话页用户气泡均获得与对方气泡相同的三层暖灰投影（仍保持 `bubble-me` 奶油渐变与右下收角，不用墨色）；补渲染契约断言双方气泡均含 `shadow-paper`、仅对方含 `bubble-partner`；同步 `ui-interaction-style` v5.10 | AI |
 | v1.145 | 2026-12-29 | §40 `useWordLookup` 缓存规则增补 locale 代次隔离：旧响应/异常/最终清理不得污染新代；实现拆出纯 L0 `lookup-session.ts`，并补延迟 Promise 回归 | AI |
 | v1.146 | 2026-12-29 | §40 多义项释义消费字段由旧 `translation` 表述校正为 `meaning`（兼容层映射后统一走 `splitSenses`）；其余无行为变更 | AI |
 | v1.144 | 2026-12-29 | §39/40/41/44 词表类型同步：`LocalizedWordEntry` 为主（`meaning` + 例句 `{ en, translation, from }`），新增存储边界 `CanonicalWordEntry` / `CanonicalWordExample`，明确 `WordEntry` 废弃别名与原 `WordExample`；`splitSenses(meaning)`、Hook/WordCard/撤销签名及词卡展示描述同步 | AI |

@@ -107,8 +107,8 @@ export function BubbleShell({
         </div>
         <div
           className={
-            'break-words rounded-[18px] px-[13px] py-[10px] text-[15.5px] leading-[1.32] tracking-[-0.1px] serif ' +
-            (surface === 'user' ? '' : 'shadow-paper ' + PARTNER_TAIL + ' ') +
+            'break-words rounded-[18px] px-[13px] py-[10px] text-[15.5px] leading-[1.32] tracking-[-0.1px] serif shadow-paper ' +
+            (surface === 'user' ? '' : PARTNER_TAIL + ' ') +
             surfaceClass
           }
         >
