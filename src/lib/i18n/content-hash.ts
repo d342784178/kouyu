@@ -64,6 +64,8 @@ export function projectCanonicalForHash(entityType: ContentEntityType, row: Reco
         scaffold: content.scaffold ?? null,
         requiredSlots: content.requiredSlots ?? null,
         slotTruth: content.slotTruth ?? null,
+        // Optional task metadata changes the canonical contract. Keep historical rows byte-identical when absent.
+        ...(content.taskKind ? { taskKind: content.taskKind } : {}),
       }
     }
     case 'phrase':

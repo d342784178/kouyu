@@ -520,7 +520,10 @@ function OpenOutputView({
   const scaffold = isControlled ? (question as ControlledOutputQuestion).scaffold : null
   const hintText = isControlled ? (question as ControlledOutputQuestion).hint : ''
   const truth = question.slotTruth ?? {}
-  const allFacts = roleFacts(question.requiredSlots ?? [], truth)
+  // Functional productions ask the learner to choose and realize the communicative action themselves.
+  // Their judge-only target expressions are not pre-supplied facts; listing labels or truth here would script the answer.
+  const isFunctionalProduction = question.type === 'FREE_OUTPUT' && question.taskKind === 'functional_realization'
+  const allFacts = isFunctionalProduction ? [] : roleFacts(question.requiredSlots ?? [], truth)
   // 只展示词表认识的要点：未收录的槽位名不是给人看的（占位「这一项」也是噪声）。
   const facts = allFacts
     .map((fact) => ({ ...fact, label: copy.slotLabelForLearner(fact.slot, fact.value) }))

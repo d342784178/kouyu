@@ -1,0 +1,365 @@
+{
+  "schemaVersion": "content-v5-canonical.1",
+  "sceneId": "transit.city.1",
+  "subSceneId": "transit.city.1_sub_2",
+  "generatedAt": "2026-12-30T03:47:29.103Z",
+  "model": "claude-sonnet-5-5",
+  "reviewerModel": "glm-4-flash",
+  "metadataPromptVersion": "v5-meta-en.1",
+  "promptVersion": "content-v6.1",
+  "subScene": {
+    "id": "transit.city.1_sub_2",
+    "sceneId": "transit.city.1",
+    "name": "Confirming the Route and Distance",
+    "description": "The learner repeats the directions they received to confirm understanding and asks for clarification on the walking distance or estimated time.",
+    "order": 2,
+    "estimatedMinutes": 5,
+    "qaPairs": [
+      {
+        "id": "transit.city.1_sub_2_qa_1",
+        "subSceneId": "transit.city.1_sub_2",
+        "dialogueMode": "user_asks",
+        "triggerText": "So the bus goes to Central Station, then I walk to the museum?",
+        "triggerSpeakerRole": "customer",
+        "scenarioHint": "Customer repeats the route just explained to check understanding",
+        "usageNote": "Using 'So' at the start signals you're checking what you heard, common in spoken English for confirmation",
+        "learningGoal": "Paraphrase the given route to confirm understanding before proceeding",
+        "followUps": [
+          {
+            "id": "fu_1",
+            "text": "That's right. Central Station, then a short walk.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_2",
+            "text": "Actually, it drops you at Museum Square — you're right about the walking part.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_3",
+            "text": "First you take the train, not the bus. Let me correct that.",
+            "audio_url": null
+          }
+        ],
+        "vocabulary": [
+          {
+            "id": "vocab_1",
+            "word": "Central Station",
+            "meaning": "the main train or bus station in the city",
+            "level": "basic"
+          },
+          {
+            "id": "vocab_2",
+            "word": "walk to the museum",
+            "meaning": "go on foot from one place to the museum",
+            "level": "basic"
+          }
+        ],
+        "alternatives": [
+          {
+            "id": "alt_1",
+            "text": "So the bus goes to Central Station, and then I walk to the museum.",
+            "level": "basic"
+          },
+          {
+            "id": "alt_2",
+            "text": "I take the bus to Central Station, then walk from there to the museum.",
+            "level": "natural"
+          }
+        ],
+        "audioUrl": null,
+        "order": 1
+      },
+      {
+        "id": "transit.city.1_sub_2_qa_2",
+        "subSceneId": "transit.city.1_sub_2",
+        "dialogueMode": "user_asks",
+        "triggerText": "How far is it to walk from the station to the museum?",
+        "triggerSpeakerRole": "customer",
+        "scenarioHint": "Customer asks explicitly about walking distance after route confirmation",
+        "usageNote": "Starting with 'How far is it to walk…' is direct but polite in a service context when asking for practical info",
+        "learningGoal": "Ask for walking distance or travel time to complete route understanding",
+        "followUps": [
+          {
+            "id": "fu_1",
+            "text": "It's about five minutes — roughly 400 meters.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_2",
+            "text": "It's a bit uphill, so maybe eight minutes.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_3",
+            "text": "Just cross the square — it's under two minutes.",
+            "audio_url": null
+          }
+        ],
+        "vocabulary": [
+          {
+            "id": "vocab_1",
+            "word": "walk",
+            "meaning": "to go somewhere by foot, not by vehicle",
+            "level": "basic"
+          },
+          {
+            "id": "vocab_2",
+            "word": "from the station",
+            "meaning": "starting at the train or bus station",
+            "level": "basic"
+          },
+          {
+            "id": "vocab_3",
+            "word": "museum",
+            "meaning": "a building where art, history, or science is shown",
+            "level": "basic"
+          }
+        ],
+        "alternatives": [
+          {
+            "id": "alt_1",
+            "text": "How long does it take to walk from the station to the museum?",
+            "level": "basic"
+          },
+          {
+            "id": "alt_2",
+            "text": "Could you tell me how far it is on foot from Central Station?",
+            "level": "polite"
+          }
+        ],
+        "audioUrl": null,
+        "order": 2
+      },
+      {
+        "id": "transit.city.1_sub_2_qa_3",
+        "subSceneId": "transit.city.1_sub_2",
+        "dialogueMode": "user_responds",
+        "triggerText": "The bus goes straight to Central Station. From there, walk two blocks.",
+        "triggerSpeakerRole": "staff",
+        "scenarioHint": "Staff gives full route instructions; learner must show they understood",
+        "usageNote": "When staff gives instructions, learners usually respond with a confirmation check (So…?) or ask a clarifying question — never silence",
+        "learningGoal": "Respond to route instructions with confirmation or clarification request",
+        "followUps": [
+          {
+            "id": "fu_1",
+            "text": "Exactly — the bus stop is right outside the station.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_2",
+            "text": "After you get off, turn left at the traffic lights — the museum is on the right.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_3",
+            "text": "Is it near the station exit? That way you avoid the ticket area.",
+            "audio_url": null
+          }
+        ],
+        "vocabulary": [
+          {
+            "id": "vocab_1",
+            "word": "goes straight",
+            "meaning": "arrives at the place without stopping or changing vehicles",
+            "level": "basic"
+          },
+          {
+            "id": "vocab_2",
+            "word": "two blocks",
+            "meaning": "a short distance measured by city street sections",
+            "level": "basic"
+          }
+        ],
+        "alternatives": [
+          {
+            "id": "alt_1",
+            "text": "So I take the bus straight to Central Station, then walk two blocks to the museum.",
+            "level": "natural"
+          },
+          {
+            "id": "alt_2",
+            "text": "Let me repeat: bus to Central Station, and after that I walk two blocks.",
+            "level": "polite"
+          }
+        ],
+        "audioUrl": null,
+        "order": 3
+      },
+      {
+        "id": "transit.city.1_sub_2_qa_4",
+        "subSceneId": "transit.city.1_sub_2",
+        "dialogueMode": "user_responds",
+        "triggerText": "Museum Square is the stop. From there, it’s a five-minute walk.",
+        "triggerSpeakerRole": "staff",
+        "scenarioHint": "Staff specifies exact drop-off point and walking time",
+        "usageNote": "Stating the walking time first (‘five-minute walk’) is natural spoken English; learners can echo or ask about distance",
+        "learningGoal": "Acknowledge or seek elaboration on walking time/distance in a service exchange",
+        "followUps": [
+          {
+            "id": "fu_1",
+            "text": "It’s a gentle slope — no real hills.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_2",
+            "text": "About 400 meters, depending on your pace.",
+            "audio_url": null
+          },
+          {
+            "id": "fu_3",
+            "text": "If you walk fast, you’ll be there in under four minutes!",
+            "audio_url": null
+          }
+        ],
+        "vocabulary": [
+          {
+            "id": "vocab_1",
+            "word": "Five minutes",
+            "meaning": "a short time period of 300 seconds",
+            "level": "basic"
+          },
+          {
+            "id": "vocab_2",
+            "word": "Museum Square",
+            "meaning": "the name of the place where you get off the bus",
+            "level": "natural"
+          },
+          {
+            "id": "vocab_3",
+            "word": "walk",
+            "meaning": "move on your feet from one place to another",
+            "level": "basic"
+          }
+        ],
+        "alternatives": [
+          {
+            "id": "alt_1",
+            "text": "Five minutes — is it mostly flat or some hills?",
+            "level": "natural"
+          },
+          {
+            "id": "alt_2",
+            "text": "So I walk five minutes from Museum Square. How many meters is that?",
+            "level": "basic"
+          }
+        ],
+        "audioUrl": null,
+        "order": 4
+      }
+    ],
+    "questions": [
+      {
+        "id": "transit.city.1_sub_2_FREE_OUTPUT_1",
+        "subSceneId": "transit.city.1_sub_2",
+        "type": "FREE_OUTPUT",
+        "qaId": "transit.city.1_sub_2_qa_1",
+        "order": 1,
+        "level": "basic",
+        "content": {
+          "audioUrl": null,
+          "situation": "You just heard that the bus goes to Central Station. Now you want to confirm the next part of the route. You say the full route in your own words.",
+          "intent": "Say the full route to the museum using the phrase walk to the museum.",
+          "requiredSlots": [
+            "route_summary"
+          ],
+          "slotTruth": {
+            "route_summary": "walk to the museum"
+          },
+          "acceptedResponses": [
+            "So the bus goes to Central Station, and then I walk to the museum.",
+            "First I take the bus to Central Station, and after that I walk to the museum."
+          ]
+        }
+      },
+      {
+        "id": "transit.city.1_sub_2_CONTROLLED_OUTPUT_1",
+        "subSceneId": "transit.city.1_sub_2",
+        "type": "CONTROLLED_OUTPUT",
+        "qaId": "transit.city.1_sub_2_qa_2",
+        "order": 2,
+        "level": "basic",
+        "content": {
+          "audioUrl": null,
+          "situation": "You arrive at Central Station by bus. You want to ask how far you must walk to get to the museum. Ask about the walking distance starting at the station and ending at the museum.",
+          "intent": "Ask how far the museum is from the station on foot.",
+          "requiredSlots": [
+            "vocab_chunk"
+          ],
+          "slotTruth": {
+            "vocab_chunk": "from the station"
+          },
+          "acceptedResponses": [
+            "How far is it on foot from Central Station to the museum?",
+            "Could you tell me how far it is on foot from Central Station to the museum?",
+            "How far is it to walk from Central Station to the museum?"
+          ],
+          "hint": "Which option fits the blank and keeps the speaker’s intended meaning? Read the whole situation and choose the most natural phrase.",
+          "scaffold": {
+            "slots": [
+              {
+                "name": "vocab_chunk",
+                "candidates": [
+                  "the airport",
+                  "central station",
+                  "from the station"
+                ]
+              }
+            ],
+            "template": "How long does it take to walk {vocab_chunk} to the museum?"
+          }
+        }
+      },
+      {
+        "id": "transit.city.1_sub_2_FREE_OUTPUT_2",
+        "subSceneId": "transit.city.1_sub_2",
+        "type": "FREE_OUTPUT",
+        "qaId": "transit.city.1_sub_2_qa_3",
+        "order": 3,
+        "level": "natural",
+        "content": {
+          "audioUrl": null,
+          "situation": "You hear: 'The bus goes straight to Central Station. From there, walk two blocks.' Now you want to confirm you understood correctly. Say the full route using the phrase goes straight.",
+          "intent": "Repeat the full route to confirm understanding, using the phrase goes straight.",
+          "requiredSlots": [
+            "route_confirmation"
+          ],
+          "slotTruth": {
+            "route_confirmation": "goes straight"
+          },
+          "acceptedResponses": [
+            "So the bus goes straight to Central Station, then I walk two blocks to the museum.",
+            "I take the bus goes straight to Central Station, and after that walk two blocks.",
+            "Let me repeat: the bus goes straight to Central Station, then walk two blocks."
+          ],
+          "speakerText": "The bus goes straight to Central Station. From there, walk two blocks."
+        }
+      },
+      {
+        "id": "transit.city.1_sub_2_FREE_OUTPUT_3",
+        "subSceneId": "transit.city.1_sub_2",
+        "type": "FREE_OUTPUT",
+        "qaId": "transit.city.1_sub_2_qa_4",
+        "order": 4,
+        "level": "natural",
+        "content": {
+          "audioUrl": null,
+          "situation": "You hear: 'Museum Square is the stop. From there, it's a five-minute walk.' Now you want to confirm and show you understand the walking part. Say a complete sentence that includes the word walk and mentions both Museum Square and five minutes.",
+          "intent": "State that you walk five minutes from Museum Square to the museum.",
+          "requiredSlots": [
+            "walking_detail"
+          ],
+          "slotTruth": {
+            "walking_detail": "walk five minutes from Museum Square"
+          },
+          "acceptedResponses": [
+            "I walk five minutes from Museum Square to the museum.",
+            "So I walk five minutes from Museum Square to get to the museum.",
+            "From Museum Square I walk five minutes, and then I arrive at the museum."
+          ],
+          "speakerText": "Museum Square is the stop. From there, it’s a five-minute walk."
+        }
+      }
+    ]
+  }
+}

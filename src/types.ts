@@ -321,6 +321,8 @@ export interface FreeOutputQuestion extends PracticeQuestionBase {
   requiredSlots: string[]
   slotTruth: Record<string, string>
   acceptedResponses: string[]
+  /** Optional canonical tag: rehearse the QA communicative action from resource expressions, instead of recalling scene facts. Internal metadata, never target-language copy. */
+  taskKind?: 'functional_realization'
 }
 
 export type PracticeQuestion = ListeningQuestion | ControlledOutputQuestion | FreeOutputQuestion
