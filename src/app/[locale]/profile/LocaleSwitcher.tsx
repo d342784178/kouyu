@@ -42,26 +42,26 @@ export default function LocaleSwitcher() {
         <Icon name="sliders" size={14} />
       </span>
       <span className="min-w-0 flex-1 text-[12px] text-text-body">{t('switch')}</span>
-      <span className="flex shrink-0 items-center gap-1 rounded-full bg-chip p-[2px]">
-        {SUPPORTED_LOCALES.map((code) => {
-          const selected = code === active
-          return (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={selected}
-              disabled={pending}
-              onClick={() => choose(code)}
-              className={[
-                'inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-semibold leading-none transition-colors',
-                selected ? 'bg-ink text-on-ink' : 'text-muted hover:text-ink',
-                pending ? 'cursor-wait' : 'cursor-pointer',
-              ].join(' ')}
-            >
+      <span className="relative flex shrink-0 items-center rounded-full bg-chip p-[2px]">
+        <select
+          aria-label={t('switch')}
+          value={active}
+          disabled={pending}
+          onChange={(event) => choose(event.target.value as AppLocale)}
+          className={[
+            'h-7 cursor-pointer appearance-none rounded-full bg-transparent pl-3 pr-7 text-[11px] font-semibold leading-none text-ink outline-none',
+            pending ? 'cursor-wait' : '',
+          ].join(' ')}
+        >
+          {SUPPORTED_LOCALES.map((code) => (
+            <option key={code} value={code}>
               {getLocaleConfig(code).label}
-            </button>
-          )
-        })}
+            </option>
+          ))}
+        </select>
+        <span className="pointer-events-none absolute right-2 text-muted">
+          <Icon name="chevron-down" size={12} />
+        </span>
       </span>
     </div>
   )
