@@ -10,7 +10,7 @@ import { qaPairs, practiceAttempts, practiceQuestions, subScenes } from './schem
 import type { NewPracticeAttempt, PracticeQuestion, QAPair, SubScene } from './schema'
 import { DEFAULT_LOCALE, translatesTarget, type AppLocale } from '@/i18n/locales'
 import { loadUsableOverlays } from './localizations'
-import { localizeQaPair, localizePracticeContent, localizeSubScene } from '@/lib/i18n/merge'
+import { localizeQaPair, localizePracticeContent, localizeSubScene, supportTranslation } from '@/lib/i18n/merge'
 import { computeContentSourceHash } from '@/lib/i18n/content-hash'
 
 function fail(scope: string, error: unknown): never {
@@ -184,10 +184,11 @@ export async function getPracticeAttemptsWithQuestion(subSceneId: string, userId
       loadUsableOverlays('practice_question', qIds, locale, new Map(canonicalQuestions.map((q) => [q.id, q as unknown as Record<string, any>]))),
       loadUsableOverlays('qa_pair', qaIds, locale, new Map(canonicalQas.map((q) => [q.id, q as unknown as Record<string, any>]))),
     ])
+    const canonicalQaById = new Map(canonicalQas.map((q) => [q.id, q]))
     return rowsWithCurrentHash.map((r) => {
       const overlay = qOverlays.get(r.questionId)
       const localized = localizePracticeContent(r.questionContent as Record<string, any>, locale, overlay)
-      const triggerTranslation = qaOverlays.get(r.questionQaId)?.triggerTranslation
+      const triggerTranslation = supportTranslation(locale, qaOverlays.get(r.questionQaId)?.triggerTranslation, canonicalQaById.get(r.questionQaId)?.triggerText)
       const overlayExplanation = overlay?.explanation
       return {
         ...r,

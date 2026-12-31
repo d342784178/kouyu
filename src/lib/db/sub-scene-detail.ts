@@ -16,7 +16,7 @@ import { getSceneOverviewScene } from './scenes'
 import type { PracticeQuestion, SubSceneDetailResponse } from '@/types'
 import { DEFAULT_LOCALE, translatesTarget, type AppLocale } from '@/i18n/locales'
 import { loadUsableOverlays } from './localizations'
-import { localizePracticeContent } from '@/lib/i18n/merge'
+import { localizePracticeContent, supportTranslation } from '@/lib/i18n/merge'
 
 /** 区分「子场景不存在」与「所属场景不存在」，保留 API 的 404 归因契约 */
 export type SubSceneDetailResult =
@@ -63,7 +63,7 @@ export async function getSubScenePractice(subSceneId: string, locale: AppLocale 
     } else {
       delete content.speakerText
     }
-    if (translatesTarget(locale) && content.speakerText) content.speakerTextTranslation = qaOverlays.get(qaId)?.triggerTranslation
+    if (translatesTarget(locale) && content.speakerText) content.speakerTextTranslation = supportTranslation(locale, qaOverlays.get(qaId)?.triggerTranslation, content.speakerText)
     return {
       ...content,
       id: q.id,

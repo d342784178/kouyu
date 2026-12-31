@@ -509,7 +509,7 @@ describe('repo.findWordForExplain provenance (internal only)', () => {
     expect(overlaid.entry?.meaning).toBe('通勤；上下班往返')
     expect(overlaid.entry?.examples).toEqual([
       { en: 'I commute by train.', translation: '我乘火车通勤。', from: 'dict' },
-      { en: 'She commutes by bus.', translation: '', from: 'ai' },
+      { en: 'She commutes by bus.', translation: 'She commutes by bus.', from: 'ai' },
     ])
     const en = await findWordForExplain('commute', 'en')
     expect(en.meaningProvenance).toBe('canonical_definition')

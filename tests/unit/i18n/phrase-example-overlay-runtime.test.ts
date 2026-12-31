@@ -111,7 +111,7 @@ describe('短语详情 overlay 运行时合同', () => {
   it('canonical 例句文本变化后哈希不匹配，旧覆盖层不会被错误使用', async () => {
     state.examples[0] = { ...state.examples[0], english: 'Thanks a lot. — Not at all.' }
     const detail = await getPhraseDetail('phrase_001', 'zh')
-    expect(detail?.phraseExamples[0].translation).toBeUndefined()
+    expect(detail?.phraseExamples[0].translation).toBe('Thanks a lot. — Not at all.')
     expect(detail?.phraseExamples[0].desc).toBe('别人说 thank you 时的回应')
   })
 })
