@@ -4,8 +4,8 @@ import {
   buildCanonicalReviewUser, buildTargetedEvidenceChecklist, buildTargetedEvidenceUser,
   detectDeterministicRubricIssues, reviewCanonicalWithClient, reviewTargetedEvidenceWithClient,
   type TargetedEvidenceBundle,
-} from '../../../prepare/scene-v6/quality-rubric'
-import type { LlmClient } from '../../../prepare/scene-v6/llm'
+} from '../quality-rubric'
+import type { LlmClient } from '../llm'
 
 function scriptedClient(reply: Record<string, unknown>): { client: LlmClient; requests: { system: string; user: string; maxTokens?: number; temperature?: number }[] } {
   const requests: { system: string; user: string; maxTokens?: number; temperature?: number }[] = []

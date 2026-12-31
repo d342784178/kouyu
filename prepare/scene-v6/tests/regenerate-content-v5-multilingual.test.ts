@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { generateMetadata, validateCanonicalArtifact, validateMetadata, REGEN_SCHEMA, METADATA_PROMPT_VERSION, type CanonicalArtifact } from '../../../prepare/scene-v6/pipeline'
-import { generateOverlayFromDatabase, isV5OverlayType } from '../../../prepare/scene-v6/overlay'
-import { generationClientFromV5Env, reviewClientFromV5Env } from '../../../prepare/scene-v6/cli'
+import { generateMetadata, validateCanonicalArtifact, validateMetadata, REGEN_SCHEMA, METADATA_PROMPT_VERSION, type CanonicalArtifact } from '../pipeline'
+import { generateOverlayFromDatabase, isV5OverlayType } from '../overlay'
+import { generationClientFromV5Env, reviewClientFromV5Env } from '../cli'
 
 const SUB: any = { id: 'travel.airport.1_sub_1', sceneId: 'travel.airport.1', name: '旧中文名 / Old label', description: '用英文办理值机。', order: 1 }
 const SCENE: any = { id: 'travel.airport.1', name: '旧中文场景', description: '旧描述', category: '旅行' }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { containsWord, containsWordLoose, conveysInfo, fillTemplate, fnv1a, hasBannedStructure, infoTokens, isCompleteEnglishSentence, isEnglishProse, isLanguageChunk, isRawFactValue, isSentenceFragment, lemmatizeToken, norm, numValue, stableShuffle, templateSlots, lexicalTargetOverlap, tokenOverlap, wc } from '../../../prepare/scene-v6/validate'
+import { containsWord, containsWordLoose, conveysInfo, fillTemplate, fnv1a, hasBannedStructure, infoTokens, isCompleteEnglishSentence, isEnglishProse, isLanguageChunk, isRawFactValue, isSentenceFragment, lemmatizeToken, norm, numValue, stableShuffle, templateSlots, lexicalTargetOverlap, tokenOverlap, wc } from '../validate'
 
 describe('content-v6 deterministic language rules', () => {
   it('normalizes text and counts English words without counting digits or CJK', () => {

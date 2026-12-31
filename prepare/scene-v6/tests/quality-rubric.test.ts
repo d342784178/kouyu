@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { REVIEW_CANONICAL_SYSTEM } from '../../../prepare/scene-v6/prompts'
+import { REVIEW_CANONICAL_SYSTEM } from '../prompts'
 import {
   BLOCKER_CODES, CANONICAL_QUALITY_RUBRIC_VERSION, NONBLOCKER_CODES, RUBRIC_CODES, RUBRIC_RULES,
   buildCanonicalReviewUser, detectDeterministicRubricIssues, normalizeRubricEntry, normalizeRubricIssues,
   reviewCanonicalDetailed, reviewCanonicalWithClient,
-} from '../../../prepare/scene-v6/quality-rubric'
-import type { LlmClient } from '../../../prepare/scene-v6/llm'
+} from '../quality-rubric'
+import type { LlmClient } from '../llm'
 
 function reviewer(reply: Record<string, unknown>): { client: LlmClient; requests: { system: string; user: string; maxTokens?: number; temperature?: number }[] } {
   const requests: { system: string; user: string; maxTokens?: number; temperature?: number }[] = []

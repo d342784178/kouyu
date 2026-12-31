@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { HOTEL_CONTEXT, QA_PROPOSAL, RESOURCE_PROPOSAL } from './fixtures'
-import { mergeResources, materializePractice, materializeQaPairs } from '../../../prepare/scene-v6/validate'
-import { validatePracticeProposal, validateQaProposal, validateResourceProposal } from '../../../prepare/scene-v6/validate'
+import { mergeResources, materializePractice, materializeQaPairs } from '../validate'
+import { validatePracticeProposal, validateQaProposal, validateResourceProposal } from '../validate'
 import { projectCanonicalForHash } from '../../../src/lib/i18n/content-hash'
-import { detectDeterministicRubricIssues } from '../../../prepare/scene-v6/quality-rubric'
+import { detectDeterministicRubricIssues } from '../quality-rubric'
 
 const pairs = validateQaProposal(HOTEL_CONTEXT, QA_PROPOSAL).pairs
 const finalized = mergeResources(pairs, validateResourceProposal(pairs, RESOURCE_PROPOSAL, [1, 2, 3]).resources)

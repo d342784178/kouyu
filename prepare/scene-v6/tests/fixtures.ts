@@ -1,5 +1,5 @@
-import type { LlmClient } from '../../../prepare/scene-v6/llm'
-import type { SubSceneContext } from '../../../prepare/scene-v6/types'
+import type { LlmClient } from '../llm'
+import type { SubSceneContext } from '../types'
 
 /** Deterministic, hand-built model output for tests only; never sent to a live model or written to the DB. */
 export const HOTEL_CONTEXT: SubSceneContext = {

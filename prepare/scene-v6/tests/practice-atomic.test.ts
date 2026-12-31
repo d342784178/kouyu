@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAtomicPracticeSystem, buildAtomicPracticeUser, compileControlledQuestion, extractQuestion, normalizeFreeOutputLabels } from '../../../prepare/scene-v6/practice'
+import { buildAtomicPracticeSystem, buildAtomicPracticeUser, compileControlledQuestion, extractQuestion, normalizeFreeOutputLabels } from '../practice'
 const qa:any={dialogueMode:'user_asks',triggerText:'How far is the walk?',alternatives:[{id:'alt_1',text:'How far is the walk from there?',level:'basic'}],vocabulary:[{id:'vocab_1',word:'walk',meaning:'move on foot',level:'basic'},{id:'vocab_2',word:'how far',meaning:'asking about distance',level:'basic'}]}
 const raw:any={type:'CONTROLLED_OUTPUT',qaIndex:1,targets:['bad'],content:{situation:'Ask about walking distance.',intent:'Ask the distance.',hint:'Say How far is the walk from there?',scaffold:{template:'How far is the walk from there?',slots:[{name:'distance_question',candidates:['how far','how long','how much']}]},requiredSlots:['distance_question'],slotTruth:{distance_question:'how far'},acceptedResponses:['How far is the walk from there?','So how far is the walk from there?']}}
 describe('atomic controlled-output compiler', () => {
@@ -132,7 +132,7 @@ describe('atomic controlled-output grammar gates', () => {
 })
 
 describe('real atomic draft regressions', () => {
-  const readDraft = (name: string) => JSON.parse(require('fs').readFileSync(require('node:path').resolve(process.cwd(), 'tests/unit/content-v6/fixtures/atomic-drafts', name), 'utf8'))
+  const readDraft = (name: string) => JSON.parse(require('fs').readFileSync(require('node:path').resolve(process.cwd(), 'prepare/scene-v6/tests/fixtures/atomic-drafts', name), 'utf8'))
 
   it('fixes the distance/duration mismatch in transit.city.1_sub_2 Q2 by choosing the aligned alternative', () => {
     const draft = readDraft('transit.city.1_sub_2.json')

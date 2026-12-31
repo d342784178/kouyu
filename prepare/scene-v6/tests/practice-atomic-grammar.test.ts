@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   classifyChunk, compatibleWithTruth, extractAlternativeSpans, questionFrame, requirementText,
   scoreTeachability, slotRequirement, substitutionDefect,
-} from '../../../prepare/scene-v6/practice'
+} from '../practice'
 
 describe('atomic substitution grammar', () => {
   it('classifies comparative adjectives, nouns and verbs separately', () => {

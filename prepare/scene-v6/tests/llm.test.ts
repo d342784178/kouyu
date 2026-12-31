@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createLlmClient, generationClientFromEnv, parseModelJson, reviewClientFromEnv, reviewWithClient, type CompletionRequest, type LlmClient } from '../../../prepare/scene-v6/llm'
+import { createLlmClient, generationClientFromEnv, parseModelJson, reviewClientFromEnv, reviewWithClient, type CompletionRequest, type LlmClient } from '../llm'
 
 interface FetchCall { url: string; init: RequestInit | undefined }
 function reply(status: number, body: unknown): Response {

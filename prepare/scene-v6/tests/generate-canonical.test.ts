@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ContentQualityError, generateCanonicalBundle } from '../../../prepare/scene-v6/pipeline'
-import { buildQaUser, PRACTICE_SYSTEM, QA_SYSTEM, RESOURCE_SYSTEM, REVIEW_CANONICAL_SYSTEM } from '../../../prepare/scene-v6/prompts'
-import { CANONICAL_PROMPT_VERSION } from '../../../prepare/scene-v6/types'
+import { ContentQualityError, generateCanonicalBundle } from '../pipeline'
+import { buildQaUser, PRACTICE_SYSTEM, QA_SYSTEM, RESOURCE_SYSTEM, REVIEW_CANONICAL_SYSTEM } from '../prompts'
+import { CANONICAL_PROMPT_VERSION } from '../types'
 import { HOTEL_CONTEXT, PRACTICE_PROPOSAL, QA_PROPOSAL, RESOURCE_PROPOSAL, scriptedClient } from './fixtures'
 
 function responses(extra?: { generator?: Record<string, unknown>[]; semantic?: Record<string, unknown>[] }) {

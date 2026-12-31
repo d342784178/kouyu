@@ -314,7 +314,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 
 ## 八、内容生成流水线（v6）
 
-> 实现位于 `prepare/scene-v6/`，测试位于 `tests/unit/content-v6/`。**当前状态是脚本、离线门禁与只读 SQL 计划验证已落地，尚未用真实付费模型验收，也未写入实库或切换旧数据。**
+> 实现位于 `prepare/scene-v6/`，测试位于 `prepare/scene-v6/tests/`。**当前状态是脚本、离线门禁与只读 SQL 计划验证已落地，尚未用真实付费模型验收，也未写入实库或切换旧数据。**
 
 ### 8.1 入口、产物与模型配置
 
@@ -323,7 +323,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 | 英文 canonical | `pnpm content:canonical -- --sub-scene <id> [--out <json>] [--max-attempts 3] [--apply]` | 默认预览；`--apply` 才写空子场景 |
 | 中文 overlay | `pnpm content:overlay -- --type qa_pair --id <canonical id> --locale zh [--out <json>] [--apply] [--publish]` | 默认预览；`--apply` 存 draft；两者同用则存 draft 后再过发布门槛 |
 | 只发布已有 draft | `pnpm content:overlay -- --type qa_pair --id <canonical id> --locale zh --publish` | 不调用模型，只重验并发布已有 `draft/llm` 行 |
-| 专项测试 | `pnpm test:content-v6` | 仅跑 `tests/unit/content-v6/`；全量 `pnpm verify` 也包含这些用例 |
+| 专项测试 | `pnpm test:content-v6` | 仅跑 `prepare/scene-v6/tests/`；全量 `pnpm verify` 也包含这些用例 |
 
 - `--type` 只接受 `topic`、`scene`、`sub_scene`、`qa_pair`、`practice_question`；字典、短语、词表与词表解释不在本流水线内。`--locale` 当前只有 `zh` 支持生成；`en` 是目标语，拒绝 overlay。`--max-attempts` 为 1–5（默认 3），表示每个确定性阶段/overlay 生成最多尝试次数。
 - canonical 拒绝 `--publish`，禁用 `--scene` 批处理，必须显式指定一个 `--sub-scene`。overlay 拒绝未知参数、非法实体/locale；带 `--apply` 时在调用模型前先查保护，非自身 `draft/llm` 的行直接 `OVERLAY_WRITE_PROTECTED`，不先产生模型费用。
@@ -408,7 +408,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 - **独立复核升级为教学 rubric v2，先确定性取证再让模型审：** `prepare/scene-v6/canonical/quality-rubric.ts` 定义 C1–C9 与 16 个闭集代码（14 blocker、2 minor，仅 blocker 阻断），要求模型返回 audit、逐项 path/code/severity/evidence/reason/fix；共享协议层验 JSON 结构，rubric 层再拒绝缺证据/修复建议的条目、未知代码或与档位不符的严重度。生成器通过 `reviewCanonicalWithClient` 调用它；观测提醒不代替 blocker。GLM-4-flash 在忽略目录 `.temp/rubric-calibration/` 的 10 次真实校准中，对三份缺陷旧草稿仍返回零问题并泛泛盖章，说明只改提示词无济于事；`detectDeterministicRubricIssues` 对已观察形态给出可复核证据（如 SUB2 的询距资源配问时模板、断句语法、确认题把“Yes”后接新问题、SUB5 的比较词叠加、释义循环/失准、上下文自相矛盾、FO 依赖隐藏替代句）。它是有界模式守卫，不是完整 NLP 正确性证明；真实新 rubric 端到端尚无绿样，不能拿旧草稿被守卫生成的问题数冒充新模型召回率。
 - **主代理对子代理方案的驳回与修正：** 独立评审代理只读审阅旧提示词，指出 CO 逐字回填/禁 raw 事实互斥、整组强连坐、metadata 与固定配额过死而 QA 功能多样性与真实教学 rubric 过松、FO 的 learnerLines OR 会造成不可知任务。随后两个实现子代理分别负责语法编译器与 rubric/复核，主代理逐项复核落盘：① 编译子代理一度误删上一轮唯一匹配恢复，已恢复并补测，防止把整组多题按位置误收；② rubric 初版 C5 对所有题型要求 truth 出现在上下文，会误杀本来就挖空目标词的合法 CO，已限定只审 FREE_OUTPUT，并加回归；③ 比较级正则初版会误伤语法正确的 `more slowly/carefully/clearly`，已收窄到明显同义叠加（`more simpler/easier simpler` 等）；④ 新编译器要求 slotProposals，而编排仍附带旧 PRACTICE_SYSTEM 要求 scaffold，真实调用立即暴露冲突；`buildAtomicPracticeSystem` 现将原子模式提示词改为无旧示例/无模板授权的单一 schema，v6 整组默认保持不变。
 - **接线后的真实回归（2026-12-30 13:40–13:42，仍未产出新整套）：** 仍用 `.env.local` 的 `V5_MODEL=claude-sonnet-5-5` 标签与 GLM 复审，忽略目录实验不构成官方 Claude 身份认证。`.temp/tracked-v2.log`（捕获 `.temp/tracked-v2-capture/`）中 metadata、QA、四条原子资源首次全过，但 Q1 因新旧 schema 冲突连续三次只给旧 `content.scaffold`，在练习层失败；这促使主代理派生一致的原子提示词。修正后 `.temp/tracked-v3.log`（捕获 `.temp/tracked-v3-capture/`）metadata/QA 首过，资源 Q1/Q2/Q4 首过、Q3 因三条 instead of 1–2 重试一次后通过，四条资源均得到保留；Q1 为 FREE_OUTPUT，三次都未通过：前两次模型把 `verification/is that correct`、整段路线或元行为当作待复述事实，新版可见事实门与字面覆盖门正确拒绝，第三次甚至把要求的 FO 换成 CO 长句填空。故新架构目前是**离线测试与真实集成诊断就绪，但追踪 CLI 尚未产出新完整 artifact**。整套草稿总数仍是重构前的 **3/16**：只保留在忽略的 `.temp/canonical-atomic-batch/`（transit 的 sub2/sub3/sub5），均有上文人工指出的缺陷，不能视为新架构质量验收或可发布；没有写 DB、导入、发布或改备份。最新全量 `pnpm verify` 为 130 文件 / 1,314 用例通过，src 类型检查与字典一致性通过，脚本专用 tsc 通过，boundary 0 FAIL；以上均为未提交改动。
-- **主代理二次审视与加固（2026-12-30 14:00–14:21）：** ① 重放真实资源发现严重误收：旧分类器把 go to the main 截断成可教动词短语，生成 I {vocab_chunk} square…；已要求限定词短语必须有名词中心词、动词尾必须为已知小品词/宾语结构，并补 square 与 then 后的原形动词空位。回归验证同一确认真实 QA 现在选 turn left，模板为整句 I go to the main square and then {vocab_chunk} — is that correct?，不再把行动作事实槽位。② 干扰项门不是越严越好：from / to / near the station 词类同为介词短语、均能填入同一空位且构成有教学意义的语义对比；compatibleWithTruth 与声明校验现仅在同类介词短语的方位语义场内互通 origin/destination/landmark/location，非方位框架仍拒绝，错报词类仍拒绝。③ 回归草稿复制到入库夹具 tests/unit/content-v6/fixtures/atomic-drafts/，单测不再读忽略的 .temp。④ C5 只约束 FREE_OUTPUT、比较级误报修正与 rubric v2 接线均由主代理复核；新增真实误收/真实 Q2 编译回归。全量 pnpm verify 131 文件 / 1,317 用例通过，脚本 tsc、boundary 0 FAIL、文档结构 100%。
+- **主代理二次审视与加固（2026-12-30 14:00–14:21）：** ① 重放真实资源发现严重误收：旧分类器把 go to the main 截断成可教动词短语，生成 I {vocab_chunk} square…；已要求限定词短语必须有名词中心词、动词尾必须为已知小品词/宾语结构，并补 square 与 then 后的原形动词空位。回归验证同一确认真实 QA 现在选 turn left，模板为整句 I go to the main square and then {vocab_chunk} — is that correct?，不再把行动作事实槽位。② 干扰项门不是越严越好：from / to / near the station 词类同为介词短语、均能填入同一空位且构成有教学意义的语义对比；compatibleWithTruth 与声明校验现仅在同类介词短语的方位语义场内互通 origin/destination/landmark/location，非方位框架仍拒绝，错报词类仍拒绝。③ 回归草稿复制到入库夹具 prepare/scene-v6/tests/fixtures/atomic-drafts/，单测不再读忽略的 .temp。④ C5 只约束 FREE_OUTPUT、比较级误报修正与 rubric v2 接线均由主代理复核；新增真实误收/真实 Q2 编译回归。全量 pnpm verify 131 文件 / 1,317 用例通过，脚本 tsc、boundary 0 FAIL、文档结构 100%。
 - **最新两次真实付费运行（仍是中转标签，不是官方 Claude 身份认证）：** .temp/tracked-v4.log / .temp/tracked-v4-capture/ 一轮在编译强化后 metadata、QA、四条原子资源与 Q1 通过（资源 Q4 一次词条超限后重试通过，Q1 首轮旧包装不匹配后重试通过），Q2 连续返回截断非法 JSON 或语法/框架不兼容干扰项，5 次耗尽无 artifact；当时的旧门拒绝 to/by the station 直接推动了上条方位语义场修正。修后 .temp/tracked-v5.log / .temp/tracked-v5-capture/ 是新随机运行：metadata、QA（5 对）、资源 Q1–Q4 首过/Q5 重试一次过，Q1 经两次无效干扰项（go to the straight、go fast）被拒后第三次通过 CO；本轮 Q2 被编排定为 FO，模型第 1 次 JSON 截断、第 2/5 次擅自给 Q1 的 CO（不匹配即拒）、第 3 次把 action=walk 这种话语行为当事实且答句漏词、第 4 次把目标问句本身 how far/from here 当要背诵的可见事实；可见事实门与语言槽门正确拦下，最终 Q2 耗尽、零新 artifact。说明调整架构后仍有真实进展，但固定只让一道 CO、其余都套“可见事实 FO”的分类不适配“学习者要主动提问/请求澄清”的交际功能题；这是待设计的功能实现型题型/蓝图选择问题，不能靠继续放宽语法门或虚报全套成功。旧三份候选草稿仍仅作缺陷对照，新 rubric v2 尚无完整真实绿样，DB/备份未动。
 
 ---
@@ -465,7 +465,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 
 ## 九之一、纯自动 v6 内容生成脚本契约（2026-12-31 定稿）
 
-- 入口：`package.json` 的 `content:canonical` / `content:overlay` / `test:content-v6`；薄包装 `prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs` 委托 `prepare/scene-v6/cli.ts`。实现集中在 `prepare/scene-v6/`，测试在 `tests/unit/content-v6/`。
+- 入口：`package.json` 的 `content:canonical` / `content:overlay` / `test:content-v6`；薄包装 `prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs` 委托 `prepare/scene-v6/cli.ts`。实现集中在 `prepare/scene-v6/`，测试在 `prepare/scene-v6/tests/`。
 - 全自动 plan-first：internal `DialoguePlan`（`sceneFacts` + 每交换 `dialogueMode`/`goal`/`factType`/`visibleFacts`/`branchOutcomes`/`roleContract`）→ QA → 单 QA 原子资源 → 条件练习题（1–4 题）→ 独立逐项取证复核。全程无人工参与；prompt 只给原则与角色语义，不堆禁用词表。
 - 一致性机制：自包含 `ATOMIC_RESOURCE_SYSTEM`；计划模式逐个 QA 失败隔离并重新索引；条件模式词汇可为空、user_responds 的对方反应必须重写；语义槽名由编译器从类别/框架派生；CO 干扰项由编译器从本 QA 规范 span 派生并经语法证明与同义排除；类型化 `situationSource` / `roleContract` 约束角色归属；计数溢出（alternatives 3→2、acceptedResponses 4→3）做确定性归一化。
 - 收敛保护：两级重试（纯格式错误用低温 schema 修复）、共享 `retry.ts`、错误反馈上限 5、条件练习题 16 次调用上限、全局 5 分钟截止、局部语义修复 `repair.ts`（最多 2 QA 一次定向重写，仍过全部门槛）；独立取证复核强制逐字举证与证据形状一次修复。

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { materializePractice, materializeQaPairs, mergeResources } from '../../../prepare/scene-v6/validate'
-import { validateQaProposal, validateResourceProposal } from '../../../prepare/scene-v6/validate'
-import { REVIEW_OVERLAY_SYSTEM } from '../../../prepare/scene-v6/prompts'
-import { checkOverlayDraft, generateOverlay, OverlayQualityError } from '../../../prepare/scene-v6/overlay'
-import { buildOverlayUser, overlaySystem } from '../../../prepare/scene-v6/prompts'
+import { materializePractice, materializeQaPairs, mergeResources } from '../validate'
+import { validateQaProposal, validateResourceProposal } from '../validate'
+import { REVIEW_OVERLAY_SYSTEM } from '../prompts'
+import { checkOverlayDraft, generateOverlay, OverlayQualityError } from '../overlay'
+import { buildOverlayUser, overlaySystem } from '../prompts'
 import { computeContentSourceHash, projectCanonicalForHash } from '../../../src/lib/i18n/content-hash'
 import { getLocaleConfig } from '../../../src/i18n/locales'
-import { OVERLAY_PROMPT_VERSION, type CanonicalQaPair, type CanonicalSubSceneBundle } from '../../../prepare/scene-v6/types'
+import { OVERLAY_PROMPT_VERSION, type CanonicalQaPair, type CanonicalSubSceneBundle } from '../types'
 import { HOTEL_CONTEXT, PRACTICE_PROPOSAL, QA_PROPOSAL, QA_ZH, RESOURCE_PROPOSAL, scriptedClient } from './fixtures'
 
 type Mutable = any

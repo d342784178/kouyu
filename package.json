@@ -15,7 +15,7 @@
     "check:dictionary": "node scripts/check-dictionary-consistency.mjs",
     "content:canonical": "node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs canonical",
     "content:overlay": "node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs overlay",
-    "test:content-v6": "vitest run tests/unit/content-v6",
+    "test:content-v6": "vitest run prepare/scene-v6/tests",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",

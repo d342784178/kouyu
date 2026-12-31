@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { compileControlledQuestion } from '../../../prepare/scene-v6/practice'
+import { compileControlledQuestion } from '../practice'
 import {
   classifyChunk, extractAlternativeSpans, requirementText, slotRequirement,
-} from '../../../prepare/scene-v6/practice'
+} from '../practice'
 
 describe('lead review: incomplete phrases and after-then controls', () => {
   it('rejects truncated adjective-headed phrases but accepts after-then direction verb blanks', () => {

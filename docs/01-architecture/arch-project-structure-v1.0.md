@@ -340,7 +340,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `scripts/apply-migration.mjs` | 通用手写迁移执行器：`pnpm db:migrate:file drizzle/0006_dictionaries.sql`；读进程环境或 `.env.local`，按 `--> statement-breakpoint` 逐条执行，失败退出 1（neon-http 无事务，失败不自动回滚） |
 | `scripts/check-dictionary-consistency.mjs` | 字典一致性校验（`pnpm check:dictionary`）：scenes/topics 的 category 与 scenes.difficulty 必须命中 `dictionaries` 且中文非空；无 `DATABASE_URL` 时 SKIP |
 | `prepare/scene-v6/` | v6 内容生成流水线（与运行时解耦，不在页面/API 调用）：`lib/{types,env,llm,rules}.ts` 为类型、参数/环境、传输及规则；`canonical/{prompts,validate,materialize,generate,resources-atomic,practice-atomic,practice-atomic-grammar,functional-practice-policy,quality-rubric}.ts` 产英文 QA/资源/题库并独立复核（整组默认保留）；`canonical/resources-atomic.ts` 逐 QA 请求资源；`canonical/practice-atomic.ts` 逐题编排、归一 FO 标签并派生原子提示词，`canonical/practice-atomic-grammar.ts` 为模型提议的替换项做保守词类/框架校验与 CO 模板、槽名、hint 编译；`canonical/quality-rubric.ts` 定义 C1–C9/闭集代码、确定性取证守卫与严格 `reviewCanonicalWithClient`；`overlay/{prompts,generate,repo}.ts` 生成 zh overlay 并受保护写 draft/发布；根目录两个 CLI。入口、环境、状态机与写库边界见多语言架构 §八 |
-| `tests/unit/content-v6/` | v6 离线测试：`fixtures.ts` 提供纯假响应与可记录调用的脚本客户端；`rules/generate-canonical/generate-overlay/llm` 覆盖规则、质量重试/失败闭合、overlay 契约、模型传输与独立复核；`overlay-repo` 仍覆盖条件写与保护；旧 canonical-repo 与退役中文优先整文件回归已删除，入库断言由 pipeline.ts 与多语言 V5 回归覆盖。原子资源/逐题编排、语法编译器与质量 rubric/守卫均有专用离线测试（假客户端/已知缺陷样本），不发真实模型请求、不写库 |
+| `prepare/scene-v6/tests/` | v6 离线测试：`fixtures.ts` 提供纯假响应与可记录调用的脚本客户端；`rules/generate-canonical/generate-overlay/llm` 覆盖规则、质量重试/失败闭合、overlay 契约、模型传输与独立复核；`overlay-repo` 仍覆盖条件写与保护；旧 canonical-repo 与退役中文优先整文件回归已删除，入库断言由 pipeline.ts 与多语言 V5 回归覆盖。原子资源/逐题编排、语法编译器与质量 rubric/守卫均有专用离线测试（假客户端/已知缺陷样本），不发真实模型请求、不写库 |
 | `drizzle/0007_qa_language_resources.sql` / `drizzle/0008_drop_subscene_language_resources.sql` | 语言资源迁移（手写 SQL，journal `idx: 7` / `idx: 8`，无 `.down.sql`）：0007 给 `qa_pairs` 加 `vocabulary` / `alternatives`（`jsonb NOT NULL DEFAULT '[]'::jsonb`）；旧数据由不入库的 `.temp/backfill-qa-resources.cjs` 在两步之间回填（仅预览库、幂等）；0008 用 `DROP COLUMN IF EXISTS` 删 `sub_scenes.vocabulary` / `patterns` |
 | `tsconfig.json` | TypeScript 配置 |
 | `tailwind.config.ts` | Tailwind CSS 配置 |
@@ -629,7 +629,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v3.86 | 2026-12-29 | 登记 v6 内容生成脚本与单测职责：`prepare/scene-v6/{lib,canonical,overlay}` 与两个 CLI、`tests/unit/content-v6`；新增 `pnpm content:canonical/content:overlay/test:content-v6` 入口；多语言架构同步 v1.15（生成约束、环境、严格复核协议与发布/入库并发保护，未切库） | AI |
+| v3.86 | 2026-12-29 | 登记 v6 内容生成脚本与单测职责：`prepare/scene-v6/{lib,canonical,overlay}` 与两个 CLI、`prepare/scene-v6/tests`；新增 `pnpm content:canonical/content:overlay/test:content-v6` 入口；多语言架构同步 v1.15（生成约束、环境、严格复核协议与发布/入库并发保护，未切库） | AI |
 | v3.84 | 2026-12-29 | 词表 v1.9 评审修补同步：新增纯状态机 `lib/vocab/lookup-session.ts`；`useWordLookup` 职责改为代次隔离、render 同步 locale 与通知订阅；repo 的缺 id 例句全链沿用只读投影、saveAiWord 返回写入结果；观察指标 attempt/failed/build 口径同步 | AI |
 | v3.85 | 2026-12-29 | 统一 `saveAiWord` 返回语义为是否写入 runtime overlay（英语无需译文返回 false 不代表 canonical 未写入）；同步第二轮复审核对 | AI |
 | v3.83 | 2026-12-29 | 收口中性词表与可观测性目录：`vocab/types.ts` 职责更新为 canonical/localized 分型与 `meaning`；`vocab/server/repo.ts` 记录 canonical/overlay 映射和 runtime 只更新自身来源；新增 `lib/i18n/observability.ts` 低基数指标适配器 | AI |
@@ -737,7 +737,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 | v1.1 | 2026-02-24 | 新增 demands/ 目录详细说明 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |
 | v3.90 | 2026-12-30 | 登记 `practice-atomic-grammar.ts` 与 `quality-rubric.ts` 的编译/取证职责及离线测试；多语言架构升 v1.20，补记主代理修正、真实集成仍无新整套，脚本改动未提交 | AI |
-| v3.91 | 2026-12-30 | 主代理补齐真实误收回归与方位语义干扰项规则；tests/unit/content-v6/fixtures/atomic-drafts/ 固化旧真实草稿夹具，单测不依赖 .temp；同步架构 v1.21 的两次真实失败证据与全量验证 131 文件/1,317 用例 | AI |
+| v3.91 | 2026-12-30 | 主代理补齐真实误收回归与方位语义干扰项规则；prepare/scene-v6/tests/fixtures/atomic-drafts/ 固化旧真实草稿夹具，单测不依赖 .temp；同步架构 v1.21 的两次真实失败证据与全量验证 131 文件/1,317 用例 | AI |
 | v3.88 | 2026-12-30 | 同步生成侧网关兼容与诊断：v6 `lib/llm.ts` Anthropic 稳定子集，V5 providers 默认官方中转域名，CLI 可配尝试上限/原始响应捕获；离线事件测试同步新增诊断事件；多语言架构升 v1.17，未改运行时分层 | AI |
 | v3.87 | 2026-12-30 | 登记 V5 active 入口 `prepare/scene-v6/` 与 canonical-v5/overlays-v5 产物；旧中文优先三段函数/磁盘产物/importer 标记退役，保留 v6 为题门禁与共享内容引擎 | AI |
 
@@ -745,4 +745,4 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 - 所有数据生成脚本集中在 `prepare/scene-v6/`（11 个模块 + `INDEX.md` 维护索引），由薄包装 `prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs` 委托 `cli.ts`。
 - 模块：`cli.ts`（入口与客户端）、`pipeline.ts`（canonical 编排与 DB 机械门）、`dialogue-plan.ts`、`prompts.ts`、`resources.ts`（原子资源与局部修复）、`practice.ts`（条件练习题与编译器）、`validate.ts`（规则、机械门、物化）、`quality-rubric.ts`（逐项取证复核）、`overlay.ts`、`llm.ts`、`types.ts`。
-- 回归在 `tests/unit/content-v6/`（15 文件 / 170 用例）及 `tests/unit/scene-learning/regenerate-content-v5-multilingual.test.ts`；全量 `pnpm verify` 133 文件 / 1309 用例、boundary、docs 结构全绿。
+- 回归集中在 `prepare/scene-v6/tests/`（17 文件 / 186 用例）；全量 `pnpm verify` 134 文件 / 1315 用例、boundary、docs 结构全绿。

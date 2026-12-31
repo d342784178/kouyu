@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { repairTargetedIssues } from '../../../prepare/scene-v6/resources'
-import { validateQaProposal, validateResourceProposal } from '../../../prepare/scene-v6/validate'
-import { materializePractice, materializeQaPairs, mergeResources } from '../../../prepare/scene-v6/validate'
+import { repairTargetedIssues } from '../resources'
+import { validateQaProposal, validateResourceProposal } from '../validate'
+import { materializePractice, materializeQaPairs, mergeResources } from '../validate'
 import { HOTEL_CONTEXT, QA_PROPOSAL, RESOURCE_PROPOSAL, scriptedClient } from './fixtures'
 const pairs = validateQaProposal(HOTEL_CONTEXT, QA_PROPOSAL).pairs
 const resources = validateResourceProposal(pairs, RESOURCE_PROPOSAL, [1, 2, 3]).resources

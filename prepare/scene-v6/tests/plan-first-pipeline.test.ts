@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildDialoguePlanUser, buildPlanContextForStage, DIALOGUE_PLAN_SYSTEM, validateDialoguePlan, qaPlanConformanceErrors, finalPlanConformanceErrors, checkPlanConsistency, dropExchangeFromPlan, factsVisibleIn, answerMatchesFactType } from '../../../prepare/scene-v6/dialogue-plan'
-import { validateResourceProposal, validateQaProposal } from '../../../prepare/scene-v6/validate'
-import { mergeResources, materializeQaPairs, materializePractice, assertMaterializedBundle } from '../../../prepare/scene-v6/validate'
-import { buildAtomicPracticeSystem, buildAtomicPracticeUser } from '../../../prepare/scene-v6/practice'
+import { buildDialoguePlanUser, buildPlanContextForStage, DIALOGUE_PLAN_SYSTEM, validateDialoguePlan, qaPlanConformanceErrors, finalPlanConformanceErrors, checkPlanConsistency, dropExchangeFromPlan, factsVisibleIn, answerMatchesFactType } from '../dialogue-plan'
+import { validateResourceProposal, validateQaProposal } from '../validate'
+import { mergeResources, materializeQaPairs, materializePractice, assertMaterializedBundle } from '../validate'
+import { buildAtomicPracticeSystem, buildAtomicPracticeUser } from '../practice'
 import { HOTEL_CONTEXT, QA_PROPOSAL, RESOURCE_PROPOSAL } from './fixtures'
-import { detectDeterministicRubricIssues } from '../../../prepare/scene-v6/quality-rubric'
+import { detectDeterministicRubricIssues } from '../quality-rubric'
 
 const RAW_PLAN = {
   sceneFacts: ['the station', 'ten minutes', 'turn left at the post office'],

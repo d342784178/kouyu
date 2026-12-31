@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HOTEL_CONTEXT, PRACTICE_PROPOSAL, QA_PROPOSAL, RESOURCE_PROPOSAL } from './fixtures'
-import { mergeResources } from '../../../prepare/scene-v6/validate'
-import { expectedTriggerRole, practiceBlueprint, resolveTarget, validatePracticeProposal, validateQaProposal, validateResourceProposal } from '../../../prepare/scene-v6/validate'
+import { mergeResources } from '../validate'
+import { expectedTriggerRole, practiceBlueprint, resolveTarget, validatePracticeProposal, validateQaProposal, validateResourceProposal } from '../validate'
 
 type Mutable = any
 function mutate<T>(source: T, change: (draft: Mutable) => void): T { const draft = structuredClone(source) as Mutable; change(draft); return draft as T }

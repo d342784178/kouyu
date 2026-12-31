@@ -39,7 +39,7 @@ overlay.ts ← canonical DB 身份（只译可译层，复用运行时发布契�
 
 ## 测试与维护
 
-- 单元测试：`tests/unit/content-v6/`（15 个测试文件，170 条用例）与 `tests/unit/scene-learning/regenerate-content-v5-multilingual.test.ts`。
+- 单元测试集中在 `prepare/scene-v6/tests/`（17 个测试文件 / 186 条用例，含多语言回归与夹具）。
 - 脚本类型检查：`.temp/tsconfig-v5-content.json`（`include: ../prepare/scene-v6/**/*.ts`）。
 - 全自动、无人工参与；prompt 以角色与事实连贯为原则，不堆禁用词表。默认只产出 `.temp/` 草稿，正式库/overlay 需显式 `--apply`。
 - 真实复跑过程与验收边界见 `.temp/v5-regeneration-and-overlay-evaluation-20261230.md`。

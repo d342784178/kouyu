@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { generateAtomicResources } from '../../../prepare/scene-v6/resources'
-import { validateQaProposal } from '../../../prepare/scene-v6/validate'
+import { generateAtomicResources } from '../resources'
+import { validateQaProposal } from '../validate'
 import { HOTEL_CONTEXT, QA_PROPOSAL, RESOURCE_PROPOSAL, scriptedClient } from './fixtures'
 
 const pairs = validateQaProposal(HOTEL_CONTEXT, QA_PROPOSAL).pairs

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { isDeepStrictEqual } from 'node:util'
-import { createOverlayRepository, type StoredOverlay } from '../../../prepare/scene-v6/overlay'
-import { materializeQaPairs, mergeResources } from '../../../prepare/scene-v6/validate'
-import { validateQaProposal, validateResourceProposal } from '../../../prepare/scene-v6/validate'
+import { createOverlayRepository, type StoredOverlay } from '../overlay'
+import { materializeQaPairs, mergeResources } from '../validate'
+import { validateQaProposal, validateResourceProposal } from '../validate'
 import { computeContentSourceHash } from '../../../src/lib/i18n/content-hash'
-import { OVERLAY_PROMPT_VERSION, type CanonicalQaPair, type OverlayGenerationResult } from '../../../prepare/scene-v6/types'
+import { OVERLAY_PROMPT_VERSION, type CanonicalQaPair, type OverlayGenerationResult } from '../types'
 import { HOTEL_CONTEXT, QA_PROPOSAL, QA_ZH, RESOURCE_PROPOSAL } from './fixtures'
 
 type Mutable = any

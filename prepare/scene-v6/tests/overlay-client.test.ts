@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { overlayClientFromV5Env } from '../../../prepare/scene-v6/cli'
+import { overlayClientFromV5Env } from '../cli'
 
 describe('overlay client factory (pinned to Claude Haiku 5.5)', () => {
   it('defaults to claude-haiku-5-5 via codekey using V5_API_TOKEN', () => {
