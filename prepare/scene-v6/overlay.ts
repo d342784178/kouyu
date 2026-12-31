@@ -19,7 +19,7 @@ export interface OverlayDeps { client: LlmClient; reviewer: LlmClient; maxAttemp
 /** Only (entity type, canonical DB key) is accepted; no outline, translation draft or old *_cn field enters this path. */
 export async function generateOverlayFromDatabase(repo: Pick<OverlayRepository, 'loadCanonical'>, entityType: V5OverlayType, canonicalId: string, locale: string, deps: OverlayDeps): Promise<OverlayGenerationResult> {
   if (!isV5OverlayType(entityType)) throw new Error('OVERLAY_UNSUPPORTED_V5_ENTITY: ' + String(entityType))
-  if (locale !== 'zh') throw new Error('OVERLAY_LOCALE_UNSUPPORTED: ' + locale)
+  if (getLocaleConfig(locale as any).code !== locale || !getLocaleConfig(locale as any).translatesTarget) throw new Error('OVERLAY_LOCALE_UNSUPPORTED: ' + locale)
   if (!canonicalId.trim()) throw new Error('OVERLAY_CANONICAL_ID_MISSING')
   const canonical = await repo.loadCanonical(entityType, canonicalId)
   if (!canonical) throw new Error('OVERLAY_CANONICAL_ROW_NOT_FOUND: ' + entityType + ':' + canonicalId)
@@ -67,10 +67,11 @@ export function checkOverlayDraft(entityType: OverlayEntityType, semantic: Recor
   if (!verdict.ok) { for (const issue of verdict.issues as OverlayValidationIssue[]) errors.push(`${issue.path} [${issue.code}] ${issue.message}`); return { errors, payload: null } }
   if (errors.length) return { errors, payload: null }
   // The published runtime validator proves shape and ID alignment; the script adds only target-language presence checks here.
-  if (locale.code !== 'zh') throw new Error(`OVERLAY_LANGUAGE_GATE_UNSUPPORTED: ${locale.code}`)
+  if (locale.code !== 'zh' && locale.code !== 'ja') throw new Error(`OVERLAY_LANGUAGE_GATE_UNSUPPORTED: ${locale.code}`)
+  const script = locale.code === 'ja' ? /[\u3040-\u30ff\u3400-\u9fff]/ : /[\u3400-\u9fff]/
   for (const pointer of translatablePaths(entityType, semantic, payload)) {
     const value = atPointer(payload, pointer)
-    if (!/[\u3400-\u9fff]/.test(value)) errors.push(`${pointer} must contain natural ${locale.promptName} prose, not only Latin text or codes`)
+    if (!script.test(value)) errors.push(`${pointer} must contain natural ${locale.promptName} prose, not only Latin text or codes`)
   }
   return errors.length ? { errors, payload: null } : { errors: [], payload }
 }

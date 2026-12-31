@@ -146,4 +146,18 @@ describe('canonical English sub-scene orchestrator', () => {
     expect(run.generator.requests[1].user).toContain('MODEL_RESPONSE_UNUSABLE')
     expect(run.events.filter((e) => e.event === 'model_request')[1].mode).toBe('shape-repair')
   })
+
+  it('resumes accepted plan, QA and resources from a checkpoint without regenerating them', async () => {
+    let checkpoint: any
+    const first = deps()
+    await generateCanonicalBundle(HOTEL_CONTEXT, { ...first.deps, onCheckpoint: (cp: any) => { checkpoint = cp } })
+    expect(checkpoint?.pairs?.length).toBe(3); expect(Object.keys(checkpoint?.resources || {})).toHaveLength(3)
+    const generator = scriptedClient('writer-model', [PRACTICE_PROPOSAL])
+    const reviewer = scriptedClient('editor-model', [{ issues: [] }], true)
+    const events: Record<string, unknown>[] = []
+    const result = await generateCanonicalBundle(HOTEL_CONTEXT, { client: generator, reviewer, maxAttemptsPerStage: 3, checkpoint, onEvent: (e) => events.push(e) })
+    expect(result.bundle.qaPairs).toHaveLength(3)
+    expect(generator.requests).toHaveLength(1)
+    expect(events.filter((e) => e.event === 'checkpoint_resumed').map((e) => e.stage)).toEqual(['qa', 'resources'])
+  })
 })

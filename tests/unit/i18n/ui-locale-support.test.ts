@@ -59,7 +59,7 @@ describe('UI locale semantics come from the registry', () => {
     expect(htmlAttrsForLocale('ar', REGISTRY)).toEqual({ lang: 'ar-SA', dir: 'rtl' })
     expect(htmlAttrsForLocale('ar-SA', REGISTRY)).toEqual({ lang: 'ar-SA', dir: 'rtl' })
     expect(resolveLocaleConfig('ar_SA', REGISTRY).code).toBe('ar')
-    expect(alternateLocaleLinks(REGISTRY)).toEqual({ zh: '/zh', en: '/en', ar: '/ar' })
+    expect(alternateLocaleLinks(REGISTRY)).toEqual({ zh: '/zh', ja: '/ja', en: '/en', ar: '/ar' })
     expect(alternateLocaleLinks()).toEqual(Object.fromEntries(LOCALES.map((c) => [c.code, `/${c.code}`])))
   })
 

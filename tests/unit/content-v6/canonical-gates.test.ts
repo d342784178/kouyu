@@ -222,3 +222,15 @@ describe('pure count normalization', () => {
     expect(strict.resources.get(1)!.alternatives).toHaveLength(2)
   })
 })
+
+describe('metadata title normalization', () => {
+  it('normalizes slash/hyphen title punctuation without spending extra model attempts', async () => {
+    const events: Record<string, unknown>[] = []
+    const client: any = { model: 'writer', reviewer: false, requests: 0, async complete() { this.requests++; return { name: 'Check-in / Self Check-in', description: 'Show your ID at the airport counter, confirm flight details, and complete check-in smoothly.' } } }
+    const { generateMetadata } = await import('../../../prepare/scene-v6/pipeline')
+    const result = await generateMetadata({ name: 'Airport' } as any, { id: 's1', sceneId: 'airport.1', name: 'Check-in', description: 'Check in at airport' } as any, client, 3, (e) => events.push(e))
+    expect(client.requests).toBe(1)
+    expect(result.name).toBe('Check in & Self Check in')
+    expect(events.some((e) => e.event === 'metadata_normalized')).toBe(true)
+  })
+})

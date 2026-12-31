@@ -30,7 +30,12 @@ export interface CanonicalGenerationDeps {
   /** New opt-in path: plan before dialogue, optional high-yield resources, bounded conditional practice, targeted evidence review. Requires both atomic modes. */
   planFirst?: boolean
   onEvent?: (event: Record<string, unknown>) => void
+  /** Optional stage checkpoint to resume a failed outer attempt without regenerating accepted stages. */
+  checkpoint?: CanonicalCheckpoint
+  onCheckpoint?: (checkpoint: CanonicalCheckpoint) => void
 }
+export interface CanonicalCheckpoint { plan?: DialoguePlan; pairs?: any[]; resources?: Record<string, any> }
+
 export interface CanonicalGenerationResult { bundle: CanonicalSubSceneBundle; model: string; reviewerModel: string; promptVersion: string }
 export type ContentTable = 'scenes' | 'topics' | 'sub_scenes' | 'qa_pairs' | 'practice_questions'
 
@@ -70,12 +75,28 @@ export async function generateCanonicalBundle(context: SubSceneContext, deps: Ca
   }
 
   let dialoguePlan: DialoguePlan | undefined
-  if (planFirst) dialoguePlan = await stage('dialogue-plan', DIALOGUE_PLAN_SYSTEM, (feedback) => buildDialoguePlanUser(context, feedback), (raw) => { const checked = validateDialoguePlan(raw); return checked.errors.length || !checked.plan ? { errors: checked.errors, value: undefined as any } : { errors: [], value: checked.plan } }, 3500)
-  const pairs = await stage('qa', planFirst ? QA_SYSTEM + '\n\nPLAN-CONFORMANCE (authoritative): the supplied dialogue plan fixes each exchange mode, goal and factType. Realize every planned exchange; reuse exact sceneFacts, keep every branch within the same factType (distance units only for distance, time units only for duration), and keep every visible fact literally present in the visible scenario/trigger/replies. Output ONE object {"qaPairs":[...]} with followUps nested inside each qaPair; never emit separate followUps objects. Never invent distances/times/prices or swap distance for duration just to make dialogue richer. For user_responds, followUps are the learners provisional lines: confirm_detail must make them confirmation questions ending in ?, and clarify_or_repeat must make the learners question ask for repetition/clarification. For ask_fact, how-far replies give a distance and how-long replies give a duration, not vague closeness or a bus suggestion. Do not include the plan in output.' : QA_SYSTEM, (feedback) => buildQaUser(context, feedback) + (dialoguePlan ? '\n\nSHARED SCENE LEDGER AND EXCHANGE PLAN (internal; reuse exact sceneFacts, realize each branchOutcomes as a distinct non-contradictory branch, do not echo this block):\n' + JSON.stringify(dialoguePlan, null, 1) : ''), (raw) => { const checked = validateQaProposal(context, raw); let errors = checked.errors; if (!errors.length && dialoguePlan) errors = qaPlanConformanceErrors(context, checked.pairs, dialoguePlan); return errors.length ? { errors, value: [] } : { errors: [], value: checked.pairs } }, 5000)
+  const cp: CanonicalCheckpoint = deps.checkpoint ? structuredClone(deps.checkpoint) : {}
+  const saveCheckpoint = () => deps.onCheckpoint?.(structuredClone(cp))
+  if (planFirst) {
+    if (cp.plan) { const checked = validateDialoguePlan(cp.plan); if (checked.errors.length || !checked.plan) delete cp.plan; else dialoguePlan = checked.plan }
+    if (dialoguePlan) emit({ event: 'checkpoint_resumed', stage: 'dialogue-plan' })
+    else dialoguePlan = await stage('dialogue-plan', DIALOGUE_PLAN_SYSTEM, (feedback) => buildDialoguePlanUser(context, feedback), (raw) => { const checked = validateDialoguePlan(raw); return checked.errors.length || !checked.plan ? { errors: checked.errors, value: undefined as any } : { errors: [], value: checked.plan } }, 3500)
+    cp.plan = dialoguePlan; saveCheckpoint()
+  }
+  let pairs: any[]
+  if (cp.pairs && validateQaProposal(context, { qaPairs: cp.pairs } as any).errors.length === 0 && (!dialoguePlan || qaPlanConformanceErrors(context, cp.pairs, dialoguePlan).length === 0)) { pairs = cp.pairs; emit({ event: 'checkpoint_resumed', stage: 'qa' }) }
+  else pairs = await stage('qa', planFirst ? QA_SYSTEM + '\n\nPLAN-CONFORMANCE (authoritative): the supplied dialogue plan fixes each exchange mode, goal and factType. Realize every planned exchange; reuse exact sceneFacts, keep every branch within the same factType (distance units only for distance, time units only for duration), and keep every visible fact literally present in the visible scenario/trigger/replies. Output ONE object {"qaPairs":[...]} with followUps nested inside each qaPair; never emit separate followUps objects. Never invent distances/times/prices or swap distance for duration just to make dialogue richer. For user_responds, followUps are the learners provisional lines: confirm_detail must make them confirmation questions ending in ?, and clarify_or_repeat must make the learners question ask for repetition/clarification. For ask_fact, how-far replies give a distance and how-long replies give a duration, not vague closeness or a bus suggestion. Do not include the plan in output.' : QA_SYSTEM, (feedback) => buildQaUser(context, feedback) + (dialoguePlan ? '\n\nSHARED SCENE LEDGER AND EXCHANGE PLAN (internal; reuse exact sceneFacts, realize each branchOutcomes as a distinct non-contradictory branch, do not echo this block):\n' + JSON.stringify(dialoguePlan, null, 1) : ''), (raw) => { const checked = validateQaProposal(context, raw); let errors = checked.errors; if (!errors.length && dialoguePlan) errors = qaPlanConformanceErrors(context, checked.pairs, dialoguePlan); return errors.length ? { errors, value: [] } : { errors: [], value: checked.pairs } }, 5000)
+  cp.pairs = pairs; saveCheckpoint()
   const indexes = pairs.map((_, i) => i + 1)
-  const resources = deps.atomicResources
+  let resources: Map<number, any> | undefined
+  if (cp.resources) {
+    const candidate = new Map<number, any>(Object.entries(cp.resources).map(([k, v]) => [Number(k), v]))
+    if (candidate.size === pairs.length && [...candidate.entries()].every(([i, r]) => validateResourceProposal(pairs, { resources: [r] }, [i], { conditional: planFirst }).errors.length === 0)) { resources = candidate; emit({ event: 'checkpoint_resumed', stage: 'resources' }) }
+  }
+  if (!resources) resources = deps.atomicResources
     ? await generateAtomicResources({ context, pairs, client: deps.client, maxAttempts, emit, conditional: planFirst, plan: dialoguePlan, skipInvalid: planFirst, deadline, sharedContext: planFirst && dialoguePlan ? { sceneFacts: dialoguePlan.sceneFacts } : undefined })
     : await stage('resources', RESOURCE_SYSTEM, (feedback) => buildResourceUser(context, pairs, indexes, feedback), (raw) => { const checked = validateResourceProposal(pairs, raw, indexes); return checked.errors.length ? { errors: checked.errors, value: new Map<number, any>() } : { errors: [], value: checked.resources } }, 6000)
+  cp.resources = Object.fromEntries(resources); saveCheckpoint()
   let acceptedPairs = pairs as any[]
   let acceptedPlan = dialoguePlan
   if (planFirst && resources.size !== acceptedPairs.length) {
@@ -191,6 +212,13 @@ export async function generateMetadata(scene: Pick<OutlineScene, 'name'>, sub: O
     emit?.({ event: 'metadata_response', subSceneId: sub.id, attempt, response: raw })
     const checked = validateMetadata(raw)
     if (checked.ok) return checked.value
+    // Pure title-punctuation normalization: slashes and hyphens in a title are formatting, not a content defect.
+    if (checked.errors.length === 1 && checked.errors[0] === 'name must be natural English without slashes') {
+      const original = String((raw as Record<string, unknown>).name ?? '')
+      const normalized = { ...raw, name: original.trim().replace(/\s*\/\s*/g, ' & ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim() }
+      const rechecked = validateMetadata(normalized)
+      if (rechecked.ok) { emit?.({ event: 'metadata_normalized', subSceneId: sub.id, original, normalized: rechecked.value.name }); return rechecked.value }
+    }
     feedback = checked.errors
     emit?.({ event: 'metadata_gate_rejected', subSceneId: sub.id, attempt, errors: feedback })
   }
@@ -206,7 +234,7 @@ export async function generateCanonicalArtifact(scene: OutlineScene, canonicalSc
     subSceneId: sub.id, subSceneName: metadata.name, subSceneDescription: metadata.description,
     sceneId: canonicalScene.sceneId, sceneName: canonicalScene.sceneName, sceneDescription: canonicalScene.sceneDescription, category: canonicalScene.category,
   }
-  const result = await generateCanonicalBundle(context, { client: deps.client, reviewer: deps.reviewer, maxAttemptsPerStage: deps.maxAttempts, atomicPractice: deps.atomicPractice, atomicResources: deps.atomicResources, planFirst: deps.planFirst, onEvent: emit })
+  const result = await generateCanonicalBundle(context, { client: deps.client, reviewer: deps.reviewer, maxAttemptsPerStage: deps.maxAttempts, atomicPractice: deps.atomicPractice, atomicResources: deps.atomicResources, planFirst: deps.planFirst, checkpoint: deps.checkpoint, onCheckpoint: deps.onCheckpoint, onEvent: emit })
   const record: CanonicalSubSceneRecord = {
     id: sub.id, sceneId: sub.sceneId, name: metadata.name, description: metadata.description,
     order: sub.order, estimatedMinutes: sub.estimatedMinutes ?? 5,
@@ -291,18 +319,18 @@ export async function insertCanonicalArtifact(query: DbQuery, artifact: Canonica
   if (errors.length) throw new Error('CANONICAL_ARTIFACT_INVALID: ' + errors.join(' | '))
   const s = artifact.subScene
   const subRows = [{ id: s.id, scene_id: s.sceneId, name: s.name, description: s.description, sub_order: s.order, estimated_minutes: s.estimatedMinutes }]
-  const qaRows = s.qaPairs.map((q) => ({ ...q, sub_scene_id: s.id, qa_order: q.order }))
-  const questionRows = s.questions.map((q) => ({ ...q, sub_scene_id: s.id, question_order: q.order }))
+  const qaRows = s.qaPairs.map((q) => ({ id: q.id, sub_scene_id: s.id, dialogue_mode: q.dialogueMode, trigger_text: q.triggerText, trigger_speaker_role: q.triggerSpeakerRole, scenario_hint: q.scenarioHint, usage_note: q.usageNote, learning_goal: q.learningGoal, follow_ups: q.followUps, vocabulary: q.vocabulary, alternatives: q.alternatives, audio_url: q.audioUrl ?? null, qa_order: q.order }))
+  const questionRows = s.questions.map((q) => ({ id: q.id, sub_scene_id: s.id, type: q.type, qa_id: q.qaId, question_order: q.order, level: q.level, content: q.content }))
   const statement = [
-    'WITH source_sub AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(id text, scene_id text, name text, description text, sub_order integer, estimated_minutes integer)),',
+    'WITH source_sub AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(id text, scene_id text, name text, description text, sub_order integer, estimated_minutes integer)),',
     'inserted_sub AS (INSERT INTO sub_scenes (id, scene_id, name, description, "order", estimated_minutes) SELECT id, scene_id, name, description, sub_order, estimated_minutes FROM source_sub WHERE EXISTS (SELECT 1 FROM scenes s WHERE s.id = source_sub.scene_id) AND NOT EXISTS (SELECT 1 FROM sub_scenes ss WHERE ss.id = source_sub.id) AND NOT EXISTS (SELECT 1 FROM qa_pairs q WHERE q.sub_scene_id = source_sub.id) AND NOT EXISTS (SELECT 1 FROM practice_questions p WHERE p.sub_scene_id = source_sub.id) RETURNING id),',
-    'source_qa AS (SELECT * FROM jsonb_to_recordset($3::jsonb) AS x(id text, sub_scene_id text, dialogue_mode text, trigger_text text, trigger_speaker_role text, scenario_hint text, usage_note text, learning_goal text, follow_ups jsonb, vocabulary jsonb, alternatives jsonb, audio_url text, qa_order integer)),',
+    'source_qa AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(id text, sub_scene_id text, dialogue_mode text, trigger_text text, trigger_speaker_role text, scenario_hint text, usage_note text, learning_goal text, follow_ups jsonb, vocabulary jsonb, alternatives jsonb, audio_url text, qa_order integer)),',
     'inserted_qa AS (INSERT INTO qa_pairs (id, sub_scene_id, dialogue_mode, trigger_text, trigger_speaker_role, scenario_hint, usage_note, learning_goal, follow_ups, vocabulary, alternatives, audio_url, "order") SELECT id, sub_scene_id, dialogue_mode, trigger_text, trigger_speaker_role, scenario_hint, usage_note, learning_goal, follow_ups, vocabulary, alternatives, audio_url, qa_order FROM source_qa WHERE (SELECT count(*) FROM inserted_sub) = 1 RETURNING id),',
-    'source_questions AS (SELECT * FROM jsonb_to_recordset($4::jsonb) AS x(id text, sub_scene_id text, type text, qa_id text, question_order integer, level text, content jsonb)),',
+    'source_questions AS (SELECT * FROM jsonb_to_recordset($3::jsonb) AS x(id text, sub_scene_id text, type text, qa_id text, question_order integer, level text, content jsonb)),',
     'inserted_questions AS (INSERT INTO practice_questions (id, sub_scene_id, type, qa_id, "order", level, content) SELECT id, sub_scene_id, type, qa_id, question_order, level, content FROM source_questions WHERE (SELECT count(*) FROM inserted_qa) = (SELECT count(*) FROM source_qa) RETURNING id)',
     "SELECT jsonb_build_object('insertedSubScenes', (SELECT count(*) FROM inserted_sub), 'insertedQaPairs', (SELECT count(*) FROM inserted_qa), 'insertedQuestions', (SELECT count(*) FROM inserted_questions)) AS result",
   ].join(' ')
-  const rows = await query(statement, [s.id, JSON.stringify(subRows), JSON.stringify(qaRows), JSON.stringify(questionRows)])
+  const rows = await query(statement, [JSON.stringify(subRows), JSON.stringify(qaRows), JSON.stringify(questionRows)])
   const result = rows[0]?.result
   if (!result || Number(result.insertedSubScenes) !== 1 || Number(result.insertedQaPairs) !== s.qaPairs.length || Number(result.insertedQuestions) !== s.questions.length) {
     throw new Error('CANONICAL_INSERT_REFUSED: ' + s.id + ' is occupied, its scene is missing, or counts changed; no partial write was committed')

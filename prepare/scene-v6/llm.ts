@@ -63,6 +63,8 @@ export function parseModelJson(raw: string): Record<string, unknown> {
   return parsed as Record<string, unknown>
 }
 
+export function status402(error: unknown): boolean { return error instanceof HttpStatusError && error.status === 402 }
+
 export function createLlmClient(config: ClientConfig): LlmClient {
   const provider = config.provider ?? 'openai'
   if (provider !== 'openai' && provider !== 'anthropic') throw new Error('INVALID_MODEL_PROVIDER: ' + String(provider))
@@ -118,7 +120,7 @@ export function createLlmClient(config: ClientConfig): LlmClient {
           await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt))
         }
       }
-      throw new Error('MODEL_CALL_FAILED: ' + ((last as Error)?.message?.slice(0, 300) ?? 'unknown'))
+      throw new Error((status402(last) ? 'INSUFFICIENT_MODEL_BALANCE: ' : 'MODEL_CALL_FAILED: ') + ((last as Error)?.message?.slice(0, 300) ?? 'unknown'))
     },
   }
 }
