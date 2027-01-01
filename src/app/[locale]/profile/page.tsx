@@ -1,11 +1,15 @@
 'use client'
+import { useState } from 'react'
 import { useAutoT } from '@/i18n/use-auto-t'
+import { useTranslations } from 'next-intl'
 
 import PageShell from '@/components/ui/PageShell'
 import Paper from '@/components/ui/Paper'
 import PaperList from '@/components/ui/PaperList'
 import SectionHead from '@/components/ui/SectionHead'
 import Icon from '@/components/ui/Icon'
+import { authClient } from '@/lib/auth/client'
+import { Link } from '@/i18n/navigation'
 import LocaleSwitcher from './LocaleSwitcher'
 
 /**
@@ -48,6 +52,44 @@ const menuItems = [
 ]
 
 export default function Profile() { const __t = useAutoT();
+  const tAuth = useTranslations('auth')
+  const { data: session, isPending, error: sessionError, refetch } = authClient.useSession()
+  const [signOutBusy, setSignOutBusy] = useState(false)
+  const [signOutFailed, setSignOutFailed] = useState(false)
+  const user = session?.user ?? null
+  // 会话查询失败不能冒充「未登录」：显式失败态 + 重试（P-18）
+  const authUnavailable = !isPending && Boolean(sessionError)
+  const displayName = isPending
+    ? '\u00A0'
+    : authUnavailable
+      ? tAuth('profile.sessionError')
+      : user
+        ? user.name?.trim() || user.email
+        : tAuth('profile.guestName')
+  const displaySub = authUnavailable
+    ? tAuth('profile.sessionHint')
+    : user
+      ? user.email
+      : tAuth('profile.guestHint')
+
+  // 单页一次性登出动作按 P-06 例外内联，不进通用 Hook；失败显式提示、成功再刷新
+  const handleSignOut = async () => {
+    if (signOutBusy) return
+    setSignOutBusy(true)
+    setSignOutFailed(false)
+    try {
+      const { error } = await authClient.signOut()
+      if (error) {
+        setSignOutFailed(true)
+        return
+      }
+      window.location.reload()
+    } catch {
+      setSignOutFailed(true)
+    } finally {
+      setSignOutBusy(false)
+    }
+  }
   const progress = mockUserProgress
   const learnedRatio = Math.min(progress.todayLearned / progress.todayTarget, 1)
   const minuteRatio = Math.min(progress.todayMinutes / progress.todayTargetMinutes, 1)
@@ -73,10 +115,26 @@ export default function Profile() { const __t = useAutoT();
           }}
         >
           语</span>
-        <div className="min-w-0">
-          <h1 className="serif truncate text-[22px] leading-[1.2] tracking-[-0.35px] text-ink">{__t("a_e87d67c49487")}</h1>
-          <p className="mt-[3px] text-[11px] text-muted">{__t("a_c1b2f0de77e1")}</p>
+        <div className="min-w-0 flex-1">
+          <h1 className="serif truncate text-[22px] leading-[1.2] tracking-[-0.35px] text-ink">{displayName}</h1>
+          <p className="mt-[3px] truncate text-[11px] text-muted">{displaySub}</p>
         </div>
+        {authUnavailable ? (
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="shrink-0 rounded-full border border-hairline bg-card px-3 py-1.5 text-[11.5px] font-semibold text-ink"
+          >
+            {tAuth('profile.retry')}
+          </button>
+        ) : !isPending && !user ? (
+          <Link
+            href="/login"
+            className="shrink-0 rounded-full border border-hairline bg-card px-3 py-1.5 text-[11.5px] font-semibold text-ink"
+          >
+            {tAuth('profile.loginCta')}
+          </Link>
+        ) : null}
       </div>
 
       {/* 连续天数：只写一句，不写「超越 85% 的学习者」这类无法验证的比较 */}
@@ -181,9 +239,31 @@ export default function Profile() { const __t = useAutoT();
         </div>
 
         {/* 退出登录是低频破坏性动作：文字链居中，不做成和主行动同重量的按钮 */}
-        <div className="flex justify-center pb-6 pt-3">
-          <span className="text-[11.5px] text-faint underline decoration-[var(--tick)] decoration-1 underline-offset-[3px]">
-            {__t("a_094774b4a77b")}</span>
+        <div className="flex flex-col items-center gap-2 pb-6 pt-3">
+          {user ? (
+            <>
+              <button
+                type="button"
+                disabled={signOutBusy}
+                onClick={() => void handleSignOut()}
+                className="text-[11.5px] text-faint underline decoration-[var(--tick)] decoration-1 underline-offset-[3px] disabled:opacity-45"
+              >
+                {tAuth('profile.logout')}
+              </button>
+              {signOutFailed ? (
+                <p role="alert" className="text-[11.5px] text-ember-ink">
+                  {tAuth('profile.logoutFailed')}
+                </p>
+              ) : null}
+            </>
+          ) : authUnavailable ? null : (
+            <Link
+              href="/login"
+              className="text-[11.5px] text-faint underline decoration-[var(--tick)] decoration-1 underline-offset-[3px]"
+            >
+              {tAuth('profile.loginCta')}
+            </Link>
+          )}
         </div>
       </div>
     </PageShell>

@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
 import { callLLMForScene, callLLMStreamForScene } from '@/lib/llm'
@@ -20,10 +21,7 @@ export const revalidate = 0
  * QA_Pair 在此降级为"要覆盖的功能点量规"，一次回应可覆盖 0~N 个点，
  * 顺序不限、措辞不限。LLM 只负责判断"这句话覆盖了哪些功能点 + 表达质量"。
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { subSceneId: string } }
-) {
+export const POST = withAuth<{ params: { subSceneId: string } }>(async (request, _user, { params }) => {
   const { subSceneId } = params
   let locale = resolveRequestLocale(request).locale
 
@@ -240,4 +238,4 @@ export async function POST(
     const t = await getServerT(locale, 'server')
     return NextResponse.json({ error: t('api.common.internalError') }, { status: 500 })
   }
-}
+})

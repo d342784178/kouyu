@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
@@ -25,7 +26,7 @@ export const revalidate = 0
  *   - 请求失败（模型超时/返回不可解析） → 5xx + error
  * 否则前端只能一律显示"正在生成"，把失败伪装成等待。
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body = await request.json()
     const resolvedLocale = resolveRequestLocale(request, body?.locale)
@@ -103,4 +104,4 @@ export async function POST(request: NextRequest) {
     const t = await getServerT(resolveRequestLocale(request).locale, 'server')
     return NextResponse.json({ error: t('api.alternatives.failedToGenerate') }, { status: 500 })
   }
-}
+})

@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v4.5
+> 版本: v4.6
 > 最后更新: 2027-01-01
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -58,6 +58,7 @@ kouyu/
 │   │   └── ui/                   # 无业务语义的原子件（BackButton、PageShell、RouteLoading 骨架）
 │   ├── hooks/                    # 自定义 Hooks
 │   ├── lib/                      # 工具库
+│   │   ├── auth/                 # L0 登录认证：Better Auth 服务端/客户端实例、发信、401 包装、回跳路径策略
 │   │   ├── db/                   # L0 数据层：唯一 DB 客户端、目录缓存 cachedCatalog、home / topics / scenes / sub-scene-detail / dictionary 取数
 │   │   ├── route/                # 路由视觉契约 L0（glow / 沉浸态 / 骨架预设单一真源 visual.ts）
 │   │   ├── chat/                 # 对话能力层 L0/L1（类型、协议适配、流式回合、分析、重听、译文、滚动、语音轮次、意图分析）
@@ -100,7 +101,8 @@ kouyu/
 | `api/utterance-analysis/` | 单句即时分析 | `route.ts`（语义/表达纠错；alternatives 恒为空） |
 | `api/expression-alternatives/` | 按需生成地道表达 | `route.ts`（"学习更多地道表达"卡片唯一数据源，含失败/空结果三态） |
 | `api/reply-intent/` | AI 回复意图分析 | `route.ts`（解析失败回 502，不回空壳） |
-| `api/vocab/` | 单词查词与复习册 | `lookup/route.ts`（批量查词）、`explain/route.ts`（AI 现场释义+回写）、`book/route.ts`（列表+幂等收藏）、`book/keys/route.ts`（全量收藏键）、`book/[sw]/route.ts`（移出） |
+| `api/auth/` | 登录认证（Better Auth 1.3.34） | `[...all]/route.ts`（`toNextJsHandler(auth)`：邮箱 OTP、Google OAuth 回调、get-session、sign-out） |
+| `api/vocab/` | 单词查词与复习册 | `lookup/route.ts`（批量查词，公开）、`explain/route.ts`（AI 现场释义+回写，需登录）、`book/route.ts`（列表+幂等收藏，需登录）、`book/keys/route.ts`（全量收藏键，需登录）、`book/[sw]/route.ts`（移出，需登录）；个人数据路由统一 `withAuth` |
 | `api/translate/` | 对话翻译 | `route.ts`（英译中） |
 | `api/speech/` | 语音识别 / 发音评估 | `recognize/route.ts`（会话式分片 + duplex + 整段识别三形态）, `pronunciation-assessment/route.ts` |
 | `api/test/role-play/` | 角色扮演模型自测台 | `route.ts`（仅在 `/test` 页使用） |
@@ -110,6 +112,7 @@ kouyu/
 | 路径 | 说明 | 组件类型 |
 |------|------|----------|
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航。`page.tsx` 为 Server Component，调 L0 `getHomeData`（`cachedCatalog(['home-data'])`，一条带 `sub_scene_count` 的 SQL 选 hero + 一条查 hero 环节）随首屏下发，替代原客户端 `/api/scenes?pageSize=20` + 20 个 `/api/scenes/[id]/sub-scenes` 探测（21 个 HTTP → 2 次 SQL）；`HomeClient.tsx` 只做展示与本机日期 | Server + Client Component |
+| `/login` | 独立登录页（0011）：`page.tsx` 服务端校验 locale/`next`（`sanitizeNextPath` 防开放重定向）并已登录回跳；`LoginClient.tsx` 装配 `useAuthLogin`（邮箱 OTP 两段式：发码→6 位验证码；Google 按环境变量显示），不显示底部导航（`visual.ts` 沉浸路由） | Server + Client Component |
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话；进度按用户隔离故 `export const dynamic = 'force-dynamic'`，已删除与之互斥的 `generateStaticParams`（避免构建期 `DYNAMIC_SERVER_USAGE` 被误记成数据库故障） | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
@@ -186,6 +189,7 @@ kouyu/
 | useVocabHost | 组合 useWordLookup + useVocabBook + 当前打开的词；VocabHost 的唯一数据源 | `hooks/useVocabHost.ts` |
 | useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
 | useDictionary | 字典快照与翻译（`status`/`error`/`snapshot`/`t`/`retry`）；重试调 `/api/dictionaries` + `groupEntries`，在途去重 | `hooks/useDictionary.ts` |
+| useAuthLogin | 登录页交互编排：邮箱发码/验码、60s 重发倒计时、Google 跳转、错误 key、generation 防晚到写回；文案由页面翻译 | `hooks/useAuthLogin.ts` |
 | （已删除）useVocabSpeech | 发音并入 `useAudioPlayback` 的 `{ kind: 'tts' }` 来源；L0 仍为 `lib/vocab/speech.ts` | — |
 
 ### src/lib/ - 工具库
@@ -259,7 +263,15 @@ kouyu/
 | vocab/add-outcome.ts | 收藏失败码 → 三态（`UNKNOWN_WORD` 判 skipped，其余抛错） | `vocab/add-outcome.ts` |
 | vocab/book-guard.ts | 代数守卫（晚到响应不覆盖新状态） | `vocab/book-guard.ts` |
 | vocab/lookup-session.ts | 查词会话纯状态机（不依赖 React）：缓存三分/LRU/在途合并；locale 切换或 clear 换代，旧代响应、异常、finally 清理与分片循环一律不能污染新代；延迟 Promise 单测入口 | `vocab/lookup-session.ts` |
-| vocab/server/identity.ts | 当前用户解析（`users` 表 `is_default` 那条）——身份唯一真源，二期只改这里 | `vocab/server/identity.ts` |
+| auth/server.ts | Better Auth 服务端实例（L0，仅服务端）：drizzle adapter（显式映射 `users/auth_sessions/auth_accounts/auth_verifications`）、`emailOTP`（仅 `sign-in`，hashed OTP）、Google（按 env 注册）、`databaseHooks` 补空 name、限流（发码 60s/5）；不启用 cookieCache | `auth/server.ts` |
+| auth/client.ts | Better Auth 浏览器客户端（L0，唯一实例）：`createAuthClient({ plugins: [emailOTPClient()] })`，不传 baseURL（浏览器自动取 origin） | `auth/client.ts` |
+| auth/email.ts | Resend 发 OTP 邮件（失败显式抛错）；从 `NEXT_LOCALE`/`Accept-Language` 解析邮件语言；换供应商只改这里 | `auth/email.ts` |
+| auth/errors.ts | `UnauthorizedError` 与 `unauthorizedResponse`（401 `UNAUTHORIZED` + `private, no-store`，本地化 `server.api.auth.unauthorized`） | `auth/errors.ts` |
+| auth/api-guard.ts | `withAuth(handler)`：个人数据 API 统一鉴权包装，未登录 401，handler 只读 `user`；非鉴权异常继续上抛 | `auth/api-guard.ts` |
+| auth/next-path.ts | 回跳路径纯策略：`isSafeNextPath` / `sanitizeNextPath` / `loginPath`（防开放重定向） | `auth/next-path.ts` |
+| auth/require-login.ts | 学习路由 server layout 闸门 `requireLoginOrRedirect(locale, next)` | `auth/require-login.ts` |
+| auth/client-guard.ts | 客户端 401 兜底：`isUnauthorizedResponse` / `redirectToLogin`（带当前路径跳登录页） | `auth/client-guard.ts` |
+| vocab/server/identity.ts | 当前用户解析（0011 起解析 Better Auth 会话）：`getOptionalCurrentUser` / `getCurrentUser`（未登录抛 `UnauthorizedError`，不回退 `local-default`）；`CurrentUser` 契约不变 | `vocab/server/identity.ts` |
 | vocab/server/device.ts | 来源设备：httpOnly cookie `deviceId` 的签发/读取（仅归因，不参与鉴权） | `vocab/server/device.ts` |
 | vocab/server/repo.ts | 词库与复习册 SQL（neon 原始 SQL + 手工映射；复习册按 `user_id` 取数）；`mapCanonicalVocabRow` 保留 canonical，`extractCanonicalExamples` 对旧例句缺/空 id 统一只读合成 `legacy_<原位置>`（不写回），`toLocalizedEntry` 复用同一投影并合并经哈希校验的 overlay 产出 `LocalizedWordEntry.meaning`/例句 `translation`；runtime `saveAiWord` 只写 runtime overlay 并返回是否实际写入该层的布尔值（被守卫拦下或英语界面无需写 overlay 时为 false），不覆盖人工/LLM，canonical 只更新英文 | `vocab/server/repo.ts` |
 
@@ -622,13 +634,15 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 - `src/lib/scene-learning/{practice-guidance,practice-judge,attempt-view}.ts` 与相关结果投影：学习者可见槽位标签、题型/判定/复盘模板走注入的 `practice` 目录 translator；`SLOT_KEY` 是内部标识→稳定语义键映射（78 键，未知槽位数量兜底），不是按语言分表的文案。
 - `src/lib/db/`：`localizations.ts`（published + 源哈希校验读取，输出保留原始业务键如 `phraseId`）、`phrases.ts`（按 locale 缓存的短语/例句视图）；其它目录 reader（topics/scenes/sub-scenes/dictionary/home/repo）显式接受 locale 并将 locale 放入缓存 key；`scenes.ts` 的 `buildSceneSearchHaystack` 合并 canonical 英文与当前 locale 视图用于搜索。`src/lib/vocab/server/repo.ts` 负责词卡 canonical 与 runtime overlay 写回、`findWordForExplain` 的内部来源判断；`src/lib/vocab/server/explain.ts` 是 explain 的可注入服务（生成/复用判断、canonical 例句按文本对齐、错误文案）；`src/lib/vocab/server/search.ts` 是个人词书 canonical∪overlay 搜索纯函数。`scripts/apply-migration.mjs` 仅用于非破坏性迁移，硬拒绝 0010；0010 只经 `pnpm db:migrate` 的事务 runner 执行。
 - `src/app/[locale]/profile/LocaleSwitcher.tsx`：「我的」私有的语言切换设置行（客户端组件，不是通用原语）；用 `language.switch/zh/en` 消息并通过 next-intl 导航切换。
+- 登录一期（0011）：`src/lib/auth/*`（服务端/客户端/发信/401/闸门/回跳策略）、`src/hooks/useAuthLogin.ts`、`src/app/[locale]/login/{page,LoginClient}.tsx`、`src/app/api/auth/[...all]/route.ts`、`src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/{learn,train,dialogue}/layout.tsx`、`src/app/[locale]/scene/[sceneId]/open-practice/layout.tsx`（学习路由 server layout 登录闸门）；`drizzle/0011_auth.sql` + `0011_auth.down.sql`；`messages/{en,zh}/auth.json`（`FEATURE_GROUPS` 新增 `auth`，其余 locale 英文回退）；个人数据与全部学习/LLM/语音 API 改用 `withAuth`（除公开目录/查词/翻译/音频与 `/api/auth/*` 外全覆盖，见 `tests/unit/auth/auth-contract.test.ts` 静态守卫）。
 - `src/lib/scene-learning/attempt-view.ts`：练习作答展示投影。作答存储保留原始事实，展示按当前 locale 重渲染；非 en 错题解释只采用 DB 读取层从已校验 overlay 显式传入的 `feedbackExplanation`，不把 `localizePracticeContent` 的英文 canonical 展示回退当成本地反馈，缺失走确定性兜底。`GET /api/sub-scenes/[subSceneId]/practice/attempts` 在路由出站前剥离该内部来源字段。
-- `messages/{zh,en}.json` 与 `messages/{zh,en}/{learn,practice,runtime,reply-intent,catalog,open,auto,server}.json`：基础 + 功能组完整命名空间（`practice/runtime/replyIntent/auto` 必须 nested JSON，不能平铺点号 key）；非默认 locale 可只覆盖部分叶子，余下回退英文；`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql`：两段迁移，0010 含四组只读守卫。`tests/unit/i18n/` 放消息与本地化契约、消息命名空间与回退（`message-catalogs.test.ts`）、整行哈希、反馈语言、迁移守卫、场景/词书搜索与 explain 服务测试，`tests/helpers/catalog-translator.ts` 为测试提供按命名空间查找/插值的 translator，`tests/unit/api/vocab-explain-i18n.test.ts` 放 explain 路由错误与缓存契约；一次性迁移/生成/审计脚本只在 `.temp/i18n-run/`，不入库、不是运行时依赖。
+- `messages/{zh,en}.json` 与 `messages/{zh,en}/{learn,practice,runtime,reply-intent,catalog,open,auto,server,auth}.json`：基础 + 功能组完整命名空间（`practice/runtime/replyIntent/auto` 必须 nested JSON，不能平铺点号 key）；非默认 locale 可只覆盖部分叶子，余下回退英文；`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql`、`drizzle/0011_auth.sql`：三段迁移，0010 含四组只读守卫，0011 为登录期增量（users 加列 + 四张 auth 表含 `auth_rate_limits` + is_default 退位）。`tests/unit/i18n/` 放消息与本地化契约、消息命名空间与回退（`message-catalogs.test.ts`）、整行哈希、反馈语言、迁移守卫、场景/词书搜索与 explain 服务测试，`tests/helpers/catalog-translator.ts` 为测试提供按命名空间查找/插值的 translator，`tests/unit/api/vocab-explain-i18n.test.ts` 放 explain 路由错误与缓存契约；`tests/unit/auth/auth-contract.test.ts` 覆盖回跳路径策略、`withAuth` 401 与 `auth` 目录回退；一次性迁移/生成/审计脚本只在 `.temp/i18n-run/`，不入库、不是运行时依赖。
 
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v4.6 | 2027-01-01 | 登录一期（0011）：新增 `src/lib/auth/{server,client,email,errors,api-guard,next-path,require-login,client-guard}.ts`、`src/hooks/useAuthLogin.ts`、`src/app/[locale]/login/*`、`src/app/api/auth/[...all]/route.ts`、学习路由 4 个 server `layout.tsx` 登录闸门、`messages/{en,zh}/auth.json` 与 `tests/unit/auth/auth-contract.test.ts`；更新 `vocab/server/identity.ts` 为会话解析（`getCurrentUser` 未登录抛 401，不回退默认用户）；`visual.ts` 把 `/login` 列为沉浸路由；`drizzle/0011_auth.sql` | AI |
 | v4.5 | 2027-01-01 | `RouteLoadingPreset` 新增 `scene-list`，`/scene` 路由骨架与页内骨架按 `SectionHead size="sm"` + 248×158 `TopicCard` 封面轨对齐；对应 `ui-shared-components` v1.149 | AI |
 | v4.4 | 2027-01-01 | 骨架版式对齐目标页：`src/lib/route/visual.ts` 的 `RouteLoadingPreset` 拆为 `index` / `topbar` / `topic` / `overview` / `immersive`（`immersive` 收窄到示范对话），`RouteLoading` 按真实页头 / `PaperList` / `SectionHead` / `.dock.reader-dock` 重画；页内骨架修 `SubSceneLearnShell`、`scene/page.tsx`、`ReviewStage`；`tests/unit/components/route-loading.test.ts` 补几何守卫；对应 `ui-shared-components` v1.148 | AI |
 | v3.86 | 2026-12-29 | 登记 v6 内容生成脚本与单测职责：`prepare/scene-v6/{lib,canonical,overlay}` 与两个 CLI、`prepare/scene-v6/tests`；新增 `pnpm content:canonical/content:overlay/test:content-v6` 入口；多语言架构同步 v1.15（生成约束、环境、严格复核协议与发布/入库并发保护，未切库） | AI |

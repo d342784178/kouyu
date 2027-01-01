@@ -13,6 +13,12 @@ vi.mock('@/lib/db/index', () => ({
   },
 }))
 
+// sub-scenes 已改为登录后个人数据接口；这里只验证非法 locale 先于数据读取返回 400，
+// 因此提供已登录用户避免会话解析依赖请求上下文。
+vi.mock('@/lib/vocab/server/identity', () => ({
+  getCurrentUser: async () => ({ id: 'locale-contract-test-user', name: 'Test User' }),
+}))
+
 import {
   applyLocaleCacheHeaders,
   invalidLocaleResponse,

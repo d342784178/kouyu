@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
 import { getSubScenesBySceneId, getLocalizedQAPairsBySceneId } from '@/lib/db/sub-scenes'
@@ -18,10 +19,7 @@ export const revalidate = 0
  * 派生规则本身在 lib/scene-learning/practice-content.ts（纯函数，有单测），
  * 路由只负责取数与拼响应——规则写在路由里既没法测，也会被下一个路由复制一份。
  */
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export const GET = withAuth<{ params: { id: string } }>(async (request, _user, { params }) => {
   const { id } = params
   const resolved = resolveRequestLocale(request as any)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
@@ -87,4 +85,4 @@ export async function GET(
       { status: 503 }
     )
   }
-}
+})

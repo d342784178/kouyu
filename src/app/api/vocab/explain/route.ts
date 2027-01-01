@@ -4,7 +4,7 @@ import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-loca
 import { findWordForExplain, saveAiWord } from '@/lib/vocab/server/repo'
 import { createVocabExplainer, explainErrorMessage } from '@/lib/vocab/server/explain'
 import { resolveDevice } from '@/lib/vocab/server/device'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { withAuth } from '@/lib/auth/api-guard'
 import { normalizeKey } from '@/lib/vocab/tokenize'
 
 export const dynamic = 'force-dynamic'
@@ -67,8 +67,7 @@ const explain = createVocabExplainer({
  * 回写必须在响应返回前 await 完成：响应一发出，这个函数就被冻结了，
  * 之后发起的异步回写会静默丢失——看起来「写了」，下次再查还是没有。
  */
-export async function POST(request: NextRequest) {
-  const user = await getCurrentUser()
+export const POST = withAuth(async (request: NextRequest, user) => {
   const resolved = resolveRequestLocale(request)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
   let locale = resolved.locale
@@ -108,4 +107,4 @@ export async function POST(request: NextRequest) {
   const context = typeof body?.context === 'string' ? body.context.slice(0, 300) : ''
   const result = await explain({ word, key, context, locale })
   return respond(result.body, result.status)
-}
+})

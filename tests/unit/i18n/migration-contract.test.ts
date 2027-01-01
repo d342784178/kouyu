@@ -14,14 +14,15 @@ const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, 'meta/_journal.
   entries: Array<{ idx: number; version: string; when: number; tag: string; breakpoints: boolean }>
 }
 const migrations = readMigrationFiles({ migrationsFolder: drizzleDir })
-const contract = migrations[migrations.length - 1]
+// 按 0010 的 when 定位合同迁移，不依赖「最后一条」：0011_auth 等后续迁移会继续追加
+const contract = migrations.find((migration) => migration.folderMillis === 1797070000000)!
 const chunkCode = contract.sql.map((chunk) => chunk.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n').trim())
 const guards = chunkCode.filter((code) => code.startsWith('DO $guard_'))
 const firstGuard = chunkCode.findIndex((code) => code.startsWith('DO $guard_'))
 const firstDdl = chunkCode.findIndex((code) => /^(ALTER|UPDATE|DELETE|DROP|CREATE|INSERT|TRUNCATE)\b/i.test(code))
 
 describe('0010 i18n contract 迁移文本合同', () => {
-  it('journal 未被误改：仍是 11 条、0009/0010 的 idx/tag/when/breakpoints 不变', () => {
+  it('journal 未被误改：仍是 12 条、0009/0010 的 idx/tag/when/breakpoints 不变', () => {
     expect(journal.version).toBe('7')
     expect(journal.dialect).toBe('postgresql')
     expect(journal.entries.map(({ idx, tag, when, breakpoints }) => ({ idx, tag, when, breakpoints }))).toEqual([
@@ -36,6 +37,7 @@ describe('0010 i18n contract 迁移文本合同', () => {
       { idx: 8, tag: '0008_drop_subscene_language_resources', when: 1797068000000, breakpoints: true },
       { idx: 9, tag: '0009_i18n_expand', when: 1797069000000, breakpoints: true },
       { idx: 10, tag: '0010_i18n_contract', when: 1797070000000, breakpoints: true },
+      { idx: 11, tag: '0011_auth', when: 1797071000000, breakpoints: true },
     ])
   })
 

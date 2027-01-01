@@ -31,6 +31,8 @@ const IMMERSIVE_ROUTES: RegExp[] = [
   /^\/scene\/[^/]+\/sub\/[^/]+(\/|$)/,
   // 开放对话：准备态 / 角色选择 / 通话
   /^\/scene\/[^/]+\/open-practice(\/|$)/,
+  // 独立登录页：不显示底部导航，页面自持满屏高度
+  /^\/login(\/|$)/,
 ]
 
 /**
@@ -50,6 +52,7 @@ const GLOW_ROUTES: Array<[RegExp, PageGlowVariant]> = [
   [/^\/(scene|phrase-library)\/?$/, 'g2'],
   [/^\/vocab-book\/?$/, 'g3'],
   [/^\/profile\/?$/, 'g4'],
+  [/^\/login\/?$/, 'g1'],
 ]
 
 const PRESET_ROUTES: Array<[RegExp, RouteLoadingPreset, string]> = [

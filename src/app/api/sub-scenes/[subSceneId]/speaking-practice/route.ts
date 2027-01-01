@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
@@ -21,10 +22,7 @@ interface SpeakingPracticeRequest {
   qaId?: string
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { subSceneId: string } }
-) {
+export const POST = withAuth<{ params: { subSceneId: string } }>(async (request, _user, { params }) => {
   let locale = resolveRequestLocale(request).locale
   try {
     const { subSceneId } = params
@@ -76,4 +74,4 @@ export async function POST(
     const t = await getServerT(locale, 'server')
     return NextResponse.json({ error: t('api.common.internalError') }, { status: 500 })
   }
-}
+})

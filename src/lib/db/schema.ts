@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
+import { text, pgTable, serial, integer, bigint, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
 
 // 短语表
 export const phrases = pgTable('phrases', {
@@ -250,16 +250,22 @@ export type UserSceneProgress = typeof userSceneProgress.$inferSelect
  * 复习册于是挂在一个客户端可以随意编造的键上。
  *
  * 一期没有登录入口，所以初始化一条 `is_default = true` 的记录作为默认用户：
- * 所有请求归属它。二期接入登录后，登录态产出 user_id 替换默认用户的解析，
- * 不需要再改表结构——`user_vocab.user_id` 已经是外键。
+ * 所有请求归属它。二期接入登录（0011_auth）后身份改由 Better Auth 会话解析
+ * （见 `src/lib/vocab/server/identity.ts`），`is_default` 退位：
+ * 迁移里已把 `local-default` 置 false，代码不再按它兜底；
+ * `user_vocab.user_id` / `practice_attempts.user_id` 外键不变。
  *
- * 唯一性由上层的部分唯一索引保证（`WHERE is_default`），
- * 而不是靠应用层自觉：「同时有两个默认用户」是数据事故，必须由库挡住。
+ * Better Auth 复用本表（`modelName: 'users'`），因此补齐 email / emailVerified / image
+ * 三列；`email` 保持可空是为了兼容没有邮箱的历史 `local-default` 行（Better Auth 登录用户
+ * 必有邮箱，Google 无邮箱会由 OAuth 流程报错而不会写入空邮箱用户）；唯一性由部分唯一索引保证。
  */
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  /** 一期唯一的那条「当前用户」；改成 false 即可让位给真实登录用户 */
+  email: text('email'),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  /** 一期遗留的默认用户标记；0011 起置为 false，不再作为身份判据 */
   isDefault: boolean('is_default').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
@@ -267,6 +273,81 @@ export const users = pgTable('users', {
 
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert
+
+/**
+ * 登录会话表（auth_sessions，Better Auth session 模型）。
+ *
+ * 显式加 `auth_` 前缀：`session` 是通用词，避免与将来业务表（学习会话/对话会话）撞名。
+ * 会话 token 存库而非只信 cookie；撤销/登出即删行。
+ */
+export const authSessions = pgTable('auth_sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+/**
+ * 登录方式绑定表（auth_accounts，Better Auth account 模型）。
+ *
+ * 一条记录 = 某个用户用某种方式登录过（provider_id = 'google' / 'credential' 等）。
+ * Better Auth 用 (provider_id, account_id) 识别第三方身份，用 id 标识本地绑定行。
+ */
+export const authAccounts = pgTable('auth_accounts', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+/**
+ * 验证凭据表（auth_verifications，Better Auth verification 模型）。
+ *
+ * 邮箱 OTP 与 OAuth state 都存在这里（identifier + value + expires_at）。
+ * 过期/验证成功后删除行；OTP 以 hashed 形式存储（见 `storeOTP: 'hashed'`）。
+ */
+export const authVerifications = pgTable('auth_verifications', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+export type AuthSession = typeof authSessions.$inferSelect
+export type AuthAccount = typeof authAccounts.$inferSelect
+export type AuthVerification = typeof authVerifications.$inferSelect
+
+/**
+ * 认证限流计数表（auth_rate_limits，Better Auth `rateLimit.storage = 'database'`）。
+ *
+ * 为什么不用 Better Auth 默认内存存储：Vercel 是多实例 + 冷启动，进程内 Map 每个实例各算各的，
+ * 攻击者在实例间轮换即可绕过 `/email-otp/send-verification-otp` 的 60s/5 次限额，
+ * 刷爆 Resend 免费额度。落库后所有实例共享同一份计数。
+ * 字段与 Better Auth 1.3.34 rateLimit 模型一致：key / count / lastRequest（毫秒时间戳，bigint）。
+ */
+export const authRateLimits = pgTable('auth_rate_limits', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  count: integer('count').notNull(),
+  lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
+})
+
+export type AuthRateLimit = typeof authRateLimits.$inferSelect
 
 /**
  * 系统词库表（vocabulary）。

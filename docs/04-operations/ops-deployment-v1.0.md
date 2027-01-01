@@ -1,7 +1,7 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.11
-> 最后更新: 2026-12-29
+> 版本: v1.12
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -73,6 +73,12 @@ flowchart TB
 | `AZURE_SPEECH_KEY` | 开发密钥 | 测试密钥 | 生产密钥 | 语音服务 |
 | `NEXT_PUBLIC_COS_BASE_URL` | 开发Bucket | 测试Bucket | 生产Bucket | 静态音频 |
 | `BLOB_READ_WRITE_TOKEN` | 开发Token | 测试Token | 生产Token | 动态音频 |
+| `BETTER_AUTH_SECRET` | 开发随机串（≥32 字符） | 测试随机串 | 生产随机串（独立） | 会话/状态签名；不得复用其它环境 |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | 预览域名 | 生产域名（如 `https://oral-english.site`） | Better Auth baseURL；OAuth 回调以此为准 |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 可选（不配则隐藏 Google 按钮） | 测试凭据 | 生产凭据 | Google OAuth Web Client，回调 `https://<domain>/api/auth/callback/google` |
+| `RESEND_API_KEY` | 开发 key 或本地桩（`RESEND_BASE_URL=http://127.0.0.1:3020`） | 测试 key | 生产 key | 邮箱 OTP 发信（免费 3,000 封/月、100 封/天） |
+| `AUTH_EMAIL_FROM` | 测试发件人 | 测试发件人 | 已验证域名发件人 | 需在 Resend 验证域名 SPF/DKIM |
+| `AUTH_TRUSTED_ORIGINS` | 可选 | 可选 | 可选 | 额外信任来源（逗号分隔）；默认含 baseURL、Vercel 域名、`oral-english.site`、`coordinationtrainer.cc`、`localhost:3000` |
 
 ---
 
@@ -231,9 +237,9 @@ npx drizzle-kit migrate
 npx drizzle-kit push
 ```
 
-### 手写迁移（0004 起）、字典迁移 0006、语言资源迁移 0007 / 0008 与多语言迁移 0009 / 0010
+### 手写迁移（0004 起）、字典迁移 0006、语言资源迁移 0007 / 0008、多语言迁移 0009 / 0010 与登录迁移 0011
 
-`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 的 journal `idx` 为 9 / 10），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
+`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`、`0011_auth.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 / 0011 的 journal `idx` 为 9 / 10 / 11），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
 
 `0006_dictionaries`（分类/难度枚举 key 化 + 通用字典表）的部署与回滚：
 
@@ -309,6 +315,20 @@ pnpm db:migrate
 - **旧 schema 注意**：新版 `check-dictionary-consistency.mjs` 已改查 `dictionaries.label` 与 `content_localizations`；停在 0008 或更早的库没有这些列/表，不能直接用新版脚本校验（会失败而不是给出旧语义结论）。
 
 > 以上现状只代表**本地 v4 分支数据库**；本轮未验证生产库已应用 0009 / 0010，生产发布前须按实际状态补齐「先库、再数据、后代码」顺序。
+
+#### 登录迁移 0011_auth（2027-01-01，本地 v4 已应用）
+
+`0011_auth.sql` / `0011_auth.down.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 11`，tag `0011_auth`），手写 SQL、不补 snapshot。
+
+- **内容**：`users` 增加 `email` / `email_verified` / `image`（`email` 唯一部分索引 `users_email_unique`）；新建 `auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits` 四张表及索引（`auth_rate_limits` 让发码/登录限流跨 Vercel 实例共享，不落库时内存计数可被多实例轮换绕过）；把 `local-default` 的 `is_default` 置 false（保留该行与一期历史数据）。全部语句 `IF NOT EXISTS` 幂等，不删任何业务数据。
+- **执行**：该迁移无破坏性删列、不依赖 0010 的事务/账本口径，可在任何待发布库直接用通用执行器应用：
+  ```bash
+  node scripts/apply-migration.mjs drizzle/0011_auth.sql
+  ```
+  仍须遵循「先库、再数据、后代码」：先在生产库执行 0011，再发布登录代码；若生产库尚未应用 0009/0010，先按前节完成多语言迁移再执行 0011。
+- **回滚**：`node scripts/apply-migration.mjs drizzle/0011_auth.down.sql` 会删四张 auth 表、删 `users` 三列并恢复 `local-default.is_default = true`；执行前确认无活跃真实用户会话；删表会清空所有登录会话、OAuth 绑定与限流计数（`users` 行保留）。仅用于回滚到无登录代码版本。
+- **环境变量**：发布前在 Vercel 配置 `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` / `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `RESEND_API_KEY` / `AUTH_EMAIL_FROM`（见环境变量清单）。Google 回调地址须加入 Google Cloud Console；Resend 发件域名须完成验证。Google 变量缺失时按钮隐藏、Resend 变量缺失时发码显式报错，都不会静默伪装成功。
+- **本地现状**：本地 v4 已执行 0011（`local-default` 的 `is_default = false`、四张 auth 表已建）；生产库 0011 尚未执行，发布时按本节顺序补。
 
 ---
 
@@ -529,6 +549,7 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.12 | 2027-01-01 | 登录一期（0011）：环境变量清单新增 `BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID/SECRET`、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`、`AUTH_TRUSTED_ORIGINS`；新增「登录迁移 0011_auth」小节（内容、`apply-migration.mjs` 执行与 down 回滚、先库后代码、Google 回调与 Resend 域名验证、本地已应用/生产未执行现状）；手写迁移清单补 0011 | AI |
 | v1.9 | 2026-12-28 | 新增「多语言部署」：next-intl 4.17.5、`[locale]` 动态路由与 middleware、`localePrefix: 'always'`、`NEXT_LOCALE` cookie、根路径语言判定与旧链接 307 重定向及部署检查清单；新增「多语言迁移 0009 → 0010」：expand/contract 的 DDL 与 JSONB 收口明细、本地 v4 审计（8702 条 zh/legacy_zh published overlay 哈希全部匹配、canonical CJK/空值残留全 0、vocab 2 条 zh overlay 本身不含汉字）、备份与报告仅存 `.temp/i18n-run/` 不入库且两迁移无 down；补充 `pnpm verify` 三步与 `check-dictionary-consistency` 的 canonical label + published zh overlay 语义（含无 DATABASE_URL 时 SKIP 退出 0）；标注 V5 生产发布记录只到 0008、新版字典校验不适用于旧 schema；「域名重定向」示例改为实际 `permanent: false` 双组规则 | AI |
 | v1.11 | 2026-12-29 | 纠正多语言部署口径：`routing.defaultLocale`/middleware 根路径回退现为 `en`（`DEFAULT_LOCALE`），不再写旧默认 `zh` | AI |
 | v1.10 | 2026-12-29 | 加固 0010 运维契约：明确只有 `drizzle-kit migrate` 的事务路径可执行收口，`apply-migration.mjs` 在载入环境前拒绝 0010；记录四组只读 preflight（schema/canonical/overlay/JSONB）与成功提交后仍只能靠备份恢复的边界，补充 ledger 基线与一次性非生产演练要求；静态合同测试通过，未在真实 PostgreSQL 上执行新守卫 | AI（复核独立评审修复） |

@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 /**
  * 角色扮演功能测试 API
  * 用于验证AI角色模拟的准确性和一致性
@@ -16,7 +17,7 @@ import {
 } from '@/app/[locale]/test/role-play/test-runner'
 import type { ModelValidationConfig } from '@/app/[locale]/test/role-play/test-cases'
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body = await request.json()
     const {
@@ -129,9 +130,9 @@ export async function POST(request: Request) {
       { status: 500 }
     )
   }
-}
+})
 
-export async function GET() {
+export const GET = withAuth(async (_request, _user) => {
   return NextResponse.json({
     name: '角色扮演功能测试 API',
     description: '用于验证AI角色模拟的准确性和一致性',
@@ -162,4 +163,4 @@ export async function GET() {
       requiredTests: DEFAULT_VALIDATION_CONFIG.requiredTests
     }
   })
-}
+})

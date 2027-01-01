@@ -6,7 +6,7 @@ import {
   getPracticeProgressBySceneId,
   getLanguageResourceCountsBySceneId,
 } from '@/lib/db/sub-scenes'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { getOptionalCurrentUser } from '@/lib/vocab/server/identity'
 import { getTranslations } from 'next-intl/server'
 import { toSubSceneGoal } from '@/lib/scene-learning/demo-dialogue'
 import { getSceneOverviewScene } from '@/lib/db/scenes'
@@ -41,11 +41,13 @@ export async function generateMetadata({
 
 async function getSceneOverviewData(sceneId: string, locale: AppLocale): Promise<SceneOverviewData | null> {
   try {
-    const user = await getCurrentUser()
+    // 游客可浏览大纲：未登录时不给进度（空数组），不报 401；
+    // 点击「开始学习」后由学习路由的 layout 闸门引导到登录页（见 src/lib/auth/require-login.ts）
+    const user = await getOptionalCurrentUser()
     const [sceneRow, subScenesResult, progressRows, resourceRows] = await Promise.all([
       getSceneOverviewScene(sceneId, locale),
       getSubScenesBySceneId(sceneId, locale),
-      getPracticeProgressBySceneId(sceneId, user.id),
+      user ? getPracticeProgressBySceneId(sceneId, user.id) : Promise.resolve([]),
       getLanguageResourceCountsBySceneId(sceneId),
     ])
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))

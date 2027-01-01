@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
 import { callLLMForScene } from '@/lib/llm'
@@ -22,10 +23,7 @@ const REVIEW_CONCURRENCY = 3
  * - 已通过的条目：kind=polish，给出更自然、更得体的替代表达
  * 单条 LLM 失败时降级跳过，但全量失败必须返回可识别错误，不伪装成「没有建议」（P-18）。
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { subSceneId: string } }
-) {
+export const POST = withAuth<{ params: { subSceneId: string } }>(async (request, _user, { params }) => {
   const { subSceneId } = params
   const signal = request.signal
   let locale = resolveRequestLocale(request).locale
@@ -144,4 +142,4 @@ export async function POST(
       { status: 503 }
     )
   }
-}
+})

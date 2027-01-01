@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 import { TARGET_SPEECH } from '@/i18n/target-speech'
@@ -389,7 +390,7 @@ function attachEvents(request: NextRequest): Response {
  * POST /api/speech/recognize
  * Body: FormData { audio: Blob(.pcm), sampleRate: string }
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   const action = request.nextUrl.searchParams.get('action')
   if (action === 'start') return startSession(request)
   if (action === 'chunk') return pushChunk(request)
@@ -464,9 +465,9 @@ export async function POST(request: NextRequest) {
     const errorMessage = error instanceof Error ? error.message : '语音识别服务不可用'
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
-}
+})
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request, _user) => {
   if (request.nextUrl.searchParams.get('action') === 'events') return attachEvents(request)
   return NextResponse.json({ error: '未知操作' }, { status: 400 })
-}
+})

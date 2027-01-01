@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.6
-> 最后更新: 2026-12-28
+> 版本: v1.7
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -110,9 +110,20 @@
 {
   "drizzle-orm": "^0.45.1",
   "drizzle-kit": "^0.31.8",
-  "@neondatabase/serverless": "^1.0.2"
+  "@neondatabase/serverless": "^1.0.2",
+  "better-auth": "1.3.34",
+  "resend": "^6.51.3"
 }
 ```
+
+### 登录与认证（0011 新增）
+
+| 技术 | 版本 | 用途 | 说明 |
+|------|------|------|------|
+| better-auth | 1.3.34（精确锁） | 认证框架（邮箱 OTP + Google OAuth + 会话 + 限流 + Drizzle adapter） | MIT；内置 `emailOTP` 插件与 `google` social provider；1.3.34 无 peer 约束，兼容 Next 14.2.15 / React 18 / drizzle-orm 0.45.1（1.7.x peer 要求 `drizzle-orm ^0.45.2`，故不升）。微信 provider 已内置，二期加 env 注册即可，本期不接 |
+| resend | ^6.51.3 | 事务邮件发送（登录验证码） | 免费额度 3,000 封/月、100 封/天；只在 `src/lib/auth/email.ts` 一处发信，便于替换 Brevo/SMTP；本地可用 `RESEND_BASE_URL` 指向桩服务测试 |
+
+口径：身份由服务端会话解析（`src/lib/vocab/server/identity.ts`），未登录返回 401 `UNAUTHORIZED`、不回退 `local-default`；个人数据 API 统一 `withAuth`；学习路由用 server layout 闸门；浏览型页面（首页/场景/大纲/示范对话）保持公开。登录方式禁用密码（`email-and-password.enabled=false`）。会话以 `auth_sessions` 表为准，不启用 Better Auth `cookieCache`；限流用 `rateLimit.storage='database'`（`auth_rate_limits` 表）而非默认内存计数，避免 Vercel 多实例各自计数被绕过。
 
 ### 目录缓存口径
 
@@ -329,6 +340,16 @@ CATALOG_CACHE_TTL_SECONDS=60
 # Azure语音
 AZURE_SPEECH_KEY=your_azure_speech_key
 AZURE_SPEECH_REGION=your_region
+
+# 登录认证（0011）
+BETTER_AUTH_SECRET=至少32字符随机串
+BETTER_AUTH_URL=https://your-domain.example
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+RESEND_API_KEY=re_your_resend_api_key
+AUTH_EMAIL_FROM=Yu Xi Ji <no-reply@your-domain.example>
+# 可选：额外信任的来源（逗号分隔）；默认含 BETTER_AUTH_URL / Vercel 域名 / oral-english.site / coordinationtrainer.cc / localhost:3000
+AUTH_TRUSTED_ORIGINS=
 ```
 
 ### 获取配置
@@ -341,6 +362,9 @@ AZURE_SPEECH_REGION=your_region
 | COS_BASE_URL | [腾讯云COS控制台](https://console.cloud.tencent.com/cos) |
 | BLOB_READ_WRITE_TOKEN | [Vercel控制台](https://vercel.com/dashboard) |
 | AZURE_SPEECH_KEY | [Azure门户](https://portal.azure.com) |
+| GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET | [Google Cloud Console](https://console.cloud.google.com/apis/credentials)（OAuth 2.0 Web Client，回调 `https://<domain>/api/auth/callback/google`） |
+| RESEND_API_KEY | [Resend](https://resend.com/api-keys)（需验证发件域名 DNS） |
+| BETTER_AUTH_SECRET | 本地 `openssl rand -base64 32` 或等效随机生成；≥32 字符 |
 
 ---
 
@@ -372,6 +396,7 @@ AZURE_SPEECH_REGION=your_region
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.7 | 2027-01-01 | 新增登录与认证依赖：`better-auth` 1.3.34（精确锁原因、与 drizzle-orm 0.45.1 兼容、内置 Google/emailOTP/微信二期预留）与 `resend` ^6.51.3（免费额度、单一发信入口、`RESEND_BASE_URL` 本地桩）；补 `BETTER_AUTH_SECRET`/`BETTER_AUTH_URL`/`GOOGLE_*`/`RESEND_API_KEY`/`AUTH_EMAIL_FROM`/`AUTH_TRUSTED_ORIGINS` 环境变量与获取地址 | AI |
 | v1.6 | 2026-12-28 | 新增 next-intl 4.17.5 与三轴（目标语固定英语、界面 zh/en、内容英文 canonical + overlay）运行时和验证工具说明 | AI |
 | v1.5 | 2026-12-26 | FontAwesome CSS 从全站改为仅 `/test` 局部引入；补目录缓存口径（`cachedCatalog` 60s + `CATALOG_CACHE_TTL_SECONDS` + 纯目录接口 `s-maxage=60, stale-while-revalidate=30`，用户进度接口仍 `no-store`）与可选环境变量 | AI |
 | v1.4 | 2026-12-08 | Azure Speech 补充流式语音识别用途（PushAudioInputStream + 连续识别，采样率原样透传不做手写重采样） | AI |

@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
@@ -14,7 +15,7 @@ import { getServerT } from '@/i18n/messages'
  * 返回统一 EvaluationResult，同时双写旧字段（isCorrect/feedback）一代，
  * 保证尚未迁移的调用方不断链。
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body = await request.json()
     const resolved = resolveRequestLocale(request, body?.locale)
@@ -64,4 +65,4 @@ export async function POST(request: NextRequest) {
     const t = await getServerT(resolveRequestLocale(request).locale, 'server')
     return NextResponse.json({ error: t('api.practice.evaluationFailed'), code: 'EVALUATION_FAILED' }, { status: 500 })
   }
-}
+})

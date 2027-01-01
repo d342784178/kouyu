@@ -1,7 +1,7 @@
 # 语习集 - 快速开始
 
-> 版本: v1.1
-> 最后更新: 2026-12-07
+> 版本: v1.3
+> 最后更新: 2027-01-01
 > 优先级: P0
 > 阅读时间: 15分钟
 
@@ -93,7 +93,17 @@ NEXT_PUBLIC_COS_BASE_URL=https://your-bucket.cos.ap-region.myqcloud.com
 # Azure语音
 AZURE_SPEECH_KEY=your_azure_speech_key
 AZURE_SPEECH_REGION=your_region
+
+# 登录认证（0011 接入邮箱 OTP + Google）
+BETTER_AUTH_SECRET=至少32字符随机串
+BETTER_AUTH_URL=http://localhost:3000
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+RESEND_API_KEY=re_your_resend_api_key
+AUTH_EMAIL_FROM=Yu Xi Ji <no-reply@your-domain.example>
 ```
+
+> 本地首次拉取含登录迁移的代码后，先执行 `node scripts/apply-migration.mjs drizzle/0011_auth.sql` 创建 `auth_*` 认证/限流表并给 `users` 补 `email/email_verified/image`（幂等；回滚脚本 `drizzle/0011_auth.down.sql`）。不配置 Google 变量时登录页自动隐藏 Google 按钮；未配置 Resend 变量时发送验证码会显式提示失败（不会静默假装已发送）。
 
 ### 获取配置值
 
@@ -103,6 +113,9 @@ AZURE_SPEECH_REGION=your_region
 | `GLM_API_KEY` | [智谱AI开放平台](https://open.bigmodel.cn) |
 | `NEXT_PUBLIC_COS_BASE_URL` | [腾讯云COS控制台](https://console.cloud.tencent.com/cos) |
 | `AZURE_SPEECH_KEY` | [Azure门户](https://portal.azure.com) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | [Google Cloud Console](https://console.cloud.google.com/apis/credentials)（OAuth 2.0 Web Client；回调地址 `http://localhost:3000/api/auth/callback/google`） |
+| `RESEND_API_KEY` | [Resend](https://resend.com/api-keys)（免费额度 3,000 封/月、100 封/天，需验证发件域名） |
+| `BETTER_AUTH_SECRET` | 随机生成 ≥32 字符（如 `openssl rand -base64 32`） |
 
 ---
 
@@ -196,6 +209,7 @@ curl http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.3 | 2027-01-01 | 登录一期（0011）：新增 `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` / `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `RESEND_API_KEY` / `AUTH_EMAIL_FROM` 环境变量与获取方式、本地 `0011_auth.sql` 执行说明与 Google 未配置/Resend 未配置的显式行为；版本头同步到 v1.3（前次 v1.2 变更日志漏更版本头） | AI |
 | v1.2 | 2026-12-12 | 场景列表检查点路径改为真实路由 `/scene`（原 `/scene-list` 不存在）| AI |
 | v1.1 | 2026-12-07 | 修正数据库连接检查命令，改用可直接执行的 API 探测方式 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |

@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { join } from 'path'
 import { readFileSync } from 'fs'
@@ -21,7 +22,7 @@ export const runtime = 'nodejs'
  * 注意：文件落在容器本地 /tmp，多实例部署下换实例会 404。那是持久化问题，
  * 不是本路由的缓存问题——Cache-Control 只解决「同一实例的重复下载」。
  */
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export const GET = withAuth<{ params: { id: string } }>(async (request, _user, { params }) => {
   const { id } = params
   if (!AUDIO_ID.test(id)) {
     return NextResponse.json(
@@ -75,4 +76,4 @@ export async function GET(request: Request, { params }: { params: { id: string }
     status: 200,
     headers: { ...headers, 'Content-Length': String(total) },
   })
-}
+})

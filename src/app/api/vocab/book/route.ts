@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import { getServerT } from '@/i18n/messages'
 import { addBook, findWord, listBook } from '@/lib/vocab/server/repo'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { withAuth } from '@/lib/auth/api-guard'
 import { resolveDevice } from '@/lib/vocab/server/device'
 import { normalizeKey } from '@/lib/vocab/tokenize'
 
@@ -16,12 +16,11 @@ function parseFilter(value: string | null): Filter {
 }
 
 /** 复习册列表 + 统计 */
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request: NextRequest, user) => {
   const resolved = resolveRequestLocale(request)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
   const t = await getServerT(resolved.locale, 'server')
   const url = new URL(request.url)
-  const user = await getCurrentUser()
 
   try {
     const result = await listBook(user.id, {
@@ -39,7 +38,7 @@ export async function GET(request: NextRequest) {
     console.error('[vocab/book] 列表失败:', error)
     return NextResponse.json({ error: t('api.vocab.bookReadFailed'), code: 'BOOK_FAILED' }, { status: 500 })
   }
-}
+})
 
 interface AddBody {
   sw?: string
@@ -54,11 +53,10 @@ interface AddBody {
  * 幂等：已在册返回 200 而不是报错——用户连点两次是常态，
  * 把「已经在了」当失败会让他以为没点上。
  */
-export async function POST(request: Request) {
-  const requestLocale = resolveRequestLocale(request as NextRequest)
-  if (requestLocale.invalidExplicit !== undefined) return await invalidLocaleResponse(request as NextRequest, requestLocale)
+export const POST = withAuth(async (request: NextRequest, user) => {
+  const requestLocale = resolveRequestLocale(request)
+  if (requestLocale.invalidExplicit !== undefined) return await invalidLocaleResponse(request, requestLocale)
   let locale = requestLocale.locale
-  const user = await getCurrentUser()
   // 设备只记「在哪儿收藏的」，不参与归属判断
   const { deviceId: sourceDevice } = resolveDevice(request)
 
@@ -70,8 +68,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: t('api.vocab.bookInvalidBody'), code: 'INVALID_BODY' }, { status: 400 })
   }
 
-  const bodyResolved = resolveRequestLocale(request as NextRequest, body?.locale)
-  if (bodyResolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as NextRequest, bodyResolved)
+  const bodyResolved = resolveRequestLocale(request, body?.locale)
+  if (bodyResolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, bodyResolved)
   locale = bodyResolved.locale
   const t = await getServerT(locale, 'server')
   const sw = normalizeKey((body.sw ?? '').trim())
@@ -99,4 +97,4 @@ export async function POST(request: Request) {
     console.error('[vocab/book] 收藏失败:', error)
     return NextResponse.json({ error: t('api.vocab.bookSaveFailed'), code: 'BOOK_FAILED' }, { status: 500 })
   }
-}
+})

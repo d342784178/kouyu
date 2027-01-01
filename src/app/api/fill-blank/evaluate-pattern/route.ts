@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -9,7 +10,7 @@ import { getServerT } from '@/i18n/messages'
  * 接收用户填写的答案，调用大模型进行语义评测
  * 使用模型: nvidia/qwen/qwen3-next-80b-a3b-instruct (测评模型)
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body: any = await request.json()
     const resolved = resolveRequestLocale(request, body?.locale)
@@ -115,4 +116,4 @@ User's answers: ${answersArray.join(', ')}`
       { status: 500 }
     )
   }
-}
+})

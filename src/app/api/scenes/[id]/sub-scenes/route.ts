@@ -1,11 +1,11 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { getSceneBasicInfo } from '@/lib/db/scenes'
 import {
   getSubScenesBySceneId,
   getPracticeProgressBySceneId,
   getLanguageResourceCountsBySceneId,
 } from '@/lib/db/sub-scenes'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { withAuth } from '@/lib/auth/api-guard'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import { getServerT } from '@/i18n/messages'
 
@@ -17,20 +17,15 @@ export const revalidate = 0
  * GET /api/scenes/[id]/sub-scenes
  * 获取指定场景下的所有子场景列表，同时返回场景基本信息
  */
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export const GET = withAuth<{ params: { id: string } }>(async (request: NextRequest, user, { params }) => {
   const { id } = params
-  const resolved = resolveRequestLocale(request as any)
-  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
+  const resolved = resolveRequestLocale(request)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
   const locale = resolved.locale
   const t = await getServerT(locale, 'server')
 
   try {
     // 进度按用户隔离：不传 userId 就是把所有访客的作答合并成一份进度
-    const user = await getCurrentUser()
-
     // 并行获取场景信息和子场景列表
     const [scene, subScenes, progressRows, resourceRows] = await Promise.all([
       getSceneBasicInfo(id, locale),
@@ -74,4 +69,4 @@ export async function GET(
     console.error(`[GET /api/scenes/${id}/sub-scenes]`, error)
     return NextResponse.json({ error: t('api.scene.loadSubScenesFailed'), code: 'SUB_SCENES_LOAD_FAILED' }, { status: 503 })
   }
-}
+})

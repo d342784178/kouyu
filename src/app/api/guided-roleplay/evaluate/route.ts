@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -5,7 +6,7 @@ import { feedbackLanguageInstruction } from '@/i18n/prompts'
 import { getServerT } from '@/i18n/messages'
 
 // 情景再现评测 API
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body: any = await request.json()
     const resolved = resolveRequestLocale(request, body?.locale)
@@ -112,4 +113,4 @@ Output ONLY valid JSON, no other text:
       { status: 500 }
     )
   }
-}
+})

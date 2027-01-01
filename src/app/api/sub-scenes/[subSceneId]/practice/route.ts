@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { getSubScenePractice } from '@/lib/db/sub-scene-detail'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -13,10 +14,7 @@ export const revalidate = 0
  * （join 取值覆盖 content 里的快照），失败返回 5xx 且不带 questions 字段，
  * 避免客户端把「查不到题」误判成「没有题」。
  */
-export async function GET(
-  request: Request,
-  { params }: { params: { subSceneId: string } }
-) {
+export const GET = withAuth<{ params: { subSceneId: string } }>(async (request, _user, { params }) => {
   const { subSceneId } = params
   const resolved = resolveRequestLocale(request as any)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
@@ -40,4 +38,4 @@ export async function GET(
     console.error(`[GET /api/sub-scenes/${subSceneId}/practice]`, error)
     return NextResponse.json({ error: t('api.scene.loadPracticeFailed'), code: 'PRACTICE_LOAD_FAILED' }, { status: 503 })
   }
-}
+})

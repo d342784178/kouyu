@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.23
-> 最后更新: 2026-12-29
+> 版本: v2.24
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 25分钟
 
@@ -44,7 +44,7 @@
 
 ## 表结构概览
 
-当前 `src/lib/db/schema.ts` 共定义 **14 张表**：13 张业务表 + 1 张多态本地化 overlay 表 `content_localizations`。下列数据量来自本地 v4 实库（2026-12-29 只读核对）；生产库尚未执行 0009/0010。
+当前 `src/lib/db/schema.ts` 共定义 **18 张表**：13 张业务表 + 1 张多态本地化 overlay 表 `content_localizations` + 4 张认证/限流表（`auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits`，0011 新增）。下列数据量来自本地 v4 实库（2026-12-29 只读核对，登录相关表 0 行）；生产库尚未执行 0009/0010，也未执行 0011。
 
 | 表名 | 说明 | 当前主要字段（canonical 英文） | 数据量（本地 v4） |
 |------|------|------------------------------|-------------------|
@@ -59,9 +59,13 @@
 | `phrase_examples` | 短语示例表 | 英文例句、英文标题/描述/用法说明、音频URL | 200 条 |
 | `user_scene_progress` | 用户场景进度表 | 已完成子场景、解锁状态 | 0 条 |
 | `vocabulary` | 系统词库 | 归一化键、词形、音标、英文 `definition`、canonical `examples[{id,en,from}]`、词频/标签 | 8202 条 |
-| `users` | 用户表（身份真源） | 名称、是否默认用户 | 1 条默认用户 |
+| `users` | 用户表（身份真源） | 名称、邮箱、邮箱已验证、头像、是否默认用户（遗留标记） | 1 条（`local-default`，`is_default=false`） |
 | `user_vocab` | 用户复习册 | 用户、来源设备、词条、来源场景/句子、SRS 字段 | 0 条 |
 | `content_localizations` | 多态本地化 overlay（0009 新增） | `(entity_type, entity_id, locale)`、`payload`、`status`、`source_hash` | 8702 条（全 `zh` / `published` / `legacy_zh`） |
+| `auth_sessions` | 登录会话（0011 新增，Better Auth session） | 用户、token、过期时间、IP、UA | 0 条 |
+| `auth_accounts` | 登录方式绑定（0011 新增，Better Auth account） | 用户、providerId、accountId、token 字段 | 0 条 |
+| `auth_verifications` | 验证凭据（0011 新增，Better Auth verification） | identifier、value（OTP 存 hash）、过期时间 | 0 条 |
+| `auth_rate_limits` | 认证限流计数（0011 新增，Better Auth `rateLimit.storage='database'`） | key、count、last_request（毫秒时间戳） | 0 条 |
 
 > **语言真源边界（0010 后）**：上表 13 张业务表的中文/展示文本列与 `_cn` JSON 键已删除或改写为英语 canonical；非英语展示文案统一存于 `content_localizations.payload`，按 `status='published'` 且 `source_hash` 与当前 canonical 重算值一致才可被运行时读取。英语不读 overlay，直接回退 canonical；缺 overlay 时永远回退英语，绝不回退中文。完整契约见[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
 
@@ -81,7 +85,7 @@
 
 ## 表关系图
 
-下面的 ER 图覆盖全部 14 张表。连线表示数据库外键关系；`dictionaries` 被多个表按 `type + key` 逻辑引用，`content_localizations` 是按 `(entity_type, entity_id, locale)` 与 9 类实体逻辑对应的多态 overlay，二者没有数据库外键，作为独立实体列在图中。信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`；语言资源（`vocabulary` / `alternatives`）作为 `qa_pairs` 的 JSONB 列挂在每条问答对上：
+下面的 ER 图覆盖内容与用户相关的 14 张表；0011 新增的 4 张认证/限流表（`auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits`）以 `users.id` 外键或独立凭据/计数表存在，结构见后文「登录认证表」章节。连线表示数据库外键关系；`dictionaries` 被多个表按 `type + key` 逻辑引用，`content_localizations` 是按 `(entity_type, entity_id, locale)` 与 9 类实体逻辑对应的多态 overlay，二者没有数据库外键，作为独立实体列在图中。信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`；语言资源（`vocabulary` / `alternatives`）作为 `qa_pairs` 的 JSONB 列挂在每条问答对上：
 
 ```mermaid
 erDiagram
@@ -209,7 +213,7 @@ erDiagram
     users {
         text id PK "用户ID"
         text name "显示名"
-        boolean is_default "是否当前用户"
+        boolean is_default "默认用户标记（遗留）"
     }
     user_vocab {
         text id PK "{userId}_{sw}"
@@ -230,7 +234,7 @@ erDiagram
 - `qa_pairs.vocabulary` / `qa_pairs.alternatives`、`follow_ups`、`content`、`completed_sub_scene_ids`、`content_localizations.payload`、`practice_attempts.missing_slots` / `evidence` 都是 JSONB 字段，内部结构见各表章节；`sub_scenes` 的原 `vocabulary` / `patterns` 两列已由迁移 0008 删除。
 - 子场景列表接口与大纲页的 `vocabularyCount` / `alternativeCount` 不是存储列，而是各自子场景下所有 `qa_pairs.vocabulary` / `alternatives` 的 jsonb 数组长度之和（SQL 聚合，无 qa 的子场景按 0 返回）。
 - `practice_questions` 挂在子场景之下，并通过必填外键 `qa_id` 指向它考的那个 `qa_pairs` 记录；`practice_attempts` 同时冗余 `sub_scene_id`，为的是按子场景聚合复盘时不必回 join 题目表。
-- `practice_attempts.user_id` 归属 `users`：一期取 `is_default = true` 的那条记录，与 `user_vocab` 同一条身份口径。
+- `practice_attempts.user_id` 归属 `users`：0011 起由登录会话解析出的 `user.id` 写入，与 `user_vocab` 同一条身份口径（未登录不落库，接口返回 401 `UNAUTHORIZED`）。
 - `users` 与 `user_vocab` 是一对多：一个词条可被多个用户收藏，同一用户同一词条只有一条（唯一约束 `user_id + vocab_id`）。
 - `user_vocab.device_id` 只是来源归因，**不参与鉴权**：判断「这是谁的复习册」只看 `user_id`。
 - `vocabulary` 与 `phrases` **不是同一件事**：`phrases` 是「要教的表达」（人工挑选、带场景与难度），`vocabulary` 是「要查的词条」（ECDICT 导入、按 `sw` 归一化）。
@@ -929,7 +933,7 @@ export const practiceAttempts = pgTable('practice_attempts', {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | text | ✅ | 主键，写入时 `crypto.randomUUID()` |
-| `user_id` | text | ✅ | **归属真源**，外键 → `users.id`。与 `user_vocab` 同一条身份口径：一期取 `is_default = true` 的那条记录（`local-default`），二期接入登录后由登录态产出，不需要再改表结构 |
+| `user_id` | text | ✅ | **归属真源**，外键 → `users.id`。与 `user_vocab` 同一条身份口径：0011 起由登录会话解析出的 `user.id` 写入（不再使用 `is_default` / `local-default` 兜底），表结构无需再改 |
 | `question_id` | text | ✅ | 外键 → `practice_questions.id`（`ON DELETE CASCADE`） |
 | `sub_scene_id` | text | ✅ | 外键 → `sub_scenes.id`。**故意冗余**：复盘按子场景聚合时不必回 join 题目表 |
 | `raw_answer` | text | - | 学习者原始作答。**LISTENING 存的是选项 id（如 `opt_1`）**，不是选项文案——复盘展示时要用题目 `content.intentOptions` 还原成人话 |
@@ -1087,13 +1091,14 @@ node   prepare/vocab/scripts/import-vocab-db.mjs # jsonb_to_recordset 批量 250
 
 ---
 
-## users 表（单词功能新增）
+## users 表（单词功能新增；0011 接入登录后复用为 Better Auth user 表）
 
-身份的唯一真源。一期没有登录入口，初始化一条 `is_default = true` 的记录（`local-default`）作为当前用户，所有 `/api/vocab/*` 请求归属它。
+身份的唯一真源。一期没有登录入口，初始化一条 `is_default = true` 的记录（`local-default`）作为当前用户；0011_auth 接入登录后，身份改为 Better Auth 会话解析（`auth_sessions` + 签名 cookie），`users` 表复用为 Better Auth 的 user 表（`modelName: 'users'`），补齐邮箱与头像列；`is_default` 退位为遗留标记（迁移已把 `local-default` 置 false，代码不再按它兜底）。
 
 > **口径（第一性原理）**：身份的判据必须是「库里有一条记录」，而不是「请求里带了个字符串」。
 > 此前用 httpOnly cookie 里的 `deviceId` 当身份，同时有三个问题：① 能被设备所有者重设（httpOnly 只挡读、不挡写）；② 猜不到不等于不存在伪造路径；③ 没有任何记录证明这个 id 存在过——查不出「它是谁」。
 > 现在读写权限只看 `user_id`；`device_id` 降级为「首次收藏发生在哪台设备」的归因字段，可空、不参与鉴权。
+> 0011 之后：登录态解析给出 `user_id`，**未登录绝不回退 `local-default`**；浏览类页面用 `getOptionalCurrentUser()`，个人数据入口用 `getCurrentUser()`（无会话抛 `UnauthorizedError` → 401 `UNAUTHORIZED`，见 `src/lib/auth/api-guard.ts`）。
 
 ### 表定义
 
@@ -1102,7 +1107,10 @@ node   prepare/vocab/scripts/import-vocab-db.mjs # jsonb_to_recordset 批量 250
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  /** 一期唯一的那条「当前用户」；改成 false 即可让位给真实登录用户 */
+  email: text('email'),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  /** 一期遗留的默认用户标记；0011 起置为 false，不再作为身份判据 */
   isDefault: boolean('is_default').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
@@ -1113,15 +1121,82 @@ export const users = pgTable('users', {
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `id` | text | ✅ | 用户ID。一期固定为 `local-default` |
-| `name` | text | ✅ | 显示名，一期为「本地默认用户」 |
-| `is_default` | boolean | ✅ | 是否当前用户。由部分唯一索引保证「全库最多一条为 true」 |
+| `id` | text | ✅ | 用户ID。一期固定为 `local-default`；登录用户由 Better Auth 生成 |
+| `name` | text | ✅ | 显示名；邮箱 OTP 注册时由 `databaseHooks` 在 `name` 为空时填邮箱前缀 |
+| `email` | text | - | 登录邮箱；Better Auth user.email。可空是为兼容无邮箱的历史 `local-default` 行（Better Auth 用户均有邮箱；Google 缺邮箱时 OAuth 流程直接报错，不会写空邮箱用户）；唯一索引允许多个 NULL |
+| `email_verified` | boolean | ✅ | 邮箱是否已验证，默认 false；OTP 登录成功或 Google 返回已验证邮箱时置 true |
+| `image` | text | - | OAuth 头像 URL |
+| `is_default` | boolean | ✅ | 一期默认用户标记（遗留）。0011 起 `local-default` 置 false，不再作为身份判据 |
 | `created_at` / `updated_at` | timestamptz | - | 创建 / 更新时间（默认 `now()`） |
 
 ### 约束
 
-- `users_single_default_idx`：`UNIQUE (is_default) WHERE is_default`。**默认用户只能有一个**，用部分唯一索引表达而不是靠应用层自觉——「同时存在两个默认用户」会让所有请求归属不确定，属于数据事故，必须由库挡住。
-- 二期接入登录后：把这条记录的 `is_default` 置 false、插入真实用户，并把 `getCurrentUser()` 改为解析登录态。调用方（`repo` 与五个路由）一行都不用改，它们只认 `userId`。
+- `users_single_default_idx`：`UNIQUE (is_default) WHERE is_default`。**默认用户只能有一个**，用部分唯一索引表达而不是靠应用层自觉——一期「同时存在两个默认用户」会让请求归属不确定。0011 之后该索引保留（兼容历史），但代码不再使用 `is_default` 判身份。
+- `users_email_unique`：`UNIQUE (email) WHERE email IS NOT NULL`。邮箱唯一（0011 新增）；部分索引允许多个 NULL 且可幂等创建。
+- 0011 接入登录的落地口径：`getCurrentUser()` 改为解析会话、未登录不回退 `local-default`；`local-default` 行与一期历史数据保留，不做自动归属迁移；调用方（repo 与路由）仍只认 `userId`。
+
+### 登录认证表（0011_auth 新增，Better Auth 核心模型 + 限流表）
+
+四张表显式加 `auth_` 前缀，避免与业务表/将来会话概念撞名。适配器映射见 `src/lib/auth/server.ts`：`drizzleAdapter(db, { provider: 'pg', schema: { ...schema, users, auth_sessions, auth_accounts, auth_verifications, auth_rate_limits } })` + 顶层 `user/session/account/verification` 的 `modelName` 与 `rateLimit: { storage: 'database', modelName: 'auth_rate_limits' }`（实测 1.3.34 的 `getSchema(model)` 按 `modelName` 查 `config.schema` key，缺一会报 `Model "user" not found in schema`）。
+
+#### auth_sessions（Better Auth session）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | text PK | 会话 id |
+| `user_id` | text NOT NULL FK → `users.id` ON DELETE CASCADE | 归属用户 |
+| `token` | text NOT NULL UNIQUE | 会话 token（cookie 存签名值） |
+| `expires_at` | timestamptz NOT NULL | 过期时间（`session.expiresIn = 30 天`） |
+| `ip_address` / `user_agent` | text | 设备信息（可空） |
+| `created_at` / `updated_at` | timestamptz NOT NULL | 创建 / 更新时间 |
+
+索引：`auth_sessions_user_id_idx (user_id)`。**不启用 Better Auth `cookieCache`**：启用后 `getSession` 走签名 cookie 快路径，登出/撤销后旧 cookie 仍可能被当有效会话；会话以库为准。
+
+#### auth_accounts（Better Auth account）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | text PK | 本地绑定行 id |
+| `user_id` | text NOT NULL FK → `users.id` ON DELETE CASCADE | 归属用户 |
+| `account_id` | text NOT NULL | 第三方侧稳定 id（如 Google sub） |
+| `provider_id` | text NOT NULL | 登录方式（`google` 等） |
+| `access_token` / `refresh_token` / `id_token` | text | OAuth token（可空） |
+| `access_token_expires_at` / `refresh_token_expires_at` | timestamptz | token 过期时间（可空） |
+| `scope` | text | OAuth scope（可空） |
+| `password` | text | 密码登录用，本期禁用密码（恒空） |
+| `created_at` / `updated_at` | timestamptz NOT NULL | 创建 / 更新时间 |
+
+索引：`auth_accounts_provider_account_idx (provider_id, account_id)`、`auth_accounts_user_id_idx (user_id)`。
+
+#### auth_verifications（Better Auth verification）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | text PK | 记录 id |
+| `identifier` | text NOT NULL | 凭据键（邮箱 OTP 为 `sign-in-otp-<email>`；OAuth state 亦存此表） |
+| `value` | text NOT NULL | 凭据值（OTP 使用 `storeOTP: 'hashed'` 存 hash） |
+| `expires_at` | timestamptz NOT NULL | 过期时间（OTP 5 分钟） |
+| `created_at` / `updated_at` | timestamptz NOT NULL | 创建 / 更新时间 |
+
+索引：`auth_verifications_identifier_idx (identifier)`。
+
+#### auth_rate_limits（Better Auth database rate limit）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | text PK | 行 id（Better Auth adapter 通用 id 字段，INSERT 时生成） |
+| `key` | text NOT NULL UNIQUE | `ip + path` 限流键（Better Auth 内部格式） |
+| `count` | integer NOT NULL | 当前窗口计数 |
+| `last_request` | bigint NOT NULL | 上次请求毫秒时间戳（对应 Better Auth `lastRequest`） |
+
+**为什么不用内存存储**：Vercel 是多实例 + 冷启动，进程内 Map 每实例各算各的；攻击者在实例间轮换即可绕过 `/email-otp/send-verification-otp` 的 60s/5 次限额，刷爆 Resend 免费额度。`storage: 'database'` 让所有实例共享同一份计数。
+
+#### 迁移与回滚（`drizzle/0011_auth.sql`）
+
+- 全部 `IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`，幂等可重跑；只加表/列，**不删任何业务数据**。
+- 迁移最后把 `local-default` 的 `is_default` 置 false，保留该行与一期历史数据。
+- 回滚：`drizzle/0011_auth.down.sql`（删四张 auth 表、删 users 三列、恢复 `local-default.is_default = true`）。执行前须确认无活跃真实用户会话；删表会清空登录会话、OAuth 绑定与限流计数，`users` 行保留。
+- 发布顺序遵循「先库、再数据、后代码」：0011 须在任何登录相关代码发布前执行；该迁移无破坏性删除，可用 `node scripts/apply-migration.mjs drizzle/0011_auth.sql`（`pnpm db:migrate:file`）。
 
 ---
 ## user_vocab 表（单词功能新增）
@@ -1431,7 +1506,7 @@ const examples = await db.query.phraseExamples.findMany({
 | practice_attempts | `crypto.randomUUID()` | `3f2b…`（无业务含义） |
 | user_scene_progress | `(user_id, scene_id)` 复合主键 | `('local-default','daily_001')` |
 | vocabulary | `sw`（去非字母数字转小写） | `reservation` / `dont` |
-| users | 固定 `local-default`，二期由服务端生成 | `local-default` |
+| users | 登录用户由 Better Auth 生成；`local-default` 仅保留为历史行 | `local-default`（历史） |
 | user_vocab | `{user_id}_{sw}`（复合） | `local-default_reservation` |
 | dictionaries | `(type, key)` 复合主键 | `('scene-category','travel')` |
 | content_localizations | `(entity_type, entity_id, locale)` 复合主键 | `('dictionary','scene-category:travel','zh')` |
@@ -1456,7 +1531,7 @@ const examples = await db.query.phraseExamples.findMany({
 | `content_localizations_locale_type_status_idx` | `(locale, entity_type, status)` | 按 locale + 实体类型批量拉已发布 overlay；另有主键 `(entity_type, entity_id, locale)` |
 | `practice_questions_sub_scene_order_idx` | `UNIQUE (sub_scene_id, order)` | 子场景内顺序是学习推进的依据。旧数据实测 6 处冲突，顺序一旦重复，「第几题」就没有唯一答案 |
 | `practice_attempts_user_sub_scene_idx` | `(user_id, sub_scene_id, created_at)` | 0005 替换旧 `practice_attempts_sub_scene_idx`；按用户 + 子场景取作答序列，避免退化成扫全表 |
-| `users_single_default_idx` | `UNIQUE (is_default) WHERE is_default` | 一期身份真源：全库最多一条默认用户 |
+| `users_single_default_idx` | `UNIQUE (is_default) WHERE is_default` | 兼容历史：全库最多一条默认用户；0011 起不再作为身份判据 |
 | `user_vocab_user_id_vocab_id_unique` | `UNIQUE (user_id, vocab_id)` | 复习册「加入」幂等（`ON CONFLICT`） |
 | `user_vocab_user_created_idx` | `(user_id, created_at DESC)` | 复习册按加入时间倒序分页 |
 | `user_vocab_user_due_idx` | `(user_id, due_at) WHERE due_at IS NOT NULL` | 二期「今日待复习」查询 |
@@ -1521,6 +1596,7 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('english', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.24 | 2027-01-01 | 登录一期（0011_auth）：表数 14 → **18**，新增 `auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits` 四张认证/限流表章节；`users` 补 `email` / `email_verified` / `image` 与 `users_email_unique` 部分唯一索引，`is_default` 退位为遗留标记（迁移置 `local-default` 为 false）；说明 Better Auth drizzle 映射、`cookieCache` 禁用原因、`rateLimit.storage='database'` 跨实例限流与 0011 迁移/回滚顺序；身份解析改为会话、未登录不回退默认用户；修正 ER/ID 规则/索引表的遗留一期口径 | AI |
 | v2.23 | 2026-12-29 | 补充可执行 overlay 契约：新增统一 `overlay-contracts.ts`（render 兼容存量部分译文 / publish 严格完整）、读取校验与 `invalid_payload`/`id_mismatch` 指标、词表 runtime 发布门槛；更新按题型白名单与本地 8,702 行重放结果（8,702 render 通过、8,687 publish 通过） | AI |
 | v2.22 | 2026-12-29 | 按 `src/lib/db/schema.ts`、`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql` 与本地 v4 实库做全量 as-built 整合：表数 13 → **14**，新增 `content_localizations` 正式章节（字段/CHECK/索引/payload 契约/8702 行分布/哈希与发布语义）；把 0009/0010 最终结构写进全部受影响表的主章节与 ER 图（旧 `_cn` 中文列与 JSON 键、废弃 `scenes.dialogue`/`vocabulary` 大段历史压缩为迁移口径对照）；修正索引与数据量（`practice_attempts_user_sub_scene_idx`、57 qa / 100 phrases / 200 examples / 8202 vocabulary / 8702 overlays）及示例 JSON；追加 0010 四组守卫与事务 runner 边界 | AI |
 | v2.21 | 2026-12-29 | 词表 as-built 同步：`vocabulary` 定义移除已删除的 `translation`，明确 `definition` NOT NULL、`examples` canonical `{ id, en, from }`，并记录 `CanonicalWordEntry` → `LocalizedWordEntry` 的 `meaning`/`translation` 读映射与旧数据兼容边界 | AI |

@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { warmUpSpeech } from '../../utils/speechGenerator'
 
@@ -11,7 +12,7 @@ import { warmUpSpeech } from '../../utils/speechGenerator'
  * 幂等：池里已有热实例、或正在预热，直接返回，不会重复占连接。
  * 失败不报错：预热只是优化，语音链路自身仍会按需建连。
  */
-export async function POST(request: Request) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body = await request.json().catch(() => ({} as { voice?: string }))
     const voice = typeof body?.voice === 'string' && body.voice ? body.voice : undefined
@@ -21,4 +22,4 @@ export async function POST(request: Request) {
     const errorMessage = error instanceof Error ? error.message : '预热失败'
     return NextResponse.json({ warmed: false, count: 0, error: errorMessage })
   }
-}
+})

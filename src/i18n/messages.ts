@@ -12,7 +12,7 @@ import { recordI18nMetric } from '@/lib/i18n/observability'
 
 export type Messages = Record<string, unknown>
 
-const FEATURE_GROUPS = ['learn', 'practice', 'runtime', 'replyIntent', 'catalog', 'open', 'auto', 'server'] as const
+const FEATURE_GROUPS = ['learn', 'practice', 'runtime', 'replyIntent', 'catalog', 'open', 'auto', 'server', 'auth'] as const
 /** Complete catalogs kept under their own namespace instead of merged leaf-by-leaf into the base tree. */
 const DEDICATED_NAMESPACES: ReadonlySet<string> = new Set(['auto', 'practice', 'runtime', 'replyIntent'])
 export type FeatureGroup = (typeof FEATURE_GROUPS)[number]

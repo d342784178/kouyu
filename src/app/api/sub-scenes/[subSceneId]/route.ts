@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { getSubSceneDetail } from '@/lib/db/sub-scene-detail'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -12,10 +13,7 @@ export const revalidate = 0
  * 获取子场景详情，包含 QA_Pairs 列表和位置信息（totalSubScenes / currentIndex）。
  * 取数与 `/learn`、`/train` 共用 L0 `getSubSceneDetail`（P-15）。
  */
-export async function GET(
-  request: Request,
-  { params }: { params: { subSceneId: string } }
-) {
+export const GET = withAuth<{ params: { subSceneId: string } }>(async (request, _user, { params }) => {
   const { subSceneId } = params
   const resolved = resolveRequestLocale(request as any)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
@@ -42,4 +40,4 @@ export async function GET(
     console.error(`[GET /api/sub-scenes/${subSceneId}] 获取子场景详情失败:`, error)
     return NextResponse.json({ error: t('api.common.internalError') }, { status: 500 })
   }
-}
+})

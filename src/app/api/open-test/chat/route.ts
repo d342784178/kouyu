@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
@@ -35,7 +36,7 @@ const PROMPT_DEFAULT_AI_ROLE = 'conversation partner'
 const PROMPT_DEFAULT_USER_ROLE = 'learner'
 const PROMPT_DEFAULT_GOAL = 'Have a natural English conversation'
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const startTime = Date.now()
     const body: any = await request.json()
@@ -210,4 +211,4 @@ export async function POST(request: NextRequest) {
       }
     )
   }
-}
+})

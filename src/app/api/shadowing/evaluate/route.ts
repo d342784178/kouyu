@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 
@@ -8,7 +9,7 @@ import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
  * POST /api/shadowing/evaluate
  * Body: FormData { audio: Blob(.pcm), text: string, sampleRate: string, channels: string }
  */
-export async function POST(request: Request) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const formData = await request.formData()
     const audioFile = formData.get('audio') as File | null
@@ -114,4 +115,4 @@ export async function POST(request: Request) {
     console.error('[跟读评测] 处理错误:', errorMessage)
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
-}
+})

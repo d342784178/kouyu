@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import {
@@ -28,7 +29,7 @@ export const revalidate = 0
  *   - 请求本身不合法 → 400
  * 绝不 200 空壳：那会让面板显示"他什么都没等"，把失败伪装成结论。
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body = await request.json()
     const resolvedLocale = resolveRequestLocale(request, body?.locale)
@@ -115,4 +116,4 @@ export async function POST(request: NextRequest) {
     const t = await getServerT(resolveRequestLocale(request).locale, 'server')
     return NextResponse.json({ error: t('api.replyIntent.internalError'), code: 'INTERNAL_ERROR' }, { status: 500 })
   }
-}
+})

@@ -6,6 +6,7 @@ import { useRouter } from '@/i18n/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse, UtteranceAnalysis } from '@/types'
 import { buildReviewPlan } from '@/lib/scene-learning/outcome'
+import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import SectionHead from '@/components/ui/SectionHead'
 import Paper from '@/components/ui/Paper'
@@ -138,7 +139,13 @@ export default function ReviewStage({
   useEffect(() => {
     let cancelled = false
     fetch('/api/sub-scenes/' + subSceneId + '/practice/attempts?locale=' + encodeURIComponent(locale))
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (isUnauthorizedResponse(res)) {
+          redirectToLogin()
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
       .then((json: PracticeAttemptsResponse | null) => { if (!cancelled && json) setPracticeData(json) })
       .catch((err) => console.warn('[ReviewStage] 练习记录获取失败:', err))
     return () => { cancelled = true }

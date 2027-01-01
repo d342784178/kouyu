@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import {
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic'
  * 服务端不再自行截断历史——服务端截断会与客户端看到的历史不一致，
  * 而且会静默丢掉开场白里的身份交代。
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   let locale = resolveRequestLocale(request).locale
   try {
     const body: AnalyzeUtterancePayload = await request.json()
@@ -96,4 +97,4 @@ export async function POST(request: NextRequest) {
     const t = await getServerT(locale, 'server')
     return NextResponse.json({ error: t('api.utterance.analysisFailed') }, { status: 500 })
   }
-}
+})

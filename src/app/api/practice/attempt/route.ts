@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { getPracticeQuestionById, getUsablePracticeExplanation, recordPracticeAttempt } from '@/lib/db/sub-scenes'
 import { buildJudgeMessages, composeReasoning, parseJudgeOutput } from '@/lib/scene-learning/practice-judge'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { withAuth } from '@/lib/auth/api-guard'
 import type { ListeningQuestion, ControlledOutputQuestion } from '@/types'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import { getServerT } from '@/i18n/messages'
@@ -77,9 +77,8 @@ function normalizeHintLevel(value: unknown): number {
   return Math.min(HINT_LEVEL_MAX, Math.max(0, n))
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request: NextRequest, user) => {
   try {
-    const user = await getCurrentUser()
     if (rateLimited(user.id)) {
       const rateLocale = resolveRequestLocale(request).locale
       const t = await getServerT(rateLocale, 'server')
@@ -228,4 +227,4 @@ export async function POST(request: NextRequest) {
     const t = await getServerT(errorLocale, 'server')
     return NextResponse.json({ error: t('api.practice.judgeUnavailable'), code: 'JUDGE_UNAVAILABLE' }, { status: 503 })
   }
-}
+})

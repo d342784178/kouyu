@@ -1,7 +1,7 @@
 # 语习集 - 编码规范
 
-> 版本: v1.24
-> 最后更新: 2026-12-29
+> 版本: v1.25
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 18分钟
 
@@ -174,7 +174,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 `const ctx: Ctx = host` 把「漏字段」变成编译错误（`VocabHostValue` 必须是 `VocabContextValue` 的超集），契约新增字段时钩子不实现就报错，静默漂移不可能发生。代价是 context 值每次渲染换引用——但当 Hook 每次渲染都返回新对象时，原来的 memo 几乎从不命中，它在保的是一个不存在的稳定引用。
 
-3.5 **身份只能来自库里的一条记录，不能来自 cookie 或请求参数**。凡是要回答「这是谁的」的读写，一律经 `getCurrentUser()` 取 `userId`；`device_id` 这类客户端可设置的字段只能当**归因**，不得进 `WHERE` 的鉴权条件。反例形态是「用 cookie 当主键前缀」——换台设备数据就没了，改个 cookie 就能读别人的。
+3.5 **身份只能来自服务端断言的一条记录/会话，不能来自客户端可设置的字符串**。凡是要回答「这是谁的」的读写，一律经 `getCurrentUser()` 取 `userId`（0011 起解析 Better Auth 会话，见 `src/lib/vocab/server/identity.ts`）；未登录一律返回 401 `{ error, code: 'UNAUTHORIZED' }`，**绝不回退 `local-default`**。个人数据、学习、LLM 与语音 API 路由统一用 `withAuth`（`src/lib/auth/api-guard.ts`）做鉴权与 401 归一（除公开目录/查词/翻译/音频与 `/api/auth/*` 外，全目录覆盖由 `auth-contract.test.ts` 静态校验）；学习路由的登录闸门只在 server layout 用 `requireLoginOrRedirect`（`src/lib/auth/require-login.ts`），页面不得各自再写一份会话判断；浏览器端 `authClient` 只在 `src/lib/auth/client.ts` 创建一次；服务端 auth 配置/发信只在 `src/lib/auth/{server,email}.ts`，不得进客户端包（P-04）。`device_id` 这类客户端可设置的字段只能当**归因**，不得进 `WHERE` 的鉴权条件。反例形态是「用 cookie 当主键前缀」——换台设备数据就没了，改个 cookie 就能读别人的。
 
 4. **消费 `translation` 一律走 `splitSenses`**。ECDICT 的义项分隔符**有两种并存**：真实换行，与字面量反斜杠 + n（CSV 导入转义未还原）。各自 `split('\n')` 会在词卡上显示成一整行带反斜杠的乱码。
 
@@ -559,6 +559,7 @@ try {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.25 | 2027-01-01 | 身份规则 3.5 更新为登录一期口径：`getCurrentUser()` 解析 Better Auth 会话、未登录 401 `UNAUTHORIZED` 且不回退 `local-default`；个人数据 API 统一 `withAuth`，学习路由闸门统一 `requireLoginOrRedirect`，`authClient` / 服务端 auth 配置各只一处且服务端不进客户端包 | AI |
 | v1.23 | 2026-12-29 | 补充异步缓存的 locale 代次边界约定：切语言/clear 后旧请求的结果、异常、清理不得污染新代；同步 `useWordLookup` 已迁至纯 L0 `lookup-session.ts` 的示例与回归位置 | AI |
 | v1.24 | 2026-12-29 | 校正词表缓存 `version` / locale 换代语义表述：通知计数用于缓存状态变化，locale 切换由同步换代后的新 memo 对象触发重算 | AI |
 | v1.22 | 2026-12-29 | 多语言可扩展性编码约定：注册表驱动不写语言分支、英文回退/独立 nested 命名空间、纯函数注入 TextTranslator、运行时语义映射、目录缓存实参携带 locale 避免枚举 | AI |

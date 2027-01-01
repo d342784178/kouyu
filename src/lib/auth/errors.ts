@@ -1,0 +1,34 @@
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
+import { resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
+
+/**
+ * 未登录/会话失效的统一错误类型（L0）。
+ *
+ * 单独放在这里而不是 identity.ts：单测对 `@/lib/vocab/server/identity` 做
+ * `vi.mock` 时只 mock `getCurrentUser`，若类定义在同一模块里，`instanceof` 会拿到
+ * undefined 导致 TypeError。错误类独立成模块，identity 与 api-guard 共用同一份。
+ */
+export class UnauthorizedError extends Error {
+  readonly code = 'UNAUTHORIZED'
+  constructor(message = 'Unauthorized') {
+    super(message)
+    this.name = 'UnauthorizedError'
+  }
+}
+
+/**
+ * 统一 401 响应：`code` 稳定（`UNAUTHORIZED`）供调用方分支，`error` 按请求 locale 本地化；
+ * 缓存头 `private, no-store`（个人数据响应不得被 CDN 缓存）。
+ */
+export async function unauthorizedResponse(request: NextRequest): Promise<NextResponse> {
+  const { locale } = resolveRequestLocale(request)
+  const t = await getServerT(locale, 'server')
+  const response = NextResponse.json(
+    { error: t('api.auth.unauthorized'), code: 'UNAUTHORIZED' },
+    { status: 401 },
+  )
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}

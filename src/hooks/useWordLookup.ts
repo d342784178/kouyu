@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { LocalizedWordEntry, WordLookup } from '@/lib/vocab/types'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 import { createLookupSession, type LookupSession } from '@/lib/vocab/lookup-session'
 
 interface Options {
@@ -27,6 +28,11 @@ async function defaultExplain(word: string, context?: string, locale = getClient
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ word, context, locale }),
   })
+  // AI 释义需要登录（LLM 成本）：游客点击时显式带到登录页，不能让 401 在 lookup-session 里被静默吞掉
+  if (isUnauthorizedResponse(res)) {
+    redirectToLogin()
+    throw new Error('explain unauthorized')
+  }
   if (!res.ok) throw new Error(`explain failed: ${res.status}`)
   const json = (await res.json()) as { data?: LocalizedWordEntry }
   return json.data ?? null

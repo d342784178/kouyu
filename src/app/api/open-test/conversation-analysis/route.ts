@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLM, LLMMessage } from '@/lib/llm'
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
@@ -64,7 +65,7 @@ interface ConversationAnalysisResult {
  * 对话分析接口 - 不带缓存
  * 用于分析用户的对话表现，每次对话都是独特的，不需要缓存
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   const startTime = Date.now()
   
   try {
@@ -103,7 +104,7 @@ export async function POST(request: NextRequest) {
     console.error('[对话分析] 处理错误:', errorMessage)
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
-}
+})
 
 // ==================== 发音评估数据处理 ====================
 

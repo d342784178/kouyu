@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest } from 'next/server'
 import { callLLMStreamForScene, LLMMessage } from '@/lib/llm'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -32,7 +33,7 @@ const PROMPT_DEFAULT_GOAL = 'Have a natural conversation'
  * 本路由只做一件事：把 LLM token 流原样转成 SSE delta 事件；
  * 分句、合成、播放由客户端流水线负责（职责分离）。
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   let locale = resolveRequestLocale(request).locale
   try {
     const body: any = await request.json()
@@ -104,4 +105,4 @@ export async function POST(request: NextRequest) {
     console.error('[对话生成流式] 处理错误:', errorMessage)
     return Response.json({ error: errorMessage }, { status: 500 })
   }
-}
+})

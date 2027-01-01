@@ -6,45 +6,49 @@
  * ① 能被本人重设（httpOnly 只挡读，不挡写）；② 猜不到不等于不存在伪造路径；
  * ③ 没有任何一条记录证明这个 id 曾经存在——查不到「它是谁」。
  *
- * 现在是：从 users 表里取那条 `is_default = true` 的记录。
- * 一期没有登录态，所以它恒定是同一个用户；二期登录后，这个函数改为解析会话，
- * 调用方（repo 与路由）一行都不用改——它们只认 `userId`。
+ * 一期没有登录入口，身份是 users 表里 `is_default = true` 的默认用户；
+ * 0011_auth 接入登录后改为解析 Better Auth 会话（cookie 签名 + auth_sessions 表），
+ * 调用方（repo 与路由）仍只认 `CurrentUser.id`，业务代码无需变化。
  *
- * 为什么不做「按 deviceId 查用户」的中间层：那等于把 deviceId 继续留在身份链上，
- * 只是换了个位置。要么设备是身份，要么用户是身份；一期选后者。
+ * 关键约束：未登录时 **绝不回退 `local-default`**。回退会让游客写入共享桶，
+ * 所有未登录用户的复习册/答题记录混在一起（P-18 失败显式、P-15 单一真源）。
+ * 浏览类页面用 `getOptionalCurrentUser()`；个人数据入口用 `getCurrentUser()`，
+ * 无会话抛 `UnauthorizedError`，由 `withAuth` 统一转成 401 `UNAUTHORIZED`。
+ *
+ * 不做模块级缓存：登录态是跨会话可变业务状态，缓存会让登出/切换账号后读到旧身份
+ * （P-05 例外明确排除会话身份）。
  */
-import { sql } from '@/lib/db'
+import { headers } from 'next/headers'
+import { auth } from '@/lib/auth/server'
+import { UnauthorizedError } from '@/lib/auth/errors'
 
 export interface CurrentUser {
   id: string
   name: string
 }
 
-/** 缓存默认用户：它在一期不会变，每次请求查一次库是纯浪费 */
-let cached: CurrentUser | null = null
-
 /**
- * 取当前用户。
+ * 取当前登录用户，未登录返回 null。
  *
- * 找不到默认用户时抛错而不是返回兜底 id：静默兜底会让复习册写到一条不存在的用户上，
- * 读数时表现为「收藏了但列表空」，而错误日志里什么也看不到。
- * 迁移 0003 里已经插入了这条记录；真缺了说明库没迁移到位。
+ * 用于允许游客浏览的页面（如场景大纲）：进度按「没有用户」渲染，而不是 401。
  */
-export async function getCurrentUser(): Promise<CurrentUser> {
-  if (cached) return cached
-  // neon 返回的函数本身就是模板标签：写成 sql()`...` 会先调用一次拿到 undefined 再当 tag 用。
-  const rows = (await sql`
-    SELECT id, name FROM users WHERE is_default ORDER BY created_at ASC LIMIT 1
-  `) as Array<{ id: string; name: string }>
-  const row = rows[0]
-  if (!row) {
-    throw new Error('没有默认用户：请先执行 drizzle/0003_users.sql（会插入 local-default）')
-  }
-  cached = { id: String(row.id), name: String(row.name) }
-  return cached
+export async function getOptionalCurrentUser(): Promise<CurrentUser | null> {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) return null
+  const id = session.user.id
+  if (!id) return null
+  const name = session.user.name?.trim() || session.user.email || id
+  return { id: String(id), name }
 }
 
-/** 单测与脚本用：清掉缓存，让下一次调用重新查库 */
-export function resetCurrentUserCache() {
-  cached = null
+/**
+ * 取当前登录用户；未登录或会话失效抛 `UnauthorizedError`。
+ *
+ * 不返回兜底 id：静默兜底会让请求写到一条共享/不存在的用户上，
+ * 表现为「登录了但数据串号」或「收藏了但列表空」，错误日志里什么也看不到。
+ */
+export async function getCurrentUser(): Promise<CurrentUser> {
+  const user = await getOptionalCurrentUser()
+  if (!user) throw new UnauthorizedError()
+  return user
 }

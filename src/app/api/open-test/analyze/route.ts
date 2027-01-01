@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { getSceneById } from '@/lib/db/scenes'
@@ -20,7 +21,7 @@ interface QuestionAnalysisResult {
  * 题目分析接口
  * 用于分析测试题目，提取场景、角色、对话目标
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   const startTime = Date.now()
   
   try {
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
     console.error('[题目分析] 处理错误:', errorMessage)
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
-}
+})
 
 // ==================== 辅助函数 ====================
 

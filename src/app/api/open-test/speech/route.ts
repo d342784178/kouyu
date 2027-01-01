@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import { generateSpeech } from '../utils/speechGenerator'
 import { resolveTargetVoice } from '@/i18n/target-speech'
@@ -16,7 +17,7 @@ function parseDifficulty(value: string | undefined): DifficultyLevel | null {
   return (DIFFICULTY_LEVELS as readonly string[]).includes(value) ? (value as DifficultyLevel) : null
 }
 
-export async function POST(request: Request) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const body: SpeechRequest = await request.json()
     const { text } = body
@@ -52,4 +53,4 @@ export async function POST(request: Request) {
       { status: 500 }
     )
   }
-}
+})

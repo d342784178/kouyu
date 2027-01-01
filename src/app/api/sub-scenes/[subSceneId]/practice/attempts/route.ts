@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
 import { getPracticeAttemptsWithQuestion } from '@/lib/db/sub-scenes'
-import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { withAuth } from '@/lib/auth/api-guard'
 import { derivePracticeScore } from '@/lib/scene-learning/practice-score'
 import { renderAttemptView } from '@/lib/scene-learning/attempt-view'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
@@ -20,10 +20,7 @@ export const revalidate = 0
  * 这里额外给出「一次答对」（attemptNo=1 且无提示）与用提示的题数，
  * 它们描述的是**过程**，不参与通过率。
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { subSceneId: string } }
-) {
+export const GET = withAuth<{ params: { subSceneId: string } }>(async (request: NextRequest, user, { params }) => {
   const { subSceneId } = params
   const resolved = resolveRequestLocale(request)
   if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
@@ -31,7 +28,6 @@ export async function GET(
   const [t, pt] = await Promise.all([getServerT(locale, 'server'), getServerT(locale, 'practice')])
 
   try {
-    const user = await getCurrentUser()
     const [totalRows, attempts] = await Promise.all([
       neonSql`SELECT count(*)::int AS total FROM practice_questions WHERE sub_scene_id = ${subSceneId}`,
       getPracticeAttemptsWithQuestion(subSceneId, user.id, locale),
@@ -82,4 +78,4 @@ export async function GET(
     console.error(`[GET /api/sub-scenes/${subSceneId}/practice/attempts]`, error)
     return NextResponse.json({ error: t('api.scene.loadAttemptsFailed'), code: 'ATTEMPTS_LOAD_FAILED' }, { status: 503 })
   }
-}
+})

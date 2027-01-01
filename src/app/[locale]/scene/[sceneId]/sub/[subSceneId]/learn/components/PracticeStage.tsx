@@ -22,6 +22,7 @@ import InkPill from '@/components/ui/InkPill'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AudioButton } from '@/components/ui/AudioButton'
 import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
+import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import type {
@@ -272,6 +273,12 @@ function ListeningView({
           headers: { 'Content-Type': 'application/json', 'x-app-locale': locale },
           body: JSON.stringify({ questionId: question.id, rawAnswer: optionId, hintLevel: 0, attemptNo }),
         })
+        // 会话在页面打开期间失效：401 按未登录处理，带到登录页而不是显示“再试一次”
+        if (isUnauthorizedResponse(res)) {
+          setSelected(null)
+          redirectToLogin()
+          return
+        }
         const data: JudgeResponse = await res.json()
         // 没判到 ≠ 判错：不能因为网络抖一下就把本题记成真实错误。
         if (!res.ok || data.evaluated === false) {
@@ -610,6 +617,10 @@ function OpenOutputView({
           headers: { 'Content-Type': 'application/json', 'x-app-locale': locale },
           body: JSON.stringify({ questionId: question.id, rawAnswer, hintLevel, attemptNo: nextAttempt, skip }),
         })
+        if (isUnauthorizedResponse(res)) {
+          redirectToLogin()
+          return
+        }
         const data: JudgeResponse = await res.json()
 
         if (!res.ok || data.evaluated === false) {

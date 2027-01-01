@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { TARGET_SPEECH } from '@/i18n/target-speech'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
@@ -11,7 +12,7 @@ export const runtime = 'nodejs'
  * POST /api/speech/pronunciation-assessment
  * Body: FormData { audio: Blob(.pcm), referenceText: string, sampleRate?: string }
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   try {
     const formData = await request.formData()
     const audioFile = formData.get('audio') as File | null
@@ -169,4 +170,4 @@ export async function POST(request: NextRequest) {
     const errorMessage = error instanceof Error ? error.message : '发音评估服务不可用'
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
-}
+})

@@ -5,6 +5,7 @@ import type { AddOutcome, VocabBookItem, VocabBookStats, LocalizedWordEntry } fr
 import { createGenerationGuard } from '@/lib/vocab/book-guard'
 import { readAddOutcome } from '@/lib/vocab/add-outcome'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 
 export interface BookMeta {
   sceneId?: string
@@ -61,6 +62,8 @@ async function defaultList(): Promise<{ items: VocabBookItem[]; stats: VocabBook
   let stats: VocabBookStats = EMPTY_STATS
   for (let offset = 0; offset < MAX_ITEMS; offset += PAGE_SIZE) {
     const res = await fetch(`/api/vocab/book?limit=${PAGE_SIZE}&offset=${offset}&locale=${getClientLocale()}`, { cache: 'no-store' })
+    // 未登录可浏览：复习册接口对游客返回 401，这里按空复习册处理，不打断浏览、也不强行跳登录
+    if (isUnauthorizedResponse(res)) return { items: [], stats: EMPTY_STATS }
     if (!res.ok) throw new Error(`book list failed: ${res.status}`)
     const json = (await res.json()) as { data?: VocabBookItem[]; stats?: VocabBookStats }
     const page = json.data ?? []
@@ -73,6 +76,8 @@ async function defaultList(): Promise<{ items: VocabBookItem[]; stats: VocabBook
 
 async function defaultKeys(): Promise<string[]> {
   const res = await fetch('/api/vocab/book/keys?locale=' + getClientLocale(), { cache: 'no-store' })
+  // 同 list：游客没有个人复习册，返回空键集而不是报错/跳转
+  if (isUnauthorizedResponse(res)) return []
   if (!res.ok) throw new Error(`book keys failed: ${res.status}`)
   const json = (await res.json()) as { data?: string[] }
   return json.data ?? []
@@ -84,6 +89,11 @@ async function defaultAdd(sw: string, meta?: BookMeta): Promise<AddOutcome> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sw, sceneId: meta?.sceneId, sentence: meta?.sentence, locale: getClientLocale() }),
   })
+  // 收藏是用户主动动作：未登录/会话失效时带去登录页并保留当前路径
+  if (isUnauthorizedResponse(res)) {
+    redirectToLogin()
+    throw new Error('book add unauthorized')
+  }
   // 判失败只看响应体里的 code，不看状态码——判定规则与理由见 lib/vocab/add-outcome。
   let code: string | null = null
   try {
@@ -97,6 +107,10 @@ async function defaultAdd(sw: string, meta?: BookMeta): Promise<AddOutcome> {
 
 async function defaultRemove(sw: string): Promise<void> {
   const res = await fetch(`/api/vocab/book/${encodeURIComponent(sw)}`, { method: 'DELETE' })
+  if (isUnauthorizedResponse(res)) {
+    redirectToLogin()
+    throw new Error('book remove unauthorized')
+  }
   if (!res.ok && res.status !== 404) throw new Error(`book remove failed: ${res.status}`)
 }
 

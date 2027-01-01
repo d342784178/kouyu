@@ -1,3 +1,4 @@
+import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
@@ -13,7 +14,7 @@ interface InitiateResponse {
   round: number
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, _user) => {
   let locale = resolveRequestLocale(request).locale
   try {
     const startTime = Date.now()
@@ -127,4 +128,4 @@ export async function POST(request: NextRequest) {
       }
     )
   }
-}
+})

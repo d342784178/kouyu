@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.33
-> 最后更新: 2026-12-29
+> 版本: v2.36
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -56,8 +56,9 @@
 | 填空测试 | `/api/fill-blank` | 填空题评估 |
 | 情景再现评测 | `/api/guided-roleplay` | 情景再现题评测（GLM-4-Flash） |
 | 子场景 | `/api/sub-scenes` | 子场景详情（每条 qa 自带 `vocabulary` / `alternatives`）、练习题（读取）、AI对话、复盘后处理 |
-| 练习作答 | `/api/practice`、`/api/sub-scenes/[subSceneId]/practice/attempts` | 作答判定（含跳过落库）、复盘作答明细 |
-| 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（身份来自 httpOnly cookie `deviceId`） |
+| 练习作答 | `/api/practice`、`/api/sub-scenes/[subSceneId]/practice/attempts` | 作答判定（含跳过落库）、复盘作答明细（需登录） |
+| 登录认证 | `/api/auth` | Better Auth 端点（邮箱 OTP、Google OAuth 回调、会话查询/登出） |
+| 单词 | `/api/vocab` | 批量查词、AI 释义、复习册增删查（个人数据需登录；身份来自会话解析出的 `userId`，不接受客户端传入用户标识） |
 
 ---
 
@@ -104,6 +105,42 @@ interface Pagination {
 
 - 纯目录接口 `GET /api/scenes`、`GET /api/topics`、`GET /api/topics/[id]` 的成功响应统一带 `Cache-Control: public, s-maxage=60, stale-while-revalidate=30`，与服务端 `cachedCatalog`（`CATALOG_CACHE_TTL_SECONDS=60`，tag `catalog`，同 key 在途去重）同口径；含用户进度的 `GET /api/scenes/[id]/sub-scenes` 仍 `no-store`，不跨用户共享。
 - 多条路径复用同一 L0 取数，消除双份 SQL：`/api/topics` 与 `/api/topics/[id]` 分别共用 `getTopicsPage` / `getTopicData`（与 `app/topic/[topicId]/page.tsx`），`/api/scenes` 共用 `getScenesPage`，`/api/sub-scenes/[subSceneId]` 与 `/api/sub-scenes/[subSceneId]/practice` 共用 `getSubSceneDetail` / `getSubScenePractice`（与 `/train` Server Component 首屏注入）。
+
+### 鉴权（0011 接入登录后）
+
+身份来自 Better Auth 会话（签名 cookie + `auth_sessions` 表），由 `src/lib/vocab/server/identity.ts` 的 `getCurrentUser()` 解析；**未登录不回退 `local-default`**。不接收客户端传入的用户标识，`deviceId` 仍只是归因。
+
+| 类别 | 端点 | 要求 |
+|---|---|---|
+| 公开 | `/api/topics*`、`/api/scenes`、`/api/scenes/[id]`、`/api/dictionaries`、`/api/phrases*`、`/api/vocab/lookup`、`/api/translate`、`/api/audio*` | 无需登录（目录/浏览内容、公开查词、内容音频） |
+| 认证 | `/api/auth/*`（`/api/auth/[...all]`） | Better Auth 自行校验/限流（OTP 发信 60s/5 次落库计数，登录尝试 3 次） |
+| 需登录（个人数据） | `GET/POST /api/vocab/book`、`GET /api/vocab/book/keys`、`DELETE /api/vocab/book/[sw]`、`POST /api/vocab/explain`、`POST /api/practice/attempt`、`GET /api/scenes/[id]/sub-scenes`、`GET /api/sub-scenes/[subSceneId]/practice/attempts` | 无会话返回 `401 { error, code: 'UNAUTHORIZED' }`，`Cache-Control: private, no-store`；`error` 按请求 locale 本地化（`server.api.auth.unauthorized`），`code` 稳定 |
+| 需登录（学习 / LLM / 语音） | `GET /api/scenes/[id]/practice-content`、`GET /api/sub-scenes/[subSceneId]`、`GET /api/sub-scenes/[subSceneId]/practice`、`POST /api/sub-scenes/[subSceneId]/{ai-dialogue,review,speaking-practice}`、`POST /api/sub-scenes/evaluate-speaking`、`POST /api/open-test/{initiate,chat,continue,analyze,conversation-analysis,speech,speech/warmup}`、`GET /api/open-test/audio/[id]`、`POST /api/expression-alternatives`、`POST /api/reply-intent`、`POST /api/utterance-analysis`、`POST /api/fill-blank/{evaluate,evaluate-pattern}`、`POST /api/guided-roleplay/evaluate`、`POST /api/shadowing/evaluate`、`POST /api/speech/{recognize,pronunciation-assessment}`、`GET /api/speech/recognize`、`GET/POST /api/test/role-play` | 同上：路由入口统一 `withAuth`，无会话 401 `UNAUTHORIZED` + `private, no-store`；各小节错误表不再重复列 401 行 |
+
+> **API 层拦截边界**：除上表「公开」与「认证」外，`src/app/api/**` 下的路由全部由 `src/lib/auth/api-guard.ts` 的 `withAuth` 包装（单测 `auth-contract.test.ts` 静态校验全目录，防新增路由漏加）。页面闸门只是 UX 引导，真正的登录校验在 API 与 server layout 两层分别兜底；游客可浏览目录/大纲/示范对话（服务端直接读库），任何学习/LLM/语音/个人数据接口都必须带有效会话。
+
+**页面侧**：未登录可浏览 `/`、`/scene`、`/scene/[id]/overview`、`/vocab-book`、`/profile` 与示范对话 `/demo`；进入学习路由（`/learn`、`/train`、`/dialogue`、`/open-practice/*`）时由 server layout 闸门 307 到 `/[locale]/login?next=...`，登录后回跳原目标。登录页为独立页面 `/[locale]/login`（邮箱 OTP + Google，Google 未配置对应环境变量时不展示按钮）。
+
+---
+
+## 登录认证API（`/api/auth/[...all]`，Better Auth 1.3.34）
+
+由 `src/app/api/auth/[...all]/route.ts` 用 `toNextJsHandler(auth)` 挂载，请求/响应形状遵循 Better Auth 协议（`{ data, error }` / 重定向），不在本文件逐条复刻。实际使用的前端入口：
+
+| 动作 | 客户端调用 | 对应端点 |
+|---|---|---|
+| 发送登录验证码 | `authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })` | `POST /api/auth/email-otp/send-verification-otp` |
+| 验证码登录/注册 | `authClient.signIn.emailOtp({ email, otp })` | `POST /api/auth/sign-in/email-otp` |
+| Google 登录 | `authClient.signIn.social({ provider: 'google', callbackURL, errorCallbackURL })` | `POST /api/auth/sign-in/social` → 回调 `GET /api/auth/callback/google` |
+| 读取会话 | `authClient.useSession()` | `GET /api/auth/get-session` |
+| 登出 | `authClient.signOut()` | `POST /api/auth/sign-out` |
+
+服务端约束（`src/lib/auth/server.ts`）：
+
+- 仅启用 `emailOTP`（`otpLength: 6`、`expiresIn: 300`、`allowedAttempts: 3`、`storeOTP: 'hashed'`，仅接受 `type: 'sign-in'`）与 Google OAuth（`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` 同时存在时注册）；`emailAndPassword.enabled = false`；一期不接微信。
+- 验证码发送由 `sendVerificationOTP` 调用 `src/lib/auth/email.ts`（Resend 免费额度，失败显式抛错返回登录页）；发信 await 完成，不 fire-and-forget。
+- `rateLimit`：`storage: 'database'`（落 `auth_rate_limits` 表，跨 Vercel 实例共享，避免内存限流各算各的），默认 10s/100 次，`/email-otp/send-verification-otp` 60s/5 次；`callbackURL` / `errorCallbackURL` 等相对路径由 Better Auth 校验，仅允许站内路径。
+- 环境变量：`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`（可选 `AUTH_TRUSTED_ORIGINS`）；`WECHAT_*` 二期预留，本期不读。
 
 ---
 
@@ -1474,6 +1511,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | 说明 | 场景 |
 |--------|------|------|
+| 401 | `{ error: '请先登录', code: 'UNAUTHORIZED' }` | 无有效登录会话（`withAuth`，`Cache-Control: private, no-store`） |
 | 400 | `{ error: '缺少 questionId 或 rawAnswer' }` | 缺 `questionId`，或既没有 `rawAnswer` 也没有 `skip` |
 | 404 | `{ error: '题目不存在' }` | `questionId` 查不到对应题目 |
 | 500 | `{ error: '判定服务暂时不可用' }` | 判定过程抛异常 |
@@ -1560,6 +1598,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | 说明 |
 |--------|------|
+| 401 | `{ error: '请先登录', code: 'UNAUTHORIZED' }`（无有效登录会话，`withAuth`） |
 | 500 | `{ error: 'Internal server error' }` |
 
 ---
@@ -1567,11 +1606,11 @@ interface GuidedRoleplayEvaluateRequest {
 ## 单词API
 
 > 一期范围：句子点词查词 + 用户复习册。词条主库是 ECDICT 导入的 `vocabulary` 表（8201 条，按 `sw` 归一化），查不到时走 AI 现场释义并回写。
-> **身份**：所有 `/api/vocab/*` 的归属由服务端从 `users` 表取**当前用户**（`is_default = true` 那条），不接受任何客户端传入的用户标识。一期没有登录入口，所以恒定是 `local-default`；二期接入登录后只改 `getCurrentUser()`，路由与仓储一行不动。
+> **身份**：所有 `/api/vocab/*` 的归属由服务端从登录会话解析出当前用户（`getCurrentUser()` → Better Auth 会话 → `userId`），不接受任何客户端传入的用户标识。0011 接入登录后固定走会话；未登录返回 `401 { error, code: 'UNAUTHORIZED' }`，**绝不回退 `local-default`**；路由与仓储只认 `userId`。
 >
 > **为什么不用 cookie 里的 deviceId 当身份**：httpOnly 只挡页面脚本读取、挡不住设备所有者自己设置同名 cookie，也没有任何一条记录证明那个 id 存在过。读写权限一律只看 `user_id`；`device_id` 降级为「首次收藏发生在哪台设备」的归因字段，可空、不参与鉴权。
 >
-> **可观察结果**：换设备、清 cookie、伪造另一个 `deviceId` 都读到同一份复习册（实测伪造 `deviceId=1111…` 仍返回全部 4 个词）。
+> **可观察结果**：同一登录账号换设备、清 cookie 后再登录仍读到同一份复习册；登录态由会话 cookie 决定，伪造另一个 `deviceId` 不影响归属。未登录访问 `/api/vocab/book*` 与 `/api/vocab/explain` 返回 401 `UNAUTHORIZED`。
 
 ### GET /api/vocab/lookup
 
@@ -1664,7 +1703,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 - **回写必须在响应返回前 `await` 完成**：响应一发出，路由函数即被冻结，之后发起的异步回写会静默丢失——看起来「写了」，下次再查还是没有。回写失败只记日志，不影响本次响应（用户已经拿到释义，写库只是让下次更快）。
 - **模型 wire 与本地化边界（v1.8）**：结构化模型输出以 `meaning` 为首选、例句用 `{ en, translation, from }`；`translation`（旧义项）与 `zh`（旧例句解释）仅作为历史响应兼容读取，不写入新提示词。支持的界面语言下 `meaning` 为该语言解释，缺失时为英文 canonical；英文目标语界面的例句 `translation: ''` 表示无需英文译文。写回分两层：canonical 只更新英文 `definition` 与带稳定 `id` 的 `examples`；`source='runtime'` overlay payload 为 `{ meaning, examples: [{ id, translation }] }`，仅对 `translatesTarget=true` 的语言写入。
-- 限流 **20 次/分钟/设备**，超限 `429 RATE_LIMITED`。计数表是模块级 Map，容量上限 5000 条（超出先清过期的、再按插入序丢最早的）。
+- 限流 **20 次/分钟/用户**（键为 `user_id`），超限 `429 RATE_LIMITED`。计数表是模块级 Map，容量上限 5000 条（超出先清过期的、再按插入序丢最早的）。
 - **限流键是 `user_id`**，不是设备。曾经的失效形态值得记住：当键取 `deviceId` 且无 cookie 时每次生成新 id，`count` 恒为 1，任何不保存 cookie 的调用方都能无限调用——`Set-Cookie` 漏签一个出口就足以让限流彻底失效。绑定到用户后这条路径不存在。
 - 多实例部署时每个实例各算各的，需要换共享存储——这条限制是已知失效条件，不是实现缺陷。
 
@@ -1672,9 +1711,10 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | code | 场景 |
 |--------|------|------|
+| 401 | `UNAUTHORIZED` | 无有效登录会话（AI 释义需登录；`withAuth` 统一返回 `private, no-store`） |
 | 400 | `INVALID_BODY` | 请求体不是 JSON |
 | 400 | `INVALID_WORDS` | `word` 为空或归一后为空 |
-| 429 | `RATE_LIMITED` | 单设备超频 |
+| 429 | `RATE_LIMITED` | 单用户超频（`user_id` 键，20 次/分钟） |
 | 502 | `EXPLAIN_FAILED` | 模型输出无法解析，或既无释义也无英文解释 |
 | 500 | `EXPLAIN_FAILED` | 模型调用异常 |
 
@@ -1722,6 +1762,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | code | 场景 |
 |--------|------|------|
+| 401 | `UNAUTHORIZED` | 无有效登录会话（`withAuth`） |
 | 500 | `BOOK_FAILED` | 查询失败 |
 
 ---
@@ -1754,6 +1795,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | code | 场景 |
 |--------|------|------|
+| 401 | `UNAUTHORIZED` | 无有效登录会话（`withAuth`） |
 | 400 | `INVALID_BODY` | 请求体不是 JSON |
 | 400 | `INVALID_WORDS` | `sw` 为空 |
 | 400 | `UNKNOWN_WORD` | `sw` 不在 `vocabulary` 表中（先查词再加，不建孤儿收藏） |
@@ -1777,6 +1819,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | code | 场景 |
 |--------|------|------|
+| 401 | `UNAUTHORIZED` | 无有效登录会话（`withAuth`） |
 | 500 | `BOOK_KEYS_FAILED` | 查询失败 |
 
 ---
@@ -1794,6 +1837,7 @@ interface GuidedRoleplayEvaluateRequest {
 #### 响应
 
 - **204**：删除成功，无响应体
+- **401 `UNAUTHORIZED`**：无有效登录会话（`withAuth`，`private, no-store`）
 - **404 `NOT_IN_BOOK`**：不在册——调用方据此区分「删掉了」与「本来就没有」
 - **400 `INVALID_WORDS`**：`sw` 为空
 - **500 `BOOK_FAILED`**：删除失败
@@ -1810,8 +1854,9 @@ interface GuidedRoleplayEvaluateRequest {
 | 201 | 已创建 | 加入复习册首次成功 |
 | 204 | 无内容 | 移出复习册成功 |
 | 400 | 参数错误 | 缺少必要参数或参数格式错误 |
+| 401 | 未登录 | 个人数据接口无有效会话，返回 `{ error, code: 'UNAUTHORIZED' }` 且 `Cache-Control: private, no-store` |
 | 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
-| 429 | 请求过频 | AI 释义单设备超 20 次/分钟 |
+| 429 | 请求过频 | AI 释义单用户超 20 次/分钟（`user_id` 限流） |
 | 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
 | 503 | 下游加载/分析失败 | 练习题加载失败（`PRACTICE_LOAD_FAILED`）、复盘分析全量失败（`REVIEW_LOAD_FAILED`） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
@@ -1821,9 +1866,12 @@ interface GuidedRoleplayEvaluateRequest {
 ```json
 {
   "error": "错误简要说明",
+  "code": "MACHINE_READABLE_CODE",
   "details": "详细错误信息（可选）"
 }
 ```
+
+> `code` 是给调用方分支用的稳定标识；`error` 按请求 locale 本地化（`messages/<locale>/server.json` 的 `server.api.*`）。401 统一为 `code: 'UNAUTHORIZED'`。
 
 ### 常见错误
 
@@ -1860,6 +1908,9 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.36 | 2027-01-01 | API 层登录拦截补全：除公开目录/浏览内容/查词/翻译/音频与 `/api/auth/*` 外，全部学习/LLM/语音/个人数据路由接入 `withAuth`（25 个新路由，含 `practice-content`、子场景详情/练习、open-test、ai-dialogue、review、speaking-practice、evaluate-*、speech、reply-intent、expression-alternatives、utterance-analysis、test/role-play）；鉴权表拆分公开/认证/个人数据/学习 LLM 语音四类，并说明静态回归校验覆盖整个 `src/app/api/**` | AI |
+| v2.35 | 2027-01-01 | 独立评审修复：7 个个人数据端点分端点错误表补 401 `UNAUTHORIZED`；修正 `429` 文案为按 `user_id` 限流（原「单设备」）；补充 auth 限流改为数据库存储（`auth_rate_limits`，跨实例共享）与 `/email-otp/send-verification-otp` 60s/5 次口径 | AI |
+| v2.34 | 2027-01-01 | 登录认证一期落地：新增 `/api/auth/[...all]` 端点说明（Better Auth 1.3.34：邮箱 OTP + Google、限流、环境变量、微信二期预留）；新增「鉴权」章节，列出 7 个个人数据接口需登录并统一返回 401 `UNAUTHORIZED` + `private, no-store`，目录/内容接口保持公开；补充 401 状态码与错误响应 `code` 说明；修正概览表过期表述（身份不再来自 deviceId cookie）与单词 API 身份段落（会话解析、未登录不回退 `local-default`） | AI |
 | v2.33 | 2026-12-29 | 词表 runtime overlay 评审修补：旧 `zh`/旧 `translation` 仅 zh 兼容、缺 id 例句全链复用只读 `legacy_N`、保存返回布尔值；补充 attempt/failed/build 指标口径（仅真正持久化算 build），并纠正 locale 默认值为 `en` | AI |
 | v2.32 | 2026-12-29 | 词表 API 中性化：`lookup/explain/book` 响应示例改为 `meaning`、例句 `translation`；明确 canonical 英语、当前 locale 显示释义、模型旧字段只读兼容与 runtime overlay 写回形状；词书 `q` 匹配 canonical∪当前 locale 释义 | AI |
 | v2.31 | 2026-12-29 | 多语言可扩展性收尾同步：`reply-intent` 支持显式 locale、按注册表提示语言与是否译文、四角度标题/提示改 `replyIntent` 目录回填（移除 ANGLE_LABEL）、响应错误取 server 目录并区分稳定 code、说明 en 无英文译文/说明字段及客户端显式 locale；`translate` 补 en `skipped` 与按支持语言生成说明 | AI |
@@ -1961,6 +2012,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 状态码 | 响应体 | 说明 |
 |--------|--------|------|
+| 401 | `{ "error": "请先登录", "code": "UNAUTHORIZED" }` | 无有效登录会话（`withAuth`，响应含进度属个人数据） |
 | 404 | `{ "error": "Scene not found" }` | 场景不存在；场景无子场景时 `subScenes` 为空数组 |
 | 503 | `{ "error": "子场景列表加载失败，请重试", "code": "SUB_SCENES_LOAD_FAILED" }` | 读取失败 |
 
