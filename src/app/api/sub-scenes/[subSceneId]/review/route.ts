@@ -3,6 +3,9 @@ import { getSubSceneById, getQAPairsBySubSceneId } from '@/lib/db/sub-scenes'
 import { callLLMForScene } from '@/lib/llm'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
 import type { ReviewRequest, ReviewResponse, ReviewHighlight, FollowUp } from '@/types'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { feedbackLanguageInstruction } from '@/i18n/prompts'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -25,14 +28,19 @@ export async function POST(
 ) {
   const { subSceneId } = params
   const signal = request.signal
+  let locale = resolveRequestLocale(request).locale
 
   try {
     const body: ReviewRequest = await request.json()
+    const resolved = resolveRequestLocale(request, (body as { locale?: unknown }).locale)
+    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
+    locale = resolved.locale
+    const t = await getServerT(locale, 'server')
     const { dialogueHistory, sceneGoal } = body
 
-    const subScene = await getSubSceneById(subSceneId)
+    const subScene = await getSubSceneById(subSceneId, locale)
     if (!subScene) {
-      return NextResponse.json({ error: 'Sub-scene not found', code: 'REVIEW_SUBSCENE_NOT_FOUND' }, { status: 404 })
+      return NextResponse.json({ error: t('api.scene.subSceneNotFound'), code: 'REVIEW_SUBSCENE_NOT_FOUND' }, { status: 404 })
     }
 
     const entries = Array.isArray(dialogueHistory) ? dialogueHistory : []
@@ -40,7 +48,7 @@ export async function POST(
       return NextResponse.json({ highlights: [] } as ReviewResponse, { status: 200 })
     }
 
-    const qaPairs = await getQAPairsBySubSceneId(subSceneId)
+    const qaPairs = await getQAPairsBySubSceneId(subSceneId, locale)
     const qaPairMap = new Map(qaPairs.map((qa) => [qa.id, qa]))
     const validEntries = entries.filter((entry) => qaPairMap.has(entry.qaId))
 
@@ -59,25 +67,26 @@ export async function POST(
         ? (qa.triggerText || alternativeTexts.join(' / ') || followUpTexts.join(' / '))
         : (alternativeTexts.join(' / ') || followUpTexts.join(' / '))
       const roleHint = userAsks
-        ? '学生（本场景主动方）说：' + qa.triggerText + (followUps.length ? '；对方回应如：' + followUps.map((r) => r.text).join(' / ') : '')
-        : '对方说：' + qa.triggerText + '；学生（回应方）说，如：' + referenceText
+        ? 'Learner (initiator in this scenario) says: ' + qa.triggerText + (followUps.length ? '; other speaker may reply: ' + followUps.map((r) => r.text).join(' / ') : '')
+        : 'Other speaker says: ' + qa.triggerText + '; learner (responder) could say: ' + referenceText
       const kind = entry.passed ? 'polish' : 'issue'
 
       try {
         const systemText = [
-          '你是英语口语教练。场景总目标：' + (sceneGoal || subScene.name) + '。',
-          '请分析学习者这句话，并给出一条可操作的改进建议。',
-          '- 若这句话未达成交际目的：指出最主要的问题，并给出更地道的说法（kind=issue）。',
-          '- 若这句话已经达成目的：不要挑毛病，给出在此场景下更自然、更得体的说法（kind=polish）。',
-          '返回 JSON：{"issue":"中文建议（20字以内）","betterExpression":"更地道的英文表达"}',
-          'issue 字段在 polish 类型下写正向提示，不要写批评。只返回 JSON。',
+          feedbackLanguageInstruction(locale),
+          'You are an English speaking coach. Scenario goal: ' + (sceneGoal || subScene.name) + '.',
+          'Analyse what the learner said and give one actionable improvement.',
+          '- If the utterance did not achieve its communicative purpose: identify the main issue and give a more natural English expression (issue).',
+          '- If it achieved the purpose: do not invent faults; give a more natural or appropriate English expression for this scenario (polish).',
+          'Return JSON only: {"issue":"<concise issue or positive note in the learner support language>","betterExpression":"<more natural English target expression>"}',
+          'For polish, issue must be an encouraging note, not criticism. Never translate or alter the English betterExpression to match the support language.',
         ].join('\n')
 
         const userText = [
-          '场景角色：' + roleHint,
-          '学生（学习者）该说的话参考：' + referenceText,
-          '学生实际说：' + (entry.userText || '（未作答）'),
-          '这句话本轮' + (entry.passed ? '已达成目的' : '未达成目的') + '。请给出建议。',
+          'Roles: ' + roleHint,
+          'Reference for what the learner could say: ' + referenceText,
+          'Learner actually said: ' + (entry.userText || '(no answer)'),
+          'Outcome: ' + (entry.passed ? 'communicative purpose achieved' : 'communicative purpose not achieved') + '. Give feedback.',
         ].join('\n')
 
         const messages = [
@@ -92,7 +101,9 @@ export async function POST(
         return {
           qaId: entry.qaId,
           userText: entry.userText,
-          issue: parsed.issue || (kind === 'polish' ? '可以更地道' : '表达需要改进'),
+          issue: parsed.issue || (kind === 'polish'
+            ? t('api.review.polishFallback')
+            : t('api.review.issueFallback')),
           betterExpression: parsed.betterExpression,
           kind,
           passed: entry.passed,
@@ -120,7 +131,7 @@ export async function POST(
 
     if (validEntries.length > 0 && highlights.length === 0 && !signal.aborted) {
       return NextResponse.json(
-        { error: '复盘分析失败，请重试', code: 'REVIEW_LOAD_FAILED' },
+        { error: t('api.review.loadFailed'), code: 'REVIEW_LOAD_FAILED' },
         { status: 503 }
       )
     }
@@ -129,7 +140,7 @@ export async function POST(
   } catch (error) {
     console.error('[POST /api/sub-scenes/' + subSceneId + '/review] 处理失败:', error)
     return NextResponse.json(
-      { error: '复盘分析失败，请重试', code: 'REVIEW_LOAD_FAILED' },
+      { error: (await getServerT(locale, 'server'))('api.review.loadFailed'), code: 'REVIEW_LOAD_FAILED' },
       { status: 503 }
     )
   }

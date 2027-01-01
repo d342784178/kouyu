@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import type { ReactNode } from 'react'
 import { Pause, Play, Languages, Lightbulb } from 'lucide-react'
@@ -76,7 +77,7 @@ export default function AiMessage({
   actions,
   label,
   renderText,
-}: AiMessageProps) {
+}: AiMessageProps) { const __t = useAutoT();
   const hasText = message.text.trim() !== ''
 
   /**
@@ -105,7 +106,7 @@ export default function AiMessage({
    */
   const replayAction = onReplay && hasText ? (
     <MessageAction
-      ariaLabel={replaying ? '暂停 AI 语音' : replayLoading ? '正在准备 AI 语音' : '播放 AI 语音'}
+      ariaLabel={replaying ? __t("a_281acf09bb1e") : replayLoading ? __t("a_d9a2b56125ec") : __t("a_9ff1e4e0c6d5")}
       onClick={() => onReplay(message)}
       loading={replayLoading}
       active={replaying}
@@ -118,7 +119,7 @@ export default function AiMessage({
 
   const translateAction = onTranslate ? (
     <MessageAction
-      ariaLabel={translated ? '收起中文翻译' : '翻译成中文'}
+      ariaLabel={translated ? __t("a_7c4e49fecccb") : __t("a_82d91fea2e99")}
       onClick={() => onTranslate(message)}
       loading={translating}
       active={translated}
@@ -138,12 +139,12 @@ export default function AiMessage({
     <MessageAction
       ariaLabel={
         intentState === 'ready'
-          ? '查看回复分析'
+          ? __t("a_f7cebbaef1f9")
           : intentState === 'failed'
-            ? '分析失败，点击重试'
+            ? __t("a_72e5e0ad283f")
             : intentState === 'requesting'
-              ? '正在分析这条回复'
-              : '分析这条回复的意图'
+              ? __t("a_361a43b7007b")
+              : __t("a_49a06fdffc46")
       }
       onClick={() => onAnalyzeIntent(message)}
       loading={intentState === 'requesting'}

@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import CircleButton from './CircleButton'
 import Icon from './Icon'
@@ -27,7 +28,8 @@ export interface BackButtonProps {
   className?: string
 }
 
-export default function BackButton({ onClick, label = '返回', size = 'md', className }: BackButtonProps) {
+export default function BackButton({ onClick, label: labelProp, size = 'md', className }: BackButtonProps) { const __t = useAutoT();
+  const label = labelProp ?? __t("a_11d024154013")
   return (
     <CircleButton ariaLabel={label} onClick={onClick} size={size} className={className}>
       {/* 原型：.circle .ic 20px（md），.rail-crumb .circle.sm .ic 15px（sm），均 1.55 / --ink */}

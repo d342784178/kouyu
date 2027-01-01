@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSubScenePractice } from '@/lib/db/sub-scene-detail'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -12,13 +14,17 @@ export const revalidate = 0
  * 避免客户端把「查不到题」误判成「没有题」。
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: { subSceneId: string } }
 ) {
   const { subSceneId } = params
+  const resolved = resolveRequestLocale(request as any)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
+  const locale = resolved.locale
+  const t = await getServerT(locale, 'server')
 
   try {
-    const questions = await getSubScenePractice(subSceneId)
+    const questions = await getSubScenePractice(subSceneId, locale)
     return NextResponse.json(
       { questions },
       {
@@ -32,6 +38,6 @@ export async function GET(
     )
   } catch (error) {
     console.error(`[GET /api/sub-scenes/${subSceneId}/practice]`, error)
-    return NextResponse.json({ error: '练习题加载失败，请重试', code: 'PRACTICE_LOAD_FAILED' }, { status: 503 })
+    return NextResponse.json({ error: t('api.scene.loadPracticeFailed'), code: 'PRACTICE_LOAD_FAILED' }, { status: 503 })
   }
 }

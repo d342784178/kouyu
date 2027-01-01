@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useMemo, useRef, type ReactNode } from 'react'
 import type { UiMessage } from '@/lib/chat/types'
@@ -58,12 +59,13 @@ export default function ChatSurface({
   interimTranscript,
   interimConfirmedChars,
   isCapturing = false,
-  emptyHint = '等待对话开始...',
+  emptyHint: emptyHintProp,
   footerSlot,
   flowSnapshot,
   flowContributions,
   className = '',
-}: ChatSurfaceProps) {
+}: ChatSurfaceProps) { const __t = useAutoT();
+  const emptyHint = emptyHintProp ?? __t("a_b9d0b46c6708")
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 

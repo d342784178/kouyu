@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import {
   buildAnalysisJsonShape,
@@ -7,6 +7,8 @@ import {
   buildUtteranceAnalysis,
 } from '@/lib/scene-learning/utterance-analysis'
 import type { AnalyzeUtterancePayload } from '@/lib/scene-learning/utterance-context'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,9 +23,14 @@ export const dynamic = 'force-dynamic'
  * 服务端不再自行截断历史——服务端截断会与客户端看到的历史不一致，
  * 而且会静默丢掉开场白里的身份交代。
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  let locale = resolveRequestLocale(request).locale
   try {
     const body: AnalyzeUtterancePayload = await request.json()
+    const resolvedLocale = resolveRequestLocale(request, (body as AnalyzeUtterancePayload & { locale?: unknown }).locale)
+    if (resolvedLocale.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolvedLocale)
+    locale = resolvedLocale.locale
+    const t = await getServerT(locale, 'server')
     const {
       userText,
       sceneContext,
@@ -40,15 +47,15 @@ export async function POST(request: Request) {
     } = body
 
     if (!userText || !userText.trim()) {
-      return NextResponse.json({ error: 'userText is required' }, { status: 400 })
+      return NextResponse.json({ error: t('api.utterance.userTextRequired') }, { status: 400 })
     }
 
     const context = { sceneContext, userRole, aiRole, dialogueGoal, difficultyLevel }
     const systemContent = [
-      buildAnalysisSystemPrompt(context),
+      buildAnalysisSystemPrompt(context, locale),
       '',
       '返回结构：',
-      buildAnalysisJsonShape(),
+      buildAnalysisJsonShape(locale),
     ].join('\n')
 
     const userContent = buildAnalysisUserPrompt({
@@ -57,7 +64,7 @@ export async function POST(request: Request) {
       aiMessage,
       aiResponse,
       conversationHistory,
-    })
+    }, locale)
 
     const llmResult = await callLLMForScene(
       'question-evaluation',
@@ -86,6 +93,7 @@ export async function POST(request: Request) {
     return NextResponse.json(analysis)
   } catch (error) {
     console.error('[utterance-analysis] 失败:', error)
-    return NextResponse.json({ error: '分析失败' }, { status: 500 })
+    const t = await getServerT(locale, 'server')
+    return NextResponse.json({ error: t('api.utterance.analysisFailed') }, { status: 500 })
   }
 }

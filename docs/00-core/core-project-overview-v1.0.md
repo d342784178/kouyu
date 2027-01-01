@@ -1,7 +1,7 @@
 # 语习集 - 项目概述
 
-> 版本: v1.2
-> 最后更新: 2026-12-07  
+> 版本: v1.3
+> 最后更新: 2026-12-28  
 > 优先级: P0  
 > 阅读时间: 10分钟
 
@@ -125,11 +125,14 @@ flowchart TD
 
 请求自上而下穿过四层：前端负责界面与交互，API 层处理业务逻辑与数据访问，数据层持久化内容并存放音频，AI 服务层提供对话生成与语音合成。
 
+**多语言（zh / en）**：界面与支持语言已支持简体中文和英文（默认 zh，next-intl 4.17.5 + `src/app/[locale]` 动态路由，页面以 `/zh`、`/en` 前缀区分）；**目标语始终固定为英语**，切换界面不改变听、说、评、练的英语目标。内容层采用「英文 canonical + `content_localizations` overlay」：canonical 列只存英文，中文译文来自已发布且 `source_hash` 与当前 canonical 匹配的 zh overlay，缺失或过期时回退英文 canonical，绝不回退中文。
+
 ### 核心依赖
 
 | 类别 | 技术 | 版本 | 用途 |
 |------|------|------|------|
 | 框架 | Next.js | 14.2.15 | React框架 |
+| 多语言 | next-intl | 4.17.5 | zh / en 界面路由、消息目录与语言偏好 |
 | 语言 | TypeScript | 5.x | 类型安全 |
 | 数据库 | PostgreSQL | - | 数据存储 |
 | ORM | Drizzle ORM | 0.45.1 | 数据库操作 |
@@ -188,6 +191,12 @@ flowchart TD
 - Serverless架构
 - 边缘部署优化
 
+### 5. 多语言（zh / en）
+
+- **界面双语**：简体中文 / English 两套界面与支持语言，页面走 `/zh`、`/en` 前缀（`localePrefix: 'always'`），`NEXT_LOCALE` cookie 记录语言偏好，根路径与旧链接由 middleware / `next.config.js` 收敛到带前缀的新路径。
+- **英语目标固定**：界面语言只是支持语言，英语始终是唯一目标语；英语目标句、发音评估、听说训练与 TTS 目标音色固定英语，英文界面不生成也不展示英语目标句的译文。
+- **canonical + overlay**：内容以英文 canonical 为唯一真源，中文等支持语言译文存放在 `content_localizations` overlay 中；运行时只读取 `status = 'published'` 且 `source_hash` 与当前 canonical 重算一致的 overlay，缺失/过期回退英文 canonical、绝不回退中文。本地 v4 已按 0009 expand → 0010 contract 收口，8702 条 `zh/legacy_zh` overlay 全部发布且哈希匹配。
+
 ---
 
 ## 相关文档
@@ -202,6 +211,7 @@ flowchart TD
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.3 | 2026-12-28 | 技术架构与核心依赖同步多语言 zh / en：next-intl 4.17.5、`[locale]` 动态路由与 `/zh` `/en` 前缀、`NEXT_LOCALE`、英语目标语固定；新增「项目亮点 · 多语言（zh / en）」：英文 canonical + `content_localizations` overlay（published + source_hash 匹配，缺失回退英文 canonical、绝不回退中文），本地 v4 已 0009→0010 收口、8702 条 zh overlay 发布且哈希匹配 | AI |
 | v1.2 | 2026-12-07 | AI 对话流程补充流式回复（LLM SSE → 按句切分 → 逐句 TTS → 按序播放）说明 | AI |
 | v1.1 | 2026-12-07 | 技术架构图改为 Mermaid 流程图，新增 AI 对话流程图，提升阅读友好度 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |

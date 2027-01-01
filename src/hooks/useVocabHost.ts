@@ -6,7 +6,7 @@ import { useVocabBook } from '@/hooks/useVocabBook'
 import { playWord, playSentence, type Accent } from '@/lib/vocab/speech'
 import { normalizeKey, type Token } from '@/lib/vocab/tokenize'
 import { resolveWordView } from '@/lib/vocab/view'
-import type { AddOutcome, VocabBookItem, VocabBookStats, WordCardView, WordEntry } from '@/lib/vocab/types'
+import type { AddOutcome, VocabBookItem, VocabBookStats, WordCardView, LocalizedWordEntry } from '@/lib/vocab/types'
 
 export interface ActiveWordMeta {
   sentence?: string
@@ -36,7 +36,7 @@ export interface VocabHostValue {
   bookItems: VocabBookItem[]
   bookStats: VocabBookStats
   bookLoading: boolean
-  addToBook: (entry: WordEntry, meta?: { sceneId?: string; sceneName?: string; sentence?: string }) => Promise<AddOutcome>
+  addToBook: (entry: LocalizedWordEntry, meta?: { sceneId?: string; sceneName?: string; sentence?: string }) => Promise<AddOutcome>
   removeFromBook: (sw: string) => Promise<void>
   /** 只拉收藏键：句子下划线用，首次点词时自动触发 */
   ensureBookKeys: () => Promise<void>
@@ -155,7 +155,7 @@ export function useVocabHost(): VocabHostValue {
 
   const onToggleBook = useCallback(() => {
     if (!active || !view || view.status !== 'ready') return
-    const entry: WordEntry = view.entry
+    const entry: LocalizedWordEntry = view.entry
     if (book.keys.has(entry.id)) void book.remove(entry.id)
     else
       void book.add(entry, {

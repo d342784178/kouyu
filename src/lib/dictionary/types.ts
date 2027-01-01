@@ -29,12 +29,11 @@ export const SCENE_DIFFICULTY_KEYS = ['beginner', 'intermediate', 'advanced'] as
 
 export type SceneDifficultyKey = (typeof SCENE_DIFFICULTY_KEYS)[number]
 
-/** 一条字典条目（extra 只放与渲染框架无关的元数据，例如 emoji；Tailwind class 不得入库） */
+/** A localized dictionary entry. `label` is already resolved for the request locale. */
 export interface DictionaryEntry {
   type: DictionaryType
   key: string
-  zh: string
-  en: string | null
+  label: string
   sortOrder: number
   extra: Record<string, unknown>
 }
@@ -45,8 +44,8 @@ export type DictionaryMap = Record<string, DictionaryEntry>
 /** 全量字典快照：type 到条目表 */
 export type DictionarySnapshot = Record<DictionaryType, DictionaryMap>
 
-/** 语言：目前只有中英两列；未传时取 zh */
-export type DictionaryLang = 'zh' | 'en'
+/** 展示语言即当前界面 locale；字典项本身已按 locale 合并，不再接受独立的 zh/en 开关。 */
+export type DictionaryLang = import('@/i18n/locales').AppLocale
 
 /** 取数状态。loading 只出现在客户端重试期间；服务端预取让首帧就是 ready */
 export type DictionaryStatus = 'loading' | 'ready' | 'error'
@@ -64,7 +63,7 @@ export interface DictionaryValue {
   /** 全量快照：type 到 key 到条目 */
   snapshot: DictionarySnapshot
   /** 当前语言的展示文案；查不到时返回 key 并告警（最后一道渲染保护） */
-  t: (type: DictionaryType, key: string, lang?: DictionaryLang) => string
+  t: (type: DictionaryType, key: string) => string
   /** 重新拉取全部字典（失败横幅上的重试用） */
   retry: () => void
 }

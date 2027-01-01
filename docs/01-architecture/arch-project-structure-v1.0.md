@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v3.77
-> 最后更新: 2026-12-27  
+> 版本: v4.3
+> 最后更新: 2026-12-30
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -181,7 +181,7 @@ kouyu/
 | useTeacherSpeech | 老师 TTS 语音播放（模块级 urlCache 缓存；按 message id 标记加载态） | `lib/scene-learning/useTeacherSpeech.ts` |
 | useVoiceCall | 语音通话会话（`practice/chat` 的 `CallOverlay` 数据来源；`suspend` 保持会话存活） | `hooks/useVoiceCall.ts` |
 | useConversationStore | 订阅 `conversation-store` 的 `useSyncExternalStore` 适配 | `lib/scene-learning/conversation/use-conversation-store.ts` |
-| useWordLookup | 查词缓存（命中不发请求 / 在途合并 / 查无负缓存 / 失败不写缓存 / LRU 500）；返回对象带 `version` 版本信号 | `hooks/useWordLookup.ts` |
+| useWordLookup | 查词缓存（命中不发请求 / 在途合并 / 查无负缓存 / 失败不写缓存 / locale 代次隔离 / LRU 500）；返回对象带 `version` 版本信号；默认解释请求把 locale 同时放 `?locale=` 与请求体，保证限流/非法 JSON 等解析体之前的错误也能本地化；机制委托纯 L0 `createLookupSession`，Hook 在 render 同步 locale、保留最新请求实现引用并订阅通知 | `hooks/useWordLookup.ts` |
 | useVocabBook | 复习册数据（keys 与 items 同一次 refresh、乐观增删 + 代数守卫 + 失败回滚） | `hooks/useVocabBook.ts` |
 | useVocabHost | 组合 useWordLookup + useVocabBook + 当前打开的词；VocabHost 的唯一数据源 | `hooks/useVocabHost.ts` |
 | useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
@@ -224,7 +224,7 @@ kouyu/
 | chat/draft-reveal.ts | 草稿出字与切分的纯函数：`commonPrefixLen` / `nextDraftFrame`（追加才逐字推进，修正一次落屏）、`composeDraft`（已定稿句 + 半句 → `{ text, confirmedChars }`）、`splitDraftTail`（有定稿长度精确切、保护代理对；无信号退回启发式） | `chat/draft-reveal.ts` |
 | chat/useDraftReveal.ts | 草稿出字节奏（rAF + 帧预算 + 后台 flush + reduce-motion；组件只拿 `string`） | `chat/useDraftReveal.ts` |
 | chat/useVoiceTurn.ts | 语音轮次（采集缓冲 → 单次发音评估 → 取用即删）；`captureKey` 必填 | `chat/useVoiceTurn.ts` |
-| chat/reply-intent.ts | 意图分析 L0：`buildReplyIntentRequest`（target 非 assistant/空内容 → null，历史窗口在此截）+ `parseReplyIntent`（summary 空或角度 <2 → null，未知 key 丢弃）+ `ANGLE_LABEL` 四键中文标题 | `chat/reply-intent.ts` |
+| chat/reply-intent.ts | 意图分析 L0：`buildReplyIntentRequest`（target 非 assistant/空内容 → null，历史窗口在此截）+ `buildReplyIntentSystemPrompt/JsonShape`（稳定英文指令框架，支持语言名/是否译文取注册表）+ `parseReplyIntent(raw, t)`（summary 空或角度 <2 → null，未知 key 丢弃；`angles.<key>.title/hint` 由注入的 `replyIntent` 目录 translator 回填，默认英文 canonical） | `chat/reply-intent.ts` |
 | chat/useReplyIntent.ts | 意图分析 L1：按消息 id 缓存 + inflight 去重 + 失败不写缓存 + `forget` 后 fail-closed；幂等判断只在 `decideReplyIntent`；v1.33 起 store 是 `message-resource` 的薄包装 | `chat/useReplyIntent.ts` |
 | conversation/difficulty-classifier.ts | 难度归一单一真源（`normalizeDifficultyLevel`）与语速档位；非法值不得用 `as` 强转 | `conversation/difficulty-classifier.ts` |
 | scene-learning/scene-progress.ts | 大纲页进度派生（环节状态、继续上次目标；读 practice_attempts 投影，不存完成标记） | `scene-learning/scene-progress.ts` |
@@ -251,16 +251,17 @@ kouyu/
 | scene-learning/streaming-asr.ts | 流式识别客户端（PCM 采集 → 分片上传 → SSE 收结果；按句切分 PCM 供评估） | `scene-learning/streaming-asr.ts` |
 | audioUrl.ts | 音频 URL 构建 | `audioUrl.ts` |
 | vocab/tokenize.ts | 分词器（L0）：单遍状态机切 word/contraction/hyphenated/number/punctuation/space；`normalizeKey` 与 ECDICT `sw` 同构 | `vocab/tokenize.ts` |
-| vocab/types.ts | 词条与查词契约（`WordEntry` / `WordLookup` / `VocabBookItem`） | `vocab/types.ts` |
+| vocab/types.ts | 词条与查词契约：`CanonicalWordEntry`（存储）/ `LocalizedWordEntry`（读取，`meaning` + 例句 `translation`）/ `WordLookup` / `VocabBookItem`（`meaning`）；`WordEntry` 仅为废弃别名 | `vocab/types.ts` |
 | vocab/speech.ts | 单词发音走有道 CDN：`playWord`（直连播放、无 TTS 兜底，带 `onDone`），例句 `playSentence` 仍走服务器 TTS；有道 URL 由 `lib/audioUrl.ts` 的 `buildYoudaoAudioUrl` 收口。**owner 必须按要播的那一条区分**——固定 owner 会让第二个词被当成「同一条 toggle 暂停」直接返回 false | `vocab/speech.ts` |
 | vocab/senses.ts | 义项拆分（ECDICT 分隔符「真实换行 + 字面量反斜杠 n」两种并存） | `vocab/senses.ts` |
 | vocab/book-filter.ts | 复习册筛选纯函数（all/ielts/recent + 关键词） | `vocab/book-filter.ts` |
 | vocab/view.ts | 词卡视图解析：回退链（命中 > 在途 > 失败 > 全空） | `vocab/view.ts` |
 | vocab/add-outcome.ts | 收藏失败码 → 三态（`UNKNOWN_WORD` 判 skipped，其余抛错） | `vocab/add-outcome.ts` |
 | vocab/book-guard.ts | 代数守卫（晚到响应不覆盖新状态） | `vocab/book-guard.ts` |
+| vocab/lookup-session.ts | 查词会话纯状态机（不依赖 React）：缓存三分/LRU/在途合并；locale 切换或 clear 换代，旧代响应、异常、finally 清理与分片循环一律不能污染新代；延迟 Promise 单测入口 | `vocab/lookup-session.ts` |
 | vocab/server/identity.ts | 当前用户解析（`users` 表 `is_default` 那条）——身份唯一真源，二期只改这里 | `vocab/server/identity.ts` |
 | vocab/server/device.ts | 来源设备：httpOnly cookie `deviceId` 的签发/读取（仅归因，不参与鉴权） | `vocab/server/device.ts` |
-| vocab/server/repo.ts | 词库与复习册 SQL（neon 原始 SQL + 手工映射；复习册按 `user_id` 取数） | `vocab/server/repo.ts` |
+| vocab/server/repo.ts | 词库与复习册 SQL（neon 原始 SQL + 手工映射；复习册按 `user_id` 取数）；`mapCanonicalVocabRow` 保留 canonical，`extractCanonicalExamples` 对旧例句缺/空 id 统一只读合成 `legacy_<原位置>`（不写回），`toLocalizedEntry` 复用同一投影并合并经哈希校验的 overlay 产出 `LocalizedWordEntry.meaning`/例句 `translation`；runtime `saveAiWord` 只写 runtime overlay 并返回是否实际写入该层的布尔值（被守卫拦下或英语界面无需写 overlay 时为 false），不覆盖人工/LLM，canonical 只更新英文 | `vocab/server/repo.ts` |
 
 ---
 
@@ -335,9 +336,11 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 | 文件 | 说明 |
 |------|------|
-| `package.json` | 依赖管理、脚本定义（字典相关：`db:migrate:file`、`check:dictionary`） |
+| `package.json` | 依赖管理、脚本定义（字典：`db:migrate:file`、`check:dictionary`；v6 内容：`content:canonical`、`content:overlay`、`test:content-v6`） |
 | `scripts/apply-migration.mjs` | 通用手写迁移执行器：`pnpm db:migrate:file drizzle/0006_dictionaries.sql`；读进程环境或 `.env.local`，按 `--> statement-breakpoint` 逐条执行，失败退出 1（neon-http 无事务，失败不自动回滚） |
 | `scripts/check-dictionary-consistency.mjs` | 字典一致性校验（`pnpm check:dictionary`）：scenes/topics 的 category 与 scenes.difficulty 必须命中 `dictionaries` 且中文非空；无 `DATABASE_URL` 时 SKIP |
+| `prepare/scene-v6/` | v6 内容生成流水线（与运行时解耦，不在页面/API 调用）：`lib/{types,env,llm,rules}.ts` 为类型、参数/环境、传输及规则；`canonical/{prompts,validate,materialize,generate,resources-atomic,practice-atomic,practice-atomic-grammar,functional-practice-policy,quality-rubric}.ts` 产英文 QA/资源/题库并独立复核（整组默认保留）；`canonical/resources-atomic.ts` 逐 QA 请求资源；`canonical/practice-atomic.ts` 逐题编排、归一 FO 标签并派生原子提示词，`canonical/practice-atomic-grammar.ts` 为模型提议的替换项做保守词类/框架校验与 CO 模板、槽名、hint 编译；`canonical/quality-rubric.ts` 定义 C1–C9/闭集代码、确定性取证守卫与严格 `reviewCanonicalWithClient`；`overlay/{prompts,generate,repo}.ts` 生成 zh overlay 并受保护写 draft/发布；根目录两个 CLI。入口、环境、状态机与写库边界见多语言架构 §八 |
+| `prepare/scene-v6/tests/` | v6 离线测试：`fixtures.ts` 提供纯假响应与可记录调用的脚本客户端；`rules/generate-canonical/generate-overlay/llm` 覆盖规则、质量重试/失败闭合、overlay 契约、模型传输与独立复核；`overlay-repo` 仍覆盖条件写与保护；旧 canonical-repo 与退役中文优先整文件回归已删除，入库断言由 pipeline.ts 与多语言 V5 回归覆盖。原子资源/逐题编排、语法编译器与质量 rubric/守卫均有专用离线测试（假客户端/已知缺陷样本），不发真实模型请求、不写库 |
 | `drizzle/0007_qa_language_resources.sql` / `drizzle/0008_drop_subscene_language_resources.sql` | 语言资源迁移（手写 SQL，journal `idx: 7` / `idx: 8`，无 `.down.sql`）：0007 给 `qa_pairs` 加 `vocabulary` / `alternatives`（`jsonb NOT NULL DEFAULT '[]'::jsonb`）；旧数据由不入库的 `.temp/backfill-qa-resources.cjs` 在两步之间回填（仅预览库、幂等）；0008 用 `DROP COLUMN IF EXISTS` 删 `sub_scenes.vocabulary` / `patterns` |
 | `tsconfig.json` | TypeScript 配置 |
 | `tailwind.config.ts` | Tailwind CSS 配置 |
@@ -386,9 +389,9 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 | `src/lib/chat/useUndoToast.ts` | 撤销提示的唯一所有者：按删除轮数生成文案 + 4 秒寿命（两页共用；不带动作） |
 | `src/components/chat/UndoLastTurnControl.tsx` | 撤销入口与确认弹层（inline/notice/summary） |
 | `src/components/chat/ReplyIntentSheet.tsx` | AI 回复意图分析抽屉（portal + `z-[100]`，三通道关闭，复制芯片） |
-| `src/lib/chat/reply-intent.ts` | 意图分析 L0 纯函数与类型（请求组装 / 解析闸门 / 四角度中文标签） |
+| `src/lib/chat/reply-intent.ts` | 意图分析 L0 纯函数与类型（请求组装 / 解析闸门 / 四角度 key，`title/hint` 由注入 translator 从 `replyIntent` 目录回填） |
 | `src/lib/chat/useReplyIntent.ts` | 意图分析缓存与在途去重（React 接入口，失败不写缓存、撤销后晚到响应不写回） |
-| `src/app/api/reply-intent/route.ts` | `POST /api/reply-intent`：调模型分析 AI 回复的意图，解析失败回 502 而非空壳 |
+| `src/app/api/reply-intent/route.ts` | `POST /api/reply-intent`：解析显式/请求 locale，按注册表构造提示词并注入 `replyIntent` 目录 translator；调模型分析 AI 回复的意图，解析失败回 502 而非空壳，错误取 `server` 目录 |
 
 ---
 
@@ -440,7 +443,7 @@ prepare/
 │   │   ├── language-resources/   # 历史：子场景级 vocabulary/patterns，不参与新导入
 │   │   └── regenerate-progress.json  # 运行态，不入库
 │   ├── scripts/
-│   │   ├── regenerate-sub-scene-content-v5.cjs # V5 三段式重生成（qa → 逐句资源 → 练习题）
+│   │   ├── regenerate-sub-scene-content-v5.cjs # V5 active CLI 委托 v5-content/；顶部旧中文优先函数退役仅留回归
 │   │   ├── import-scene-content.js   # 新契约单事务先删后插
 │   │   ├── validate-practice-questions.js      # 历史脚本（旧契约）
 │   │   ├── generate-language-resources.js      # 历史脚本（旧契约）
@@ -530,7 +533,9 @@ V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔�
 
 | 资源类型 | 路径 | 说明 |
 |----------|------|------|
-| 子场景（V5，按需） | `data/sub-scenes/{sceneId}.json` | `regenerate-sub-scene-content-v5.cjs` 产物：`{ subScenes: [{ id, sceneId, name, description, order, estimatedMinutes, qaPairs }] }`，qaPairs 内联 `vocabulary` / `alternatives` / `followUps` |
+| canonical 子场景（V5，按需） | `data/canonical-v5/{subSceneId}.json` | 当前 active CLI 产物：`CanonicalArtifact`，英文 canonical 名称/描述/QA/嵌套资源/4 题 + 模型/评审/提示词版本与哈希；默认仅本地，`--apply` 才入 DB |
+| zh overlay（V5，按需） | `data/overlays-v5/zh/{type}/{id}.json` | 按 DB 唯一键生成，产物含 payload/sourceHash/model/promptVersion；是否 draft/published 由 DB 状态决定 |
+| 旧中文优先产物（退役） | `data/sub-scenes/{sceneId}.json`、`data/practice-questions/{sceneId}.json` | 旧 V5 三段链路的磁盘历史产物，含已废弃 `*_cn` 形状；active CLI 不读不写、旧 importer 不应用于生产 |
 | 练习题（V5，按需） | `data/practice-questions/{sceneId}.json` | `{ questions: [{ id, subSceneId, type, qaId, order, level, content }] }`；新产物 `scaffold` 从某条 `alternative` 抽槽，生成阶段 `targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>` 并在物化时剥离 |
 | 历史语言资源 | `data/language-resources/{sceneId}.json` | 旧子场景级 `vocabulary` / `patterns`（daily_001 / daily_002），仅保留为历史文件，不参与新导入 |
 | 运行态 | `data/*-failures.json`、`data/regenerate-progress.json`、`.temp/v5-failures/` | 生成时产生、不入库 |
@@ -539,16 +544,19 @@ V5 内容模型的离线生成 / 导入链路，与上一节的旧 V9 数据隔�
 
 | 脚本 | 功能 | 使用场景 |
 |------|------|----------|
-| `regenerate-sub-scene-content-v5.cjs` | 三段式重制：qa → 逐句资源（每条 qa 生成 `vocabulary` 2–3 条、`alternatives` 1–2 条完整句；`user_responds` 另生成 3 条对方反应替换旧 `followUps`）→ practice（`scaffold` 从 alternative 抽槽，`targets` 用 `Q<qaIndex>A<n>` / `Q<qaIndex>V<n>`，物化时剥离）。`--validate-only` 校验产物内每条 qa 资源；逐句资源失败按 qaIndex 定位重试；单测 `tests/unit/scene-learning/regenerate-content-v5.test.ts`。质量校验分工：**机械规则**（代码可逐字判定）——条数/字数/level 枚举/完整句/逐字重复（归一化后相等才算）/vocabulary 必须出现在本 qa 双方台词中（词形还原后连续匹配，对方/提问者说的词也算）/词条≤4 词且禁句子片段与同句碎片/scaffold 填回真值后必须逐字等于来源 alternative/qaId 独占与 targets 编号引用；**语义判断**（GLM-4-flash 复核层，`V5_SEMANTIC`）——same_intent / right_speech_act / vocab_is_chunk / slot_class / slot_concrete / scaffold_from_alt，结论只写 `semanticWarnings`、默认不阻断（`V5_SEMANTIC_STRICT=1` 才据此重生成一轮），服务失败降级跳过。**Prompt cache**：三段 `*System()` 收全部静态规则与输出格式（跨场景/子场景/重试逐字节一致，`qaSystem`≈2.3k、`resourceSystem`≈2.7k、`practiceSystem`≈3.3k token），作为稳定前缀在 `callLLM` 里打 `cache_control: {type:'ephemeral'}` 断点；`*User()` 只留动态数据（场景/环节/qa 内容/角色/feedback），跟在断点之后不影响命中；`V5_PROMPT_CACHE=0` 可降级为裸 system 字符串（中转不支持时） | V5 学习语料重制 |
-| `import-scene-content.js` | 单事务按 scene 先删后插（`practice_questions` → `qa_pairs` → `sub_scenes` → 依次插回），写 `qa_pairs.vocabulary` / `alternatives` / `follow_ups`；不再写 `sub_scenes.vocabulary` / `patterns`，不再读取 `language-resources/`；缺逐句资源的旧产物直接报错。支持 `--scene` / `--dry-run`（dry-run 不连库、仍校验资源是否存在） | 导入 |
+| `regenerate-sub-scene-content-v5.cjs` + `prepare/scene-v6/` | **当前 active：**`canonical` 先从旧大纲写英文元数据并复用 v6 引擎生成英文 canonical QA/资源/4题，逐子场景落 artifact、`--apply` 单语句 CTE 仅写空子场景；`overlay` 只接受 canonical DB id + zh，保存 draft；`--publish` 只发布已审 draft。原 cjs 已收敛为薄包装，旧中文优先函数与历史回归已删除，不再接受已退役的旧用法。新多语言测试见 `regenerate-content-v5-multilingual.test.ts`；细节/命令/边界见多语言架构 §8.5 | V5 多语言入口 |
+| `import-scene-content.js` | 单事务按 scene 先删后插（`practice_questions` → `qa_pairs` → `sub_scenes` → 依次插回），写 `qa_pairs.vocabulary` / `alternatives` / `follow_ups`；不再写 `sub_scenes.vocabulary` / `patterns`，不再读取 `language-resources/`；缺逐句资源的旧产物直接报错。支持 `--scene` / `--dry-run`（dry-run 不连库、仍校验资源是否存在） | 历史中文优先导入，不用于新 canonical/overlay 链路 |
 | `validate-practice-questions.js` | 历史脚本（旧契约：校验旧 `data/practice-questions/` + 子场景级语言资源的 9 条结构事实）；不覆盖逐句资源 | 追溯旧产物 |
 | `generate-language-resources.js` / `generate-practice-questions.js` | 历史脚本（旧契约：从旧 `sub-scenes/*.json` 生成子场景级 `vocabulary` / `patterns` 与旧练习题） | 追溯旧产物 |
 
 **快速使用**:
 ```bash
-# 1) V5 子场景重制（输入默认 scenes/，产物默认 data/；--dry-run 看提示词 / --validate-only 校验已有产物）
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --scene travel.airport.1 --limit 5
-node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs --validate-only
+# 1) V5 当前两阶段产线（默认只出本地产物；旧 data/ 产物与 importer 已退役，勿混用）
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs canonical --scene travel.airport.1 --limit 5 --dry-run
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs canonical --scene travel.airport.1 --apply
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs canonical --validate-only
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs overlay --type qa_pair --id travel.airport.1_sub_1_qa_1 --locale zh --apply
+node prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs overlay --type qa_pair --id travel.airport.1_sub_1_qa_1 --locale zh --publish
 
 # 2) 幂等导入（先 --dry-run；单事务先删后插）
 node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1 --dry-run
@@ -604,9 +612,32 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 ---
 
+---
+
+## 多语言目录与文件边界（已落地）
+
+- `src/app/[locale]/**`：全部产品页面与 `layout/generateMetadata/not-found/error/loading` 所在动态片段；`src/app/api/**` 仍为不移动的 Route Handler；`/test*` 为非产品调试面。
+- `src/i18n/`：`locales.ts`（唯一语言注册表 `LOCALES`：`code/bcp47/label/dir/promptName/translatesTarget`，默认 `en`；`matchSupportedLocale`、`translatesTarget`、`localeFromAcceptLanguage`）、`routing.ts`、`navigation.ts`、`request.ts`（next-intl 请求配置）、`src/middleware.ts`、`messages.ts`（英文为布局与逐叶回退目录；基础 json + 功能组，`practice/runtime/replyIntent/auto` 为独立命名空间，盘上 `reply-intent.json` 对应内存 `replyIntent`；`getServerT`）、`request-locale.ts`（API 解析/私有缓存/非法 locale 响应）、`translator.ts`（纯函数 `TextTranslator` 接口）、`runtime-messages.ts`（已知浏览器/Hook 运行时消息→语义 key，未知诊断透传）、`prompts.ts`（注册表驱动的支持语言指令）、`target-speech.ts`（目标英语与音色白名单）、`use-auto-t.ts`。
+- `src/lib/i18n/`：`observability.ts`（低基数结构化 i18n 指标：消息 bundle/功能组回退、overlay 不可用、词表解释 runtime overlay 构建；首次每键 warn，进程内累加，不记录用户文本）、`merge.ts`（各类 canonical + overlay 纯合并，`translatesTarget=false` 忽略 overlay）、`content-hash.ts`（canonical 投影与 SHA-256 v1）、`client-locale.ts`（从 `<html lang>`/显式参数取支持 locale）。英文 canonical 兜底 translator 独立在 `default-runtime-translator.ts`（nested JSON 查找与插值）、`default-practice-translator.ts`、`default-reply-intent-translator.ts`；纯函数只接受注入 translator，不在内部按 `zh/en` 分支。
+- `src/lib/scene-learning/{practice-guidance,practice-judge,attempt-view}.ts` 与相关结果投影：学习者可见槽位标签、题型/判定/复盘模板走注入的 `practice` 目录 translator；`SLOT_KEY` 是内部标识→稳定语义键映射（78 键，未知槽位数量兜底），不是按语言分表的文案。
+- `src/lib/db/`：`localizations.ts`（published + 源哈希校验读取，输出保留原始业务键如 `phraseId`）、`phrases.ts`（按 locale 缓存的短语/例句视图）；其它目录 reader（topics/scenes/sub-scenes/dictionary/home/repo）显式接受 locale 并将 locale 放入缓存 key；`scenes.ts` 的 `buildSceneSearchHaystack` 合并 canonical 英文与当前 locale 视图用于搜索。`src/lib/vocab/server/repo.ts` 负责词卡 canonical 与 runtime overlay 写回、`findWordForExplain` 的内部来源判断；`src/lib/vocab/server/explain.ts` 是 explain 的可注入服务（生成/复用判断、canonical 例句按文本对齐、错误文案）；`src/lib/vocab/server/search.ts` 是个人词书 canonical∪overlay 搜索纯函数。`scripts/apply-migration.mjs` 仅用于非破坏性迁移，硬拒绝 0010；0010 只经 `pnpm db:migrate` 的事务 runner 执行。
+- `src/app/[locale]/profile/LocaleSwitcher.tsx`：「我的」私有的语言切换设置行（客户端组件，不是通用原语）；用 `language.switch/zh/en` 消息并通过 next-intl 导航切换。
+- `src/lib/scene-learning/attempt-view.ts`：练习作答展示投影。作答存储保留原始事实，展示按当前 locale 重渲染；非 en 错题解释只采用 DB 读取层从已校验 overlay 显式传入的 `feedbackExplanation`，不把 `localizePracticeContent` 的英文 canonical 展示回退当成本地反馈，缺失走确定性兜底。`GET /api/sub-scenes/[subSceneId]/practice/attempts` 在路由出站前剥离该内部来源字段。
+- `messages/{zh,en}.json` 与 `messages/{zh,en}/{learn,practice,runtime,reply-intent,catalog,open,auto,server}.json`：基础 + 功能组完整命名空间（`practice/runtime/replyIntent/auto` 必须 nested JSON，不能平铺点号 key）；非默认 locale 可只覆盖部分叶子，余下回退英文；`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql`：两段迁移，0010 含四组只读守卫。`tests/unit/i18n/` 放消息与本地化契约、消息命名空间与回退（`message-catalogs.test.ts`）、整行哈希、反馈语言、迁移守卫、场景/词书搜索与 explain 服务测试，`tests/helpers/catalog-translator.ts` 为测试提供按命名空间查找/插值的 translator，`tests/unit/api/vocab-explain-i18n.test.ts` 放 explain 路由错误与缓存契约；一次性迁移/生成/审计脚本只在 `.temp/i18n-run/`，不入库、不是运行时依赖。
+
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
+|------|------|----------|------|
+| v3.86 | 2026-12-29 | 登记 v6 内容生成脚本与单测职责：`prepare/scene-v6/{lib,canonical,overlay}` 与两个 CLI、`prepare/scene-v6/tests`；新增 `pnpm content:canonical/content:overlay/test:content-v6` 入口；多语言架构同步 v1.15（生成约束、环境、严格复核协议与发布/入库并发保护，未切库） | AI |
+| v3.84 | 2026-12-29 | 词表 v1.9 评审修补同步：新增纯状态机 `lib/vocab/lookup-session.ts`；`useWordLookup` 职责改为代次隔离、render 同步 locale 与通知订阅；repo 的缺 id 例句全链沿用只读投影、saveAiWord 返回写入结果；观察指标 attempt/failed/build 口径同步 | AI |
+| v3.85 | 2026-12-29 | 统一 `saveAiWord` 返回语义为是否写入 runtime overlay（英语无需译文返回 false 不代表 canonical 未写入）；同步第二轮复审核对 | AI |
+| v3.83 | 2026-12-29 | 收口中性词表与可观测性目录：`vocab/types.ts` 职责更新为 canonical/localized 分型与 `meaning`；`vocab/server/repo.ts` 记录 canonical/overlay 映射和 runtime 只更新自身来源；新增 `lib/i18n/observability.ts` 低基数指标适配器 | AI |
+| v3.82 | 2026-12-29 | 多语言可扩展性收尾同步：reply-intent L0/路由改目录注入与注册表提示；新增 `request-locale/translator/runtime-messages/default-*` 模块职责；practice 纯函数 translator 注入与 nested runtime 目录；消息功能组/测试 helper 说明 | AI |
+| v3.81 | 2026-12-29 | 二轮评审收尾：补记 `scene-learning/attempt-view.ts` 反馈来源边界、`useWordLookup` 预解析错误也带 locale；新增 GET 重放中文解释来源与 route 剥离内部字段的测试 | AI（复核第二轮独立评审） |
+| v3.80 | 2026-12-29 | 同步评审修复后的文件职责：`vocab/server/{repo,explain,search}.ts`、`scenes.ts` 搜索并集与 hash 原始键、0010 只读守卫与 `apply-migration.mjs` 拒绝范围、新增 i18n/API 测试文件 | AI（复核独立评审修复） |
+| v3.79 | 2026-12-28 | 补记 `src/app/[locale]/profile/LocaleSwitcher.tsx`：页面私有的语言切换设置行，固定接入「我的」列表 | AI |
+| v3.78 | 2026-12-28 | 新增多语言目录与职责边界：`src/app/[locale]/**`、`src/i18n/*`、`src/lib/i18n/{merge,content-hash,client-locale,runtime-messages}.ts`、`src/lib/db/localizations.ts`、`messages/*`、`drizzle/0009–0010` 与 `.temp` 一次性脚本边界 | AI |
 | v3.71 | 2026-12-27 | 逐句精学页三项优化（用户 m02381，对应 `ui-shared-components` v1.133 / `ui-interaction-style` v5.2）：`learning-stage-model.ts` 新增 `isPracticeSentence(role)`；`LearningStage.tsx` 删 `PracticeControls` / `PrimaryReply` / `PhraseRow` / `PossibleReplies` / `LevelTag`，改 `SentenceControls` + `ParallelSentenceList` + `ParallelSentenceRow` 渲染并列同级句，对方句只听、我方句听+跟读，词区「这句的词与短语」自适应换行；`globals.css` 删 `.pullquote` / `.pullquote-label`；路由说明、组件表、关键文件索引与单测同步 | AI |
 | v3.72 | 2026-12-27 | 修正逐句精学页视觉重心（对应 `ui-shared-components` v1.134 / `ui-interaction-style` v5.3）：`globals.css` 以 `.focus-paper` 替代 `.assist-card`；我方要开口说的话进纸白发丝线 focus 层、对方句退为 14px 裸纸面参考，角色 pill 统一浅底；路由说明与渲染契约单测同步 | AI |
 | v3.73 | 2026-12-27 | 你问屏视觉改三级主次（对应 `ui-shared-components` v1.135 / `ui-interaction-style` v5.4）：`LearningStage.tsx` 以 `EmphasisTier` + `TIER_STYLE` 收敛 `focus` / `reference` / `support` 三档；主句独占 `.focus-paper`，「对方可能这样答」15px 次之，「换一种说法」13px 再次之；你答屏「对方说」统一 15px；路由说明与渲染契约单测同步 | AI |
@@ -705,3 +736,13 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 | v1.2 | 2026-02-25 | 新增 prepare/ 目录详细说明 | AI |
 | v1.1 | 2026-02-24 | 新增 demands/ 目录详细说明 | AI |
 | v1.0 | 2026-02-24 | 初始版本 | - |
+| v3.90 | 2026-12-30 | 登记 `practice-atomic-grammar.ts` 与 `quality-rubric.ts` 的编译/取证职责及离线测试；多语言架构升 v1.20，补记主代理修正、真实集成仍无新整套，脚本改动未提交 | AI |
+| v3.91 | 2026-12-30 | 主代理补齐真实误收回归与方位语义干扰项规则；prepare/scene-v6/tests/fixtures/atomic-drafts/ 固化旧真实草稿夹具，单测不依赖 .temp；同步架构 v1.21 的两次真实失败证据与全量验证 131 文件/1,317 用例 | AI |
+| v3.88 | 2026-12-30 | 同步生成侧网关兼容与诊断：v6 `lib/llm.ts` Anthropic 稳定子集，V5 providers 默认官方中转域名，CLI 可配尝试上限/原始响应捕获；离线事件测试同步新增诊断事件；多语言架构升 v1.17，未改运行时分层 | AI |
+| v3.87 | 2026-12-30 | 登记 V5 active 入口 `prepare/scene-v6/` 与 canonical-v5/overlays-v5 产物；旧中文优先三段函数/磁盘产物/importer 标记退役，保留 v6 为题门禁与共享内容引擎 | AI |
+
+## 纯自动内容生成脚本定稿（v4.3）
+
+- 所有数据生成脚本集中在 `prepare/scene-v6/`（11 个模块 + `INDEX.md` 维护索引），由薄包装 `prepare/scene-v4/scripts/regenerate-sub-scene-content-v5.cjs` 委托 `cli.ts`。
+- 模块：`cli.ts`（入口与客户端）、`pipeline.ts`（canonical 编排与 DB 机械门）、`dialogue-plan.ts`、`prompts.ts`、`resources.ts`（原子资源与局部修复）、`practice.ts`（条件练习题与编译器）、`validate.ts`（规则、机械门、物化）、`quality-rubric.ts`（逐项取证复核）、`overlay.ts`、`llm.ts`、`types.ts`。
+- 回归集中在 `prepare/scene-v6/tests/`（17 文件 / 186 用例）；全量 `pnpm verify` 134 文件 / 1315 用例、boundary、docs 结构全绿。

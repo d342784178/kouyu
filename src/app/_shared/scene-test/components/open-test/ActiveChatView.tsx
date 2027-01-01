@@ -1,4 +1,5 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useMemo, useRef } from 'react'
 import CircleButton from '@/components/ui/CircleButton'
@@ -65,7 +66,7 @@ export default function ActiveChatView({
   undoAvailability,
   onUndoLastTurn,
   prefill,
-}: ActiveChatViewProps) {
+}: ActiveChatViewProps) { const __t = useAutoT();
   /**
    * 消息动作（翻译 / 💡 意图 / 句子分析 / 听录音）的界面态与竞态守卫全部收在
    * useMessageActions：两页过去各写一份，于是守卫与清理总有一边漏。
@@ -80,9 +81,9 @@ export default function ActiveChatView({
    * 又是「点了没反应」——所以把原因搬到按钮上（title / aria-label）。
    */
   const intentSendBlockedReason = isRoundLimitReached
-    ? '本轮已达轮次上限'
+    ? __t("a_3f823d30f679")
     : isGeneratingResponse
-      ? '正在生成回复，稍后再发'
+      ? __t("a_8527283d508e")
       : null
 
   /**
@@ -178,8 +179,7 @@ export default function ActiveChatView({
                 onClick={actions.clearAnalysisFailures}
                 className="w-full rounded-[12px] bg-[var(--err-tint)] px-3 py-1.5 text-left text-[11.5px] leading-[1.5] text-[var(--err)]"
               >
-                这句话暂时没能分析出来，可以再点一次重试
-              </button>
+                {__t("a_27ed6b6e5ea7")}</button>
             </div>
           )}
 
@@ -196,10 +196,9 @@ export default function ActiveChatView({
                */
               <div className="flex items-center justify-between gap-2.5 rounded-[18px] bg-[linear-gradient(90deg,var(--peach-soft),var(--peach-tint))] px-3.5 py-3">
                 <div>
-                  <h3 className="text-[12px] font-[650] leading-none text-[var(--ink)]">轮到你说了</h3>
+                  <h3 className="text-[12px] font-[650] leading-none text-[var(--ink)]">{__t("a_48626de5623e")}</h3>
                   <p className="mt-[3px] text-[10px] leading-[1.5] text-[var(--peach-ink)]">
-                    用一句简单的话接住对方就行，说完会自动评估。
-                  </p>
+                    {__t("a_059b4bdc3436")}</p>
                 </div>
               </div>
             )}
@@ -227,7 +226,7 @@ export default function ActiveChatView({
                  */
                 <span data-testid="voice-entry-button" className="inline-flex">
                   <CircleButton
-                    ariaLabel={voiceSuspended ? '继续语音通话' : '进入语音通话模式'}
+                    ariaLabel={voiceSuspended ? __t("a_6de526b77269") : __t("a_75cc5aa5720e")}
                     onClick={onStartVoiceCall}
                   >
                     <Icon name="phone" size={15} />
@@ -239,14 +238,13 @@ export default function ActiveChatView({
               isRoundLimitReached ? (
                 <div className="flex flex-col items-center gap-3">
                   <div className="text-center">
-                    <p className="serif text-[16px] leading-[1.3] tracking-[-0.2px] text-[var(--ink)]">对话已完成</p>
-                    <p className="mt-1 text-[11.5px] leading-[1.5] text-[var(--muted)]">点击按钮提交对话进行评测</p>
+                    <p className="serif text-[16px] leading-[1.3] tracking-[-0.2px] text-[var(--ink)]">{__t("a_981111bd6395")}</p>
+                    <p className="mt-1 text-[11.5px] leading-[1.5] text-[var(--muted)]">{__t("a_c2c6e8399fe4")}</p>
                   </div>
                   {/* 收束区只有这一个动作，所以是墨色胶囊；原来用绿色实心块，
                       绿在本站表示「评分结果」，不代表「继续」。 */}
                   <InkPill wide onClick={onSubmitEvaluation}>
-                    提交评测
-                  </InkPill>
+                    {__t("a_3d93ae4e65db")}</InkPill>
                   {onUndoLastTurn && undoAvailability && (
                     <UndoLastTurnControl
                       availability={undoAvailability}

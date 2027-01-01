@@ -1,28 +1,20 @@
-import { NextResponse } from 'next/server'
-import { sql as neonSql } from '@/lib/db'
+import { NextRequest, NextResponse } from 'next/server'
+import { getPhrases } from '@/lib/db/phrases'
+import { applyLocaleCacheHeaders, invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
-export async function GET() {
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
+export async function GET(request: NextRequest) {
+  const resolved = resolveRequestLocale(request)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
   try {
-    // 使用原始 SQL 查询，解决 Drizzle ORM 的映射问题
-    const rawPhrases = await neonSql`SELECT * FROM phrases`
-    
-    // 手动映射数据
-    const allPhrases = rawPhrases.map(phrase => ({
-      id: phrase.id,
-      english: phrase.english,
-      chinese: phrase.chinese,
-      partOfSpeech: phrase.part_of_speech,
-      scene: phrase.scene,
-      difficulty: phrase.difficulty,
-      pronunciationTips: phrase.pronunciation_tips,
-      audioUrl: phrase.audio_url, // 手动映射 audio_url 到 audioUrl
-      createdAt: phrase.created_at,
-      updatedAt: phrase.updated_at
-    }))
-    
-    return NextResponse.json(allPhrases, { status: 200 })
+    const data = await getPhrases(resolved.locale)
+    return applyLocaleCacheHeaders(NextResponse.json(data, { status: 200 }), resolved, 'public, max-age=0, s-maxage=60, stale-while-revalidate=30')
   } catch (error) {
-    console.error('Error fetching phrases from database:', error)
-    return NextResponse.json({ error: 'Failed to fetch phrases' }, { status: 500 })
+    console.error('Error fetching phrases:', error)
+    const t = await getServerT(resolved.locale, 'server')
+    return NextResponse.json({ error: t('api.phrase.loadFailed'), code: 'PHRASES_LOAD_FAILED' }, { status: 500 })
   }
 }

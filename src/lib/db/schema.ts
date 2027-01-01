@@ -5,7 +5,6 @@ import { text, pgTable, serial, integer, jsonb, boolean, real, timestamp, primar
 export const phrases = pgTable('phrases', {
   id: text('id').primaryKey(),
   english: text('english').notNull(),
-  chinese: text('chinese').notNull(),
   partOfSpeech: text('part_of_speech').notNull(),
   scene: text('scene').notNull(),
   difficulty: text('difficulty').notNull(),
@@ -23,7 +22,6 @@ export const phraseExamples = pgTable('phrase_examples', {
   title: text('title').notNull(),
   desc: text('desc').notNull(),
   english: text('english').notNull(),
-  chinese: text('chinese').notNull(),
   usage: text('usage').notNull(),
   audioUrl: text('audio_url'), // 语音链接字段
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
@@ -60,8 +58,7 @@ export const scenes = pgTable('scenes', {
 export const dictionaries = pgTable('dictionaries', {
   type: text('type').notNull(),
   key: text('key').notNull(),
-  zh: text('zh').notNull(),
-  en: text('en'),
+  label: text('label').notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
 }, (table) => ({
@@ -104,6 +101,7 @@ export type LanguageLevel = 'basic' | 'natural' | 'polite'
 
 /** 问答对携带的核心词汇（由该 qa 的台词与语境决定，不再挂在子场景上） */
 export interface VocabularyItem {
+  id: string
   word: string
   meaning: string
   level: LanguageLevel
@@ -111,9 +109,22 @@ export interface VocabularyItem {
 
 /** 同义/换一种说法的完整句替代，不是原句挖槽换地名 */
 export interface QAAlternative {
+  id: string
   text: string
-  text_cn: string
   level: LanguageLevel
+}
+
+export interface QAFollowUp {
+  id: string
+  text: string
+  scenario?: string
+  audio_url?: string
+}
+
+export interface VocabExample {
+  id: string
+  en: string
+  from?: string
 }
 
 // 子场景表（新增）
@@ -135,16 +146,15 @@ export const qaPairs = pgTable('qa_pairs', {
   subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id),
   dialogueMode: text('dialogue_mode').notNull(),                  // 'user_responds' | 'user_asks'
   triggerText: text('trigger_text').notNull(),                    // 触发文本（英文）
-  triggerTextCn: text('trigger_text_cn').notNull(),               // 触发文本（中文）
   triggerSpeakerRole: text('trigger_speaker_role').notNull(),     // 触发说话者角色
   scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
-  scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
-  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
+  usageNote: text('usage_note'),                                  // English usage note
+  learningGoal: text('learning_goal').notNull(),                  // canonical English communicative goal for judging
+  followUps: jsonb('follow_ups').$type<QAFollowUp[]>().notNull(),
   /** 本 qa 的核心词汇 VocabularyItem[]，最多 3 条 */
   vocabulary: jsonb('vocabulary').$type<VocabularyItem[]>().notNull().default([]),
   /** 换一种说法的完整句 QAAlternative[]，最多 2 条；旧数据为空数组 */
   alternatives: jsonb('alternatives').$type<QAAlternative[]>().notNull().default([]),
-  usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
   order: integer('order').notNull(),                              // 在子场景中的排序（1-based）
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
@@ -186,8 +196,32 @@ export const practiceAttempts = pgTable('practice_attempts', {
   hintLevel: integer('hint_level').notNull().default(0),          // 0–2，0 = 未用提示
   attemptNo: integer('attempt_no').notNull(),                     // 同一题第几次尝试，从 1 开始
   reasoning: text('reasoning'),                                   // LLM judge 理由；LISTENING 硬判为 null
+  questionHash: text('question_hash'),                            // canonical question version at answer time
+  completed: boolean('completed'),                                // structured verdict: task completed
+  missingSlots: jsonb('missing_slots').$type<string[]>(),        // structured missing slot keys
+  evidence: jsonb('evidence').$type<Record<string, string> | null>(), // verbatim evidence keyed by required slot
+  feedbackLocale: text('feedback_locale').notNull().default('zh'),
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
+
+/** Canonical English content + per-locale overlays (see docs/01-architecture/arch-multilingual-i18n-v1.0.md). */
+export const contentLocalizations = pgTable('content_localizations', {
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  locale: text('locale').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+  status: text('status').notNull().default('draft'),
+  sourceHash: text('source_hash'),
+  hashVersion: text('hash_version').notNull().default('v1'),
+  source: text('source').notNull().default('llm'),
+  model: text('model'),
+  promptVersion: text('prompt_version'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.entityType, table.entityId, table.locale] }),
+}))
 
 
 // 导出新增类型
@@ -251,9 +285,8 @@ export const vocabulary = pgTable('vocabulary', {
   type: text('type').notNull(),                                   // 'word' | 'phrase'
   phonetic: text('phonetic'),                                     // 英式音标
   phoneticUs: text('phonetic_us'),                                // 美式音标
-  translation: text('translation'),                               // 中文释义（换行分隔义项）
-  definition: text('definition'),                                 // 英文释义
-  examples: jsonb('examples').default([]),                        // WordExample[]
+  definition: text('definition').notNull(),                       // canonical English definition
+  examples: jsonb('examples').$type<VocabExample[]>().default([]),
   frequency: integer('frequency').default(0),                     // ECDICT frq（词频排名，越小越常用）
   bnc: integer('bnc').default(0),                                 // BNC 词频排名
   collins: integer('collins'),                                    // 柯林斯星级 1-5
@@ -305,4 +338,3 @@ export type Vocabulary = typeof vocabulary.$inferSelect
 export type NewVocabulary = typeof vocabulary.$inferInsert
 export type UserVocab = typeof userVocab.$inferSelect
 export type NewUserVocab = typeof userVocab.$inferInsert
-

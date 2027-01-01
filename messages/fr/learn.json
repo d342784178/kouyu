@@ -1,0 +1,435 @@
+{
+  "learn": {
+    "coverage": {
+      "chip": "Objectifs",
+      "triggerCollapsed": "Afficher la liste de vérification",
+      "triggerExpanded": "Masquer la liste de vérification",
+      "triggerLabel": "Objectifs de la session : {covered} sur {total} atteints. {action}",
+      "drawerTitle": "Objectifs de la session",
+      "drawerHint": "Utilisez chaque fonction comme vous le souhaitez — le libellé est à votre guise.",
+      "evidence": "Preuves",
+      "collapse": "Masquer",
+      "evidenceLine": "Tour {turn} : « {evidence} »"
+    },
+    "guidance": {
+      "heading": "Objectif suivant",
+      "progress": "{covered} sur {total} atteints",
+      "footnote": "Essayez d’utiliser le suivant en anglais. Vous pouvez reformuler librement.",
+      "announcement": "Objectif suivant : {hint}. {covered} sur {total} atteints."
+    },
+    "shell": {
+      "title": "Impossible de charger cette section",
+      "retry": "Réessayer",
+      "errors": {
+        "http": "Impossible de charger cette section. Veuillez réessayer.",
+        "network": "Problème de connexion. Vérifiez votre réseau et réessayez."
+      }
+    },
+    "levels": {
+      "basic": "Basique",
+      "natural": "Naturel",
+      "polite": "Poli",
+      "politeDisplay": "Poli"
+    },
+    "stage": {
+      "listenStopLabel": "{label} (arrêter)",
+      "listenLabel": "Lecture : {text}",
+      "practiceLabel": "Répétition : {text}",
+      "practice": "Répéter",
+      "rolePill": {
+        "ask": "À vous de parler",
+        "answer": "Votre réponse"
+      },
+      "progress": "Phrase {index} sur {total}",
+      "askTargetTitle": "Que dois-je dire ?",
+      "vocabSectionLabel": "{count} mots et expressions dans cette phrase",
+      "vocabHeading": "Mots & expressions • tapez sur un mot pour en connaître la signification",
+      "playWord": "Lire la prononciation de {word}",
+      "utterance": "Ils disent",
+      "utteranceHint": "Écoutez attentivement d’abord",
+      "sentenceAria": "Étude approfondie, phrase {index} sur {total}",
+      "replies": {
+        "title": "Ce qu’ils pourraient répondre",
+        "hint": "Écoutez attentivement, puis répondez"
+      },
+      "alternativesAsk": {
+        "title": "Une autre façon de le dire",
+        "hint": "Une structure différente, le même sens"
+      },
+      "answers": {
+        "title": "Comment pourrait-on répondre ?",
+        "hint": "Écoutez et choisissez-en un à répéter"
+      },
+      "completion": {
+        "sectionAria": "Section terminée",
+        "badgeAria": "Toutes les {count} phrases sont complètes",
+        "listAria": "{count} phrases apprises",
+        "restart": "Répétez encore une fois",
+        "proceed": "Commencer la pratique",
+        "title": "{count, plural, one {# sentence learned} other {# sentences learned}}",
+        "subtitle": "Ensuite, renforcez ces expressions avec 3 questions."
+      },
+      "notification": {
+        "closeAria": "Fermer la notification"
+      },
+      "empty": "Aucune paire question-réponse pour le moment.",
+      "retryBanner": "Targeted review: showing only the {count, plural, one {# pair} other {# pairs}} you haven’t passed yet.",
+      "prevAria": "Phrase précédente",
+      "finish": "Terminer la section",
+      "next": "Phrase suivante",
+      "skipForNow": "Passer pour l’instant",
+      "back": {
+        "title": "Quitter l’étude approfondie ?",
+        "description": "Votre progression actuelle dans cette section ne sera pas sauvegardée. Revenir à l’étape précédente ?",
+        "cancel": "Continuer à étudier",
+        "confirm": "Quitter"
+      }
+    },
+    "practice": {
+      "types": {
+        "LISTENING": "Écoute",
+        "CONTROLLED_OUTPUT": "Parole guidée",
+        "FREE_OUTPUT": "Parole libre"
+      },
+      "prevAria": "Question précédente",
+      "audio": {
+        "retryAria": "Rejouer cet audio",
+        "playOtherAria": "Écouter ce que l’autre personne a dit",
+        "unavailableTitle": "Cette enregistrement ne peut pas être lu pour l’instant",
+        "tapToListenTitle": "Tapez pour entendre ce qu’elles ont dit",
+        "retrySub": "Touchez le bouton à gauche pour réessayer",
+        "replayHintSub": "Vous n’avez pas tout saisi ? Écoutez encore, puis choisissez votre réponse",
+        "speakerLabel": "Ils disent",
+        "playThisAria": "Lire cet audio",
+        "play": "Lire",
+        "unavailableInline": "Cette enregistrement ne peut pas être lu pour l’instant. Touchez le bouton pour réessayer."
+      },
+      "listening": {
+        "prompt": "Écoutez ce que l’autre personne dit et choisissez le but de sa phrase.",
+        "revealOriginal": "Audio non disponible — lisez d’abord la transcription",
+        "optionsGroupAria": "Choisissez le but de cette phrase",
+        "retryFailed": "Nous n’avons pas obtenu de résultat cette fois-ci. Touchez pour réessayer.",
+        "networkError": "Problème de connexion. Veuillez réessayer.",
+        "correct": "C’est ça",
+        "incorrect": "Pas tout à fait cette fois-ci",
+        "correctAnswerLabel": "Bonne réponse : ",
+        "skip": "Passer cette question",
+        "retryAudio": "Écouter à nouveau",
+        "next": "Question suivante"
+      },
+      "open": {
+        "emptyAnswerError": "Dites d’abord quelque chose, puis soumettez.",
+        "retryFailed": "Nous n’avons pas obtenu de résultat cette fois-ci. Veuillez soumettre à nouveau.",
+        "networkError": "Problème de connexion. Veuillez réessayer.",
+        "leadFirst": "C’est à vous de parler en premier ce tour",
+        "factsPrefix": "Assurez-vous de mentionner",
+        "scaffoldLead": "Utilisez ce modèle de phrase",
+        "blank": "Complétez",
+        "slotNotChosen": "· pas encore choisi",
+        "scaffoldNote": "Une fois que vous avez choisi vos mots, répétez toute la phrase vous-même. Une réponse exemple apparaît après soumission.",
+        "hintCounter": "Indice {level} / {max}",
+        "askHint": "Donner un indice",
+        "hintUsedUp": "Plus d’indices disponibles",
+        "yourAnswer": "Votre réponse",
+        "attemptSuffix": "· Tentative {attempt}",
+        "switchToVoice": "Parler plutôt",
+        "switchToTyping": "Taper plutôt",
+        "placeholder": "Tapez votre réponse en anglais",
+        "stopRecordingAria": "Arrêter l’enregistrement",
+        "startRecordingAria": "Lancer l’enregistrement",
+        "recordingCaption": "Enregistrement… touchez pour arrêter quand vous avez fini",
+        "idleCaption": "Touchez pour dire votre réponse",
+        "skip": "Passer cette question",
+        "correctHeading": "Vous avez transmis le message",
+        "incorrectHeading": "Presque là",
+        "mispickWithLabel": "« {picked} » ne correspond pas à cette précision ({label}). Le scénario indique « {want} ».",
+        "mispickPlain": "« {picked} » ne correspond pas à cette précision. Le scénario indique « {want} ».",
+        "missingPrefix": "Il manque encore",
+        "samplePrefix": "Vous pourriez dire",
+        "reviseNote": "Corrigez simplement une ligne et soumettez à nouveau — pas besoin de recommencer depuis le début.",
+        "skipForNow": "Passer pour l’instant",
+        "next": "Question suivante",
+        "submitting": "Vérification en cours…",
+        "submitRevision": "Soumettre la révision",
+        "submitAnswer": "Soumettre la réponse"
+      },
+      "slots": {
+        "name": "Nom sur la réservation",
+        "partySize": "Taille du groupe",
+        "seatPreference": "Préférence de siège",
+        "seatNumber": "Numéro de siège",
+        "seatArea": "Zone d'atterrissage",
+        "arrivalTime": "Heure d'arrivée",
+        "date": "Date",
+        "dish": "Plat",
+        "drink": "Boisson",
+        "phone": "Numéro de téléphone",
+        "purpose": "Occasion",
+        "allergy": "Aliments à éviter",
+        "allergen": "Allergène",
+        "note": "Note",
+        "count": "Quantité",
+        "place": "Place",
+        "location": "Emplacement",
+        "destination": "Destination",
+        "city": "Ville",
+        "finalCity": "Ville finale",
+        "transferCity": "Ville de correspondance",
+        "stopoverCity": "Ville de relâche",
+        "direction": "Direction",
+        "ingredient": "Ingrédient",
+        "mainDish": "Plat principal",
+        "sideDish": "Accompagnement",
+        "firstCourse": "Entrée",
+        "firstItem": "Premier article",
+        "secondItem": "Deuxième article",
+        "noMoreItems": "Indicateur de commande supplémentaire",
+        "menu": "Menu",
+        "language": "Langue",
+        "doneness": "Cuisson",
+        "spiceTolerance": "Tolérance à l'épice",
+        "bestItem": "Plat à demander",
+        "dishAttribute": "Caractéristique du plat",
+        "spiceLevel": "Niveau d'épice",
+        "document": "Document",
+        "flightNumber": "Numéro de vol",
+        "bagCount": "Nombre de bagages",
+        "weight": "Poids",
+        "claimLocation": "Zone de retrait des bagages",
+        "infoType": "Type d'information",
+        "speed": "Vitesse",
+        "transport": "Moyen de transport",
+        "manner": "Méthode",
+        "service": "Service",
+        "fee": "Frais",
+        "duration": "Durée",
+        "paymentMethod": "Moyen de paiement",
+        "referenceObject": "Point de repère",
+        "sights": "Sites le long du chemin",
+        "stop": "Arrêt",
+        "lineInfo": "Ligne",
+        "turnDirection": "Où tourner",
+        "building": "Bâtiment",
+        "machine": "Machine",
+        "itemDescription": "Objet",
+        "task": "Tâche",
+        "request": "Demande",
+        "repetitionRequest": "Demander une répétition",
+        "wordType": "Façon de le dire",
+        "action1": "Étape 1",
+        "action2": "Étape 2",
+        "confirmationPhrase": "Phrase de confirmation",
+        "questionType": "Type de question",
+        "focus": "Accent",
+        "statusExpression": "Statut",
+        "requestStyle": "Façon de demander",
+        "whichSide": "Quel côté",
+        "blankN": "Trou {index}"
+      },
+      "results": {
+        "correctPurposeLabel": "Objectif correct",
+        "sampleLabel": "Vous pouvez dire",
+        "heard": "Vous avez entendu « {said} »",
+        "titleWithLabels": "{type} · {labels}",
+        "loading": "Chargement des questions d'entraînement…",
+        "loadFailed": "Impossible de charger les questions d'entraînement. Veuillez réessayer.",
+        "loadErrorTitle": "Impossible de charger les questions",
+        "reload": "Recharger",
+        "emptyTitle": "Aucune question d'entraînement pour le moment",
+        "emptyDesc": "Ce sous-scénario n'a pas encore de questions d'entraînement. Vous pouvez passer directement au dialogue IA.",
+        "startDialogue": "Lancer le dialogue IA",
+        "progressTotal": "{total, plural, one {/ # question} other {/ # questions}}",
+        "progressType": "· {type}",
+        "skipPractice": "Saisir la pratique",
+        "vocabHint": "Mots utiles pour cette question :",
+        "skipPromptBody": "Si vous sautez, vous passerez directement au dialogue IA. Les questions auxquelles vous n'avez pas répondu correctement ne seront pas marquées comme réussies, et la page de résultats affichera quand même votre précision réelle ({passed}/{total}).",
+        "continuePractice": "Continuer la pratique",
+        "confirmSkip": "Passer au dialogue",
+        "scoreOfTotal": "{passed} / {total, plural, one {# question} other {# questions}}",
+        "scoreCaption": "Répondu correctement",
+        "thresholdMarker": "{threshold}% débloque le dialogue",
+        "gateOpen": "You passed the threshold — <b>you can start the dialogue</b>{remaining, plural, =0 {.} one {; you can come back for the remaining question anytime.} other {; you can come back for the remaining # questions anytime.}}",
+        "gateClosed": "You need <b>{remaining, plural, one {# more question} other {# more questions}}</b> to reach {threshold}%. Say the sentences below out loud first, then start the dialogue.",
+        "failedHeading": "{count, plural, one {Not passed yet · # question} other {Not passed yet · # questions}}",
+        "yourAnswer": "Votre réponse",
+        "skippedAnswer": "(question sautée)",
+        "passedHeading": "{count, plural, one {Passed · # question} other {Passed · # questions}}",
+        "redoFailed": "Practice {count, plural, one {# missed question} other {# missed questions}}"
+      },
+      "back": {
+        "title": "Quitter la pratique ?",
+        "description": "Votre progression dans cette session ne sera pas sauvegardée. Revenir à l'étape précédente ?",
+        "cancel": "Continuer à pratiquer",
+        "confirm": "Quitter"
+      }
+    },
+    "analysis": {
+      "wordErrors": {
+        "Omission": "Omit",
+        "Insertion": "Ajouté",
+        "Mispronunciation": "Prononciation incorrecte"
+      },
+      "phonemeErrors": {
+        "Omission": "Vous avez omis ce son.",
+        "Insertion": "Vous avez ajouté ce son.",
+        "Mispronunciation": "Ce son nécessite quelques ajustements."
+      },
+      "rating": {
+        "excellent": "Excellent !",
+        "good": "Bien joué — continuez !",
+        "practice": "Continuer à pratiquer"
+      },
+      "coach": {
+        "focusHint": "Concentrez-vous sur ces sons :",
+        "attention": "Regardez cela",
+        "allGood": "✓ Chaque son ici est excellent !",
+        "slowReadAria": "Prononciation lente de {word} par l'enseignant",
+        "generating": "Génération en cours…",
+        "slowRead": "Lecture lente par le modèle"
+      },
+      "tabs": {
+        "expression": "Expression",
+        "pronunciation": "Prononciation",
+        "pronunciationNone": "Prononciation (pas d'audio)"
+      },
+      "header": {
+        "close": "Fermer",
+        "title": "Retour sur cette phrase",
+        "subtitle": "Corrections et commentaires au niveau de la phrase"
+      },
+      "reason": "Pourquoi : {reason}",
+      "yours": "Vous avez dit",
+      "playVoiceAria": "Lire le texte à haute voix",
+      "notEvaluatedNotice": "Nous n’avons pas pu obtenir d’analyse pour ce tour (le modèle n’a renvoyé aucun résultat ou un délai d’attente est survenu). Vous pouvez revenir à la conversation et continuer à parler, ou répéter la phrase pour obtenir une nouvelle analyse.",
+      "badges": {
+        "semanticPass": "✓ Sens clair",
+        "needsWork": "! Nécessite des modifications",
+        "notAnalyzed": "Pas encore d’analyse"
+      },
+      "pragmatic": {
+        "title": "Cette formulation convient-elle dans ce contexte ?",
+        "appropriate": "Convenable pour votre rôle et le contexte",
+        "inappropriate": "Peut ne pas convenir à votre rôle ou au contexte",
+        "issueLabel": "Problème",
+        "betterLabel": "Formulation plus appropriée"
+      },
+      "grammar": {
+        "title": "Grammaire et expression",
+        "correct": "Correct sur le plan grammatical",
+        "incorrect": "Problème grammatical",
+        "natural": "Sounding naturel",
+        "unnatural": "Pourrait sonner plus naturel",
+        "issueLabel": "Problème",
+        "betterLabel": "Formulation plus naturelle",
+        "allGood": "La grammaire et la formulation de cette phrase semblent bonnes."
+      },
+      "alternatives": {
+        "title": "Autres formulations plus naturelles",
+        "loading": "Recherche de formulations plus naturelles…",
+        "error": "Impossible de générer des alternatives. Le réseau ou le modèle n’a pas répondu.",
+        "retry": "Réessayer",
+        "empty": "Cette phrase sonne déjà naturellement. Aucune amélioration n’est nécessaire."
+      },
+      "pronunciation": {
+        "compareTitle": "Écouter la phrase entière",
+        "slowSentenceAria": "Lecture lente de la phrase entière par l’enseignant",
+        "normalSentenceAria": "Lecture à vitesse normale de la phrase entière par l’enseignant",
+        "normal": "Vitesse normale",
+        "selfAria": "Écouter votre propre enregistrement",
+        "self": "Vous entendre",
+        "scoreTitle": "Score global de prononciation",
+        "accuracy": "Précision",
+        "fluency": "Fluidité",
+        "completeness": "Complétude",
+        "prosody": "Prosodie",
+        "basisSelf": "ℹ️ La parole libre n’a pas de phrase de référence fixe ; chaque mot que vous avez dit est évalué individuellement.",
+        "basisTarget": "ℹ️ Pratique de répétition : la prononciation est évaluée par rapport à la phrase cible.",
+        "ipaNote": "Les symboles phonétiques utilisent l'IPA. Si plusieurs sons apparaissent joinents, ils appartiennent aux syllabes d'un seul mot.",
+        "improveTitle": "Les sons à travailler",
+        "wordsTitle": "Prononciation mot par mot",
+        "wordsLegend": "Les mots en rouge nécessitent le plus de pratique"
+      },
+      "footer": {
+        "back": "Retour à la conversation"
+      }
+    },
+    "dialogue": {
+      "sceneGoal": "Complétez la tâche de communication dans le scénario « {sceneName} »",
+      "intentGoalSeparator": " ; ",
+      "openingFallback": "À vous de commencer : {prompt}",
+      "coverage": "{covered} objectifs sur {total} couverts",
+      "emptyHint": "En attente du début du dialogue…",
+      "coverageUnavailableAlert": "Le suivi de couverture n'est pas disponible pour le moment. Veuillez rafraîchir la page et réessayer.",
+      "summary": {
+        "title": "Dialogue terminé ! Votre score",
+        "scoreOutOf": "sur {max}",
+        "onePass": "🎯 Taux de réussite au premier essai",
+        "hinted": "💡 Réussi avec des indices",
+        "failed": "🔁 Non encore réussi",
+        "pronunciationNote": "La prononciation est vérifiée phrase par phrase dans l'analyse phrase unique.",
+        "details": "Voir les commentaires détaillés"
+      },
+      "blocked": {
+        "coverageUnavailable": "Le suivi de couverture n'est pas disponible. Veuillez rafraîchir la page et réessayer.",
+        "ended": "Ce dialogue est terminé.",
+        "busy": "Une réponse est en cours d'écriture. Réessayez dans un instant."
+      },
+      "undo": {
+        "single": "Dernier tour annulé",
+        "multiple": "Annulé jusqu'au tour {turn}"
+      },
+      "back": {
+        "title": "Quitter le dialogue avec l'IA ?",
+        "description": "Votre progression dans ce dialogue ne sera pas sauvegardée. Revenir à l'étape précédente ?",
+        "cancel": "Continuer à parler",
+        "confirm": "Quitter"
+      }
+    }
+  },
+  "review": {
+    "performance": {
+      "title": "Practice · {attempted, plural, one {# question attempted} other {# questions attempted}}",
+      "pass": "Réussi {passed}/{total} ({rate} %)",
+      "row": "Question {order} · {type}"
+    },
+    "errors": {
+      "loadFailed": "Impossible de charger vos suggestions de révision. Veuillez réessayer dans un instant.",
+      "retry": "Réessayer"
+    },
+    "highlights": {
+      "unanswered": "(non répondu)",
+      "betterLabel": "Formulation plus naturelle",
+      "viewAnalysis": "Voir l'analyse complète de cette phrase (y compris la prononciation)"
+    },
+    "heading": "Vos résultats pour cette manche",
+    "subheading": "Commencez par le résumé, puis voyez ce que vous pouvez améliorer",
+    "metrics": {
+      "onePass": "Réussi au premier essai",
+      "prompted": "Réussi avec des indices",
+      "failed": "Non réussi"
+    },
+    "pronunciationNote": "La prononciation est vérifiée phrase par phrase lors de l'analyse en phrase unique.",
+    "empty": {
+      "title": "Aucune suggestion n'a été collectée lors de cette round",
+      "description": "Vous pouvez terminer la leçon ou revenir en arrière pour vous exercer à nouveau."
+    },
+    "sections": {
+      "issues": "Mérite d'être répété",
+      "polish": "Déjà correct — voici comment sonner plus naturellement"
+    },
+    "meta": {
+      "count": "{count, plural, one {# item} other {# items}}"
+    },
+    "retry": "Practice {count, plural, one {# sentence} other {# sentences}} again",
+    "complete": "Terminer la leçon",
+    "sheet": {
+      "title": "Analyse complète de cette phrase",
+      "close": "Fermer",
+      "semanticPass": "Signification : validé",
+      "semanticFail": "Signification : non validé",
+      "expressionIssue": "Problème de formulation : {issue}",
+      "betterExpression": "Formulation meilleure : {better}",
+      "pronunciationScore": "Score de prononciation : {score}"
+    }
+  }
+}

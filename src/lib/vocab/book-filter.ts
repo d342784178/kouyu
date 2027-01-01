@@ -35,7 +35,7 @@ export function filterBookItems(items: VocabBookItem[], options: FilterOptions =
       if (!Number.isNaN(t) && now - t > RECENT_WINDOW_MS) return false
     }
     if (q) {
-      const haystack = `${item.word.toLowerCase()}\n${(item.translation ?? '').toLowerCase()}`
+      const haystack = `${item.word.toLowerCase()}\n${(item.meaning ?? '').toLowerCase()}`
       if (!haystack.includes(q)) return false
     }
     return true

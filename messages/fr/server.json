@@ -1,0 +1,137 @@
+{
+  "server": {
+    "api": {
+      "emptyValue": "(vide)",
+      "unsupportedLocale": "Localisation non prise en charge : {locale}",
+      "unknownError": "Erreur inconnue",
+      "common": {
+        "missingParams": "Paramètres requis manquants",
+        "internalError": "Erreur interne du serveur",
+        "textRequired": "texte est requis",
+        "unparsableModelOutput": "Le modèle a renvoyé un contenu non analysable"
+      },
+      "scene": {
+        "notFound": "Scène introuvable",
+        "subSceneNotFound": "Sous-scène introuvable",
+        "noPracticeContent": "Aucun contenu d'exercice n'est disponible pour cette scène",
+        "loadListFailed": "Échec du chargement des scènes. Veuillez réessayer.",
+        "loadSubScenesFailed": "Échec du chargement des sous-scènes. Veuillez réessayer.",
+        "loadPracticeContentFailed": "Échec du chargement du contenu d'exercice. Veuillez réessayer.",
+        "loadPracticeFailed": "Échec du chargement des questions d'exercice. Veuillez réessayer.",
+        "loadAttemptsFailed": "Impossible de charger l'historique des exercices. Veuillez réessayer.",
+        "invalidCategory": "Paramètre de catégorie non pris en charge"
+      },
+      "topic": {
+        "notFound": "Sujet introuvable",
+        "invalidCategory": "Paramètre de catégorie non pris en charge"
+      },
+      "dictionary": {
+        "invalidType": "Type de dictionnaire non pris en charge",
+        "loadFailed": "Échec du chargement des dictionnaires. Veuillez réessayer."
+      },
+      "phrase": {
+        "notFound": "Phrase introuvable",
+        "loadFailed": "Échec du chargement des phrases",
+        "detailLoadFailed": "Échec du chargement de la phrase"
+      },
+      "vocab": {
+        "wordsRequired": "words est requis",
+        "swRequired": "sw est requis",
+        "lookupFailed": "La recherche a échoué",
+        "bookReadFailed": "Impossible de charger le carnet de vocabulaire",
+        "bookInvalidBody": "body n'est pas en JSON",
+        "bookUnknownWord": "Mot introuvable dans le dictionnaire",
+        "bookSaveFailed": "Impossible d'enregistrer dans le carnet de vocabulaire",
+        "bookKeysFailed": "Impossible de charger les clés enregistrées",
+        "bookNotInBook": "Pas dans le carnet de vocabulaire",
+        "bookRemoveFailed": "Impossible de supprimer du carnet de vocabulaire",
+        "explain": {
+          "rateLimited": "Trop de demandes. Veuillez réessayer dans breve.",
+          "invalidBody": "body n'est pas en JSON",
+          "invalidWords": "word est requis",
+          "generationFailed": "Échec de la génération de l'explication. Veuillez réessayer.",
+          "serviceUnavailable": "Le service d'explication n'est pas disponible. Veuillez réessayer plus tard."
+        }
+      },
+      "practice": {
+        "rateLimited": "Trop de soumissions. Veuillez réessayer dans breve.",
+        "invalidBody": "questionId et rawAnswer sont requis",
+        "questionNotFound": "Question non trouvée",
+        "listeningCorrect": "Vous avez compris l'intention du locuteur.",
+        "listeningWrongFallback": "Ce n'est pas l'intention du locuteur. Écoutez les informations clés.",
+        "notEvaluated": "Nous n'avons pas pu évaluer cette réponse. Veuillez réessayer.",
+        "judgeUnavailable": "L'évaluation est temporairement indisponible. Veuillez réessayer dans quelques instants.",
+        "speakingMissingParams": "Paramètres requis manquants",
+        "goodAnswer": "Bonne réponse.",
+        "tryAgain": "Réessayez.",
+        "needsImprovement": "Amélioration nécessaire.",
+        "evaluationComplete": "Évaluation terminée",
+        "evaluateSpeakingInvalidBody": "userAnswer et expectedAnswer sont requis",
+        "evaluationFailed": "Échec de l'évaluation. Veuillez réessayer."
+      },
+      "evaluation": {
+        "missingParams": "Paramètres requis manquants",
+        "missingParamsDetails": "Veuillez fournir la question et userAnswer.",
+        "patternMissingParamsDetails": "Veuillez fournir le modèle et userAnswers.",
+        "roleplayMissingParamsDetails": "Veuillez fournir l'objectif du dialogue et userAnswer.",
+        "answerSubmitted": "Votre réponse a été soumise.",
+        "patternAnswerSubmitted": "Votre réponse a été soumise.",
+        "keepPractisingSuggestion": "Continuez à pratiquer un peu chaque jour.",
+        "keepPractising": "Continuez à pratiquer !",
+        "naturalnessFallback": "Votre réponse a été soumise. Continuez à pratiquer.",
+        "vocabularyFeedbackFallback": "Votre choix de mots est raisonnable pour cette réponse.",
+        "suggestionTopicWords": "Essayez d'utiliser des mots plus spécifiques au sujet.",
+        "suggestionNaturalFlow": "Faites attention à la fluidité naturelle."
+      },
+      "review": {
+        "polishFallback": "Essayez cette formulation plus naturelle.",
+        "issueFallback": "Cette expression nécessite des améliorations.",
+        "loadFailed": "Échec de l'analyse de révision. Veuillez réessayer."
+      },
+      "dialogue": {
+        "initiateMissingParamsDetails": "Veuillez fournir la scène, le rôle de l'IA, le rôle de l'utilisateur, l'objectif du dialogue et le niveau de difficulté.",
+        "analyzeMissingParamsDetails": "Veuillez fournir le sujet.",
+        "analysisMissingParamsDetails": "Veuillez fournir l'historique de la conversation.",
+        "noReply": "Aucune réponse n'a été générée",
+        "noReplyDetails": "La réponse du modèle ne contient pas de réponse utilisable.",
+        "chatNoReplyDetails": "La réponse du modèle ne contient pas de réponse en anglais valide.",
+        "initFailed": "Échec de l'initialisation du dialogue",
+        "generateFailed": "Échec de la génération du dialogue",
+        "analysisCompleted": "Analyse de la conversation terminée.",
+        "analysisUnavailable": "L'évaluation est temporairement indisponible. Veuillez réessayer plus tard.",
+        "analysisFlowUnavailable": "Analyse temporairement indisponible. Nous n'avons pas pu compléter ce rapport de conversation ; veuillez réessayer plus tard.",
+        "pronunciationFallback": "Évaluation de la prononciation terminée avec une note globale de {score}/100.{focus}",
+        "pronunciationFocusWords": " Concentrez-vous sur la pratique de ces mots : {words}",
+        "wordListSeparator": ", ",
+        "errorType": {
+          "mispronunciation": "Proononciation incorrecte",
+          "omission": "Omission",
+          "insertion": "Insertion"
+        },
+        "analysisDefaultScene": "Conversation quotidienne",
+        "analysisDefaultRoleFirst": "interlocuteur",
+        "analysisDefaultRoleSecond": "apprenant",
+        "analysisDefaultGoal": "Terminer la pratique de conversation",
+        "chatAnalysisDefaultScene": "Conversation quotidienne",
+        "chatAnalysisDefaultRoleFirst": "interlocuteur",
+        "chatAnalysisDefaultRoleSecond": "apprenant",
+        "chatAnalysisDefaultGoal": "Faire une pratique de conversation"
+      },
+      "translate": {
+        "emptyTranslation": "Traduction vide",
+        "serviceUnavailable": "Le service de traduction n'est pas disponible"
+      },
+      "alternatives": {
+        "failedToGenerate": "Échec de la génération d'alternatives"
+      },
+      "replyIntent": {
+        "aiTextRequired": "aiText est requis",
+        "internalError": "erreur interne"
+      },
+      "utterance": {
+        "userTextRequired": "userText est requis",
+        "analysisFailed": "L'analyse a échoué"
+      }
+    }
+  }
+}

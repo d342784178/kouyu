@@ -1,10 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { feedbackLanguageInstruction } from '@/i18n/prompts'
+import { getServerT } from '@/i18n/messages'
 
 // 情景再现评测 API
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const body: any = await request.json()
+    const resolved = resolveRequestLocale(request, body?.locale)
+    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
+    const locale = resolved.locale
+    const t = await getServerT(locale, 'server')
     const { dialogueGoal, userAnswer, keywords, evaluationDimensions } = body
 
     console.log('[情景再现评测] 开始处理:', new Date().toISOString())
@@ -15,8 +22,8 @@ export async function POST(request: Request) {
     if (!dialogueGoal || !userAnswer) {
       return NextResponse.json(
         {
-          error: '缺少必要的参数',
-          details: '请提供对话目标(dialogueGoal)和用户答案(userAnswer)'
+          error: t('api.evaluation.missingParams'),
+          details: t('api.evaluation.roleplayMissingParamsDetails')
         },
         { status: 400 }
       )
@@ -24,12 +31,12 @@ export async function POST(request: Request) {
 
     // 构建评测维度文本
     const dimensionsText = evaluationDimensions && evaluationDimensions.length > 0
-      ? evaluationDimensions.join('、')
-      : '意图达成度、语言自然度、词汇使用'
+      ? evaluationDimensions.join(', ')
+      : 'communicative intent, naturalness, vocabulary use'
 
     // 构建关键词提示文本
     const keywordsText = keywords && keywords.length > 0
-      ? `参考关键词：${keywords.join(', ')}`
+      ? `Useful keywords: ${keywords.join(', ')}`
       : ''
 
     // 构建系统提示词
@@ -40,12 +47,13 @@ ${keywordsText}
 
 Evaluate the student's answer based on the dialogue goal. If the answer is completely unrelated to the goal, intentScore should be ≤ 20.
 
+${feedbackLanguageInstruction(locale)}
 Output ONLY valid JSON, no other text:
 {
   "intentScore": <number 0-100>,
-  "naturalness": "<Chinese evaluation of language naturalness>",
-  "vocabularyFeedback": "<Chinese evaluation of vocabulary usage>",
-  "suggestions": ["<Chinese tip 1>", "<Chinese tip 2>", "<Chinese tip 3>"],
+  "naturalness": "<evaluation in the support language>",
+  "vocabularyFeedback": "<evaluation in the support language>",
+  "suggestions": ["<tip 1>", "<tip 2>", "<tip 3>"],
   "referenceExpression": "<English reference expression>"
 }`.trim()
 
@@ -65,9 +73,9 @@ Output ONLY valid JSON, no other text:
     // 默认评测结果（解析失败时使用）
     let evaluationResult = {
       intentScore: 50,
-      naturalness: '回答已提交，请继续练习。',
-      vocabularyFeedback: '词汇使用基本合理。',
-      suggestions: ['尝试使用更多场景相关词汇', '注意语言的自然流畅度'],
+      naturalness: t('api.evaluation.naturalnessFallback'),
+      vocabularyFeedback: t('api.evaluation.vocabularyFeedbackFallback'),
+      suggestions: [t('api.evaluation.suggestionTopicWords'), t('api.evaluation.suggestionNaturalFlow')],
       referenceExpression: ''
     }
 
@@ -96,7 +104,8 @@ Output ONLY valid JSON, no other text:
 
     return NextResponse.json(evaluationResult)
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : '情景再现评测API错误'
+    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
+    const errorMessage = error instanceof Error ? error.message : t('api.common.internalError')
     console.error('[情景再现评测] 处理错误:', errorMessage)
     return NextResponse.json(
       { error: errorMessage },

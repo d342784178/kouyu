@@ -1,10 +1,24 @@
 import type { QAPair } from '@/types'
 
+/** Canonical QA row plus optional localized fields supplied by the data layer. */
+export interface DemoQAPair {
+  id?: string
+  subSceneId?: string
+  dialogueMode: string
+  triggerText: string
+  triggerTranslation?: string
+  audioUrl?: string | null
+  followUps: unknown[]
+  alternatives: unknown[]
+  order?: number | null
+}
+
 /** 示范对话里的一句台词 */
 export interface DemoDialogueLine {
   speaker: 'partner' | 'learner'
   en: string
-  cn: string
+  /** Localized translation; empty/undefined for English UI */
+  translation?: string
 }
 
 /** 一个环节的示范对话（环节 = sub_scene） */
@@ -27,7 +41,7 @@ export interface DemoDialogueAudioLine extends DemoDialogueLine {
    * 页头第二级面包屑跟着当前播放/揭晓的句子走，由这里带出所属 qa 的标题，
    * 不在客户端按台词文本反查——台词是派生视图，反查会张冠李戴。
    */
-  qaTitleCn: string
+  qaTitle: string
 }
 
 /** 派生示范对话所需的子场景最小信息 */
@@ -45,15 +59,10 @@ export interface DemoSubSceneInput {
  * 改写会让大纲与真实数据脱节，而这个函数的价值恰恰是"说的就是库里那句"。
  */
 export function toSubSceneGoal(description: string): string {
-  const trimmed = (description || '').trim()
-  if (!trimmed) return ''
-  const SUBJECT = /(旅客|顾客|用户|学习者|游客|客人|病人|学生|求职者)/g
-  return trimmed
-    // 句首主语直接换成「你」，后面的介词/时间词原样保留：顾客入座后 → 你入座后
-    .replace(new RegExp('^' + SUBJECT.source), '你')
-    // 句中再次出现的主语同样要换（用餐结束，顾客请求结账 → 用餐结束，你请求结账）；
-    // 但在「为/给/对/向/帮/接待」后面时它是宾语（为顾客提供菜单），不能换
-    .replace(/(?<!为|给|对|向|帮|接待|服务)(旅客|顾客|用户|学习者|游客|客人|病人|学生|求职者)/g, '你')
+  // Canonical English and every overlay store learner-facing wording directly.
+  // Do not inflect another language with Chinese-only pronoun rules here: translators
+  // own morphology and should write goals in the second person ("你/you/...") in data.
+  return (description || '').trim()
 }
 
 /**
@@ -67,7 +76,7 @@ export function toSubSceneGoal(description: string): string {
  */
 export function buildSceneDemoDialogue(
   subScenes: DemoSubSceneInput[],
-  qaPairs: Array<Pick<QAPair, 'id' | 'subSceneId' | 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'followUps' | 'alternatives' | 'order'>>
+  qaPairs: DemoQAPair[]
 ): DemoDialogueGroup[] {
   const sorted = [...subScenes].sort((a, b) => a.order - b.order)
   return sorted
@@ -79,20 +88,20 @@ export function buildSceneDemoDialogue(
 
       for (const qa of qas) {
         const followUps = Array.isArray(qa.followUps) ? qa.followUps : []
-        const first = followUps[0] as { text?: string; text_cn?: string } | undefined
+        const first = followUps[0] as { text?: string; translation?: string } | undefined
         const followEn = first?.text ?? ''
-        const followCn = first?.text_cn ?? ''
+        const followTranslation = first?.translation ?? ''
         const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
-        const alternative = alternatives[0] as { text?: string; text_cn?: string } | undefined
+        const alternative = alternatives[0] as { text?: string; translation?: string } | undefined
         const learnerEn = alternative?.text || followEn
-        const learnerCn = alternative?.text_cn || followCn
+        const learnerTranslation = alternative?.translation || followTranslation
 
         if (qa.dialogueMode === 'user_asks') {
-          lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn })
-          if (followEn) lines.push({ speaker: 'partner', en: followEn, cn: followCn })
+          lines.push({ speaker: 'learner', en: qa.triggerText, translation: qa.triggerTranslation })
+          if (followEn) lines.push({ speaker: 'partner', en: followEn, translation: followTranslation })
         } else {
-          lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn })
-          if (learnerEn) lines.push({ speaker: 'learner', en: learnerEn, cn: learnerCn })
+          lines.push({ speaker: 'partner', en: qa.triggerText, translation: qa.triggerTranslation })
+          if (learnerEn) lines.push({ speaker: 'learner', en: learnerEn, translation: learnerTranslation })
         }
       }
 
@@ -115,31 +124,29 @@ export function buildSceneDemoDialogue(
  *  - user_asks 的对方回答（followUps[0]）→ followUps[0].audio_url
  * 台词顺序、说话人判定沿用 buildSceneDemoDialogue 的规则，避免两套口径漂移。
  */
-export function buildSubSceneAudioDialogue(
-  qaPairs: Array<Pick<QAPair, 'dialogueMode' | 'triggerText' | 'triggerTextCn' | 'audioUrl' | 'followUps' | 'alternatives' | 'order'>>
-): DemoDialogueAudioLine[] {
+export function buildSubSceneAudioDialogue(qaPairs: DemoQAPair[]): DemoDialogueAudioLine[] {
   const lines: DemoDialogueAudioLine[] = []
   const sorted = [...qaPairs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 
   for (const qa of sorted) {
     const followUps = Array.isArray(qa.followUps) ? qa.followUps : []
-    const first = followUps[0] as { text?: string; text_cn?: string; audio_url?: string } | undefined
+    const first = followUps[0] as { text?: string; translation?: string; audio_url?: string } | undefined
     const alternatives = Array.isArray(qa.alternatives) ? qa.alternatives : []
-    const alternative = alternatives[0] as { text?: string; text_cn?: string } | undefined
+    const alternative = alternatives[0] as { text?: string; translation?: string } | undefined
     const triggerAudio = qa.audioUrl ?? null
     const followAudio = first?.audio_url ?? null
-    const qaTitleCn = qa.triggerTextCn ?? ''
+    const qaTitle = qa.triggerTranslation || qa.triggerText || ''
 
     if (qa.dialogueMode === 'user_asks') {
-      lines.push({ speaker: 'learner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio, qaTitleCn })
-      if (first?.text) lines.push({ speaker: 'partner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio, qaTitleCn })
+      lines.push({ speaker: 'learner', en: qa.triggerText, translation: qa.triggerTranslation, audioUrl: triggerAudio, qaTitle })
+      if (first?.text) lines.push({ speaker: 'partner', en: first.text, translation: first.translation, audioUrl: followAudio, qaTitle })
     } else {
-      lines.push({ speaker: 'partner', en: qa.triggerText, cn: qa.triggerTextCn, audioUrl: triggerAudio, qaTitleCn })
+      lines.push({ speaker: 'partner', en: qa.triggerText, translation: qa.triggerTranslation, audioUrl: triggerAudio, qaTitle })
       // 新语义下学习者回应优先取 alternatives[0]；它没有预生成音频，只能留空
       if (alternative?.text) {
-        lines.push({ speaker: 'learner', en: alternative.text, cn: alternative.text_cn ?? '', audioUrl: null, qaTitleCn })
+        lines.push({ speaker: 'learner', en: alternative.text, translation: alternative.translation, audioUrl: null, qaTitle })
       } else if (first?.text) {
-        lines.push({ speaker: 'learner', en: first.text, cn: first.text_cn ?? '', audioUrl: followAudio, qaTitleCn })
+        lines.push({ speaker: 'learner', en: first.text, translation: first.translation, audioUrl: followAudio, qaTitle })
       }
     }
   }

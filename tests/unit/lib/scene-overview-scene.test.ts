@@ -9,6 +9,15 @@ const sqlMock = vi.fn()
 
 vi.mock('@/lib/db/index', () => ({
   sql: (...args: unknown[]) => sqlMock(...args),
+  // Overlay storage is a separate drizzle query; this test covers the canonical
+  // directory query and its in-flight dedupe, so publish no extra overlay rows.
+  db: {
+    select: () => ({
+      from: () => ({
+        where: async () => [],
+      }),
+    }),
+  },
 }))
 
 vi.mock('next/cache', () => ({

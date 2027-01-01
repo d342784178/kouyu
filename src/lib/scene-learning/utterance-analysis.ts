@@ -1,3 +1,4 @@
+import { getLocaleConfig, type AppLocale } from '@/i18n/locales'
 import type { ExpressionAnalysis, UtteranceAnalysis, PronunciationAssessmentResult } from '@/types'
 import { extractJsonObject, normalizeExpression } from './utterance'
 import { difficultyRubric, formatDialogueForPrompt, selectHistoryWindow, type DialogueContext } from './utterance-context'
@@ -23,63 +24,47 @@ export interface AnalysisPromptInput extends DialogueContext {
   conversationHistory?: { role: string; content: string }[]
 }
 
-export function buildAnalysisSystemPrompt(context: DialogueContext): string {
+export function buildAnalysisSystemPrompt(context: DialogueContext, locale: AppLocale = 'en'): string {
+  const language = getLocaleConfig(locale).promptName
   return [
-    '你是英语口语教练，正在点评学习者在一次角色扮演对话里说的这一句话。',
-    '学习者扮演：' + (context.userRole || '（未指定）') + '；你（AI）扮演：' + (context.aiRole || '（未指定）') + '。',
-    context.dialogueGoal ? '本次交际目的：' + context.dialogueGoal + '。' : '',
-    context.sceneContext ? '场景：' + context.sceneContext + '。' : '',
-    difficultyRubric(context.difficultyLevel),
-    '',
-    '请从三个层次分别判断，三层各说各的：',
-    '1) 语用层 pragmatic：这句话在这个身份、关系和场合里是否得体——该不该这么说。',
-    '   得体的判断交给你：结合双方身份、亲疏关系、场合正式程度和对方刚才的反应来定。',
-    '   不得体就把问题写进 issue，并把同一句改说得体的英文完整句放进 betterExpression；',
-    '   得体就 appropriate=true、issue 空、betterExpression 重复原句。',
-    '2) 语法层：correct 表示英语写得对不对（时态、冠词、介词、主谓一致、词性、句子结构）。',
-    '   语法成立就 correct=true、issue 留空。',
-    '3) 表达层：natural 表示母语者会不会这样说；更好就把整句给出来。',
-    '   判负时用 evidence 指出句中的那个词或短语（原样摘录），指不出位置就不必判负。',
-    '另外判断语义：pass 表示这句话是否推进了本次交际目的（答非所问、跑题、只回 yes/ok 而不推进 → false）。',
-    '没问题的地方如实写没问题，只返回 JSON。',
+    'You are an English speaking coach giving feedback on one utterance by a learner in a role-play conversation.',
+    'Learner role: ' + (context.userRole || 'unspecified') + '. AI partner role: ' + (context.aiRole || 'unspecified') + '.',
+    context.dialogueGoal ? 'Communicative goal: ' + context.dialogueGoal : '',
+    context.sceneContext ? 'Scene: ' + context.sceneContext : '',
+    context.difficultyLevel === 'easy' ? 'The learner is at an easy level: keep explanations short and concrete.' : context.difficultyLevel === 'hard' ? 'The learner is at a hard level: focus on register and naturalness.' : '',
+    'Judge three independent layers:',
+    '1) pragmatic: is this appropriate for the roles, relationship and setting? If not, explain the issue and put a complete register-appropriate English rewrite in betterExpression. If appropriate, set appropriate=true, issue="" and repeat the original in betterExpression.',
+    '2) accuracy: correct says whether the English grammar is right (tense, articles, prepositions, agreement, word class, sentence structure). If correct, set correct=true and issue="".',
+    '3) naturalness: natural says whether a native speaker would say it. If a better version exists, give the whole sentence in betterExpression. When marking natural=false, evidence must quote an exact word or phrase from the utterance; if you cannot locate one, do not mark it unnatural.',
+    'Also judge whether the utterance advances the communicative goal. pass=false for irrelevant replies, going off-topic, or only saying yes/ok without moving the conversation forward.',
+    `Be honest when something is fine. Return JSON only. Write every explanatory learner-facing field (reason, hint, issue, explanation and any equivalent) in clear, learner-friendly ${language}. Keep English example utterances, betterExpression and quoted evidence in English; never translate an English utterance into English.`,
   ].filter(Boolean).join('\n')
 }
 
-export function buildAnalysisJsonShape(): string {
+export function buildAnalysisJsonShape(locale: AppLocale = 'en'): string {
+  const language = getLocaleConfig(locale).promptName
   return [
     '{',
     '  "pass": true/false,',
-    '  "reason": "判断理由（中文，40字以内，要具体到这句话）",',
-    '  "hint": "pass 为 false 时告诉学习者下一句该说什么（中文，50字以内）",',
-    '  "pragmatic": {',
-    '    "appropriate": true/false,',
-    '    "issue": "语用问题（中文，40字以内；没问题填空字符串）",',
-    '    "betterExpression": "把同一句话改说得体之后的英文完整句（原句已得体就重复原句）",',
-    '    "explanation": "为什么这样说更合适（中文，40字以内）"',
-    '  },',
-    '  "expression": {',
-    '    "correct": true/false,',
-    '    "natural": true/false,',
-    '    "evidence": "有问题的那个词或短语，原样摘自这句话；没有问题时填空字符串",',
-    '    "issue": "语法或用词问题（中文，40字以内；没问题填空字符串）",',
-    '    "betterExpression": "最推荐的一句更地道英文说法（原句已经很好就重复原句）",',
-    '    "explanation": "为什么这么改（中文，40字以内）"',
-    '  }',
+    `  "reason": "specific reason for the pass/fail judgement, in ${language}",`,
+    `  "hint": "when pass is false, a short ${language} hint about what to say next in English; otherwise empty",`,
+    `  "pragmatic": { "appropriate": true/false, "issue": "${language} pragmatic issue or empty string", "betterExpression": "complete register-appropriate English sentence; repeat original if already appropriate", "explanation": "${language} explanation of why this wording fits better" },`,
+    `  "expression": { "correct": true/false, "natural": true/false, "evidence": "exact problematic word or phrase quoted from the utterance; empty if none", "issue": "${language} grammar or word-choice issue or empty string", "betterExpression": "most natural complete English sentence; repeat original if already good", "explanation": "${language} explanation of why this revision helps" }`,
     '}',
   ].join('\n')
 }
 
-export function buildAnalysisUserPrompt(input: AnalysisPromptInput): string {
+export function buildAnalysisUserPrompt(input: AnalysisPromptInput, locale: AppLocale = 'en'): string {
   const history = selectHistoryWindow(input.conversationHistory ?? [], { recent: 8 })
   const historyText = formatDialogueForPrompt(history, input)
+  const language = getLocaleConfig(locale).promptName
   return [
-    input.aiMessage ? '对方在这句之前说：' + input.aiMessage : '',
-    historyText ? '对话历史：\n' + historyText : '',
-    '学习者这一句说：' + input.userText,
-    input.aiResponse ? '对方听完这句之后的回应：' + input.aiResponse : '',
-    input.aiResponse
-      ? '（若对方没听懂、反问、或答非所问，说明这句没达成目的，pass 应为 false）'
-      : '',
+    input.aiMessage ? 'The other speaker said before this: ' + input.aiMessage : '',
+    historyText ? 'Conversation history:\n' + historyText : '',
+    'The learner just said: ' + input.userText,
+    input.aiResponse ? 'The other speaker responded: ' + input.aiResponse : '',
+    input.aiResponse ? '(If they did not understand, asked for clarification, or answered irrelevantly, the utterance did not achieve its goal; pass should be false.)' : '',
+    `Return the analysis JSON. Write every explanatory learner-facing field in ${language}; keep English utterances and rewrites in English.`,
   ].filter(Boolean).join('\n\n')
 }
 
@@ -260,4 +245,3 @@ export function attachPronunciation(
     recordingUrl: analysis.recordingUrl ?? carrier.recordingUrl,
   }
 }
-

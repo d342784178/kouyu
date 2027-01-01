@@ -6,6 +6,8 @@ import {
   getLanguageResourceCountsBySceneId,
 } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
+import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
+import { getServerT } from '@/i18n/messages'
 
 // 禁用 Next.js 数据缓存
 export const dynamic = 'force-dynamic'
@@ -16,10 +18,14 @@ export const revalidate = 0
  * 获取指定场景下的所有子场景列表，同时返回场景基本信息
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   const { id } = params
+  const resolved = resolveRequestLocale(request as any)
+  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request as any, resolved)
+  const locale = resolved.locale
+  const t = await getServerT(locale, 'server')
 
   try {
     // 进度按用户隔离：不传 userId 就是把所有访客的作答合并成一份进度
@@ -27,15 +33,15 @@ export async function GET(
 
     // 并行获取场景信息和子场景列表
     const [scene, subScenes, progressRows, resourceRows] = await Promise.all([
-      getSceneBasicInfo(id),
-      getSubScenesBySceneId(id),
+      getSceneBasicInfo(id, locale),
+      getSubScenesBySceneId(id, locale),
       getPracticeProgressBySceneId(id, user.id),
       getLanguageResourceCountsBySceneId(id),
     ])
 
     // 场景不存在时返回 404
     if (!scene) {
-      return NextResponse.json({ error: 'Scene not found' }, { status: 404 })
+      return NextResponse.json({ error: t('api.scene.notFound') }, { status: 404 })
     }
 
     const progressMap = new Map(progressRows.map((p) => [p.subSceneId, p]))
@@ -66,6 +72,6 @@ export async function GET(
     )
   } catch (error) {
     console.error(`[GET /api/scenes/${id}/sub-scenes]`, error)
-    return NextResponse.json({ error: '子场景列表加载失败，请重试', code: 'SUB_SCENES_LOAD_FAILED' }, { status: 503 })
+    return NextResponse.json({ error: t('api.scene.loadSubScenesFailed'), code: 'SUB_SCENES_LOAD_FAILED' }, { status: 503 })
   }
 }

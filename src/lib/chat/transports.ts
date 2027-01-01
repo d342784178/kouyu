@@ -12,9 +12,11 @@ import type { DialogueRubricItem } from '@/types'
 import type { EvaluationResult } from '@/lib/scene-learning/evaluation'
 import { normalizeGoalDone, type CoverageTerminalReason } from './flow/goal-turn-data'
 import type { TurnResult } from './types'
+import { getClientLocale } from '@/lib/i18n/client-locale'
 
 /** open-test 继续对话协议。 */
 export interface OpenTestContinueBody {
+  locale?: string
   sceneId: string
   testId: string
   conversation: Array<{ role: 'user' | 'assistant'; content: string }>
@@ -46,6 +48,7 @@ export interface OpenTestDone {
  * 改协议要同时改服务端判定，属于另一件事，所以这里保留原样并显式标注。
  */
 export interface GoalDialogueBody {
+  locale?: string
   userMessage: string
   conversationHistory: Array<{ role: 'ai' | 'user'; text: string }>
   sceneGoal: string
@@ -81,6 +84,7 @@ export interface TurnTransport<TDone> {
 }
 
 export interface OpenTestTransportOptions {
+  locale?: string
   sceneId: string
   testId: string
   conversation: Array<{ role: 'user' | 'assistant'; content: string }>
@@ -106,6 +110,7 @@ export function openTestTransport(options: OpenTestTransportOptions): TurnTransp
     userRole: options.userRole,
     dialogueGoal: options.dialogueGoal,
     difficultyLevel: options.difficultyLevel,
+    locale: getClientLocale(options.locale),
   }
   return {
     request: (signal) =>
@@ -125,6 +130,7 @@ export function openTestTransport(options: OpenTestTransportOptions): TurnTransp
 }
 
 export interface GoalDialogueTransportOptions {
+  locale?: string
   subSceneId: string
   userMessage: string
   /**
@@ -145,6 +151,7 @@ export function goalDialogueTransport(
   options: GoalDialogueTransportOptions,
 ): TurnTransport<GoalDialogueDone> {
   const body: GoalDialogueBody = {
+    locale: getClientLocale(options.locale),
     userMessage: options.userMessage,
     // 浅拷贝：调用方后续还会往历史里追加打字机占位消息，直接引用会被改写。
     // 角色词汇的唯一转换点：界面 'assistant' → 协议 'ai'。

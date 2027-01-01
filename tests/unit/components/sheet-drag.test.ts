@@ -12,7 +12,7 @@ const read = (relative: string) => readFileSync(path.join(process.cwd(), relativ
 const SHEETS = [
   'src/components/vocab/WordSheet.tsx',
   'src/components/practice/SpeakingPracticeSheet.tsx',
-  'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet.tsx',
+  'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/UtteranceAnalysisSheet.tsx',
   'src/components/chat/ReplyIntentSheet.tsx',
 ]
 

@@ -1,7 +1,7 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.8
-> 最后更新: 2026-12-27
+> 版本: v1.11
+> 最后更新: 2026-12-29
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -19,6 +19,7 @@
 - [环境配置](#环境配置)
 - [开发环境部署](#开发环境部署)
 - [生产环境部署](#生产环境部署)
+- [多语言部署](#多语言部署)
 - [数据库迁移](#数据库迁移)
 - [域名与SSL](#域名与ssl)
 - [监控与日志](#监控与日志)
@@ -108,8 +109,22 @@ pnpm dev
 
 ### 验证部署
 
-- 访问 http://localhost:3000 查看首页
+- 访问 http://localhost:3000 查看首页（根路径由 middleware 重定向到 `/zh` 或 `/en`）
+- 分别访问 http://localhost:3000/zh 与 http://localhost:3000/en 检查两套界面
 - 访问 http://localhost:3000/api/scenes 测试API
+
+### 发布前验证（pnpm verify，2026-12-28 起）
+
+`pnpm verify` 等价 `bash scripts/verify.sh`，现在依次执行三步，任一步失败最终退出码非 0：
+
+1. **typecheck（仅 `src`）**：`npx tsc --noEmit`，只把日志中以 `src/` 开头的错误计入门禁；`prepare/`、`temp/` 的历史类型错误不计入。
+2. **单元测试**：`npx vitest run --reporter=dot` 全量。
+3. **字典一致性**：`node scripts/check-dictionary-consistency.mjs`。优先读进程环境 `DATABASE_URL`，没有则读仓库根 `.env.local`；两者都没有时打印 `[dictionary-consistency] SKIP: DATABASE_URL 未设置` 并以 0 退出——此时 verify 看似通过，实际没有校验字典。连上库后检查：
+   - `scenes.category`、`topics.category` 的每个值都在 `dictionaries(type='scene-category')` 中，`scenes.difficulty` 的每个值都在 `dictionaries(type='scene-difficulty')` 中；
+   - 每条被引用的 key 在 `dictionaries.label` 有非空 canonical 英文文案；
+   - 同一 key 在 `content_localizations` 有 `entity_type='dictionary'`、`locale='zh'`、`status='published'`、`source_hash IS NOT NULL` 且 `payload->>'label'` 非空的 zh overlay（`entity_id = '<type>:<key>'`）。任一不满足退出码 1。
+
+2026-12-28 本地实测（`.temp/i18n-run/final-verify3.log`）：src 无类型错误、105 个测试文件 / 1006 条测试全部通过、字典一致性 PASS（`scenes.category` 与 `topics.category`：food/service/shop/social/transit/travel；`scenes.difficulty`：beginner/intermediate；scene-category 字典 6 项、scene-difficulty 字典 3 项）。
 
 ---
 
@@ -179,6 +194,28 @@ vercel --prod
 
 ---
 
+## 多语言部署
+
+> 更新于 2026-12-28：v4 分支已落地 zh / en 多语言。这里只讲界面与支持语言（默认 en），**目标语始终固定为英语**；内容存储为英文 canonical + `content_localizations` overlay，数据迁移见「数据库迁移」中的「多语言迁移 0009 → 0010」。
+
+### 运行时与路由（next-intl 4.17.5）
+
+- **依赖与接线**：`package.json` 锁定 `next-intl` 为 `4.17.5`；`next.config.js` 用 `createNextIntlPlugin('./src/i18n/request.ts')` 包裹配置。`src/i18n/request.ts` 的 `getRequestConfig` 校验 `requestLocale`，非法或缺失时回退 `routing.defaultLocale`，并按 locale 加载消息目录。
+- **`[locale]` 动态路由**：页面全部位于 `src/app/[locale]/**`。`src/i18n/routing.ts` 定义 `locales: ['zh', 'en']`、`defaultLocale: 'en'`、`localePrefix: 'always'`，所以页面 URL 必须显式带 `/zh` 或 `/en` 前缀。`src/app/[locale]/layout.tsx` 对不在 `routing.locales` 的 locale 调 `notFound()`，并把 `<html lang>` 设为 `zh-CN`（zh）或 `en`（en）；`generateMetadata` 输出 `hreflang` alternate：`zh → /zh`、`en → /en`。
+- **middleware**：`src/middleware.ts` 默认导出 `createMiddleware(routing)`（来自 `next-intl/middleware`），matcher 为 `['/((?!api|_next|_vercel|.*\\..*).*)']`：只拦页面请求，不拦 `/api/**`、`_next`、`_vercel` 与带扩展名的静态文件。API 的语言解析不走 middleware，见排障文档 Q31。
+- **根路径与语言判定**：访问 `/` 或不带 locale 前缀的页面路径时，由 middleware 重定向到带前缀的 URL；目标 locale 按 `NEXT_LOCALE` cookie → `Accept-Language` → 默认 `en` 的顺序解析（next-intl `resolveLocale`）。显式 `/zh/...`、`/en/...` 路径以路径为准，不会被旧 cookie 覆盖。
+- **`NEXT_LOCALE` cookie**：next-intl 默认 cookie 名为 `NEXT_LOCALE`（`sameSite: 'lax'`，本仓库未设 `HttpOnly`，可在浏览器 Console 用 `document.cookie` 查看）。middleware 对文档请求会在已有 cookie 与当前解析到的 locale 不一致、或缺失 cookie 且需要记录语言协商结果时写入该 cookie；next-intl 的 `Link` / router 在带 `locale` 切换时也会同步写该 cookie。`src/i18n/navigation.ts` 用 `createNavigation(routing)` 导出 `Link`、`redirect`、`usePathname`、`useRouter`、`getPathname` 供页面使用。API 侧由 `src/i18n/request-locale.ts` 的 `LOCALE_COOKIE = 'NEXT_LOCALE'` 读取它作为隐式语言来源之一。
+- **旧链接重定向**：`next.config.js` 的 `redirects()` 把 7 条旧路径（`/scene/:sceneId` → `/overview`，旧 `dialogue` → `sub/.../demo`、`learn/:subSceneId/practice` → `sub/.../train`、`learn/:subSceneId` → `sub/.../learn`、`practice/role-selection` → `open-practice/role-selection`、`practice/chat` → `open-practice/chat`、`practice` → `open-practice`）同时生成「无前缀」和「`/:locale(zh|en)` 前缀」两组规则，全部 `permanent: false`（307，迁移期临时重定向，避免浏览器把临时规则永久缓存）。未在 destination 声明的 query（如逐句学习 `?retry=`）由 Next 原样透传。无前缀旧链接由 middleware 补 locale 前缀，显式带前缀的旧链接命中 `/:locale(zh|en)` 规则；两者最终都落到 `/zh/...` 或 `/en/...` 的新结构。
+
+### 部署检查清单（多语言相关）
+
+1. 生产/预览环境部署的是带 `messages/`、`src/i18n/`、`src/lib/i18n/` 的完整分支；`next-intl` 已在依赖中，无需单独环境变量。
+2. 数据库先完成 `0009 → 回填/校验 → 0010`（见下节），再切读多语言代码；`0010` 之后旧中文列已删，回滚代码也不能让旧查询继续读旧列。
+3. 冒烟分别访问 `/zh` 与 `/en`（含一个旧链接，如 `/scene/<id>`），确认落到带前缀新路径；用 `NEXT_LOCALE` 检查根路径跳转；抽查 `/api/topics?locale=en` 与 `?locale=zh` 的响应语言及 `Cache-Control`。
+4. 发布前跑 `pnpm verify`（见「发布前验证」），并在有本地 `DATABASE_URL` 时确认字典一致性不是 SKIP。
+
+---
+
 ## 数据库迁移
 
 ### Drizzle ORM 迁移
@@ -194,9 +231,9 @@ npx drizzle-kit migrate
 npx drizzle-kit push
 ```
 
-### 手写迁移（0004 起）、字典迁移 0006 与语言资源迁移 0007 / 0008
+### 手写迁移（0004 起）、字典迁移 0006、语言资源迁移 0007 / 0008 与多语言迁移 0009 / 0010
 
-`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`，不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
+`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 的 journal `idx` 为 9 / 10），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
 
 `0006_dictionaries`（分类/难度枚举 key 化 + 通用字典表）的部署与回滚：
 
@@ -204,7 +241,8 @@ npx drizzle-kit push
 # 应用：通用手写迁移执行器（随仓库入库，读进程环境或 .env.local；按 --> statement-breakpoint 逐条执行）
 node scripts/apply-migration.mjs drizzle/0006_dictionaries.sql
 
-# 校验：字典 9 行、scenes/topics 只含字典 key、被引用 key 有中文文案（需 DATABASE_URL 或 .env.local，失败退出码 1）
+# 校验：字典 9 行、scenes/topics 只含字典 key、被引用 key 有非空 canonical 英文 label 与已发布的 zh overlay label
+#（v4 起语义见「发布前验证」；需 DATABASE_URL 或 .env.local，缺 DATABASE_URL 时 SKIP 并以 0 退出，校验失败退出码 1）
 node scripts/check-dictionary-consistency.mjs   # 等价 pnpm check:dictionary
 
 # 回滚：按字典 key→zh 还原三列，并 DROP dictionaries 与两张备份表
@@ -237,7 +275,46 @@ node scripts/apply-migration.mjs drizzle/0008_drop_subscene_language_resources.s
 
 ---
 
+#### 多语言迁移 0009 → 0010（2026-12-28，本地 v4 已应用）
+
+`0009_i18n_expand.sql` / `0010_i18n_contract.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 9` / `idx: 10`，tag 分别为 `0009_i18n_expand` / `0010_i18n_contract`），属于手写 SQL、不补 snapshot。分两段：**0009 expand（只加不删）→ 回填并发布 zh overlay、校验 → 0010 contract（收口删旧列/旧译文键）**。
+
+```bash
+# 0009（仅加表/加列，可用逐文件执行器）
+node scripts/apply-migration.mjs drizzle/0009_i18n_expand.sql
+
+# …回填/生成/发布/独立审计全部通过后，才收口 0010。
+# 先用只读查询核对 drizzle.__drizzle_migrations：只允许 0010 待执行，再走事务 runner。
+pnpm db:migrate
+```
+
+- **执行器边界（0010 不可用 `apply-migration.mjs` / `pnpm db:migrate:file`）**：该脚本走 `neon-http`，逐条自动提交且不写 `drizzle.__drizzle_migrations`，中途失败无法回滚；脚本已在读取环境变量/建立连接前硬拒绝 `0010_i18n_contract.sql`。`pnpm db:migrate`（`drizzle-kit migrate`）在当前锁定的依赖解析下使用 `@neondatabase/serverless` 的 `Pool(max: 1)` + `neon-serverless/migrator`，`PgDialect.migrate` 把整批待迁移语句包在一个 `session.transaction` 中，任一语句（包括 guard）失败会回滚，成功后才写账本；不要在 SQL 内再加 `BEGIN`/`COMMIT`。它按 `created_at` 决定是否已应用，只把文件 SHA-256 记录进账本而不回比磁盘；旧版本用手工执行器落地 0002–0008 而不写账本时，不能直接全目录 migrate，须先按真实 schema 核对并补齐已应用迁移基线，确保本次只执行 0010。
+- **0010 前置守卫**：首个 `ALTER` 前有 4 个只读 `DO` 块，依次检查 0009 后所需表/列且未处于已收口状态；canonical 必填字段非空；9 类 canonical 实体逐行存在 `zh`、`published`、`hash_version='v1'`、非空 `source_hash` 的 overlay 且 payload 为 object；JSONB 容器/元素/稳定唯一 id/canonical 目标字段形状正确。任一不满足即 `RAISE EXCEPTION` 中止。这些是失败保护，不是应用层哈希重算、英文质量审计或备份替代品；真实 PostgreSQL 上的通过/失败回滚路径须在一次性非生产库演练后才能宣称已验证。
+- **0009 `i18n_expand`（additive only，不删不改旧列）**：
+  - 新建 `content_localizations`（主键 `(entity_type, entity_id, locale)`）：`payload jsonb NOT NULL DEFAULT '{}'`、`status`（`draft` / `published` / `stale`，默认 `draft`）、`source_hash`、`hash_version`（默认 `v1`）、`source`（`llm` / `legacy_zh` / `ecdict` / `manual` / `runtime`，默认 `llm`）、`model`、`prompt_version`、`reviewed_at`、`created_at`、`updated_at`；约束：`entity_type` 限 `topic` / `scene` / `sub_scene` / `qa_pair` / `practice_question` / `phrase` / `phrase_example` / `vocabulary` / `dictionary`，`status = 'published'` 必须有非空 `source_hash`；索引 `(locale, entity_type, status)`。
+  - 追加列：`qa_pairs.learning_goal text`；`practice_attempts.question_hash text`、`completed boolean`、`missing_slots jsonb`、`evidence jsonb`、`feedback_locale text NOT NULL DEFAULT 'zh'`（列注释：旧 `reasoning` 的语言；结构化反馈按读者当前 locale 渲染）。
+- **0010 `i18n_contract`（contract，删旧列/旧 JSONB 译文键）**：
+  - 收紧 NOT NULL：`qa_pairs.learning_goal`、`vocabulary.definition`。
+  - `dictionaries.en` 重命名为 `label`，删除 `dictionaries.zh`。
+  - 删旧列：`qa_pairs.trigger_text_cn`、`qa_pairs.scenario_hint_cn`、`phrases.chinese`、`phrase_examples.chinese`、`vocabulary.translation`。
+  - 清理 JSONB：`qa_pairs.follow_ups` / `alternatives` 去 `text_cn`（前置守卫已要求稳定唯一 `id` 存在；SQL 的 `COALESCE` 兜底只作防御，不应被触发）；`practice_questions.content` 去 9 个译文键（`speakerTextCn`、`speakerTextTranslation`、`situationCn`、`intentCn`、`hintCn`、`explanationCn`、`analysisCn`、`intentTranslation`、`explanationTranslation`），`intentOptions[]` 去 `intentCn` / `textCn`；`vocabulary.examples[]` 去 `zh` / `cn`（仅当 `examples` 是数组）。
+  - canonical 列从 0010 起只存英文，中文只存在于 `content_localizations` 的 zh overlay。**不要再查 `dictionaries.zh` 或任何旧中文列。**
+- **本地 v4 实测现状（只读审计 `.temp/i18n-run/final-data-audit.json`，2026-12-28）**：
+  - canonical 共 8702 条：topic 15、scene 39、sub_scene 16、qa_pair 57、practice_question 64、phrase 100、phrase_example 200、vocabulary 8202、dictionary 9。
+  - `content_localizations` 共 8702 行，全部 `status = published`、`locale/source = zh/legacy_zh`；`source_hash` 与当前 canonical 重算结果匹配 8702 条、`hashMismatch` 0、`bad` 0。
+  - canonical 字段的 CJK / 空值残留检查全部为 0（topicNameCjk、sceneDescriptionCjk、qaJsonCjk、practiceContentCjk、vocabDefinitionCjk、dictLabelCjk 等）；`dictionaries.label`、`qa_pairs.learning_goal` 与 `practice_attempts` 的 `question_hash` / `completed` / `missing_slots` / `evidence` / `feedback_locale` 均已存在。
+  - zh overlay 中不含汉字的条目仅 `vocabulary` 2 条，其余 8 类为 0（属于已发布 overlay 本身不含汉字，不是缺行或哈希不匹配）。
+- **备份与报告只在 `.temp`、不入库**：迁移前全库备份（`.temp/i18n-run/backup.json`）、应用/校验报告与审计 JSON 都在 `.temp/i18n-run/`；根 `.gitignore` 的 `.temp/` 规则忽略整个目录，`git ls-files .temp` 为空。备份含业务数据内容，禁止提交、打印或随部署上传；换机或清目录前需另行留存。
+- **回滚**：`0009` / `0010` 没有配套 `.down.sql`，0010 是破坏性删列；事务只保证失败时整笔回滚，成功提交后仍只能依赖迁移前备份或上游快照。执行 0010 前先确认备份已落盘、zh overlay 已发布且校验通过；若已误用非事务执行器留下半迁移，停止发布、不要重跑，先按备份/快照整库恢复再走事务 runner。
+- **旧 schema 注意**：新版 `check-dictionary-consistency.mjs` 已改查 `dictionaries.label` 与 `content_localizations`；停在 0008 或更早的库没有这些列/表，不能直接用新版脚本校验（会失败而不是给出旧语义结论）。
+
+> 以上现状只代表**本地 v4 分支数据库**；本轮未验证生产库已应用 0009 / 0010，生产发布前须按实际状态补齐「先库、再数据、后代码」顺序。
+
+---
+
 ### V5 生产发布流程（2026-12-27 实测）
+
+> 以下是 V5（仅到 0008）的发布实测记录，供历史对照。v4 多语言分支新增 0009 → 0010，且 `pnpm check:dictionary` 已改为校验 `dictionaries.label` + `content_localizations` zh overlay；若生产库尚未应用 0009 / 0010，直接照搬下面的 0002→0008 循环再跑 `pnpm check:dictionary` 会因缺列/缺表失败。发布 v4 代码时须把「多语言迁移 0009 → 0010」纳入发布顺序后再跑新校验。
 
 前提事实：Vercel 的 `Production` 环境变量 `DATABASE_URL` 与本地 `.env.local` 指向**不同 Neon 分支**，且生产库长期停留在 `0000` 迁移 + V4 内容（中文分类、`sub_scene_practice_questions`、`scenes.practice_content_cache`、`qa_pairs.learn_requirement`）。当前代码是 V5 契约，直接 `vercel --prod` 会因缺表 / 缺列 / 分类 key 不匹配而报错。发布顺序必须是「先库、再数据、后代码」：
 
@@ -303,20 +380,28 @@ pg_dump $DATABASE_URL > backup_$(date +%Y%m%d).sql
 
 ### 域名重定向
 
+旧页面路径由 `next.config.js` 收敛到新结构。多语言上线后，每条规则同时生成「无前缀」与「`/:locale(zh|en)` 前缀」两组，全部是迁移期临时重定向（307，`permanent: false`），避免浏览器把临时规则永久缓存：
+
 ```javascript
-// next.config.js
-module.exports = {
-  async redirects() {
-    return [
-      {
-        source: '/old-path',
-        destination: '/new-path',
-        permanent: true,
-      },
-    ]
-  },
+// next.config.js（节选，2026-12-28）
+async redirects() {
+  const rules = [
+    ['/scene/:sceneId', '/scene/:sceneId/overview'],
+    ['/scene/:sceneId/dialogue/:subSceneId', '/scene/:sceneId/sub/:subSceneId/demo'],
+    ['/scene/:sceneId/learn/:subSceneId/practice', '/scene/:sceneId/sub/:subSceneId/train'],
+    ['/scene/:sceneId/learn/:subSceneId', '/scene/:sceneId/sub/:subSceneId/learn'],
+    ['/scene/:sceneId/practice/role-selection', '/scene/:sceneId/open-practice/role-selection'],
+    ['/scene/:sceneId/practice/chat', '/scene/:sceneId/open-practice/chat'],
+    ['/scene/:sceneId/practice', '/scene/:sceneId/open-practice'],
+  ];
+  return rules.flatMap(([source, destination]) => [
+    { source, destination, permanent: false },
+    { source: `/:locale(zh|en)${source}`, destination: `/:locale${destination}`, permanent: false },
+  ]);
 }
 ```
+
+无前缀链接由 middleware 补 locale 前缀；显式 `/zh/...`、`/en/...` 旧链接命中带 `/:locale(zh|en)` 的规则。destination 未声明的 query（如逐句学习 `?retry=`）由 Next 原样透传。
 
 ---
 
@@ -386,7 +471,9 @@ psql $DATABASE_URL < backup_20260115.sql
 node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql
 ```
 
-> `drizzle/0006_dictionaries.down.sql` 已实测 up → down（中文值完整恢复）→ 再 up；其余手写迁移的回滚按各自 `.down.sql` 执行。回滚后三列是中文原值，不能直接跑 `check:dictionary`；如需再次校验字典一致性，先重新执行 up 再 `pnpm check:dictionary`。
+> `drizzle/0006_dictionaries.down.sql` 已实测 up → down（中文值完整恢复）→ 再 up；其他手写迁移只在存在配套 `.down.sql` 时可定向回滚（0007 / 0008 / 0009 / 0010 均无 down）。回滚后三列是中文原值，不能直接跑 `check:dictionary`；如需再次校验字典一致性，先重新执行 up 再 `pnpm check:dictionary`。
+>
+> 多语言迁移 `0009` / `0010` 没有 `.down.sql`；`0010` 会删除旧中文列与 JSONB 译文键，回滚只能依赖迁移前备份或上游快照。本地备份仅存于 `.temp/i18n-run/backup.json`（已被 `.gitignore` 忽略、不入库），需要回滚前须提前另存到受控位置。
 
 ---
 
@@ -442,6 +529,9 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.9 | 2026-12-28 | 新增「多语言部署」：next-intl 4.17.5、`[locale]` 动态路由与 middleware、`localePrefix: 'always'`、`NEXT_LOCALE` cookie、根路径语言判定与旧链接 307 重定向及部署检查清单；新增「多语言迁移 0009 → 0010」：expand/contract 的 DDL 与 JSONB 收口明细、本地 v4 审计（8702 条 zh/legacy_zh published overlay 哈希全部匹配、canonical CJK/空值残留全 0、vocab 2 条 zh overlay 本身不含汉字）、备份与报告仅存 `.temp/i18n-run/` 不入库且两迁移无 down；补充 `pnpm verify` 三步与 `check-dictionary-consistency` 的 canonical label + published zh overlay 语义（含无 DATABASE_URL 时 SKIP 退出 0）；标注 V5 生产发布记录只到 0008、新版字典校验不适用于旧 schema；「域名重定向」示例改为实际 `permanent: false` 双组规则 | AI |
+| v1.11 | 2026-12-29 | 纠正多语言部署口径：`routing.defaultLocale`/middleware 根路径回退现为 `en`（`DEFAULT_LOCALE`），不再写旧默认 `zh` | AI |
+| v1.10 | 2026-12-29 | 加固 0010 运维契约：明确只有 `drizzle-kit migrate` 的事务路径可执行收口，`apply-migration.mjs` 在载入环境前拒绝 0010；记录四组只读 preflight（schema/canonical/overlay/JSONB）与成功提交后仍只能靠备份恢复的边界，补充 ledger 基线与一次性非生产演练要求；静态合同测试通过，未在真实 PostgreSQL 上执行新守卫 | AI（复核独立评审修复） |
 | v1.8 | 2026-12-27 | 新增「V5 生产发布流程」：生产库与本地 `.env.local` 是不同 Neon 分支、发布顺序「先库 → 再数据 → 后代码」、0002–0008 迁移与 0003 唯一索引已存在时的处理、V5 内容表同步范围与用户表保留、生产库字典一致性校验、`vercel curl --deployment` 冒烟要点、V5 音频缺口与自定义域名未 alias 的现状 | AI |
 | v1.7 | 2026-12-19 | 修复 0007→0008 默认迁移顺序会静默清空语言资源的阻断风险：回填 SQL 内置进 `drizzle/0007_qa_language_resources.sql`（幂等、兼容旧列已删环境），迁移顺序简化为「按顺序 migrate 即可」；`.temp/backfill-qa-resources.cjs` 降级为离线质量复核工具 | AI |
 | v1.6 | 2026-12-19 | 手写迁移列表补入 `0007_qa_language_resources.sql`（qa_pairs 加 vocabulary / alternatives）与 `0008_drop_subscene_language_resources.sql`（删 sub_scenes 旧两列），journal idx 7/8；新增「语言资源迁移 0007 / 0008」执行顺序（0007 → `.temp/backfill-qa-resources.cjs` 回填 → 0008 → --stats）、回填现状（53 条 qa 中 52 条有词汇、53 条有替代，旧替代为 patterns 占位且 text_cn 为空）与无 down.sql 的说明 | AI |

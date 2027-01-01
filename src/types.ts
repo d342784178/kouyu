@@ -208,10 +208,12 @@ export type LearnRequirement = 'speak_trigger' | 'speak_followup' | 'listen_only
  * QAPair.followUps 字段中每条跟进回应的结构
  */
 export interface FollowUp {
+  /** Stable id used to align localized translations */
+  id: string
   /** 英文表达，如 "Hot, please." */
   text: string
-  /** 中文翻译，如 "要热的。" */
-  text_cn: string
+  /** Localized translation (never returned for English UI) */
+  translation?: string
   /** 场景标签（可选），如 "hot", "iced" */
   scenario?: string
   /** COS:/ 协议音频路径（可选） */
@@ -258,7 +260,8 @@ export type PracticeLevel = 'basic' | 'natural' | 'polite'
 /** LISTENING 选项：考「对方在说什么意图」，不是「我该回哪句」 */
 export interface IntentOption {
   id: string
-  intentCn: string
+  /** Localized option text (canonical English `text` merged with overlay) */
+  text: string
   isCorrect: boolean
 }
 
@@ -283,7 +286,7 @@ interface PracticeQuestionBase {
   level: PracticeLevel
   /** 对方的话（仅 user_responds 有）；服务端从 qa_pair 抄写，与 triggerText 逐字一致 */
   speakerText?: string
-  speakerTextCn?: string
+  speakerTextTranslation?: string
 }
 
 /** 听理解：封闭答案空间，前端按 isCorrect 索引硬判，不调 LLM */
@@ -318,6 +321,8 @@ export interface FreeOutputQuestion extends PracticeQuestionBase {
   requiredSlots: string[]
   slotTruth: Record<string, string>
   acceptedResponses: string[]
+  /** Optional canonical tag: rehearse the QA communicative action from resource expressions, instead of recalling scene facts. Internal metadata, never target-language copy. */
+  taskKind?: 'functional_realization'
 }
 
 export type PracticeQuestion = ListeningQuestion | ControlledOutputQuestion | FreeOutputQuestion

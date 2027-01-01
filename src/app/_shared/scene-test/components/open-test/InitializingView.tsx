@@ -1,15 +1,18 @@
 'use client'
+import { useAutoT } from '@/i18n/use-auto-t'
 
 import { InitializingViewProps } from './types'
 import { PreparingState } from './PreparingPractice'
 
 export default function InitializingView({
-  message = '正在初始化对话...',
-  subMessage = 'AI 正在准备角色和场景设置'
-}: InitializingViewProps) {
+  message,
+  subMessage
+}: InitializingViewProps) { const __t = useAutoT();
+  const resolvedMessage = message ?? __t("a_1e92432312af");
+  const resolvedSubMessage = subMessage ?? __t("a_6d3b49b73f1d");
   return (
     <div className="flex flex-1 flex-col items-center justify-center">
-      <PreparingState message={message} subMessage={subMessage} />
+      <PreparingState message={resolvedMessage} subMessage={resolvedSubMessage} />
     </div>
   )
 }

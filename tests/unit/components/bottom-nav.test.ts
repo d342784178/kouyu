@@ -37,7 +37,7 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
 
   it('没有页面再去改导航的视觉（不合并面板、不盖白底板）', () => {
     const learn = read(
-      'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
+      'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
     )
     // v1.82 试过「底栏白底 + data-merged-dock + :has 让导航投影让位」，v1.84 撤销：
     // 底栏保持页面底色，导航自带白底 + border-t + 上投影，两块各自分层。
@@ -97,7 +97,7 @@ describe('BottomNav 高度取自 --bottom-nav-h', () => {
 
   it('精学页底栏绝对定位浮在滚动区上，滚动内容可从胶囊后穿过且末尾可滚出', () => {
     const learn = read(
-      'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
+      'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
     )
     expect(learn).toContain('className="relative flex min-h-0 flex-1 flex-col" data-learn-stage')
     expect(learn).toMatch(
