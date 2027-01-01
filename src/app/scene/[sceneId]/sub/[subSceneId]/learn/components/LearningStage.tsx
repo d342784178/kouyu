@@ -229,7 +229,7 @@ function RolePill({ mode }: { mode: LearningCard['mode'] }) {
 /** 卡内唯一的定位信息：左上墨色角色胶囊 + 右上「第 x / N 句」，不再出现第二条进度。 */
 function StudyHead({ mode, index, total }: { mode: LearningCard['mode']; index: number; total: number }) {
   return (
-    <div className="mb-2 flex min-h-[22px] flex-none items-center justify-between gap-2">
+    <div className="mb-3.5 flex min-h-[22px] flex-none items-center justify-between gap-2">
       <RolePill mode={mode} />
       <span className="num whitespace-nowrap text-[10px] leading-none text-[var(--faint)]">
         第 {index + 1} / {total} 句
@@ -254,18 +254,18 @@ function AskTarget({
   onPractice: (sentence: StudySentence) => void
 }) {
   return (
-    <div className="paper-tray mt-[10px] flex flex-none flex-col px-4 py-3.5" data-emphasis="focus">
+    <div className="paper-tray mt-4 flex flex-none flex-col px-4 py-[18px]" data-emphasis="focus">
       {/* B 方案：标签与「听/跟读」同一行，正文只留「英文 + 中文」两行节奏 */}
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11.5px] leading-[1.35] text-[var(--ink)] [font-weight:650]">我该怎么说</p>
         <SentenceControls className="-mr-0.5" sentence={sentence} audio={audio} onPractice={onPractice} />
       </div>
       {/* 整页唯一有纸白容器 + 三层纸影的块，配 24px 墨字：一眼锁定「最基础的提问」 */}
-      <p className="serif mt-2 break-words text-[24px] leading-[1.24] tracking-[-0.35px] text-[var(--ink)]">
+      <p className="serif mt-2.5 break-words text-[24px] leading-[1.24] tracking-[-0.35px] text-[var(--ink)]">
         <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
       </p>
       {card.triggerTextCn && (
-        <p className="mt-[6px] text-[12.5px] leading-[1.55] text-[var(--muted)]">{card.triggerTextCn}</p>
+        <p className="mt-2 text-[12.5px] leading-[1.55] text-[var(--muted)]">{card.triggerTextCn}</p>
       )}
     </div>
   )
@@ -284,8 +284,8 @@ const TIER_STYLE: Record<
   }
 > = {
   focus: {
-    section: 'paper-tray mt-3 px-3.5 py-3',
-    row: 'py-[8px]',
+    section: 'paper-tray mt-4 px-3.5 py-4',
+    row: 'py-[10px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[18px] leading-[1.3] tracking-[-0.2px] text-[var(--ink)]',
@@ -293,8 +293,8 @@ const TIER_STYLE: Record<
     quietControls: false,
   },
   reference: {
-    section: 'mt-[14px]',
-    row: 'py-[8px]',
+    section: 'mt-5',
+    row: 'py-[11px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[15px] leading-[1.36] text-[var(--text-body)]',
@@ -302,8 +302,8 @@ const TIER_STYLE: Record<
     quietControls: false,
   },
   support: {
-    section: 'mt-[12px]',
-    row: 'py-[6px]',
+    section: 'mt-4',
+    row: 'py-[9px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[13px] leading-[1.4] text-[var(--muted)]',
@@ -345,7 +345,7 @@ function ParallelSentenceRow({
           <ClickableText text={reply.text} sentence={reply.text} sceneName={sceneName} sceneId={sceneId} />
         </p>
         {reply.textCn && (
-          <p className={`mt-0.5 leading-[1.42] ${style.cn}`}>
+          <p className={`mt-1 leading-[1.42] ${style.cn}`}>
             {reply.textCn}
           </p>
         )}
@@ -381,7 +381,7 @@ function ParallelSentenceList({
   const body = (
     <>
       <SectionHead title={title} hint={hint} tier={tier} />
-      <div className="mt-1">
+      <div className="mt-2">
         {replies.map((reply, i) => (
           <ParallelSentenceRow
             key={`${reply.text}-${i}`}
@@ -428,11 +428,11 @@ function VocabularySection({
 }) {
   if (items.length === 0) return null
   return (
-    <section className="mt-3 flex-none" aria-label={`这句的 ${items.length} 个词与短语`}>
+    <section className="mt-5 flex-none" aria-label={`这句的 ${items.length} 个词与短语`}>
       <div className="text-[10px] leading-[1.4] text-[var(--tertiary)]">
         这句的词与短语 · 点词看释义
       </div>
-      <ul className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+      <ul className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2.5">
         {items.map((item) => {
           const wordAudio = buildYoudaoAudioUrl(item.word, 'us')
           return (
@@ -481,7 +481,7 @@ function Utterance({
 }) {
   return (
     <div
-      className="mt-[10px] flex flex-none flex-col border-l-2 border-[var(--peach-soft)] pl-3"
+      className="mt-4 flex flex-none flex-col border-l-2 border-[var(--peach-soft)] pl-3"
       aria-label="对方说"
       data-emphasis="reference"
     >
@@ -492,11 +492,11 @@ function Utterance({
           <SentenceControls className="-mr-0.5" sentence={sentence} audio={audio} onPractice={onPractice} />
         </div>
       </div>
-      <p className="serif mt-1 break-words text-[16px] leading-[1.38] tracking-[-0.1px] text-[var(--text-body)]">
+      <p className="serif mt-2 break-words text-[16px] leading-[1.38] tracking-[-0.1px] text-[var(--text-body)]">
         <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
       </p>
       {card.triggerTextCn && (
-        <p className="mt-[3px] text-[11px] leading-[1.45] text-[var(--muted)]">{card.triggerTextCn}</p>
+        <p className="mt-2 text-[11px] leading-[1.45] text-[var(--muted)]">{card.triggerTextCn}</p>
       )}
     </div>
   )
@@ -894,7 +894,7 @@ export default function LearningStage({
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pt-[2px]">
+          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pt-[8px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={currentCard.id}
