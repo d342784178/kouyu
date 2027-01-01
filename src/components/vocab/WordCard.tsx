@@ -1,8 +1,7 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { Volume2, Plus, Check, Sparkles, RefreshCw, X } from 'lucide-react'
-import type { WordCardView, LocalizedWordEntry } from '@/lib/vocab/types'
+import type { WordCardView, WordEntry } from '@/lib/vocab/types'
 import { splitSenses } from '@/lib/vocab/senses'
 
 // WordCardView 已下沉到 lib/vocab/types（L0）：L1 的 useVocabHost 要推导它，
@@ -61,7 +60,7 @@ function Header({
   phonetic?: string | null
   onPlay?: (accent: 'uk' | 'us') => void
   onClose: () => void
-}) { const __t = useAutoT();
+}) {
   return (
     <div className="px-5 pt-1 flex items-start justify-between gap-3">
       <div className="min-w-0">
@@ -73,29 +72,31 @@ function Header({
               type="button"
               onClick={() => onPlay('uk')}
               className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded text-[11px] text-[var(--ember)] active:bg-[var(--chip)]"
-              aria-label={__t("a_b9a3f8ee3da2")}
+              aria-label="播放英式发音"
             >
-              <Volume2 size={13} /> {__t("a_c7acd3b00e99")}</button>
+              <Volume2 size={13} /> 英
+            </button>
           )}
           {onPlay && (
             <button
               type="button"
               onClick={() => onPlay('us')}
               className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded text-[11px] text-[var(--ember)] active:bg-[var(--chip)]"
-              aria-label={__t("a_fe6322400f7b")}
+              aria-label="播放美式发音"
             >
-              <Volume2 size={13} /> {__t("a_88583a5ba07c")}</button>
+              <Volume2 size={13} /> 美
+            </button>
           )}
         </div>
       </div>
-      <button type="button" onClick={onClose} className="p-1 -mr-1 text-[var(--faint)]" aria-label={__t("a_6c14bd7f6f9e")}>
+      <button type="button" onClick={onClose} className="p-1 -mr-1 text-[var(--faint)]" aria-label="关闭">
         <X size={18} />
       </button>
     </div>
   )
 }
 
-function PrimaryAction({ inBook, onToggle }: { inBook: boolean; onToggle: () => void }) { const __t = useAutoT();
+function PrimaryAction({ inBook, onToggle }: { inBook: boolean; onToggle: () => void }) {
   return (
     <button
       type="button"
@@ -105,7 +106,7 @@ function PrimaryAction({ inBook, onToggle }: { inBook: boolean; onToggle: () => 
       }`}
     >
       {inBook ? <Check size={17} /> : <Plus size={17} />}
-      {inBook ? __t("a_c1bf8f8cf5af") : __t("a_928881e5679f")}
+      {inBook ? '已在复习册' : '加入复习册'}
     </button>
   )
 }
@@ -122,7 +123,7 @@ export function WordCard({
   onExplain,
   onRetry,
   onClose,
-}: WordCardProps) { const __t = useAutoT();
+}: WordCardProps) {
   if (view.status === 'loading') {
     return (
       <div className="pb-4">
@@ -136,14 +137,15 @@ export function WordCard({
     return (
       <div className="pb-4">
         <Header word={view.word} onPlay={(a) => onPlay(view.word, a)} onClose={onClose} />
-        <div className="px-5 mt-4 text-[14px] text-[var(--muted)]">{__t("a_44dd25325609")}</div>
+        <div className="px-5 mt-4 text-[14px] text-[var(--muted)]">这个词不在词库中。</div>
         <div className="px-5">
           <button
             type="button"
             onClick={onExplain}
             className="mt-4 w-full h-11 rounded-xl bg-[var(--chip)] text-[var(--ember)] text-[15px] font-medium flex items-center justify-center gap-1.5"
           >
-            <Sparkles size={16} /> {__t("a_0c229062e451")}</button>
+            <Sparkles size={16} /> 让 AI 解释一下
+          </button>
         </div>
       </div>
     )
@@ -153,26 +155,27 @@ export function WordCard({
     return (
       <div className="pb-4">
         <Header word={view.word} onClose={onClose} />
-        <div className="px-5 mt-4 text-[14px] text-[var(--muted)]">{__t("a_40dadbe46a32")}</div>
+        <div className="px-5 mt-4 text-[14px] text-[var(--muted)]">查询失败，请检查网络。</div>
         <div className="px-5">
           <button
             type="button"
             onClick={onRetry}
             className="mt-4 w-full h-11 rounded-xl bg-[var(--chip)] text-[var(--ink)] text-[15px] font-medium flex items-center justify-center gap-1.5"
           >
-            <RefreshCw size={15} /> {__t("a_e2d53a6d3a6a")}</button>
+            <RefreshCw size={15} /> 重试
+          </button>
         </div>
       </div>
     )
   }
 
   const { entry } = view
-  const senses = splitSenses(entry.meaning)
+  const senses = splitSenses(entry.translation)
   const examples = entry.examples.slice(0, 2)
   const tags: string[] = []
-  if (entry.isIelts) tags.push(__t("a_c0027fde6833"))
-  if (entry.type === 'phrase') tags.push(__t("a_86f3b1003acd"))
-  if (entry.collins) tags.push(__t("a_9e430a25a552", '★'.repeat(Math.min(entry.collins, 5))))
+  if (entry.isIelts) tags.push('雅思')
+  if (entry.type === 'phrase') tags.push('短语')
+  if (entry.collins) tags.push(`柯林斯 ${'★'.repeat(Math.min(entry.collins, 5))}`)
   if (entry.bnc > 0) tags.push(`BNC ${entry.bnc}`)
 
   return (
@@ -181,7 +184,8 @@ export function WordCard({
 
       {fallbackFrom && (
         <div className="px-5 mt-2 text-[12px] text-[var(--faint)]">
-          {__t("a_89ed63d60af2")}<span className="font-mono text-[var(--muted)]">{fallbackFrom}</span> {__t("a_88123c202504")}</div>
+          该词整体未收录，按 <span className="font-mono text-[var(--muted)]">{fallbackFrom}</span> 的释义显示
+        </div>
       )}
 
       {tags.length > 0 && (
@@ -205,7 +209,7 @@ export function WordCard({
       {/* 英文释义默认折叠：功能词的英文释义极长（of 有十余条），默认展开会淹没中文 */}
       {entry.definition && (
         <details className="px-5 mt-3">
-          <summary className="text-[13px] text-[var(--faint)] cursor-pointer select-none">{__t("a_3b995a7ce30e")}</summary>
+          <summary className="text-[13px] text-[var(--faint)] cursor-pointer select-none">英文释义</summary>
           <div className="mt-1.5 text-[13px] leading-[1.6] text-[var(--muted)] whitespace-pre-wrap">{entry.definition}</div>
         </details>
       )}
@@ -220,12 +224,12 @@ export function WordCard({
                   type="button"
                   onClick={() => onPlayExample(ex.en)}
                   className="shrink-0 p-1 text-[var(--ember)]"
-                  aria-label={__t("a_5bb13bc61b79")}
+                  aria-label="播放例句"
                 >
                   <Volume2 size={14} />
                 </button>
               </div>
-              {ex.translation && <div className="mt-1 text-[13px] text-[var(--muted)]">{ex.translation}</div>}
+              {ex.zh && <div className="mt-1 text-[13px] text-[var(--muted)]">{ex.zh}</div>}
             </div>
           ))}
         </div>
@@ -233,7 +237,7 @@ export function WordCard({
 
       {(sourceSceneName || sourceSentence) && (
         <div className="px-5 mt-4 text-[12px] text-[var(--faint)] leading-[1.6]">
-          {sourceSceneName ? __t("a_d4ce9662ceb0", sourceSceneName) : __t("a_6485b49906bf")}
+          {sourceSceneName ? `来自本场景：${sourceSceneName}` : '来自本场景'}
           {sourceSentence ? ` · 「${sourceSentence}」` : ''}
         </div>
       )}

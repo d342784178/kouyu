@@ -1,7 +1,7 @@
 # 语习集 - 编码规范
 
-> 版本: v1.24
-> 最后更新: 2026-12-29
+> 版本: v1.18
+> 最后更新: 2026-12-23
 > 优先级: P1
 > 阅读时间: 18分钟
 
@@ -161,7 +161,7 @@ export default function SceneDetailClient({ scene }: { scene: Scene }) {
 
 2.1 **查词走 Token，不走裸字符串**。`Token` 带着 `lookupKey`（主键）与 `fallbackKeys`（`well-known → well/known`、`don't → do/not`）。只传词面会丢掉回退能力，结果是「词库里有 well 和 known，但 well-known 点开说没收录」。回退解析用 `lib/vocab/view.ts` 的 `resolveWordView`，判定顺序是**命中 > 在途 > 失败 > 全空**：只要有键还没回来就先等，别提前给重试按钮。
 
-3. **以 ref 为存储的 Hook，返回对象必须带可比较的版本信号**。`useWordLookup` 的缓存住在会话状态里（原为 Hook 的 `cacheRef` Map，v1.9 收口到 L0 `lookup-session.ts`），查完只 `forceRender()`；返回对象是 `useMemo` 出来的，引用不变，下游 `useMemo([...lookup])` 就会把「加载中」缓存成常量——词卡曾因此永远转圈，直到点第二个词才显示第一个词的内容。修法是在接口上暴露 `version: number`（缓存状态变化通知时递增）并让消费方写进依赖数组；`useWordLookup` 切 locale 时还会在 render 期同步换代，由返回的新 memo 对象触发下游重算。**带 locale/切换语义的异步缓存还要有代数边界**：切语言或显式 clear 后，旧请求的晚到结果、异常和 finally 清理都只属于旧代，不能写新代缓存、标失败或删除新代在途记录；把同步状态机抽到纯 L0 模块并用延迟 Promise 回归，比只测组件渲染更直接。
+3. **以 ref 为存储的 Hook，返回对象必须带可比较的版本信号**。`useWordLookup` 的缓存住在 `cacheRef`（`Map`），查完只 `forceRender()`；返回对象是 `useMemo` 出来的，引用不变，下游 `useMemo([...lookup])` 就会把「加载中」缓存成常量——词卡曾因此永远转圈，直到点第二个词才显示第一个词的内容。修法是接口上加 `version: number`（每次缓存变化 +1）并让消费方写进依赖数组。
 
 3.6 **不要手写「字段清单 + 依赖数组」的双份镜像**。装配件往 context / props 里透传一个 Hook 的返回值时，`const ctx: Ctx = host` 直接赋值，**不要**写成 `useMemo(() => ({ a: host.a, b: host.b }), [host.a, host.b])`。
 
@@ -539,32 +539,10 @@ try {
 
 ---
 
----
-
-## 多语言编码约定（按注册表扩展，当前 zh / en）
-
-- **先分清三轴**：口语目标语固定英语；`locale` 只表示界面/解释支持语言。新增判定规则、评分或题目事实只能读 canonical 英文与结构字段，不读 overlay；overlay 只用于展示/解释。en 永不读/写英文译文 overlay。
-- **显式 locale 贯穿**：服务端路由用 `resolveRequestLocale(request, body?.locale)`，对显式非法值返回 `invalidLocaleResponse`；数据层函数签名显式接收 locale，缓存 key 同时含 locale；客户端请求用 `getClientLocale()` 把 locale 放 query/body/header，不能靠 SSR cookie 时序猜。公共 HTTP 缓存仅在合法 `?locale=` 时允许，其余 `private, no-store`。
-- **判定与哈希用整份真源**：校验 overlay 哈希时，传给 `localizationSource`/`loadUsableOverlays` 的必须是数据库原始行形状（保留 `phrase_id → phraseId` 等业务键），不要拿裁剪后的展示 DTO 计算或喂哈希。题目版本哈希覆盖整道 canonical 题目（含 `id/qaId/type/level`），不能只哈希 `content`；展示 DTO 不等于版本标识。做题记录过期时保留已发生事实的原始作答值，不能按新题面重新解释。兼容 `undefined` 与 `false` 时，`invalidExplicit !== undefined` 才表示“显式非法”，不能写 `!invalidExplicit`。
-- **AI 回写不得覆盖更可信来源**：运行时词条生成先判断当前支持语言的有效 overlay / canonical definition 来源，不能仅看词是否存在就短路；写 overlay 只允许更新 `source='runtime'`，不覆盖人工/审核/LLM 行。模型生成的译文必须按 canonical 稳定文本/id 对齐并取真实 canonical id，不能信任模型的数组下标或自报 id；不匹配宁可丢弃。破坏性迁移先加只读守卫（记录存在、非空、兼容、稳定 id），并在单个事务内执行；应用脚本不得把 0010 拆成逐条自动提交。
-- **反馈语言看来源，不看合并后的显示字段**：`localize*` 的缺译回退是为展示服务的（回退 canonical 英文）；机器生成/确定性反馈若带语言承诺，必须显式传经校验的 overlay 来源（如 attempts 读取层的 `feedbackExplanation`），不能让消费端凭 `questionContent.explanation` 猜语言，也不能把内部来源字段泄漏到 API。解析请求体之前的错误（限流 429、非法 JSON 400）拿不到 `body.locale`，客户端须同时在 query/header 带 locale；本仓库默认词卡客户端已照此实现。
-- **视图而非原地改真源**：DB 读取 canonical 后经 `src/lib/i18n/merge.ts` 返回本地化副本；不要把 overlay 文本写回 canonical 行，不要把中文旧字段 `_cn` 加回 API/types。新增可本地化字段同时更新 canonical 投影 `content-hash.ts`、覆盖生成校验、merge 与哈希版本；改投影必须评估已有 overlay 失效策略。`en` 缺失回退英文 canonical，绝不回退 zh。
-- **只加数据，不加语言分支（v1.22）**：`src/i18n/locales.ts` 的 `LOCALES` 是唯一语言配置源；行为差异用 `promptName` / `translatesTarget` / `dir` 表达，业务代码不写 `locale === 'zh'` / `=== 'en'` 或两套模板分支。英文是布局与通用回退目录：非英文 locale 可提供部分译文，缺键逐叶回退英文；但 `practice / runtime / replyIntent` 等命名空间目录必须是 nested JSON（`a.b.c` 对应对象层级，不是带点号的平铺 key）。新增独立功能目录在 `src/i18n/messages.ts` 的 `FEATURE_GROUPS`/`DEDICATED_NAMESPACES` 登记并补 key/命名空间绑定测试。
-- **纯函数不读全局 locale**：教学判定、练习指导/复盘解释、回复意图角度等接受注入的 `TextTranslator`（`src/i18n/translator.ts`），标签/说明从当前 locale 的 `practice` / `replyIntent` 等目录读取；默认参数只允许英文 canonical translator 作为无 Provider/SSR/单测兜底，不按调用环境猜测语言。浏览器/网络错误在边界经 `runtime-messages.ts` 转稳定语义 key，已登记短语才进目录；原始诊断未知原样透传、不伪翻译。UI 文案在服务端组装进响应时（如 `angles[].title/hint`），面板只读数据，不复制服务端目录查表。
-- **数据缓存不枚举语言**：`cachedCatalog(['topics'], loadTopics)` 返回的缓存函数以 locale 作为显式实参；Next 缓存 key 与库内 in-flight key 都包含实参，因此不要写 `{zh: cached[...], en: cached[...]}` 或 `Record<AppLocale,...>` 的读取映射，否则新增第三个 locale 会漏或为 undefined。目录 loader 保持纯参数，不在内部读 cookie/headers。
-- **文案与 AI**：用户可见新文案进 `messages`（含 key 对齐、ICU 占位），不得在组件/路由硬编码中文；课堂反馈类 prompt 必用 `feedbackLanguageInstruction(locale)`，结构化输出（practice 判定说明、reply intent、逐句分析等）用稳定英文指令框架并只参数化注册表语言名/是否产译文；删除旧中文或英文硬约束，目标英文/例句/答案常量保持原样。`en`（`translatesTarget:false`）不生成目标句译文，但仍产出学习者解释；其他支持语言由目录/注册表扩展。确定性反馈优先结构化事实 + 消息模板，不把 LLM 自由文本当作跨语言可翻译真源。语音/评测的 lang 参数由 `TARGET_SPEECH` 校验，不能直接信任请求。
-- **验证底线**：改动 overlay/缓存/判定边界要跑对应单测、`pnpm verify`、`pnpm check:boundary`、`pnpm test:docs` 与 `pnpm build`，涉及页面/切换做 zh/en 浏览器实测；日志/脚本/备份放 `.temp`，不写生产库。
-
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.23 | 2026-12-29 | 补充异步缓存的 locale 代次边界约定：切语言/clear 后旧请求的结果、异常、清理不得污染新代；同步 `useWordLookup` 已迁至纯 L0 `lookup-session.ts` 的示例与回归位置 | AI |
-| v1.24 | 2026-12-29 | 校正词表缓存 `version` / locale 换代语义表述：通知计数用于缓存状态变化，locale 切换由同步换代后的新 memo 对象触发重算 | AI |
-| v1.22 | 2026-12-29 | 多语言可扩展性编码约定：注册表驱动不写语言分支、英文回退/独立 nested 命名空间、纯函数注入 TextTranslator、运行时语义映射、目录缓存实参携带 locale 避免枚举 | AI |
-| v1.21 | 2026-12-29 | 第二轮评审收尾：非英语反馈只信显式 overlay 来源而非展示合并回退，内部来源字段不出 API；请求体解析前错误需 query/header 带 locale 的客户端约定 | AI（复核第二轮独立评审） |
-| v1.20 | 2026-12-29 | 多语言编码约定增补：原始行整行哈希与 `!== undefined`、过期作答保留原始事实、AI 回写 provenance 与稳定文本对齐、不覆盖人工/LLM overlay、破坏性迁移只读守卫与单事务边界 | AI（复核独立评审修复） |
-| v1.19 | 2026-12-28 | 新增多语言编码约定：三轴分离、显式 locale 贯穿与缓存私有边界、canonical/overlay 视图与哈希联动、文案进消息目录、AI 反馈语言指令与英语目标固定、验证硬底线 | AI |
 | v1.18 | 2026-12-23 | 新增「视觉：颜色、字号与层级」六条硬约束：颜色只能引用 `:root` token（`tailwind.config.js` 旧色阶降为过渡层）、`var(--x)` 必须先确认定义过、一屏一个墨胶囊、余烬橙只标「现在」、层级靠字号/字族/发丝线、页面装配 `src/components/ui/` 原语而非内联样式串；并补一条「改文件不得整份重排」（本仓库混用 LF/CRLF，整份重写会让 diff 变成全文改动）；`阅读时间` 16→18 分钟 | AI |
 | v1.17 | 2026-12-18 | 「数据访问」补缓存分层：DB 客户端保持 no-store，目录只读数据走 `src/lib/db/cache.ts` 的 `cachedCatalog`（TTL 默认 60s、tag `catalog`、`CATALOG_CACHE_TTL_SECONDS` 可覆盖）；用户进度/作答查询不得缓存 | AI |
 | v1.16 | 2026-12-18 | 新增「数据访问」：DB 唯一入口 `src/lib/db`，客户端必须 `fetchOptions.cache='no-store'`；页面/路由不得裸写 `neon()`。根因是 Next 14 把 SQL 的 fetch 请求也按 query 文本缓存进 Data Cache 且跨部署保留（子场景数显示 0 的事故） | AI |

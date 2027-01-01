@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.6
-> 最后更新: 2026-12-28
+> 版本: v1.5
+> 最后更新: 2026-12-26
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -360,19 +360,10 @@ AZURE_SPEECH_REGION=your_region
 
 ---
 
----
-
-## 多语言依赖与运行时（zh / en 首批）
-
-- **next-intl 4.17.5**：已在 `package.json` 锁定；`next.config.js` 用 `createNextIntlPlugin('./src/i18n/request.ts')` 包裹。负责 `[locale]` 路由、`localePrefix: 'always'`、`NEXT_LOCALE` 偏好、消息目录与 ICU/number/date 格式化；不承担内容翻译或口语评估。
-- **三层分离**：目标语 `TARGET_SPEECH` 固定英语（默认 TTS `en-US-AriaNeural`，语音参数白名单拒绝任意 lang/voice）；界面语言 zh/en 由 next-intl 消息与 locale-aware 导航承担；内容语言由英文 canonical + `content_localizations` overlay 承担（哈希 SHA-256 v1、缓存 key 含 locale）。
-- **测试与验证**：`pnpm verify`（src 类型 + vitest + 字典一致性）、`pnpm check:boundary`、`pnpm test:docs`、`pnpm check:contract`、`pnpm check:review`、`pnpm build`。首批不引入数据库/翻译服务新依赖；其他语种、RTL、Embedding 检索与运行时全语种词库属于后续扩展，不把这些列为当前运行时依赖。
-
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.6 | 2026-12-28 | 新增 next-intl 4.17.5 与三轴（目标语固定英语、界面 zh/en、内容英文 canonical + overlay）运行时和验证工具说明 | AI |
 | v1.5 | 2026-12-26 | FontAwesome CSS 从全站改为仅 `/test` 局部引入；补目录缓存口径（`cachedCatalog` 60s + `CATALOG_CACHE_TTL_SECONDS` + 纯目录接口 `s-maxage=60, stale-while-revalidate=30`，用户进度接口仍 `no-store`）与可选环境变量 | AI |
 | v1.4 | 2026-12-08 | Azure Speech 补充流式语音识别用途（PushAudioInputStream + 连续识别，采样率原样透传不做手写重采样） | AI |
 | v1.3 | 2026-12-06 | 补充 NVIDIA 多场景模型（EOL 自动迁移）；Azure Speech 增加发音评估/音素级反馈；新增 NVIDIA_API_KEY 配置 | AI |

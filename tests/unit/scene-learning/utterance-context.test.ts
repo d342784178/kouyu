@@ -41,8 +41,8 @@ describe('formatDialogueForPrompt', () => {
       [{ role: 'assistant', content: 'Good evening!' }, { role: 'user', content: 'Hi.' }],
       ctx,
     )
-    expect(text).toContain('AI (前台): Good evening!')
-    expect(text).toContain('Learner (顾客): Hi.')
+    expect(text).toContain('AI（前台）: Good evening!')
+    expect(text).toContain('学习者（顾客）: Hi.')
   })
 
   it('缺角色名时退回中性称呼', () => {

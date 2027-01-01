@@ -5,7 +5,7 @@ import { isCategoryKey, isDictionaryType, isSceneDifficultyKey } from '../types'
 import type { DictionaryEntry, DictionaryMap, DictionarySnapshot } from '../types'
 
 function entry(partial: Partial<DictionaryEntry> & Pick<DictionaryEntry, 'type' | 'key'>): DictionaryEntry {
-  return { label: '', sortOrder: 0, extra: {}, ...partial }
+  return { zh: '', en: null, sortOrder: 0, extra: {}, ...partial }
 }
 
 function snapshotOf(entries: DictionaryEntry[]): DictionarySnapshot {
@@ -18,19 +18,18 @@ afterEach(() => {
 
 describe('translate 回退链', () => {
   const snap = snapshotOf([
-    entry({ type: 'scene-category', key: 'travel', label: '出国旅行', sortOrder: 1 }),
-    entry({ type: 'scene-category', key: 'food', label: '日常餐饮', sortOrder: 2 }),
-    entry({ type: 'scene-difficulty', key: 'beginner', label: '初级', sortOrder: 1 }),
+    entry({ type: 'scene-category', key: 'travel', zh: '出国旅行', en: 'Travel Abroad', sortOrder: 1 }),
+    entry({ type: 'scene-category', key: 'food', zh: '日常餐饮', en: null, sortOrder: 2 }),
+    entry({ type: 'scene-difficulty', key: 'beginner', zh: '初级', en: 'Beginner', sortOrder: 1 }),
   ])
 
-  it('returns the localized label resolved by the data layer', () => {
+  it('默认取中文', () => {
     expect(translate(snap, 'scene-category', 'travel')).toBe('出国旅行')
   })
 
-  it('does not maintain a second zh/en fallback in the pure translator', () => {
-    expect(translate(snap, 'scene-category', 'travel', 'en')).toBe('出国旅行')
-    const englishSnap = snapshotOf([entry({ type: 'scene-category', key: 'travel', label: 'Travel Abroad' })])
-    expect(translate(englishSnap, 'scene-category', 'travel', 'en')).toBe('Travel Abroad')
+  it('显式 en 取英文；en 为空时回落中文', () => {
+    expect(translate(snap, 'scene-category', 'travel', 'en')).toBe('Travel Abroad')
+    expect(translate(snap, 'scene-category', 'food', 'en')).toBe('日常餐饮')
   })
 
   it('缺失 key 返回 key 本身并告警，不返回空串', () => {
@@ -41,7 +40,7 @@ describe('translate 回退链', () => {
 
   it('zh 与 en 都为空时回落 key 并告警', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const s = snapshotOf([entry({ type: 'scene-category', key: 'shop', label: '' })])
+    const s = snapshotOf([entry({ type: 'scene-category', key: 'shop', zh: '', en: null })])
     expect(translate(s, 'scene-category', 'shop')).toBe('shop')
     expect(warn).toHaveBeenCalled()
   })
@@ -62,12 +61,12 @@ describe('translate 回退链', () => {
 describe('groupEntries', () => {
   it('按 type 归并并保持条目顺序（tab 顺序来自 sort_order）', () => {
     const snap = groupEntries([
-      entry({ type: 'scene-category', key: 'travel', label: '出国旅行', sortOrder: 1 }),
-      entry({ type: 'scene-category', key: 'food', label: '日常餐饮', sortOrder: 2 }),
+      entry({ type: 'scene-category', key: 'travel', zh: '出国旅行', sortOrder: 1 }),
+      entry({ type: 'scene-category', key: 'food', zh: '日常餐饮', sortOrder: 2 }),
     ])
     expect(Object.keys(snap['scene-category'])).toEqual(['travel', 'food'])
     expect(snap['scene-difficulty']).toEqual({})
-    expect(Object.values(snap['scene-category'] as DictionaryMap)[0].label).toBe('出国旅行')
+    expect(Object.values(snap['scene-category'] as DictionaryMap)[0].zh).toBe('出国旅行')
   })
 })
 

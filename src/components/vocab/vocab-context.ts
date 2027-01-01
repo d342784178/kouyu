@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from 'react'
 import type { Token } from '@/lib/vocab/tokenize'
-import type { AddOutcome, VocabBookItem, VocabBookStats, LocalizedWordEntry } from '@/lib/vocab/types'
+import type { AddOutcome, VocabBookItem, VocabBookStats, WordEntry } from '@/lib/vocab/types'
 
 export interface VocabContextValue {
   /** 打开某个词的词卡；meta 里的原句/场景名会显示在词卡底部并随收藏存下 */
@@ -37,7 +37,7 @@ export interface VocabContextValue {
   bookItems: VocabBookItem[]
   bookStats: VocabBookStats
   bookLoading: boolean
-  addToBook: (entry: LocalizedWordEntry, meta?: { sceneId?: string; sceneName?: string; sentence?: string }) => Promise<AddOutcome>
+  addToBook: (entry: WordEntry, meta?: { sceneId?: string; sceneName?: string; sentence?: string }) => Promise<AddOutcome>
   removeFromBook: (sw: string) => Promise<void>
   /** 只拉收藏键（首次点词时自动触发） */
   ensureBookKeys: () => Promise<void>

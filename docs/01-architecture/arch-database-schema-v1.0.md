@@ -1,17 +1,17 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.23
-> 最后更新: 2026-12-29
+> 版本: v2.18
+> 最后更新: 2026-12-22
 > 优先级: P1
-> 阅读时间: 25分钟
+> 阅读时间: 20分钟
 
 ---
 
 ## 文档简介
 
-本文档详细说明语习集项目的数据库表结构、字段定义、约束与索引、数据格式规范及使用示例。以 `src/lib/db/schema.ts`、`drizzle/*.sql` 与本地 v4 实库为准，已整合迁移 `0009_i18n_expand.sql` 与 `0010_i18n_contract.sql` 的最终结构：**英语 canonical + `content_localizations` 多态 overlay**（中文等非英语内容只存在已发布 overlay，不再写回 canonical 列）。
+本文档详细说明语习集项目的数据库表结构、字段定义、数据格式规范及使用示例。
 
-> **阅读指引**：先看[表关系图](#表关系图)建立整体印象，再按需查阅各表的字段定义；[content_localizations 表](#content_localizations-表迁移-0009-新增)是本地化真源，[迁移口径：0009 与 0010](#迁移口径0009-与-0010)把旧列去向压缩成一张对照表；想快速了解数据分布可跳到[场景分类](#场景分类)。文中图表使用 Mermaid 语法，支持 Mermaid 的阅读器（GitHub、Typora、VS Code 插件等）可直接渲染。
+> **阅读指引**：先看[表关系图](#表关系图)建立整体印象，再按需查阅各表的字段定义；想快速了解数据分布可跳到[场景分类](#场景分类)。文中图表使用 Mermaid 语法，支持 Mermaid 的阅读器（GitHub、Typora、VS Code 插件等）可直接渲染。
 
 ---
 
@@ -19,7 +19,6 @@
 
 - [表结构概览](#表结构概览)
 - [表关系图](#表关系图)
-- [dictionaries 表](#dictionaries-表迁移-0006-新增)
 - [topics 表](#topics-表l2-主题层)
 - [scenes 表](#scenes-表)
 - [phrases 表](#phrases-表)
@@ -32,38 +31,32 @@
 - [vocabulary 表](#vocabulary-表单词功能新增)
 - [users 表](#users-表单词功能新增)
 - [user_vocab 表](#user_vocab-表单词功能新增)
-- [content_localizations 表](#content_localizations-表迁移-0009-新增)
 - [场景分类](#场景分类)
 - [数据查询示例](#数据查询示例)
 - [数据格式规范](#数据格式规范)
 - [索引设计](#索引设计)
-- [迁移口径：0009 与 0010](#迁移口径0009-与-0010)
-- [相关文档](#相关文档)
 
 ---
 
 ## 表结构概览
 
-当前 `src/lib/db/schema.ts` 共定义 **14 张表**：13 张业务表 + 1 张多态本地化 overlay 表 `content_localizations`。下列数据量来自本地 v4 实库（2026-12-29 只读核对）；生产库尚未执行 0009/0010。
+当前 `src/lib/db/schema.ts` 共定义 **13 张表**（下方逐表列出）。
 
-| 表名 | 说明 | 当前主要字段（canonical 英文） | 数据量（本地 v4） |
-|------|------|------------------------------|-------------------|
-| `dictionaries` | 枚举字典表（0006 新增，0010 收口） | 类型、枚举 key、英文 `label`、排序、元数据 | 9 条 |
-| `topics` | 主题表（L2 主题层） | 英文主题名/描述、分类 key、封面、排序 | 15 条 |
-| `scenes` | 场景表（L3） | 所属主题、分类/难度 key、英文名称/描述/标签、时长 | 39 条 |
-| `sub_scenes` | 子场景表（L4） | 英文子场景名/描述、排序、预计时长 | 16 条 |
-| `qa_pairs` | 问答对表 | 对话模式、英文触发句与 `learning_goal`、后续表达、逐句语言资源、音频URL | 57 条 |
-| `practice_questions` | 练习题表（V5） | 题型、所属问答对、子场景内唯一顺序、三档 `level`、英文 canonical `content` | 64 条 |
-| `practice_attempts` | 练习作答记录表（V5，0009 扩展） | 用户、题目、子场景、原始作答、判定、结构化事实、`question_hash`、`feedback_locale` | 33 条 |
-| `phrases` | 短语表 | 英文短语、词性、场景/难度 key、英文发音提示、音频URL | 100 条 |
-| `phrase_examples` | 短语示例表 | 英文例句、英文标题/描述/用法说明、音频URL | 200 条 |
-| `user_scene_progress` | 用户场景进度表 | 已完成子场景、解锁状态 | 0 条 |
-| `vocabulary` | 系统词库 | 归一化键、词形、音标、英文 `definition`、canonical `examples[{id,en,from}]`、词频/标签 | 8202 条 |
-| `users` | 用户表（身份真源） | 名称、是否默认用户 | 1 条默认用户 |
-| `user_vocab` | 用户复习册 | 用户、来源设备、词条、来源场景/句子、SRS 字段 | 0 条 |
-| `content_localizations` | 多态本地化 overlay（0009 新增） | `(entity_type, entity_id, locale)`、`payload`、`status`、`source_hash` | 8702 条（全 `zh` / `published` / `legacy_zh`） |
-
-> **语言真源边界（0010 后）**：上表 13 张业务表的中文/展示文本列与 `_cn` JSON 键已删除或改写为英语 canonical；非英语展示文案统一存于 `content_localizations.payload`，按 `status='published'` 且 `source_hash` 与当前 canonical 重算值一致才可被运行时读取。英语不读 overlay，直接回退 canonical；缺 overlay 时永远回退英语，绝不回退中文。完整契约见[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
+| 表名 | 说明 | 主要字段 | 数据量 |
+|------|------|----------|--------|
+| `dictionaries` | 枚举字典表（迁移 0006 新增） | 类型、枚举 key、中英文文案、排序、元数据 | 9条 |
+| `topics` | 主题表（L2 主题层，v2新增） | 主题名称、分类 key、封面、排序 | 15条 |
+| `scenes` | 场景表（L3） | 所属主题、分类 key、难度 key、时长、标签 | 39条 |
+| `sub_scenes` | 子场景表（L4，v2新增） | 子场景名称、排序、预计时长（语言资源已迁出） | 16条 |
+| `qa_pairs` | 问答对表（v2新增） | 对话模式、触发文本、后续表达、逐句语言资源（`vocabulary` / `alternatives`）、音频URL | 53条（52条含 `vocabulary`、53条含 `alternatives`） |
+| `practice_questions` | 练习题表（V5新增） | 题型、所属问答对、子场景内唯一顺序、三档 `level`、题型载荷 | 64条 |
+| `practice_attempts` | 练习作答记录表（V5新增） | 用户、题目、子场景、原始作答、判定、提示级别、尝试序号 | 按用户/次 |
+| `phrases` | 短语表 | 英文短语、中文翻译、音频URL | 约200条 |
+| `phrase_examples` | 短语示例表 | 示例句子、用法说明 | 约400条 |
+| `user_scene_progress` | 用户场景进度表（v2新增） | 已完成子场景、解锁状态 | 按用户 |
+| `vocabulary` | 系统词库（单词功能） | 词形、音标、释义、词频、标签 | 8201 条 |
+| `users` | 用户表（单词功能） | 名称、是否默认用户 | 一期 1 条默认用户 |
+| `user_vocab` | 用户复习册（单词功能） | 用户、来源设备、词条、来源场景/句子、SRS 字段 | 按用户 |
 
 ### 场景内容的三层职责
 
@@ -81,7 +74,7 @@
 
 ## 表关系图
 
-下面的 ER 图覆盖全部 14 张表。连线表示数据库外键关系；`dictionaries` 被多个表按 `type + key` 逻辑引用，`content_localizations` 是按 `(entity_type, entity_id, locale)` 与 9 类实体逻辑对应的多态 overlay，二者没有数据库外键，作为独立实体列在图中。信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`；语言资源（`vocabulary` / `alternatives`）作为 `qa_pairs` 的 JSONB 列挂在每条问答对上：
+下面的 ER 图展示 13 张表的关联关系，帮助读者快速理解数据如何串联。实线为明确的外键关系；信息架构层级为 `分类 → topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）→ practice_questions（练习题）`；语言资源（`vocabulary` / `alternatives`）作为 `qa_pairs` 的 JSONB 列挂在每条问答对上：
 
 ```mermaid
 erDiagram
@@ -101,7 +94,8 @@ erDiagram
     dictionaries {
         text type PK "字典类型"
         text key PK "枚举key"
-        text label "canonical英文标签"
+        text zh "中文文案"
+        text en "英文文案"
         int sort_order "排序"
         jsonb extra "元数据"
     }
@@ -131,10 +125,9 @@ erDiagram
         text id PK "问答对ID"
         text sub_scene_id FK "子场景ID"
         text dialogue_mode "对话模式"
-        text learning_goal "英文交际目标 0010 NOT NULL"
-        jsonb follow_ups "后续表达 [{id,text,audio_url?}]"
-        jsonb vocabulary "逐句核心词汇 [{id,word,meaning,level}]"
-        jsonb alternatives "换一种说法 [{id,text,level}]"
+        jsonb follow_ups "后续表达（对方回答/反应；user_responds 旧数据存学习者应答）"
+        jsonb vocabulary "逐句核心词汇 [{word,meaning,level}]"
+        jsonb alternatives "换一种说法的完整句 [{text,text_cn,level}]"
     }
     practice_questions {
         text id PK "{subSceneId}_{TYPE}_{n}"
@@ -154,54 +147,34 @@ erDiagram
         text verdict "correct/incorrect/skipped"
         int hint_level "提示级别 0-2"
         int attempt_no "同一题第几次尝试"
-        text reasoning "LLM 判定理由 历史审计"
-        text question_hash "作答时题目canonical哈希"
-        boolean completed "结构化判定是否完成"
-        jsonb missing_slots "结构化缺失槽位key数组"
-        jsonb evidence "按槽位存逐字原话证据"
-        text feedback_locale "旧reasoning回显语言 默认zh"
+        text reasoning "LLM 判定理由"
         timestamptz created_at "作答时间"
     }
 
-    content_localizations {
-        text entity_type PK "9类实体枚举"
-        text entity_id PK "业务主键 字典为type:key"
-        text locale PK "BCP-47 locale"
-        jsonb payload "可本地化字段译文"
-        text status "draft/published/stale"
-        text source_hash "canonical投影SHA256"
-        text hash_version "默认v1"
-        text source "llm/legacy_zh/ecdict/manual/runtime"
-        text model "生成模型"
-        text prompt_version "提示词版本"
-        timestamptz reviewed_at "审核时间"
-        timestamptz created_at "创建时间"
-        timestamptz updated_at "更新时间"
-    }
-
     user_scene_progress {
-        text user_id PK "用户ID 复合主键之一"
-        text scene_id PK "场景ID 复合主键之一并外键"
+        text user_id PK "用户ID"
+        text scene_id FK "场景ID"
         jsonb completed_sub_scene_ids "已完成子场景"
         boolean is_unlocked "是否解锁"
     }
     phrases {
         text id PK "短语ID"
         text english "英文"
+        text chinese "中文"
         text scene "适用场景"
     }
     phrase_examples {
         serial id PK "示例ID"
         text phrase_id FK "短语ID"
         text english "英文例句"
+        text chinese "中文翻译"
     }
     vocabulary {
         text id PK "sw（归一化键）"
         text word "词形"
         text type "word/phrase"
         text phonetic "英式音标"
-        text definition "canonical英文释义 NOT NULL"
-        jsonb examples "canonical [{id,en,from}]"
+        text translation "中文释义"
         int bnc "BNC 词频排名"
         boolean is_ielts "是否雅思"
         text source "ecdict/ai/manual"
@@ -227,20 +200,19 @@ erDiagram
 - 信息架构层级：`topics（主题）→ scenes（场景）→ sub_scenes（子场景）→ qa_pairs（问答对）`，逐层一对多。
 - `user_scene_progress` 通过 `scene_id` 记录用户对场景的学习进度与解锁状态。
 - `phrases` 与 `phrase_examples` 是独立的一对多关系，与场景体系没有外键连接（短语通过 `scene` 文本字段做逻辑关联）。
-- `qa_pairs.vocabulary` / `qa_pairs.alternatives`、`follow_ups`、`content`、`completed_sub_scene_ids`、`content_localizations.payload`、`practice_attempts.missing_slots` / `evidence` 都是 JSONB 字段，内部结构见各表章节；`sub_scenes` 的原 `vocabulary` / `patterns` 两列已由迁移 0008 删除。
+- `qa_pairs.vocabulary` / `qa_pairs.alternatives`、`follow_ups`、`content`、`completed_sub_scene_ids` 都是 JSONB 字段，内部结构见各表章节；`sub_scenes` 的原 `vocabulary` / `patterns` 两列已由迁移 0008 删除。
 - 子场景列表接口与大纲页的 `vocabularyCount` / `alternativeCount` 不是存储列，而是各自子场景下所有 `qa_pairs.vocabulary` / `alternatives` 的 jsonb 数组长度之和（SQL 聚合，无 qa 的子场景按 0 返回）。
 - `practice_questions` 挂在子场景之下，并通过必填外键 `qa_id` 指向它考的那个 `qa_pairs` 记录；`practice_attempts` 同时冗余 `sub_scene_id`，为的是按子场景聚合复盘时不必回 join 题目表。
 - `practice_attempts.user_id` 归属 `users`：一期取 `is_default = true` 的那条记录，与 `user_vocab` 同一条身份口径。
 - `users` 与 `user_vocab` 是一对多：一个词条可被多个用户收藏，同一用户同一词条只有一条（唯一约束 `user_id + vocab_id`）。
 - `user_vocab.device_id` 只是来源归因，**不参与鉴权**：判断「这是谁的复习册」只看 `user_id`。
 - `vocabulary` 与 `phrases` **不是同一件事**：`phrases` 是「要教的表达」（人工挑选、带场景与难度），`vocabulary` 是「要查的词条」（ECDICT 导入、按 `sw` 归一化）。
-- `content_localizations` 与上述 9 类实体（topic / scene / sub_scene / qa_pair / practice_question / phrase / phrase_example / vocabulary / dictionary）是逻辑一对多，不建数据库外键；嵌套 JSONB 数组元素靠稳定 `id` 与 overlay 对齐，不按数组下标。
 
 ---
 
 ## dictionaries 表（迁移 0006 新增）
 
-枚举字典表：保存「枚举 key → 英文 canonical 标签」的唯一真源；场景分类、场景难度的展示文案可在库中按 locale 切换，代码只认 key。迁移 0006 建表（原 `zh` / `en` 两列），迁移 0010 将 `en` 改名为 `label` 并删除 `zh`；旧中文标签已迁入 `content_localizations`（`entity_type='dictionary'`、`entity_id='<type>:<key>'`、payload `{label}`）。前端统一经 `GET /api/dictionaries?locale=...` + `useDict().t(type, key)` 解析，不在页面里另写中文映射。
+枚举字典表：保存「枚举 key → 展示文案」的唯一真源。场景分类、场景难度的展示文案只存在这里，代码只认 key；前端统一经 `GET /api/dictionaries` + `useDict().t(type, key)` 解析，不在页面里另写中文映射。
 
 ### 表定义
 
@@ -249,7 +221,8 @@ erDiagram
 export const dictionaries = pgTable('dictionaries', {
   type: text('type').notNull(),
   key: text('key').notNull(),
-  label: text('label').notNull(),
+  zh: text('zh').notNull(),
+  en: text('en'),
   sortOrder: integer('sort_order').notNull().default(0),
   extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
 }, (table) => ({
@@ -262,45 +235,45 @@ export const dictionaries = pgTable('dictionaries', {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `type` | text | ✅ | 字典类型（复合主键之一）：`scene-category` / `scene-difficulty`，白名单与 `src/lib/dictionary/types.ts` 的 `DICTIONARY_TYPES` 一致 |
-| `key` | text | ✅ | 枚举 key（复合主键之一），存入 `topics.category` / `scenes.category` / `scenes.difficulty` 的就是它；overlay 编码为 `<type>:<key>` |
-| `label` | text | ✅ | **canonical 英文标签**（0010 由 `en` 改名，0010 守卫确保非空；实库列仍为可空但已有值非空）。中文标签只在 `dictionary` overlay 的 `payload.label` |
+| `key` | text | ✅ | 枚举 key（复合主键之一），存入 `topics.category` / `scenes.category` / `scenes.difficulty` 的就是它 |
+| `zh` | text | ✅ | 中文展示文案 |
+| `en` | text | - | 英文展示文案（可空，`translate` 回退到 `zh`） |
 | `sort_order` | integer | ✅ | 同 type 内展示顺序（默认 0）；场景列表分区顺序即来自此列 |
 | `extra` | jsonb | ✅ | 与渲染框架无关的元数据（默认 `{}`）；Tailwind class 等样式串不得入库 |
 
-### 种子数据（9 行，`label` 为 0010 收口后的英文 canonical）
+### 种子数据（9 行）
 
-| type | key | label（canonical） | zh overlay `payload.label` | sort_order |
-|------|-----|--------------------|---------------------------|------------|
-| `scene-category` | `travel` | Travel Abroad | 出国旅行 | 1 |
-| `scene-category` | `food` | Food & Dining | 日常餐饮 | 2 |
-| `scene-category` | `shop` | Shopping | 购物消费 | 3 |
-| `scene-category` | `service` | Everyday Services | 城市服务 | 4 |
-| `scene-category` | `transit` | Getting Around | 交通出行 | 5 |
-| `scene-category` | `social` | Social & Relationships | 社交人际 | 6 |
-| `scene-difficulty` | `beginner` | Beginner | 初级 | 1 |
-| `scene-difficulty` | `intermediate` | Intermediate | 中级 | 2 |
-| `scene-difficulty` | `advanced` | Advanced | 高级 | 3 |
+| type | key | zh | en | sort_order |
+|------|-----|----|----|------------|
+| `scene-category` | `travel` | 出国旅行 | Travel Abroad | 1 |
+| `scene-category` | `food` | 日常餐饮 | Food & Dining | 2 |
+| `scene-category` | `shop` | 购物消费 | Shopping | 3 |
+| `scene-category` | `service` | 城市服务 | Everyday Services | 4 |
+| `scene-category` | `transit` | 交通出行 | Getting Around | 5 |
+| `scene-category` | `social` | 社交人际 | Social & Relationships | 6 |
+| `scene-difficulty` | `beginner` | 初级 | Beginner | 1 |
+| `scene-difficulty` | `intermediate` | 中级 | Intermediate | 2 |
+| `scene-difficulty` | `advanced` | 高级 | Advanced | 3 |
 
 ### 约束与边界
 
 - **复合主键 `(type, key)`**：同一 key 在不同 type 下允许重名（`travel` 只属于 category，`beginner` 只属于 difficulty）；主键名 `dictionaries_type_key_pk`。
 - **不加外键**：`topics.category` 与 `scenes.category` 同指 `scene-category`、`scenes.difficulty` 指 `scene-difficulty`，是「一列指向同一张多态字典表不同 type」的引用，Postgres 外键无法表达按 type 过滤；迁移本身不对现有数据做断言，一致性由 `scripts/check-dictionary-consistency.mjs` 独立校验（无 `DATABASE_URL` 时 SKIP）。
-- **只存 key，不抄文案**：展示标签来自 `dictionaries.label`（en）或 `content_localizations` 的 `dictionary` overlay（zh 等）；代码里 `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS` 仅是防手滑的类型白名单，不承载文案。
+- **只存 key，不抄中文**：中文值只出现在 `dictionaries` 表；代码里 `CATEGORY_KEYS` / `SCENE_DIFFICULTY_KEYS` 仅是防手滑的类型白名单，不承载文案。
 - **语义隔离**：`scene-difficulty` 只服务场景难度；语音练习的 `easy/medium/hard` 与短语难度（`phrases.difficulty`）是另一套值域，不放进本表。
-- **缓存**：`listDictionaryEntries(locale)` 60 秒进程内缓存按 locale 分区（只缓存成功、失败下次重试），并发请求共享同一个在途 Promise（inflight 去重）；`listDictionaryEntriesByType(type, locale)` 复用全量缓存再按 type 过滤，不单独查库；查询时同时按 `entity_type='dictionary'` 与 `locale` 读 published overlay 并校验 `source_hash`。`/api/dictionaries` 仅显式 locale 的响应可用共享缓存；`resolveDictionaryText()` 遇缺失 key 或空标签会 `console.warn` 并回退 null（生产每 key 一次），缺 overlay 回退英文 canonical、绝不回退中文。
+- **缓存**：`listDictionaryEntries()` 60 秒进程内缓存（只缓存成功、失败下次重试），并发请求共享同一个在途 Promise（inflight 去重）；`listDictionaryEntriesByType(type)` 复用全量缓存再按 type 过滤，不单独查库；`/api/dictionaries` 响应头 `s-maxage=300, stale-while-revalidate=86400`。服务端 `resolveDictionaryText()` 遇到缺失 key 或空文案会 `console.warn` 并回退 null（生产每 key 一次）。
 
 ### 迁移与回滚（`drizzle/0006_dictionaries.sql`）
 
 - 迁移先建 `_bak_0006_scene_category` / `_bak_0006_topic_category` 两张备份表并写入字典种子，再按显式 VALUES 表只把命中的旧中文值改为 key；未命中的值原样保留，不读取现有数据做前置/后置断言（迁移不依赖库内数据，可在任意数据状态上执行）。数据是否全部符合字典由 `scripts/check-dictionary-consistency.mjs` 单独校验。
 - 回滚脚本 `drizzle/0006_dictionaries.down.sql` 按字典 key→zh 还原三列，并 DROP `dictionaries` 与两张备份表；已在 Neon 分支实测 up → down（中文完整恢复）→ 再 up。
 - 从 `drizzle/0006` 起，任何写 `topics.category` / `scenes.category` / `scenes.difficulty` 的脚本必须写 key；导入脚本（`.temp/scene-taxonomy-v5/import-final-taxonomy.cjs`）已内置中文→key 映射与未知值报错。
-- **0010 收口**：`ALTER TABLE dictionaries RENAME COLUMN en TO label; ALTER TABLE dictionaries DROP COLUMN zh;`。0006 的中文回填属于历史步骤；当前中文标签的唯一真源是 zh overlay，不再从 `dictionaries` 读中文（0010 回滚口径见[迁移口径](#迁移口径0009-与-0010)）。
 
 ---
 
 ## topics 表（L2 主题层）
 
-主题是信息架构的第二层：`分类 → 主题 → 场景 → 子场景`。主题把同一分类下的场景再做一次聚合，前端主题页通过它组织场景列表。`name` / `description` 为英文 canonical，中文展示文案住在 `topic` overlay 的 `{name, description}`（0010 后无中文列）。
+主题是信息架构的第二层：`分类 → 主题 → 场景 → 子场景`。主题把同一分类下的场景再做一次聚合，前端主题页通过它组织场景列表。
 
 ### 表定义
 
@@ -325,8 +298,8 @@ export const topics = pgTable('topics', {
 |------|------|------|------|
 | `id` | text | ✅ | 主键，主题ID |
 | `category` | text | ✅ | 所属分类 key（`dictionaries` 中 `type='scene-category'`）：`travel`/`food`/`shop`/`service`/`transit`/`social`；展示文案查字典，不存中文 |
-| `name` | text | ✅ | 英文主题名称；zh overlay `{name}` |
-| `description` | text | - | 英文主题描述；zh overlay `{description}` |
+| `name` | text | ✅ | 主题名称 |
+| `description` | text | - | 主题描述 |
 | `level` | text | - | 层级标识 |
 | `cover_image` | text | - | 主题封面图URL |
 | `order` | integer | ✅ | 同分类内的排序，默认1 |
@@ -340,8 +313,6 @@ export const topics = pgTable('topics', {
 
 ---
 ## scenes 表
-
-场景是 L3 内容层。`name` / `description` / `tags` 在 0010 后都是英文 canonical；中文标题、描述与标签住在 `scene` overlay 的 `{name, description, tags}`。
 
 ### 表定义
 
@@ -367,26 +338,147 @@ export const scenes = pgTable('scenes', {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`{category_prefix}_{number}`，如 `daily_001` |
-| `name` | text | ✅ | 英文场景名称，如 `Dining at a Restaurant`；zh overlay `{name}` |
+| `name` | text | ✅ | 场景名称，如"餐厅点餐" |
 | `category` | text | ✅ | 分类 key（`dictionaries` 中 `type='scene-category'` 对应条目）：`travel`/`food`/`shop`/`service`/`transit`/`social`（详见[场景分类](#场景分类)） |
 | `topic_id` | text | - | 所属主题ID，外键关联 `topics.id`（L2 主题层） |
 | `order` | integer | - | 在所属主题内的排序 |
-| `description` | text | ✅ | 英文场景描述；zh overlay `{description}` |
+| `description` | text | ✅ | 场景描述，简要说明场景内容 |
 | `difficulty` | text | ✅ | 难度 key（`dictionaries` 中 `type='scene-difficulty'`）：`beginner`/`intermediate`/`advanced`；展示文案查字典 |
 | `duration` | integer | - | 学习时长（分钟），默认10分钟 |
-| `tags` | jsonb | - | 英文关键词标签数组；zh overlay `{tags}` |
+| `tags` | jsonb | - | 关键词标签数组，如 `["餐厅", "点餐", "食物"]` |
 | `created_at` | text | - | 创建时间 |
 | `updated_at` | text | - | 更新时间 |
 
-### 历史格式（已删除，仅作迁移口径）
+> ⚠️ **废弃字段说明**：下面三节（`dialogue`、`dialogue analysis`、`vocabulary`）描述的是**旧版场景数据格式，现已废弃**。
+> 当前 `schema.ts` 的 `scenes` 表已移除 `dialogue` / `vocabulary` 字段，业务代码也不再读取；它们只残留在早期数据库迁移（`drizzle/0000_daffy_magneto.sql`）中，保留在此仅为历史数据参考。
+> 现在的对话内容存放在 `sub_scenes → qa_pairs`；练习题存放在 `practice_questions`，作答记录存放在 `practice_attempts`。
+> **`scenes.practice_content_cache` 已于迁移 `drizzle/0004_scene_content_model.sql` 中 `DROP COLUMN`**：它是同一份内容的第二个真源（LLM 现编的练习配置）与 `sub_scenes` / `qa_pairs` 必然漂移，练习配置改为从 `sub_scenes` / `qa_pairs` 派生。
+### dialogue 字段格式（已废弃）
 
-`drizzle/0000_daffy_magneto.sql` 曾在 `scenes` 上建过 `dialogue`（含 `DialogueContent` / `DialogueAnalysis` / `Answer` / `VocabularyItem` 的旧 JSON 形状）与 `vocabulary` 两列，业务代码早已不读；`drizzle/0004_scene_content_model.sql` 又删除了第二份内容真源 `practice_content_cache`。三者都不在当前 `schema.ts` 与实库中，不作为现结构真源：对话在 `sub_scenes → qa_pairs`，练习题在 `practice_questions`，作答在 `practice_attempts`，练习配置由 `sub_scenes` / `qa_pairs` 派生。
+```typescript
+interface DialogueContent {
+  index: number;           // 对话项索引，从1开始
+  round_number: number;    // 轮次编号
+  speaker: string;         // 说话人标识，如 "waiter", "customer"
+  speaker_name: string;    // 说话人名称，如 "服务员", "顾客"
+  text: string;           // 英文内容
+  translation: string;    // 中文翻译
+  audio_url: string;      // 音频URL
+  is_key_qa: boolean;     // 是否是关键问答（学习重点）
+}
+```
+
+**示例:**
+
+```json
+{
+  "index": 1,
+  "round_number": 1,
+  "speaker": "waiter",
+  "speaker_name": "服务员",
+  "text": "Welcome to our restaurant! Do you have a reservation?",
+  "translation": "欢迎光临！您有预约吗？",
+  "audio_url": "https://xxx.cos.ap-beijing.myqcloud.com/scene/daily_001/dialogues/daily_001_round1_waiter.mp3",
+  "is_key_qa": true
+}
+```
+
+### dialogue analysis 字段格式（对话分析，已废弃）
+
+对于关键问答（`is_key_qa: true`）的对话项，包含对话分析数据：
+
+```typescript
+interface DialogueAnalysis {
+  analysis_detail: string;        // 对话分析说明
+  standard_answer: Answer;        // 标准回答
+  alternative_answers: Answer[];  // 备选回答列表
+  usage_notes: string;           // 用法说明
+}
+
+interface Answer {
+  text: string;          // 英文回答内容
+  translation: string;   // 中文翻译
+  scenario: string;      // 使用场景说明
+  formality: 'casual' | 'neutral' | 'formal';  // 语气正式程度
+}
+```
+
+**formality 字段可选值说明：**
+
+| 值 | 说明 | 使用场景 |
+|----|------|----------|
+| `casual` | 随意/非正式 | 朋友、熟人之间的对话 |
+| `neutral` | 中性 | 一般服务场合，不特别正式也不随意 |
+| `formal` | 正式 | 商务场合、正式宴会、重要场合 |
+
+**示例:**
+
+```json
+{
+  "analysis_detail": "这是进店时的初次接触。服务员询问是否有预订，顾客提出入座要求。",
+  "standard_answer": {
+    "text": "A table for two, please.",
+    "translation": "请安排一张两人桌。",
+    "scenario": "当你进入餐厅没有预订，需要告诉服务员人数时使用。",
+    "formality": "neutral"
+  },
+  "alternative_answers": [
+    {
+      "text": "We'd like a table for two, please.",
+      "translation": "我们想要一张两人桌。",
+      "scenario": "更礼貌地表达需求，适合正式场合。",
+      "formality": "formal"
+    },
+    {
+      "text": "Just two of us.",
+      "translation": "就我们两个人。",
+      "scenario": "比较随意的回答，通常配合手势。",
+      "formality": "casual"
+    }
+  ],
+  "usage_notes": "表达人数时常用 'A table for + 数字'。"
+}
+```
+
+### vocabulary 字段格式（已废弃）
+
+```typescript
+interface VocabularyItem {
+  vocab_id: string;              // 词汇唯一标识
+  type: 'word' | 'phrase';       // 类型：单词或短语
+  content: string;              // 英文内容
+  phonetic: string;             // 音标
+  translation: string;          // 中文翻译
+  round_number: number;         // 所属对话轮次
+  audio_url: string;            // 词汇音频URL
+  example: string;              // 例句
+  example_translation: string;  // 例句翻译
+  example_audio_url: string;    // 例句音频URL
+  difficulty: 'easy' | 'medium' | 'hard';  // 难度
+}
+```
+
+**示例:**
+
+```json
+{
+  "vocab_id": "vocab_001",
+  "type": "phrase",
+  "content": "make a reservation",
+  "phonetic": "/meɪk ə ˌrezərˈveɪʃn/",
+  "translation": "预约",
+  "round_number": 1,
+  "audio_url": "https://xxx.cos.ap-beijing.myqcloud.com/scene/daily_001/vocabulary/daily_001_vocab1_phrase.mp3",
+  "example": "I'd like to make a reservation for two.",
+  "example_translation": "我想预约两个人的位置。",
+  "example_audio_url": "https://xxx.cos.ap-beijing.myqcloud.com/scene/daily_001/vocabulary/daily_001_vocab1_example.mp3",
+  "difficulty": "easy"
+}
+```
 
 ---
 
 ## phrases 表
-
-0010 删除 `chinese` 列：原中文译文迁入 `phrase` overlay 的 `{translation, pronunciationTips}`；`english` 是目标短语、`pronunciation_tips` 改写为英文教学提示，`scene` / `difficulty` / `part_of_speech` 是稳定 key。
 
 ### 表定义
 
@@ -394,6 +486,7 @@ export const scenes = pgTable('scenes', {
 export const phrases = pgTable('phrases', {
   id: text('id').primaryKey(),
   english: text('english').notNull(),
+  chinese: text('chinese').notNull(),
   partOfSpeech: text('part_of_speech').notNull(),
   scene: text('scene').notNull(),
   difficulty: text('difficulty').notNull(),
@@ -410,10 +503,11 @@ export const phrases = pgTable('phrases', {
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`phrase_{number}` |
 | `english` | text | ✅ | 英文短语 |
-| `part_of_speech` | text | ✅ | 词性 key（实库全为 `phrase`） |
-| `scene` | text | ✅ | 适用场景 key（`conversation` / `daily_life` / `social` / `work`），非中文文案 |
-| `difficulty` | text | ✅ | 难度 key：`beginner` / `intermediate` / `advanced`（实库 58 / 37 / 5） |
-| `pronunciation_tips` | text | ✅ | 英文 canonical 发音提示；zh overlay `{pronunciationTips}` |
+| `chinese` | text | ✅ | 中文翻译 |
+| `part_of_speech` | text | ✅ | 词性，如 `phrase`, `verb`, `noun` |
+| `scene` | text | ✅ | 适用场景名称，如"餐厅" |
+| `difficulty` | text | ✅ | 难度：`初级`/`中级`/`高级` |
+| `pronunciation_tips` | text | ✅ | 发音提示和技巧 |
 | `audio_url` | text | - | 音频文件URL |
 | `created_at` | text | - | 创建时间 |
 | `updated_at` | text | - | 更新时间 |
@@ -421,8 +515,6 @@ export const phrases = pgTable('phrases', {
 ---
 
 ## phrase_examples 表
-
-0010 删除 `chinese` 列；`english` / `title` / `desc` / `usage` 为英文 canonical，中文译文与教学说明住在 `phrase_example` overlay 的 `{translation, title?, desc?, usage?}`。
 
 ### 表定义
 
@@ -433,6 +525,7 @@ export const phraseExamples = pgTable('phrase_examples', {
   title: text('title').notNull(),
   desc: text('desc').notNull(),
   english: text('english').notNull(),
+  chinese: text('chinese').notNull(),
   usage: text('usage').notNull(),
   audioUrl: text('audio_url'),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
@@ -446,10 +539,11 @@ export const phraseExamples = pgTable('phrase_examples', {
 |------|------|------|------|
 | `id` | serial | ✅ | 自增主键 |
 | `phrase_id` | text | ✅ | 关联的短语ID，外键 |
-| `title` | text | ✅ | 英文示例标题；zh overlay `{title?}` |
-| `desc` | text | ✅ | 英文示例描述；zh overlay `{desc?}` |
+| `title` | text | ✅ | 示例标题，如"餐厅预约" |
+| `desc` | text | ✅ | 示例描述，说明使用场景 |
 | `english` | text | ✅ | 英文例句 |
-| `usage` | text | ✅ | 英文用法说明；zh overlay `{usage?}` |
+| `chinese` | text | ✅ | 中文翻译 |
+| `usage` | text | ✅ | 用法说明 |
 | `audio_url` | text | - | 例句音频URL |
 | `created_at` | text | - | 创建时间 |
 | `updated_at` | text | - | 更新时间 |
@@ -462,8 +556,6 @@ export const phraseExamples = pgTable('phrase_examples', {
 ---
 
 ## sub_scenes 表（v2新增）
-
-`name` / `description` 在 0010 后为英文 canonical（旧「中文 / English」混排标题已拆分），中文在 `sub_scene` overlay 的 `{name, description}`。
 
 ### 表定义
 
@@ -486,8 +578,8 @@ export const subScenes = pgTable('sub_scenes', {
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`{scene_id}_sub_{n}`，如 `daily_001_sub_1` |
 | `scene_id` | text | ✅ | 关联的场景ID，外键 |
-| `name` | text | ✅ | 英文子场景名称；zh overlay `{name}` |
-| `description` | text | ✅ | 英文子场景描述；zh overlay `{description}` |
+| `name` | text | ✅ | 子场景名称，如"托运行李" |
+| `description` | text | ✅ | 子场景描述 |
 | `order` | integer | ✅ | 在场景中的排序，从1开始 |
 | `estimated_minutes` | integer | - | 预计学习时长（分钟），默认5分钟 |
 | `created_at` | text | - | 创建时间 |
@@ -504,7 +596,7 @@ export const subScenes = pgTable('sub_scenes', {
 
 `.temp/backfill-qa-resources.cjs`（不入库）现在是 0007 SQL 的离线等价版，只用于质量复核：`--dry-run` / `--stats` 只读，无参数写入仅作历史补救；部署顺序不再包含它。
 
-**回填现状（0007/0008 历史）**：回填时的 53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`；旧 `alternatives` 来自旧 `sub_scenes.patterns` 模板占位、`text_cn` 为空。0010 之后旧 `text_cn` 键与中文列已删除、全部 JSON 数组元素补稳定 `id`，本地 v4 现为 57 条 qa，其 `vocabulary[].meaning` 为英文语境义、译文在 `qa_pair` overlay。0007 / 0008 没有配套的 `.down.sql`。
+**回填现状（2026-12-19）**：53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`。其中旧数据的 `alternatives` 来自旧 `sub_scenes.patterns` 模板填占位，`text_cn` 为空；它们只是兼容旧数据结构的占位，不等同于新生成脚本产出的「换一种说法」。0007 / 0008 没有配套的 `.down.sql`。
 
 ### 关联关系
 
@@ -515,8 +607,6 @@ export const subScenes = pgTable('sub_scenes', {
 
 ## qa_pairs 表（v2新增）
 
-0010 收口：新增 English canonical `learning_goal`（0009 加列、0010 `SET NOT NULL`），删除 `trigger_text_cn` / `scenario_hint_cn`，`follow_ups` / `alternatives` / `vocabulary` 数组元素删除 `text_cn` 并统一补稳定 `id`（`fu_N` / `alt_N` / `vocab_N`）；中文译文与中文教学说明全部迁入 `qa_pair` overlay。
-
 ### 表定义
 
 ```typescript
@@ -525,15 +615,16 @@ export const qaPairs = pgTable('qa_pairs', {
   subSceneId: text('sub_scene_id').notNull().references(() => subScenes.id),
   dialogueMode: text('dialogue_mode').notNull(),                  // 'user_responds' | 'user_asks'
   triggerText: text('trigger_text').notNull(),                    // 触发文本（英文）
+  triggerTextCn: text('trigger_text_cn').notNull(),               // 触发文本（中文）
   triggerSpeakerRole: text('trigger_speaker_role').notNull(),     // 触发说话者角色
   scenarioHint: text('scenario_hint'),                            // 场景提示（英文）
-  usageNote: text('usage_note'),                                  // 英文使用说明
-  learningGoal: text('learning_goal').notNull(),                  // 英文交际目标；0010 NOT NULL，供量规/判定
-  followUps: jsonb('follow_ups').$type<QAFollowUp[]>().notNull(), // 后续表达；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
+  scenarioHintCn: text('scenario_hint_cn'),                       // 场景提示（中文）
+  followUps: jsonb('follow_ups').notNull(),                       // FollowUp[]；user_asks=对方回答，user_responds 新数据=对方听到回答后的反应
   /** 本 qa 的核心词汇 VocabularyItem[]，最多 3 条 */
   vocabulary: jsonb('vocabulary').$type<VocabularyItem[]>().notNull().default([]),
   /** 换一种说法的完整句 QAAlternative[]，最多 2 条；旧数据为空数组 */
   alternatives: jsonb('alternatives').$type<QAAlternative[]>().notNull().default([]),
+  usageNote: text('usage_note'),                                  // 使用说明
   audioUrl: text('audio_url'),                                    // trigger_text 的真人音频（COS:/...）
   order: integer('order').notNull(),
   createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
@@ -546,16 +637,17 @@ export const qaPairs = pgTable('qa_pairs', {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | text | ✅ | 主键，格式：`{sub_scene_id}_qa_{n}`，如 `daily_001_sub_1_qa_1` |
-| `sub_scene_id` | text | ✅ | 关联的子场景ID，外键 `qa_pairs_sub_scene_id_sub_scenes_id_fk`（`ON DELETE NO ACTION`） |
+| `sub_scene_id` | text | ✅ | 关联的子场景ID，外键 |
 | `dialogue_mode` | text | ✅ | 对话模式：`user_responds`（用户回应）或 `user_asks`（用户提问） |
-| `trigger_text` | text | ✅ | 英文目标触发文本（不随 locale 翻译），根据模式不同含义不同（见下方逐句语言资源）；zh overlay 的 `triggerTranslation` 才是译文 |
-| `trigger_speaker_role` | text | ✅ | 触发说话人的中性角色键，如 `customer` / `staff`；展示文案按 locale 解析 |
-| `scenario_hint` | text | - | 英文场景提示，帮助用户理解语境；zh overlay `{scenarioHint}` |
-| `usage_note` | text | - | 英文使用说明（0010 由中文改写为英文）；zh overlay `{usageNote}` |
-| `learning_goal` | text | ✅ | **英文交际目标**（0009 新增、0010 `SET NOT NULL`），供量规与判定；展示译文可在 `qa_pair` overlay 的 `learningGoal` |
-| `follow_ups` | jsonb | ✅ | 后续表达数组 `QAFollowUp[] = {id, text, scenario?, audio_url?}`；语义随模式不同：`user_asks` 是对方可能的回答；`user_responds` 新数据是对方听到学习者回答后的反应。0010 删除 `text_cn` 并统一补 `id` |
-| `vocabulary` | jsonb | ✅ | 逐句核心词汇 `VocabularyItem[] = {id, word, meaning, level}`，**NOT NULL DEFAULT `'[]'::jsonb`**（0007 新增）；`meaning` 是英文语境义，中文释义在 overlay 按 `id` 对齐 |
-| `alternatives` | jsonb | ✅ | 换一种说法的完整句 `QAAlternative[] = {id, text, level}`，**NOT NULL DEFAULT `'[]'::jsonb`**（0007 新增）；0010 删除 `text_cn` 并补 `id` |
+| `trigger_text` | text | ✅ | 触发文本（英文），根据模式不同含义不同（见下方逐句语言资源） |
+| `trigger_text_cn` | text | ✅ | 触发文本（中文翻译） |
+| `trigger_speaker_role` | text | ✅ | 触发说话人的角色，如 "服务员"、"店员"；无明确说话人时可填空字符串 |
+| `scenario_hint` | text | - | 场景提示（英文），帮助用户理解语境 |
+| `scenario_hint_cn` | text | - | 场景提示（中文翻译） |
+| `follow_ups` | jsonb | ✅ | 后续表达数组 `FollowUp[]`，语义随模式不同：`user_asks` 是对方可能的回答；`user_responds` 新数据是对方听到学习者回答后的反应，旧数据仍是学习者应答（回退用），见下方逐句语言资源与格式说明 |
+| `vocabulary` | jsonb | ✅ | 逐句核心词汇 `VocabularyItem[]`，**NOT NULL DEFAULT `'[]'::jsonb`**（迁移 0007 新增）。新生成数据每条 qa 2–3 条，schema 注释上限 3 条；旧数据可能是空数组 |
+| `alternatives` | jsonb | ✅ | 换一种说法的完整句 `QAAlternative[]`，**NOT NULL DEFAULT `'[]'::jsonb`**（迁移 0007 新增）。新生成数据每条 qa 1–2 条，schema 注释上限 2 条；旧数据可能是空数组，消费方回退 `follow_ups` |
+| `usage_note` | text | - | 使用说明 |
 | `audio_url` | text | - | trigger_text 的真人音频（`COS:/...` 格式） |
 | `order` | integer | ✅ | 在子场景中的排序，从1开始 |
 | `created_at` | text | - | 创建时间 |
@@ -592,7 +684,7 @@ export const qaPairs = pgTable('qa_pairs', {
 
 ### 逐句语言资源（迁移 0007 新增）
 
-语言资源的主真源已从 `sub_scenes` 下沉到 `qa_pairs`：每条 qa 自带 `vocabulary` 与 `alternatives`。两列共用三档表达档位 `LanguageLevel`；类型定义在 `src/lib/db/schema.ts`，并由 `qaPairs` 列 `$type` 约束。**0010 后数组元素必须带稳定唯一 `id`**，`alternatives` / `follow_ups` 不再有 `text_cn`，`vocabulary[].meaning` 是英文语境义；中文译文按 `id` 存在 `qa_pair` overlay 中：
+语言资源的主真源已从 `sub_scenes` 下沉到 `qa_pairs`：每条 qa 自带 `vocabulary` 与 `alternatives`。两列共用三档表达档位 `LanguageLevel`；类型定义在 `src/lib/db/schema.ts`，并由 `src/lib/db/schema.ts` 的 `qaPairs` 列 `$type` 约束：
 
 ```typescript
 /** 表达档位：basic 敢开口 / natural 像本地人 / polite 更得体 */
@@ -600,25 +692,16 @@ export type LanguageLevel = 'basic' | 'natural' | 'polite'
 
 /** 问答对携带的核心词汇（由该 qa 的台词与语境决定，不再挂在子场景上） */
 export interface VocabularyItem {
-  id: string          // 稳定唯一 id（如 vocab_1），overlay 按 id 对齐
   word: string
-  meaning: string     // 英文语境义；非英语释义在 overlay
+  meaning: string
   level: LanguageLevel
 }
 
 /** 同义/换一种说法的完整句替代，不是原句挖槽换地名 */
 export interface QAAlternative {
-  id: string          // 稳定唯一 id（如 alt_1）
   text: string
+  text_cn: string
   level: LanguageLevel
-}
-
-/** 后续表达（对方回答或反应） */
-export interface QAFollowUp {
-  id: string          // 稳定唯一 id（如 fu_1）
-  text: string
-  scenario?: string
-  audio_url?: string
 }
 ```
 
@@ -634,32 +717,31 @@ export interface QAFollowUp {
 - **alternatives 不允许是原句挖槽换地名、也不许换目的地、更不许是互斥意图**：把 `Where is the train station?` 改成 `Where is the bus station?` 只是同骨架换词，不算换一种说法。生成脚本用全 token LCS / 较长句长 ≥ 0.80 或（去停用词后的）内容词 Jaccard ≥ 0.85 判为同句并拒绝；再抽原句里有区分度的实体词（如 `train` / `city`，刻意不含 station/office 这类通用后缀）作语义锚，要求同一 qa 的 alternatives 保留至少一个锚——「换说法不换目的地」，既拦 `train station`→`bus station`，也拦同一 qa 内一条说 `city museum`、另一条说 `post office`。此外同一 qa 的 alternatives 必须是「同一意图的不同说法」：若两条各自有明确目标实体（地点/活动/物品，如一条找餐厅 `restaurant/eat`、一条买东西 `phone card/buy`）却毫无交集，判为互斥意图并拒绝。`user_asks` 的 alternatives 还须是学习者提问，不能是对方的回答口吻（Sure/Go straight 开头）。
 - **vocabulary 的词必须属于该 qa 的「学习者台词」**：`user_asks` 看 `trigger_text` + `alternatives`（都是学习者会开口说的话），`user_responds` 看 `alternatives`（不是 `trigger_text`）。匹配用词形还原后的内容词交集（至少命中一个内容词），不规则动词/单复数/时态归一、冠词归一，`looking for` 可对上台词里的 `look for`、`on the right side` 可对上 `on your right`；纯礼貌用语（Excuse me 等）回退到词形还原后的连续匹配。新生成数据每条 qa 2–3 条、同 qa 内不重复、每条最多 4 词，禁止把半句话当词条（含情态动词+主语的 `Could you show me`），同一 qa 的词条之间不得共享单词（避免 `very much` / `help` / `for your help` 这种同句碎片）。
 - **练习题 slotTruth 必须是场景可替换实参**：地点/时间/数量/人名等，不能是形容词/副词（`kind` / `helpful` 填回原词等于没练）或出题术语（`interruption` / `action` / `request`）。槽位名必须是具体语义角色（place/time/direction/name），不能是泛化占位（`thing` / `landmark` 填回上下文词＝复述）；地点类槽位（place/destination/location/landmark）的真值必须是地点词，禁止 `place=phone card` 这类语义类别错配。此约束对 CONTROLLED_OUTPUT 与 FREE_OUTPUT 都生效。
-- **旧数据兼容（0010 后历史口径）**：0007/0008 回填阶段 `user_responds` 的 `alternatives` 为空时，学习卡、示范对话、复盘参考句与对话量规曾回退到 `follow_ups`（取其中作为学习者应答的旧语义）；0010 后本地 v4 已按真实语义重生成，新数据的 `user_responds` 学习卡不展示 `follow_ups` 反应区，中文等展示文本一律读 overlay，不读已删除的 `text_cn`。
-- **0010 守卫的 JSONB 契约**：`follow_ups` / `alternatives` / `vocabulary` 必为 JSON 数组；元素为对象且每个数组内 `id` 非空且唯一；`follow_ups[].text`、`alternatives[].text`、`vocabulary[].word`、`vocabulary[].meaning` 为非空字符串；`alternatives[].level` 与 `vocabulary[].level` 必须属于 `basic/natural/polite`。
+- **旧数据兼容**：`user_responds` 的 `alternatives` 为空时，学习卡、示范对话、复盘参考句与对话量规都回退到 `follow_ups`（取其中作为学习者应答的旧语义）；`user_asks` 没有 `alternatives` 时不编造。新数据的 `user_responds` 学习卡不展示 `follow_ups` 反应区。
+- **回填占位不是新资源**：预览库现有 53 条 qa 中 52 条有 `vocabulary`、53 条有 `alternatives`；旧数据的 `alternatives` 由旧 `sub_scenes.patterns` 模板填占位，`text_cn` 为空，需要重新生成才能得到真实换一种说法。
 
 ### follow_ups 字段格式
 
 ```typescript
-interface QAFollowUp {
-  id: string;         // 稳定唯一 id（如 fu_1），与 qa_pair overlay 的 followUps[].id 对齐
-  text: string;       // 英文表达（对方台词/反应）
-  scenario?: string;
+interface FollowUp {
+  text: string;       // 英文表达（对方台词/反应，或旧 user_responds 数据中的学习者应答）
+  text_cn: string;    // 中文翻译
   audio_url?: string; // 该表达的音频（COS:/... 格式）
 }
 ```
 
-`follow_ups` 在不同模式中的含义见上节；0010 后元素的字段形状是 `QAFollowUp`，中文翻译在 overlay 的 `followUps:[{id,translation}]`。示例（`user_asks` 的对方可能回答 / `user_responds` 新数据的对方反应）：
+`follow_ups` 在不同模式/新旧数据中的含义见上节；元素的字段形状始终是 `FollowUp`。示例（`user_asks` 的对方可能回答 / `user_responds` 新数据的对方反应）：
 
 ```json
 [
   {
-    "id": "fu_1",
     "text": "Of course. Here is our menu.",
+    "text_cn": "当然，这是我们的菜单。",
     "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp1.mp3"
   },
   {
-    "id": "fu_2",
     "text": "No problem. Take your time.",
+    "text_cn": "没关系，您慢慢看。",
     "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_resp2.mp3"
   }
 ]
@@ -667,7 +749,7 @@ interface QAFollowUp {
 
 ### 完整示例数据
 
-**user_responds 模式示例（0010 最终形状：学习者回应在 alternatives，follow_ups 是对方反应，无 `*_cn` 字段）：**
+**user_responds 模式示例（新语义：学习者回应在 alternatives，follow_ups 是对方反应）：**
 
 ```json
 {
@@ -675,23 +757,25 @@ interface QAFollowUp {
   "sub_scene_id": "daily_001_sub_1",
   "dialogue_mode": "user_responds",
   "trigger_text": "Would you like to see the menu?",
-  "trigger_speaker_role": "staff",
+  "trigger_text_cn": "您想看菜单吗？",
+  "trigger_speaker_role": "服务员",
   "scenario_hint": "The waiter is offering you a menu at a restaurant.",
-  "usage_note": "Choose a response depending on whether you want to see the menu.",
-  "learning_goal": "Acknowledge and request a menu.",
+  "scenario_hint_cn": "服务员在餐厅给你提供菜单。",
   "follow_ups": [
-    { "id": "fu_1", "text": "Of course. Here is our menu.", "audio_url": null },
-    { "id": "fu_2", "text": "No problem. Take your time.", "audio_url": null },
-    { "id": "fu_3", "text": "Sure. I will give you a few minutes.", "audio_url": null }
+    { "text": "Of course. Here is our menu.", "text_cn": "当然，这是我们的菜单。", "audio_url": null },
+    { "text": "No problem. Take your time.", "text_cn": "没关系，您慢慢看。", "audio_url": null },
+    { "text": "Sure. I will give you a few minutes.", "text_cn": "好的，我给您几分钟时间。", "audio_url": null }
   ],
   "vocabulary": [
-    { "id": "vocab_1", "word": "menu", "meaning": "a list of dishes available for eating", "level": "basic" },
-    { "id": "vocab_2", "word": "in English", "meaning": "the language of English", "level": "natural" }
+    { "word": "please", "meaning": "请；好的", "level": "basic" },
+    { "word": "know", "meaning": "知道", "level": "basic" },
+    { "word": "want", "meaning": "想要", "level": "natural" }
   ],
   "alternatives": [
-    { "id": "alt_1", "text": "Yes, please.", "level": "basic" },
-    { "id": "alt_2", "text": "No thanks, I already know what I want.", "level": "natural" }
+    { "text": "Yes, please.", "text_cn": "好的，谢谢。", "level": "basic" },
+    { "text": "No thanks, I already know what I want.", "text_cn": "不用了，我已经知道想要什么了。", "level": "natural" }
   ],
+  "usage_note": "这是餐厅进店后的常见对话，可以根据是否需要看菜单来选择回应。",
   "audio_url": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
   "order": 1
 }
@@ -705,23 +789,24 @@ interface QAFollowUp {
   "sub_scene_id": "travel_001_sub_2",
   "dialogue_mode": "user_asks",
   "trigger_text": "What time is breakfast served?",
-  "trigger_speaker_role": "customer",
+  "trigger_text_cn": "早餐几点供应？",
+  "trigger_speaker_role": "",
   "scenario_hint": "You want to know the breakfast hours at your hotel.",
-  "usage_note": "Ask about the breakfast hours when checking in at a hotel.",
-  "learning_goal": "Ask what time breakfast is served.",
+  "scenario_hint_cn": "你想知道酒店的早餐时间。",
   "follow_ups": [
-    { "id": "fu_1", "text": "Breakfast is served from 7 to 10 am.", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp1.mp3" },
-    { "id": "fu_2", "text": "It's served from 7 to 10 every morning.", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp2.mp3" },
-    { "id": "fu_3", "text": "From 7 to 10 am. Would you like a table by the window?", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp3.mp3" }
+    { "text": "Breakfast is served from 7 to 10 am.", "text_cn": "早餐供应时间是早上7点到10点。", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp1.mp3" },
+    { "text": "It's served from 7 to 10 every morning.", "text_cn": "每天早上7点到10点供应。", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp2.mp3" },
+    { "text": "From 7 to 10 am. Would you like a table by the window?", "text_cn": "早上7点到10点。您想要靠窗的位置吗？", "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_resp3.mp3" }
   ],
   "vocabulary": [
-    { "id": "vocab_1", "word": "breakfast", "meaning": "the first meal of the day", "level": "basic" },
-    { "id": "vocab_2", "word": "served", "meaning": "provided as food or drink", "level": "basic" }
+    { "word": "breakfast", "meaning": "早餐", "level": "basic" },
+    { "word": "served", "meaning": "供应", "level": "basic" }
   ],
   "alternatives": [
-    { "id": "alt_1", "text": "Could you tell me when breakfast is served?", "level": "natural" },
-    { "id": "alt_2", "text": "What are the breakfast hours?", "level": "basic" }
+    { "text": "Could you tell me when breakfast is served?", "text_cn": "您能告诉我早餐几点供应吗？", "level": "natural" },
+    { "text": "What are the breakfast hours?", "text_cn": "早餐是几点到几点？", "level": "basic" }
   ],
+  "usage_note": "在酒店入住时询问早餐时间是常见需求。",
   "audio_url": "COS:/scene/sub_scenes/travel_001_sub_2_qa_3_trigger.mp3",
   "order": 3
 }
@@ -738,8 +823,6 @@ interface QAFollowUp {
 ## practice_questions 表（V5新增）
 
 练习题挂在子场景之下，并通过**必填外键** `qa_id` 指向它考的那条 `qa_pairs`——「这题和哪个问答对同源」是库级约束，不是出题脚本的自觉。旧表 `sub_scene_practice_questions` 已在迁移 `drizzle/0004_scene_content_model.sql` 中 `DROP TABLE`：它的 `type` 只有 `choice / fill_blank / speaking` 三值，混用了「支架形式」与「输出媒介」两个维度，且 `qaId` 允许为空（线上历史数据 57% 为 null）。
-
-0010 收口后 `content` 只保留英文 canonical 与判定字段：删除顶层 `speakerTextCn` / `speakerTextTranslation` / `situationCn` / `intentCn` / `hintCn` / `explanationCn` / `analysisCn` / `intentTranslation` / `explanationTranslation`，以及 `intentOptions[].intentCn` / `textCn`；听力选项改为 `{id, text, isCorrect}`，中文选项文本在 `practice_question` overlay 的 `intentOptions:[{id,text}]` 按 `id` 对齐。
 
 ### 表定义
 
@@ -817,31 +900,31 @@ T2 的界面呈现有一条硬规则：**题面默认不出现学习者的英文
 // 三类共有的基座字段
 interface PracticeQuestionBase {
   dialogueMode: 'user_asks' | 'user_responds'  // 该题对应 qa 的说话顺序；由服务端从 qa_pair 带出，不下发旧数据不存在的值
-  speakerText?: string       // 仅 user_responds（对方先开口）且题目自身需要时有：与 qa_pair.trigger_text 逐字一致
+  speakerText?: string       // 仅 user_responds（对方先开口）有：对方的话，服务端从 qa_pair 抄写，与 triggerText 逐字一致
+  speakerTextCn?: string
 }
 // 说明：user_asks 的 triggerText 是学习者自己的台词，不能作为 speakerText 下发/展示（否则卡片会把学习者台词标成「对方说」）。
 // 物化产物另带 dialogueMode；level 由脚本按来源 alternative 的 level 派生（LISTENING 恒为 basic），不再由模型自由填。
-// 非 en 的 speakerText 译文不存 practice overlay，按 qa_id 从 qa_pair overlay 的 triggerTranslation 派生，避免同句两份副本漂移。
 
 // LISTENING：封闭答案空间
 interface ListeningContent extends PracticeQuestionBase {
   audioUrl: string | null            // 复用 qa_pairs.audioUrl
-  intentOptions: { id: string; text: string; isCorrect: boolean }[]  // 英文文本，恰好一个 isCorrect；overlay 按 id 覆盖 text
-  explanation: string               // 英文解析
+  intentOptions: { id: string; intentCn: string; isCorrect: boolean }[]  // 恰好一个 isCorrect
+  explanation: string
 }
 
 // CONTROLLED_OUTPUT：开放答案空间 + 支架
 interface ControlledOutputContent extends PracticeQuestionBase {
   audioUrl?: string | null
-  situation: string                 // 英文情境
+  situation: string
   // template 的占位只挖语言形式；requiredSlots 是全部必答事实（含写死在句子里的事实）
   // 例：template="Here is my {document}. My {info_type} is CA839."
   //     requiredSlots=["document","info_type","flight_code"]
   //     slotTruth={document:"passport", info_type:"flight number", flight_code:"CA839"}
   //     scaffold.slots 只列 document / info_type
   scaffold: { template: string; slots: { name: string; candidates: string[] }[] }
-  hint: string                      // 英文提示
-  intent: string                    // 这一题的英文交际意图，判定的锚点
+  hint: string
+  intent: string                     // 这一题的交际意图（中文），判定的锚点
   requiredSlots: string[]            // 必答事实全集，是 scaffold 占位名的超集
   slotTruth: Record<string, string>  // 每个必答事实的真值；写死的事实只作上下文，不作标准答案
   acceptedResponses: string[]        // 正例 few-shot，不是穷举答案表
@@ -858,7 +941,7 @@ interface FreeOutputContent extends PracticeQuestionBase {
 }
 ```
 
-**示例（LISTENING，0010 最终形状）:**
+**示例（LISTENING）:**
 
 ```json
 {
@@ -870,12 +953,13 @@ interface FreeOutputContent extends PracticeQuestionBase {
   "level": "basic",
   "content": {
     "speakerText": "Would you like to see the menu?",
+    "speakerTextCn": "您想看菜单吗？",
     "audioUrl": "COS:/scene/sub_scenes/daily_001_sub_1_qa_1_trigger.mp3",
     "intentOptions": [
-      { "id": "opt_1", "text": "Asking if you would like to see the menu", "isCorrect": true },
-      { "id": "opt_2", "text": "Asking how many people are in your party", "isCorrect": false }
+      { "id": "opt_1", "intentCn": "服务员想请你看菜单", "isCorrect": true },
+      { "id": "opt_2", "intentCn": "服务员在确认人数", "isCorrect": false }
     ],
-    "explanation": "The key word is menu: the speaker is offering you a menu."
+    "explanation": "关键词是 menu，对方在给你提供菜单。"
   }
 }
 ```
@@ -899,8 +983,6 @@ interface FreeOutputContent extends PracticeQuestionBase {
 
 练习作答记录。**没有这张表，练习阶段的失败永远回不到复盘**：此前 `QAPairResult` 只在 AI 对话阶段产生，`ReviewStage` 因此只能看到对话数据。
 
-0009 追加结构化判定与版本列（additive），0010 未删本表任何列：`reasoning` 保留作历史/审计，新写入同时落结构化事实；复盘按当前 locale 重渲染，不把旧中文 `reasoning` 当当前语言反馈。
-
 ### 表定义
 
 ```typescript
@@ -915,11 +997,6 @@ export const practiceAttempts = pgTable('practice_attempts', {
   hintLevel: integer('hint_level').notNull().default(0),            // 0–2，0 = 未用提示
   attemptNo: integer('attempt_no').notNull(),                       // 同一题第几次尝试，从 1 开始
   reasoning: text('reasoning'),                                     // LLM judge 理由；LISTENING 硬判为 null
-  questionHash: text('question_hash'),                              // 作答时题目 canonical 版本（0009）
-  completed: boolean('completed'),                                  // 结构化判定：是否完成交际任务（0009）
-  missingSlots: jsonb('missing_slots').$type<string[]>(),           // 结构化缺失槽位 key 数组（0009）
-  evidence: jsonb('evidence').$type<Record<string, string> | null>(), // 按槽位存学习者原话逐字证据（0009）
-  feedbackLocale: text('feedback_locale').notNull().default('zh'),  // 旧 reasoning 的历史回显语言（0009）
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
 ```
@@ -937,11 +1014,6 @@ export const practiceAttempts = pgTable('practice_attempts', {
 | `hint_level` | integer | ✅ | 提示级别 0–2，默认 0（未用提示）。服务端钳位到 `[0, 2]` |
 | `attempt_no` | integer | ✅ | 同一题的第几次尝试，从 1 开始。**每次作答都落一条**（含失败），只存最后一次会把「试了三次才说对」抹成「一次就对」 |
 | `reasoning` | text | - | LLM judge 的中文理由。LISTENING 是程序硬判，此处为 `null` |
-| `question_hash` | text | - | 作答时题目的完整 canonical 投影哈希（`question_hash` / `currentQuestionHash` 含 `id` / `qaId` / `type` / `level` 与判定、题面字段，不只是 `content`）；题面已变版本时保留原始作答值，不按当前选项重新解释 |
-| `completed` | boolean | - | 结构化判定：是否完成交际任务 |
-| `missing_slots` | jsonb | - | `string[]`，缺失的必答槽位 key 数组 |
-| `evidence` | jsonb | - | `Record<string, string> \| null`，按槽位存学习者原话逐字证据 |
-| `feedback_locale` | text | ✅ | 默认 `'zh'`（列注释：旧 `reasoning` 的语言；结构化反馈按读者当前 locale 渲染）。旧记录跨语言时只按原 `feedback_locale` 或标 stale 展示，不冒充已被翻译 |
 | `created_at` | timestamptz | - | 作答时间，复盘按它升序重建真实作答序列 |
 
 ### 统计口径
@@ -955,8 +1027,7 @@ export const practiceAttempts = pgTable('practice_attempts', {
 ### 约束与索引
 
 - `practice_attempts_verdict_check`：`CHECK (verdict IN ('correct','incorrect','skipped'))`
-- `practice_attempts_user_sub_scene_idx`：`(user_id, sub_scene_id, created_at)`——迁移 0005 替换了旧 `practice_attempts_sub_scene_idx`，按用户 + 子场景取作答序列并避免退化成扫全表
-- 外键：`question_id` → `practice_questions.id`、`sub_scene_id` → `sub_scenes.id` 均为 `ON DELETE CASCADE`；`user_id` → `users.id` 无级联
+- `practice_attempts_sub_scene_idx`：`(sub_scene_id, created_at)`——复盘按子场景取作答序列
 
 ### 关联关系
 
@@ -975,8 +1046,6 @@ export const practiceAttempts = pgTable('practice_attempts', {
 
 记录用户对每个场景的学习进度与解锁状态，用于场景列表上的完成度展示和顺序解锁。
 
-> **PK 口径**：实库主键为复合主键 `(user_id, scene_id)`（`user_scene_progress_pkey`），`scene_id` 另有外键 `user_scene_progress_scene_id_fkey → scenes.id`；`schema.ts` 未显式声明该复合主键与 `user_id` 外键，属 schema 文件与实库的已知漂移。
-
 ### 表定义
 
 ```typescript
@@ -994,8 +1063,8 @@ export const userSceneProgress = pgTable('user_scene_progress', {
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `user_id` | text | ✅ | 用户ID，复合主键之一 |
-| `scene_id` | text | ✅ | 关联的场景ID，复合主键之一 + 外键 → `scenes.id` |
+| `user_id` | text | ✅ | 用户ID |
+| `scene_id` | text | ✅ | 关联的场景ID，外键 |
 | `completed_sub_scene_ids` | jsonb | - | 已完成的子场景ID数组，默认 `[]` |
 | `is_unlocked` | boolean | - | 场景是否解锁，默认 `true` |
 | `updated_at` | text | - | 更新时间 |
@@ -1008,7 +1077,7 @@ export const userSceneProgress = pgTable('user_scene_progress', {
 ---
 ## vocabulary 表（单词功能新增）
 
-系统词库。数据来自 ECDICT（`prepare/vocab/data/vocab_ielts_bnc3000.jsonl`，导入脚本 `prepare/vocab/scripts/import-vocab-db.mjs`），本地 v4 实库当前 8202 条（雅思标签 5038 条，有音标 7447 条；0010 后 `definition` 全部非空）。
+系统词库。数据来自 ECDICT（`prepare/vocab/data/vocab_ielts_bnc3000.jsonl`，导入脚本 `prepare/vocab/scripts/import-vocab-db.mjs`），当前 8201 条（雅思标签 5038 条，有音标 7447 条）。
 
 > **口径（第一性原理）**：词表不是「雅思词 ∪ BNC 前 3000」这么简单。按那个口径，项目真实语料（5851 句 / 51292 token / 3483 distinct key）的 token 覆盖率只有 **76.99%**，缺的恰好是 is / am / are / me / them / was / were / had / did —— 它们在 ECDICT 里 bnc 排名两万多（`is` 是 24648），既不在 BNC3000 也没有 ielts 标签。并入语料词后覆盖率 **98.40%**；全 ECDICT 上限是 99.69%，剩余缺口是 `thatll` / `everythings` / `budgetfriendly` 这类 ECDICT 本身没有的口语缩写，交给 `/api/vocab/explain` 兜底。
 
@@ -1022,8 +1091,9 @@ export const vocabulary = pgTable('vocabulary', {
   type: text('type').notNull(),                                   // 'word' | 'phrase'
   phonetic: text('phonetic'),                                     // 英式音标
   phoneticUs: text('phonetic_us'),                                // 美式音标
-  definition: text('definition').notNull(),                       // canonical English definition
-  examples: jsonb('examples').$type<VocabExample[]>().default([]), // canonical：仅英文 + 稳定 id
+  translation: text('translation'),                               // 中文释义（换行分隔义项）
+  definition: text('definition'),                                 // 英文释义
+  examples: jsonb('examples').default([]),                        // WordExample[]
   frequency: integer('frequency').default(0),                     // ECDICT frq（越小越常用）
   bnc: integer('bnc').default(0),                                 // BNC 词频排名
   collins: integer('collins'),                                    // 柯林斯星级 1-5
@@ -1037,10 +1107,6 @@ export const vocabulary = pgTable('vocabulary', {
 })
 ```
 
-> v1.8 口径：表定义已按本地 v4 的 0010 收口结果更新。`vocabulary` 只存英文 canonical（`definition`、`examples[{ id, en, from }]`）；支持语言的释义与例句译文住在 `content_localizations` 的 `vocabulary` overlay。旧 `translation` 列已在 0010 删除，旧例句的 `zh` 键不再入库。读取时 `toLocalizedEntry` 才合并为 `LocalizedWordEntry { meaning, examples[{ en, translation, from }] }`；旧例句缺 `id` 时 `mapCanonicalVocabRow` 只在内存中补 `legacy_N`，不写库。
-
-> **overlay 契约**：`vocabulary` overlay 的 payload 为 `{meaning, examples?: [{id, translation}]}`，示例译文按 `examples[].id` 对齐；0010 前置守卫要求每个 `vocabulary` 行都有 `locale='zh'` 的 published overlay 且 `examples` 为数组、元素具备非空 `en` 与唯一 `id`。
-
 ### 字段说明
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1050,8 +1116,9 @@ export const vocabulary = pgTable('vocabulary', {
 | `type` | text | ✅ | `word` / `phrase` |
 | `phonetic` | text | - | 英式音标（ECDICT 原始形态，不带斜杠） |
 | `phonetic_us` | text | - | 美式音标；ECDICT 源数据无此列，AI 回写时可填 |
-| `definition` | text | ✅ | canonical 英文释义（可能很长，界面上默认折叠）；不被本地化解释覆盖 |
-| `examples` | jsonb | - | `VocabExample[]`（canonical）：`{ id, en, from }`，`from` 为 `dict` / `scene` / `ai`；`id` 是 overlay 对齐键，旧数据缺 id 只在读取映射中补稳定值 |
+| `translation` | text | - | 中文释义。**义项分隔符有两种并存**：真实换行与字面量反斜杠 n（CSV 导入转义未还原），见 `src/lib/vocab/senses.ts` |
+| `definition` | text | - | 英文释义（可能很长，界面上默认折叠） |
+| `examples` | jsonb | - | `WordExample[]`：`{ en, zh, from }`，`from` 为 `dict` / `scene` / `ai` |
 | `frequency` | integer | - | ECDICT `frq`（越小越常用），0 表示无数据 |
 | `bnc` | integer | - | BNC 词频排名，0 表示无数据 |
 | `collins` | integer | - | 柯林斯星级 1–5，null 表示非柯林斯词 |
@@ -1060,7 +1127,6 @@ export const vocabulary = pgTable('vocabulary', {
 | `tags` | jsonb | - | ECDICT `tag` 数组（ielts / cet4 / cet6 / ky / toefl / gre） |
 | `is_ielts` | boolean | - | 是否带 ielts 标签。**只对单词有效，筛不出短语**——ECDICT 里带 ielts 标签且含空格的词组只有 2 条（account for / bring about） |
 | `source` | text | - | `ecdict`（词库导入）/ `ai`（AI 现场释义回写）/ `manual` |
-| `created_at` / `updated_at` | timestamptz | - | 创建 / 更新时间（默认 `now()`） |
 
 ### 关联关系
 
@@ -1083,7 +1149,7 @@ node   prepare/vocab/scripts/import-vocab-db.mjs # jsonb_to_recordset 批量 250
 
 `temp/` 在 `.gitignore` 里，所以换机器重跑必须重新导出；`corpus_keys()` 在语料缺失时**直接报错退出**（早期版本静默返回空集，产出一份少 1500+ 行的词表却照常打印 `WROTE n`）。
 
-同 `sw` 多行时按 `rank()` 取舍：**ielts 标签 > 有 bnc > bnc 更小 > 有释义 > 有音标**（0010 后按英文 `definition` 判定，不再按已删除的中文 `translation`）。
+同 `sw` 多行时按 `rank()` 取舍：**ielts 标签 > 有 bnc > bnc 更小 > 有中文释义 > 有音标**。
 
 ---
 
@@ -1116,7 +1182,6 @@ export const users = pgTable('users', {
 | `id` | text | ✅ | 用户ID。一期固定为 `local-default` |
 | `name` | text | ✅ | 显示名，一期为「本地默认用户」 |
 | `is_default` | boolean | ✅ | 是否当前用户。由部分唯一索引保证「全库最多一条为 true」 |
-| `created_at` / `updated_at` | timestamptz | - | 创建 / 更新时间（默认 `now()`） |
 
 ### 约束
 
@@ -1167,14 +1232,12 @@ export const userVocab = pgTable('user_vocab', {
 | `repetitions` | integer | - | SRS 复习次数，默认 0 |
 | `due_at` | timestamptz | - | SRS 下次到期时间。**一期留空**，二期启用翻卡复习时不需要再迁移表结构 |
 | `correct_count` / `wrong_count` | integer | - | 答对 / 答错次数，默认 0 |
-| `created_at` / `updated_at` | timestamptz | - | 创建 / 更新时间（默认 `CURRENT_TIMESTAMP`） |
 
 ### 约束与索引
 
-- `user_vocab_user_id_vocab_id_unique`：`UNIQUE (user_id, vocab_id)`：同一用户同一词条只有一条，「加入复习册」据此做成幂等（`ON CONFLICT (user_id, vocab_id) DO UPDATE` + `RETURNING (xmax = 0) AS inserted` 区分 201/200）。
-- `user_vocab_user_created_idx`：`(user_id, created_at DESC)`：复习册按加入时间倒序分页。
-- `user_vocab_user_due_idx`：`(user_id, due_at) WHERE due_at IS NOT NULL`：二期「今日待复习」查询。
-- 外键 `user_id → users.id`、`vocab_id → vocabulary.id` 均无级联删除。
+- `UNIQUE(user_id, vocab_id)`：同一用户同一词条只有一条，「加入复习册」据此做成幂等（`ON CONFLICT (user_id, vocab_id) DO UPDATE` + `RETURNING (xmax = 0) AS inserted` 区分 201/200）。
+- `INDEX (user_id, created_at DESC)`：复习册按加入时间倒序分页。
+- `INDEX (user_id, due_at) WHERE due_at IS NOT NULL`：二期「今日待复习」查询。
 
 ### 迁移 0003 的三个必做步骤
 
@@ -1190,100 +1253,9 @@ export const userVocab = pgTable('user_vocab', {
 
 ---
 
-## content_localizations 表（迁移 0009 新增）
-
-多态本地化 overlay 表：每条记录 = 「某类实体的某个主键 × 某个 locale」的一份可本地化字段覆盖。0010 删除各业务表的中文列/中文 JSON 键后，中文及其他非英语展示文案的唯一真源就是本表的 `payload`。**与 9 类实体无数据库外键**，按 `entity_type` + `entity_id` 逻辑关联；由 `src/lib/db/localizations.ts` 统一读取与校验。
-
-### 表定义
-
-```typescript
-// src/lib/db/schema.ts
-export const contentLocalizations = pgTable('content_localizations', {
-  entityType: text('entity_type').notNull(),
-  entityId: text('entity_id').notNull(),
-  locale: text('locale').notNull(),
-  payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
-  status: text('status').notNull().default('draft'),
-  sourceHash: text('source_hash'),
-  hashVersion: text('hash_version').notNull().default('v1'),
-  source: text('source').notNull().default('llm'),
-  model: text('model'),
-  promptVersion: text('prompt_version'),
-  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (table) => ({
-  pk: primaryKey({ columns: [table.entityType, table.entityId, table.locale] }),
-}))
-```
-
-### 字段说明
-
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `entity_type` | text | ✅ | 复合主键之一，CHECK 九值：`topic` / `scene` / `sub_scene` / `qa_pair` / `practice_question` / `phrase` / `phrase_example` / `vocabulary` / `dictionary` |
-| `entity_id` | text | ✅ | 复合主键之一。前八类为业务表主键字符串；`dictionary` 唯一编码为 `"<type>:<key>"`（如 `scene-category:food`），由共享 helper 生成/解析 |
-| `locale` | text | ✅ | 复合主键之一，BCP-47 形态，CHECK `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`；首批 `zh` / `en`（`en` 不建 overlay，直接用 canonical） |
-| `payload` | jsonb | ✅ | 可本地化字段的 JSON 对象（默认 `{}`）；published 行必须是 object。不含目标英文句、ID、`level`、`isCorrect`、音频 URL 或判定字段 |
-| `status` | text | ✅ | `draft` / `published` / `stale`（默认 `draft`）；运行时只读 `published` |
-| `source_hash` | text | - | canonical 投影的稳定 SHA-256；published 行必须非空（`content_localizations_published_requires_hash`），且须与运行时重算值一致 |
-| `hash_version` | text | ✅ | 哈希投影版本，默认 `v1`；运行时仅接受 `v1` |
-| `source` | text | ✅ | `llm` / `legacy_zh` / `ecdict` / `manual` / `runtime`（默认 `llm`） |
-| `model` | text | - | 生成模型标识，便于审计 |
-| `prompt_version` | text | - | 生成提示词版本，便于审计 |
-| `reviewed_at` | timestamptz | - | 人工/自动复核时间 |
-| `created_at` / `updated_at` | timestamptz | ✅ | 创建 / 更新时间，默认 `now()` |
-
-### 约束、索引与读取语义
-
-| 约束 / 索引 | 定义 | 作用 |
-|---|---|---|
-| `content_localizations_pkey` | `PRIMARY KEY (entity_type, entity_id, locale)` | 同一实体同一 locale 唯一一行 |
-| `content_localizations_entity_type_check` | `entity_type IN (9 类)` | 阻止未知实体类型 |
-| `content_localizations_locale_check` | `locale ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'` | 规范化 BCP-47 短码 |
-| `content_localizations_status_check` | `status IN ('draft','published','stale')` | 草稿/已发布/过期三态 |
-| `content_localizations_source_check` | `source IN ('llm','legacy_zh','ecdict','manual','runtime')` | 来源可审计 |
-| `content_localizations_published_requires_hash` | `status <> 'published' OR source_hash IS NOT NULL` | 已发布必须有源哈希 |
-| `content_localizations_locale_type_status_idx` | `(locale, entity_type, status)` | 按 locale 批量拉取已发布 overlay |
-
-- **发布与哈希校验**：`isUsableOverlay()` 要求 `status='published'`、`hash_version='v1'`、`source_hash` 非空且等于 `computeContentSourceHash(entityType, canonical, 'v1')` 重算结果，**并且 `payload` 通过该 `entity_type` 的 render 契约校验**。任一不满足即忽略并回退英语 canonical（绝不回退中文）。统一分类 `overlayRejectionReason()` 把拒绝原因分为 `hash_mismatch`、`invalid_payload`、`id_mismatch`，与 `missing` 一起经 `recordOverlayRejections()` 计入 `overlay.unusable`；`loadUsableOverlays()` 与字典的直读路径共用它，指标只带 locale / entityType / reason / count，不带实体 ID 或载荷。`en` 不读 overlay。
-- **可执行契约**：哈希只绑定 canonical，不能证明 overlay 的形状或嵌套 ID 正确。统一规则在 `src/lib/i18n/overlay-contracts.ts`（`validateOverlayPayload` / `validateOverlayForPublish`），与上表一一对应，不依赖校验库。现场校验拒绝错类型、`null`、空白串、未知/受保护 key、非对象条目、空发布载荷、重复/未知/缺失 ID；`render` 允许真实存量中的合法部分字段（如仅 `name` 的旧 topic），但拒绝已提供字段的畸形值；`publish` 还要求必填字段和非空 canonical 集合完整覆盖，供写入口在落库前调用。运行时词表写入 `saveAiWord()` 已在 INSERT 前调用发布门槛。
-- **哈希投影范围**：包含实体 id、目标英文句、英文支持字段、嵌套稳定 ID、选项 ID / `isCorrect`、槽位与判定约束；排除 `audio_url` 等媒体地址、排序、时间戳及统计字段。投影定义集中在 `src/lib/i18n/content-hash.ts` 并配单测。
-- **整行投影不变量**：`phrase_example` 投影含 `phraseId`（DB `phrase_id`），详情查询必须用含该字段的原始行计算/校验叠加，不能把丢了 `phraseId` 的展示 DTO 回喂哈希；`practice_question` 的 `question_hash` / `currentQuestionHash` 无论读或写、en 或 zh，都取完整 canonical 投影（含 `id` / `qaId` / `type` / `level` 与判定/题面字段），不只是 `content`。
-- **多态代价**：数据库不能为 `entity_id` 建单一外键；孤立行与字段完整性由内容校验脚本按 `entity_type` 逐类兜底，新增语种只加行，不改表结构。
-
-### 各实体 overlay payload 契约（0010 最终口径）
-
-| `entity_type` | `entity_id` | payload 可本地化字段 | 不进入 overlay（canonical 真源） |
-|---|---|---|---|
-| `topic` | `topics.id` | `{name, description}` | `category` / `order` / `cover_image` / `level` |
-| `scene` | `scenes.id` | `{name, description, tags}` | `category` / `topic_id` / `order` / `difficulty` / `duration` |
-| `sub_scene` | `sub_scenes.id` | `{name, description}` | `scene_id` / `order` / `estimated_minutes` |
-| `qa_pair` | `qa_pairs.id` | `{triggerTranslation, scenarioHint, usageNote, learningGoal?, followUps:[{id,translation}], alternatives:[{id,translation}], vocabulary:[{id,meaning}]}` | `trigger_text` / `follow_ups[].text` / `alternatives[].text` / `vocabulary[].word` / `level` / `audio_url` / `learning_goal` |
-| `practice_question` | `practice_questions.id` | 按题型：`CONTROLLED_OUTPUT` 为 `{situation, hint, intent, explanation?}`；`FREE_OUTPUT` 为 `{situation, intent, hint?, explanation?}`；`LISTENING` 为 `{explanation, intentOptions:[{id,text}]}` | `type` / `qa_id` / `level` / `speakerText` / `requiredSlots` / `slotTruth` / `acceptedResponses` / `isCorrect` / `scaffold` |
-| `phrase` | `phrases.id` | `{translation, pronunciationTips}` | `english` / `part_of_speech` / `scene` / `difficulty` / `audio_url` |
-| `phrase_example` | `phrase_examples.id::text` | `{translation, title?, desc?, usage?}` | `phrase_id` / `english` / `audio_url` |
-| `vocabulary` | `vocabulary.id` | `{meaning, examples?: [{id,translation}]}` | `word` / `definition` / `examples[].en` / `examples[].id` / 音标 / 词频 / 标签 |
-| `dictionary` | `"<type>:<key>"` | `{label}` | `type` / `key` / `sort_order` / `extra` / canonical `label` |
-
-> 嵌套数组按稳定 `id` 对齐，不按数组下标；数组顺序可不同，但每个条目只能有 `id` 和规定译文 key，`id` 必须逐字等于 canonical，重复、未知或发布时漏项都会被拒绝。`intentOptions[].isCorrect`、`followUps[].text`、`vocabulary[].word` 等 canonical/判定字段不允许出现在条目里。`practice_question` 的 `speakerTextTranslation` 不另存，按 `qa_id` 从 QA overlay 的 `triggerTranslation` 派生，避免同句两份译文漂移。完整合并规则与判定边界见[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
->
-> `vocabulary.examples` 是明确的可选、可部分集合：运行时只保存能按英文原句对齐的译文，未命中时存 `[]` 或省略，读取时逐项回退 canonical 英文。若 canonical 例句缺少稳定 ID，契约与 `extractCanonicalExamples()` 一样使用只读别名 `legacy_<原位置>`，不把别名写回 canonical。旧 `topic` 的 15 行仅有 `name`、缺 `description`，属于合法部分译文：render 通过，但按 `publish` 重放会报 `missing_field@description`，不能把它们当新发布模板。
-
-### 本地 v4 实测分布（8702 行）
-
-| entity_type | topic | scene | sub_scene | qa_pair | practice_question | phrase | phrase_example | vocabulary | dictionary |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 行数 | 15 | 39 | 16 | 57 | 64 | 100 | 200 | 8202 | 9 |
-
-全部为 `locale='zh'`、`status='published'`、`source='legacy_zh'`、`hash_version='v1'`，且 `source_hash` 与 canonical 重算一致。生产库尚未执行 0009 / 0010。
-以统一契约重放本地 8,702 行：render **8,702 通过**（不破坏现有读取）；publish **8,687 通过、15 不通过**（全部为旧 topic 缺 `description`），两类拒绝都作用于写入/审计，不会让现有合法部分译文下线。
-
----
-
 ## 场景分类
 
-当前 39 个场景、15 个主题分布在 6 个分类中（分类 key 与英文 canonical `label`、zh overlay 中文文案的对应见 [dictionaries 表](#dictionaries-表迁移-0006-新增)）。
+当前 39 个场景、15 个主题分布在 6 个分类中（分类 key 与中文文案的对应见 [dictionaries 表](#dictionaries-表迁移-0006-新增)）。
 
 ```mermaid
 pie showData title 场景分类分布（共 39 个场景）
@@ -1297,14 +1269,14 @@ pie showData title 场景分类分布（共 39 个场景）
 
 ---
 
-| 分类 key | canonical label（英文） | zh overlay（中文） | 场景数 | 主题数 | 说明 |
-|----------|------------------------|-------------------|--------|--------|------|
-| `travel` | Travel Abroad | 出国旅行 | 11 | 4 | 机场、酒店、餐厅、看医生等出国场景 |
-| `food` | Food & Dining | 日常餐饮 | 7 | 3 | 点餐、咖啡店、外卖等餐饮场景 |
-| `shop` | Shopping | 购物消费 | 6 | 3 | 服装、超市、退换货等购物场景 |
-| `service` | Everyday Services | 城市服务 | 5 | 2 | 看病买药、银行、通信、邮寄、图书馆 |
-| `transit` | Getting Around | 交通出行 | 5 | 2 | 问路、公交地铁、打车、火车等 |
-| `social` | Social & Relationships | 社交人际 | 5 | 2 | 认识寒暄、邀约聚会、情感关怀 |
+| 分类 key | 中文文案（字典） | ID 前缀 | 场景数 | 主题数 | 说明 |
+|----------|------------------|---------|--------|--------|------|
+| `travel` | 出国旅行 | `travel.` | 11 | 4 | 机场、酒店、餐厅、看医生等出国场景 |
+| `food` | 日常餐饮 | `food.` | 7 | 3 | 点餐、咖啡店、外卖等餐饮场景 |
+| `shop` | 购物消费 | `shop.` | 6 | 3 | 服装、超市、退换货等购物场景 |
+| `service` | 城市服务 | `service.` | 5 | 2 | 看病买药、银行、通信、邮寄、图书馆 |
+| `transit` | 交通出行 | `transit.` | 5 | 2 | 问路、公交地铁、打车、火车等 |
+| `social` | 社交人际 | `social.` | 5 | 2 | 认识寒暄、邀约聚会、情感关怀 |
 | **总计** | - | - | **39** | **15** | - |
 
 ---
@@ -1335,8 +1307,8 @@ const scenes = await db.query.scenes.findMany({
   offset: 0
 })
 
-// 搜索查询（0010 后 canonical 只有英文；中文检索需 join locale overlay 的 payload）
-const searchPattern = '%Restaurant%'
+// 搜索查询
+const searchPattern = '%餐厅%'
 const result = await neonSql`
   SELECT * FROM scenes 
   WHERE name ILIKE ${searchPattern} 
@@ -1345,16 +1317,6 @@ const result = await neonSql`
   ORDER BY category, name 
   LIMIT 10 OFFSET 0
 `
-```
-
-### 读取 canonical + 已发布 overlay（多语言）
-
-```typescript
-import { loadUsableOverlays } from '@/lib/db/localizations'
-
-// 英语不读 overlay；zh 等语言必须按 canonical 重算 source_hash 校验后才可使用
-const overlays = await loadUsableOverlays('scene', ids, locale, canonicalById)
-const displayName = overlays.get(id)?.name ?? canonicalById.get(id)?.name
 ```
 
 ### 获取子场景的练习题
@@ -1379,9 +1341,6 @@ const attempts = await db.query.practiceAttempts.findMany({
 const passedQuestionIds = new Set(
   attempts.filter(a => a.verdict === 'correct').map(a => a.questionId)
 )
-
-// 题面 hash 与当前 canonical 不一致的旧作答，不按当前选项重新解释
-const staleAttempts = attempts.filter(a => a.questionHash && a.questionHash !== currentQuestionHash)
 ```
 
 ### 获取短语及其示例
@@ -1408,14 +1367,8 @@ const examples = await db.query.phraseExamples.findMany({
 |------|--------|------|
 | `topics.category` / `scenes.category` | `travel`, `food`, `shop`, `service`, `transit`, `social` | 字典 `scene-category` 的 key，**不再使用中文** |
 | `scenes.difficulty` | `beginner`, `intermediate`, `advanced` | 字典 `scene-difficulty` 的 key，**不再使用中文** |
-| `phrases.difficulty` | `beginner`, `intermediate`, `advanced` | 短语难度 key（与语音练习 `easy/medium/hard` 不同域） |
-| `content_localizations.entity_type` | `topic`, `scene`, `sub_scene`, `qa_pair`, `practice_question`, `phrase`, `phrase_example`, `vocabulary`, `dictionary` | 库级 CHECK 约束 |
-| `content_localizations.locale` | BCP-47 短码，如 `zh`, `en`, `zh-CN` | 库级正则 CHECK；首批仅 `zh` overlay，`en` 直接用 canonical |
-| `content_localizations.status` | `draft`, `published`, `stale` | 运行时只读 `published` 且 `source_hash` 匹配的行 |
-| `content_localizations.source` | `llm`, `legacy_zh`, `ecdict`, `manual`, `runtime` | 0010 首批全为 `legacy_zh`；`/api/vocab/explain` 回写为 `runtime` |
-| `practice_attempts.feedback_locale` | `zh`, `en`（默认 `zh`） | 旧 `reasoning` 的历史回显语言；结构化反馈按读者当前 locale 渲染 |
 
-> 分类/难度值域以 `dictionaries` 表为准；新增枚举必须先写字典种子再落数据。改完种子/迁移后跑 `node scripts/check-dictionary-consistency.mjs` 校验引用完整性。**0010 后 canonical 不保存任何中文展示文案**；新增语种只写 `content_localizations` 行，不改列。
+> 值域以 `dictionaries` 表为准；新增枚举必须先写字典种子再落数据。改完种子/迁移后跑 `node scripts/check-dictionary-consistency.mjs` 校验引用完整性。
 
 ### ID生成规则
 
@@ -1429,12 +1382,10 @@ const examples = await db.query.phraseExamples.findMany({
 | qa_pairs | `{sub_scene_id}_qa_{n}` | `daily_001_sub_1_qa_1` |
 | practice_questions | `{subSceneId}_{TYPE}_{n}` | `daily_001_sub_1_LISTENING_1` |
 | practice_attempts | `crypto.randomUUID()` | `3f2b…`（无业务含义） |
-| user_scene_progress | `(user_id, scene_id)` 复合主键 | `('local-default','daily_001')` |
+| user_scene_progress | `{user_id}_{scene_id}`（复合） | `user1_daily_001` |
 | vocabulary | `sw`（去非字母数字转小写） | `reservation` / `dont` |
 | users | 固定 `local-default`，二期由服务端生成 | `local-default` |
 | user_vocab | `{user_id}_{sw}`（复合） | `local-default_reservation` |
-| dictionaries | `(type, key)` 复合主键 | `('scene-category','travel')` |
-| content_localizations | `(entity_type, entity_id, locale)` 复合主键 | `('dictionary','scene-category:travel','zh')` |
 
 ### 音频URL规范
 
@@ -1449,25 +1400,18 @@ const examples = await db.query.phraseExamples.findMany({
 
 ### 现有索引
 
-以下为本地 v4 实库 `pg_indexes` 中除各表主键索引外的全部显式索引（含迁移创建与手工补齐的索引）：
+PostgreSQL 会自动为主键和外键创建索引。除此之外，迁移里显式建了以下约束性索引：
 
 | 索引 / 约束 | 定义 | 为什么必须有 |
 |---|---|---|
-| `content_localizations_locale_type_status_idx` | `(locale, entity_type, status)` | 按 locale + 实体类型批量拉已发布 overlay；另有主键 `(entity_type, entity_id, locale)` |
 | `practice_questions_sub_scene_order_idx` | `UNIQUE (sub_scene_id, order)` | 子场景内顺序是学习推进的依据。旧数据实测 6 处冲突，顺序一旦重复，「第几题」就没有唯一答案 |
-| `practice_attempts_user_sub_scene_idx` | `(user_id, sub_scene_id, created_at)` | 0005 替换旧 `practice_attempts_sub_scene_idx`；按用户 + 子场景取作答序列，避免退化成扫全表 |
+| `practice_attempts_sub_scene_idx` | `(sub_scene_id, created_at)` | 复盘与大纲进度都按子场景取作答序列，且按时间升序重建 |
 | `users_single_default_idx` | `UNIQUE (is_default) WHERE is_default` | 一期身份真源：全库最多一条默认用户 |
-| `user_vocab_user_id_vocab_id_unique` | `UNIQUE (user_id, vocab_id)` | 复习册「加入」幂等（`ON CONFLICT`） |
-| `user_vocab_user_created_idx` | `(user_id, created_at DESC)` | 复习册按加入时间倒序分页 |
-| `user_vocab_user_due_idx` | `(user_id, due_at) WHERE due_at IS NOT NULL` | 二期「今日待复习」查询 |
-| `vocabulary_word_lower_idx` | `(lower(word))` | 大小写不敏感词形查找 |
-| `vocabulary_bnc_idx` | `(bnc) WHERE bnc > 0` | 按词频排序，只覆盖有 BNC 排名的词 |
-| `idx_topics_category_order` | `(category, "order")` | 主题页按分类与顺序读取（手工补齐，不在迁移 SQL 中） |
-| `idx_scenes_topic_order` | `(topic_id, "order")` | 主题内场景按序读取（手工补齐，不在迁移 SQL 中） |
+| `user_vocab` 的 `UNIQUE(user_id, vocab_id)` 等 | 见 `drizzle/0002_vocab.sql` / `0003_users.sql` | 复习册幂等与分页 |
 
-### 未建的性能建议
+### 推荐索引
 
-下列索引**当前实库尚未创建**，仅作后续性能候选；不要与上面的现有索引混淆：
+为提高查询性能，建议创建以下索引：
 
 ```sql
 -- 场景分类查询索引
@@ -1476,56 +1420,46 @@ CREATE INDEX idx_scenes_category ON scenes(category);
 -- 场景名称搜索索引
 CREATE INDEX idx_scenes_name ON scenes(name);
 
--- 场景搜索索引（canonical 英文全文检索；中文检索需另评估 overlay payload）
-CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('english', name || ' ' || description));
+
+-- 短语示例关联索引
+CREATE INDEX idx_phrase_examples_phrase_id ON phrase_examples(phrase_id);
+
+-- 场景搜索索引（用于全文搜索）
+CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('chinese', name || ' ' || description));
+
+-- 词库：大小写不敏感的词形查找（drizzle/0002_vocab.sql 已建，索引名以迁移为准）
+CREATE INDEX vocabulary_word_lower_idx ON vocabulary (lower(word));
+-- 词库：按词频排序（部分索引，只覆盖有 bnc 的词）
+CREATE INDEX vocabulary_bnc_idx ON vocabulary (bnc) WHERE bnc > 0;
+
+-- 复习册：按用户 + 加入时间倒序分页
+CREATE INDEX user_vocab_user_created_idx ON user_vocab (user_id, created_at DESC);
+-- 复习册：今日待复习（部分索引）
+CREATE INDEX user_vocab_user_due_idx ON user_vocab (user_id, due_at) WHERE due_at IS NOT NULL;
+-- 用户：全库最多一条默认用户
+CREATE UNIQUE INDEX users_single_default_idx ON users (is_default) WHERE is_default;
+
+-- 练习题：子场景内顺序唯一（drizzle/0004_scene_content_model.sql 已建）
+CREATE UNIQUE INDEX practice_questions_sub_scene_order_idx
+  ON practice_questions (sub_scene_id, "order");
+-- 作答记录：复盘按子场景 + 时间取序列（drizzle/0004_scene_content_model.sql 已建）
+CREATE INDEX practice_attempts_sub_scene_idx
+  ON practice_attempts (sub_scene_id, created_at);
 ```
 
 ---
 
 ## 相关文档
 
-- [多语言架构设计](./arch-multilingual-i18n-v1.0.md) — 英语 canonical + overlay 契约、locale 路由、哈希投影与运行时合并规则
 - [技术栈详解](./arch-tech-stack-v1.0.md)
 - [项目结构](./arch-project-structure-v1.0.md)
 - [API接口文档](../03-api/api-endpoints-v1.0.md)
 
 ---
 
-## 迁移口径：0009 与 0010
-
-本地 v4 已按顺序应用 `drizzle/0009_i18n_expand.sql`（additive expand）→ 回填与发布 zh overlay → `drizzle/0010_i18n_contract.sql`（contract 收口）；**生产库尚未执行**。各表正文已直接写最终结构，本节只保留旧列/旧键去向与执行边界，避免双重真源。
-
-### 旧列 / 旧 JSON 键去向对照（0010）
-
-| 位置 | 旧名称（已删除/改名） | 0010 处理方式 | 现真源 |
-|---|---|---|---|
-| `dictionaries` | `zh` / `en` | `DROP COLUMN zh`；`RENAME COLUMN en TO label` | `label` 英文 canonical；`dictionary` overlay `{label}` 中文 |
-| `qa_pairs` | `trigger_text_cn` / `scenario_hint_cn` | `DROP COLUMN` | `qa_pair` overlay `triggerTranslation` / `scenarioHint` |
-| `qa_pairs` | `learning_goal`（0009 加可空列） | `SET NOT NULL` | 英文交际目标 canonical |
-| `qa_pairs.follow_ups[]` | `text_cn`、无 `id` | 元素 `- 'text_cn'`；稳定 `id` 在 0009→0010 间补齐并由 `$guard_jsonb$` 校验（SQL 的 `COALESCE(..., 'fu_' \|\| ordinality)` 仅兜底） | `QAFollowUp[]` + overlay `followUps:[{id,translation}]` |
-| `qa_pairs.alternatives[]` | `text_cn`、无 `id` | 元素 `- 'text_cn'`，保留 `level`；稳定 `id` 同上在收口前补齐并校验 | `QAAlternative[]` + overlay `alternatives:[{id,translation}]` |
-| `qa_pairs.vocabulary[]` | 无 `id`、中文 `meaning` | 0010 不改写本列，只由 `$guard_jsonb$` 校验稳定 `id` 与英文 `word/meaning/level`；`id` 与英文 `meaning` 在 0009→0010 间的数据准备阶段补齐 | `VocabularyItem[]` + overlay `vocabulary:[{id,meaning}]` |
-| `phrases` / `phrase_examples` | `chinese` | `DROP COLUMN chinese` | `phrase` / `phrase_example` overlay `{translation}` |
-| `vocabulary` | `translation`；`examples[].zh` / `cn`；`definition` 可空 | `DROP COLUMN translation`；`examples` 元素 `- 'zh' - 'cn'`；`definition SET NOT NULL`。`examples[].id` 与英文 `definition` 在收口前补齐并由 `$guard_jsonb$` / `$guard_canonical$` 校验 | `definition` + `examples[{id,en,from}]`；overlay `{meaning, examples:[{id,translation}]}` |
-| `practice_questions.content` | 顶层 `speakerTextCn` / `speakerTextTranslation` / `situationCn` / `intentCn` / `hintCn` / `explanationCn` / `analysisCn` / `intentTranslation` / `explanationTranslation`；`intentOptions[].intentCn` / `textCn` | `content - <上述键>`；`intentOptions[]` 元素 `- 'intentCn' - 'textCn'` 并保留 `id` / `text` / `isCorrect` | 英文 canonical；`practice_question` overlay 按 `id` 覆盖文本 |
-| `practice_attempts` | 无（0009 增列） | 新增 `question_hash` / `completed` / `missing_slots` / `evidence` / `feedback_locale NOT NULL DEFAULT 'zh'` | 结构化事实 + current locale 渲染 |
-| `sub_scenes` | `vocabulary` / `patterns`（0004 加入） | 早于 0009 已由 0008 `DROP COLUMN` | `qa_pairs.vocabulary` / `alternatives` |
-
-### 执行边界与守卫（0010）
-
-- 首个破坏性 DDL 前有 4 个只读 `DO` 守卫：`$guard_schema$`（表/列齐备且 `dictionaries.label` 不存在）、`$guard_canonical$`（`learning_goal` / `definition` / `dictionaries.en` / `qa_pairs` 英文支持字段无空值）、`$guard_overlays$`（每条 canonical 行都有 `locale='zh'`、`status='published'`、`hash_version='v1'`、非空 `source_hash` 的 overlay，且 published payload 为 object）、`$guard_jsonb$`（三套 QA 数组与 `practice_questions.content` / `intentOptions` / `vocabulary.examples` 的稳定唯一 `id` 与英文目标字段）。任一失败抛 SQLSTATE `P0001`，整笔事务回滚。
-- 0010 只允许经 `drizzle-kit migrate`（`pnpm db:migrate`）的**单事务 runner** 执行并写 `drizzle.__drizzle_migrations`；`scripts/apply-migration.mjs` / `pnpm db:migrate:file` 是 neon-http 无事务逐句执行，已硬拒绝 0010。文件内不得自行加 `BEGIN/COMMIT`。
-- 守卫是纵深防御，不替代备份、哈希重算审计或英文质量审查；新守卫已通过静态合同测试，**未在真实 PostgreSQL 做回滚演练**。备份与审计在 `.temp/i18n-run/`、`.temp/v4-i18n-backup.json`（不入库），回滚与发布步骤见部署文档及[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
-
 ## 变更日志
 
 | 版本 | 日期 | 变更内容 | 作者 |
-|------|------|----------|------|
-| v2.23 | 2026-12-29 | 补充可执行 overlay 契约：新增统一 `overlay-contracts.ts`（render 兼容存量部分译文 / publish 严格完整）、读取校验与 `invalid_payload`/`id_mismatch` 指标、词表 runtime 发布门槛；更新按题型白名单与本地 8,702 行重放结果（8,702 render 通过、8,687 publish 通过） | AI |
-| v2.22 | 2026-12-29 | 按 `src/lib/db/schema.ts`、`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql` 与本地 v4 实库做全量 as-built 整合：表数 13 → **14**，新增 `content_localizations` 正式章节（字段/CHECK/索引/payload 契约/8702 行分布/哈希与发布语义）；把 0009/0010 最终结构写进全部受影响表的主章节与 ER 图（旧 `_cn` 中文列与 JSON 键、废弃 `scenes.dialogue`/`vocabulary` 大段历史压缩为迁移口径对照）；修正索引与数据量（`practice_attempts_user_sub_scene_idx`、57 qa / 100 phrases / 200 examples / 8202 vocabulary / 8702 overlays）及示例 JSON；追加 0010 四组守卫与事务 runner 边界 | AI |
-| v2.21 | 2026-12-29 | 词表 as-built 同步：`vocabulary` 定义移除已删除的 `translation`，明确 `definition` NOT NULL、`examples` canonical `{ id, en, from }`，并记录 `CanonicalWordEntry` → `LocalizedWordEntry` 的 `meaning`/`translation` 读映射与旧数据兼容边界 | AI |
-| v2.20 | 2026-12-29 | 独立评审后补记运行时哈希整行投影（phrase_example 含 phrase_id、practice attempts 含题目类型/level）与题面过期时保留原始作答；补记 0010 四组只读守卫、事务 runner 边界与未做实库回滚演练的证据范围 | AI（复核独立评审修复） |
-| v2.19 | 2026-12-28 | 新增多语言数据模型：`content_localizations` overlay（published + 源哈希校验）、英文 canonical 收口（旧中文列/JSON 键删除）、`practice_attempts` 结构化列与本地 v4 8702 条实测；迁移 0009/0010 仅本地已应用 | AI |
 | v2.16 | 2026-12-21 | 练习题按「交际动作」出题与呈现（不改表结构）：① 练习题物化带 `dialogueMode`，`speakerText` 仅对 `user_responds` 下发，`user_asks` 的产出题不再把学习者台词当「对方说」；② 出题骨架按 qa 数推导：每个 qa 各 1 道产出题（禁共用），N=3 → 2 CO + 1 FO + 1 LISTENING（听力必须与同一 user_responds qa 的 CO 配对），N=4 → 3 CO + 1 FO 不设听力；③ `validatePractice` 重写为机械校验：动作覆盖、听力配对、FREE 换新事实、situation/hint 不得含答案整句、FO 真值不得只出现在对方 followUps（仅拦非基础词）、不得是指代词/礼貌语/顺序词/等于槽位名、槽位名黑名单、acceptedResponses 的每个真值都至少由一条逐字覆盖；④ 候选词与听力选项顺序由脚本 FNV-1a 稳定打乱（真值不再恒居首位）；⑤ 生成脚本新增 `--practice-only --scene <id> [--only <subId>]` 只重出题目、不改子场景文件 | AI |
 | v2.18 | 2026-12-22 | 题型服从学习目标，取消固定 CO 配额（不改表结构）：① 出题骨架从「N=4 → 3 CO + 1 FO」改为每个动作按学习目标自选 CO/FO，只保留「至少 1 CO + 1 FO」下限，避免为凑句型题硬挖空；② 校验器删除固定 CO/FO 数量断言，改为产出题总数 + 下限；「没有可练语言形式」的报错改为提示改出 FREE_OUTPUT；③ 生成 prompt 明确「找不到值得练的词块就出 FO」；语义复核新增 `co_target`，标记为填空硬挖边角词的情况；④ 新增 `canonicalizePractice`：按来源 alternative 机械还原事实、重挖语言形式，模型挖错不再人工改数据 | AI |
 | v2.17 | 2026-12-22 | 把 T1–T5 题型设计写入架构文档，并修正 T2 的考核口径与呈现（不改表结构）：① 新增「练习题型设计（T1–T5）」：掌握定义、五种题型各自考什么/给什么/判什么、出题骨架、判分口径，并标明 T4/T5 尚未落地；② 明确数据库 `type` 只描述答案空间与判定归属，教学题型是上层映射；③ T2 的 `requiredSlots` 从「等于 scaffold 占位」改为「必答事实全集，是占位的超集」：号码/时间/专名等无语言点的实参写死在 template 里，只作为要求说到的事实，空位改挖 `check in` / `flight number` 这类语言形式；④ 候选从「同维度冲突事实」改为「同一句法槽的动作/词块选项」；⑤ 练习页默认不显示英文真值、不展开句型支架，点提示才展开；判定器补「是否用完整的话完成交际动作」，只丢一个事实词（London. / CA839 / two）不算完成 | AI |

@@ -1,76 +1,91 @@
+/**
+ * 场景数据获取模块
+ * 用于服务端组件中获取场景数据
+ *
+ * 目录读取走 cachedCatalog（TTL 见 ./cache.ts）：数据更新后最多延迟一个 TTL 生效。
+ * 这里保留各函数原有的「失败返回 null / 空数组」对外语义，但缓存只包裹会抛错的 load 函数，
+ * 因此查询失败不会被当成结果缓存下来。
+ */
 import { sql as neonSql, isDynamicServerUsage } from './index'
 import { cachedCatalog } from './cache'
 import type { Scene } from '@/types'
-import { DEFAULT_LOCALE, translatesTarget, type AppLocale } from '@/i18n/locales'
-import { loadUsableOverlays } from './localizations'
-import { localizeScene, localizeTopic } from '@/lib/i18n/merge'
 
-type RawScene = Record<string, any>
-
-function parseTags(tags: unknown): string[] {
-  if (Array.isArray(tags)) return tags as string[]
-  if (typeof tags === 'string') {
-    try { const parsed = JSON.parse(tags); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
-  }
-  return []
+// 数据库返回的原始场景数据类型
+interface RawSceneData {
+  id: string
+  name: string
+  category: string
+  description: string
+  difficulty: string
+  duration: number
+  tags: string | string[]
+  created_at: string
+  updated_at: string
 }
+
+async function loadSceneById(id: string): Promise<Scene | null> {
+  const result = await neonSql`SELECT * FROM scenes WHERE id = ${id}`
+
+  if (!result || result.length === 0) {
+    return null
+  }
+
+  const sceneData = result[0] as RawSceneData
+
+  let tags = sceneData.tags
+  if (typeof tags === 'string') {
+    tags = JSON.parse(tags)
+  }
+
+  return {
+    id: sceneData.id,
+    name: sceneData.name,
+    category: sceneData.category,
+    description: sceneData.description,
+    difficulty: sceneData.difficulty,
+    duration: sceneData.duration,
+    tags: (tags as string[]) || [],
+    createdAt: sceneData.created_at,
+    updatedAt: sceneData.updated_at
+  }
+}
+
+const cachedGetSceneById = cachedCatalog(['scene-by-id'], loadSceneById)
 
 /**
- * Search haystack for one scene: raw canonical English (name/description/tags)
- * UNION the current locale view (overlay fields when usable, canonical fallback
- * otherwise). Both sides use the same parse/case rules; for en they coincide.
+ * 从数据库获取场景详情
+ * @param id - 场景ID
+ * @returns 场景数据或null
  */
-export function buildSceneSearchHaystack(raw: RawScene, merged: RawScene, mergedTags: unknown = parseTags(merged.tags)): string {
-  return [
-    raw.name, raw.description, ...parseTags(raw.tags),
-    merged.name, merged.description, ...parseTags(mergedTags),
-  ]
-    .filter((part): part is string => typeof part === 'string' && part.length > 0)
-    .join(' ')
-    .toLowerCase()
-}
-
-function toScene(row: RawScene, locale: AppLocale, overlay?: Record<string, any>): Scene {
-  const merged = localizeScene(row, locale, overlay)
-  return {
-    id: row.id,
-    name: merged.name,
-    category: row.category,
-    description: merged.description,
-    difficulty: row.difficulty,
-    duration: row.duration,
-    tags: parseTags(merged.tags),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+export async function getSceneById(id: string): Promise<Scene | null> {
+  try {
+    return await cachedGetSceneById(id)
+  } catch (error) {
+    console.error(`[getSceneById] 获取场景 ${id} 失败:`, error)
+    return null
   }
-}
-
-async function loadSceneById(locale: AppLocale, id: string): Promise<Scene | null> {
-  const result = await neonSql`SELECT * FROM scenes WHERE id = ${id}`
-  if (!result || result.length === 0) return null
-  const row = result[0] as RawScene
-  const overlays = await loadUsableOverlays('scene', [id], locale, new Map([[id, row]]))
-  return toScene(row, locale, overlays.get(id))
 }
 
 async function loadAllSceneIds(): Promise<string[]> {
   const result = await neonSql`SELECT id FROM scenes`
   return (result as { id: string }[]).map((row) => row.id)
 }
+
 const cachedGetAllSceneIds = cachedCatalog(['all-scene-ids'], loadAllSceneIds)
 
+/**
+ * 获取所有场景ID列表
+ * 用于 generateStaticParams
+ */
 export async function getAllSceneIds(): Promise<string[]> {
-  try { return await cachedGetAllSceneIds() } catch (error) {
-    if (!isDynamicServerUsage(error)) console.error('[getAllSceneIds] failed:', error)
+  try {
+    return await cachedGetAllSceneIds()
+  } catch (error) {
+    // Next 构建期的动态 bailout 不是数据库故障，只是控制流
+    if (!isDynamicServerUsage(error)) {
+      console.error('[getAllSceneIds] 获取场景ID列表失败:', error)
+    }
     return []
-  }
-}
-
-const cachedSceneById = cachedCatalog(['scene-by-id'], loadSceneById)
-export async function getSceneById(id: string, locale: AppLocale = DEFAULT_LOCALE): Promise<Scene | null> {
-  try { return await cachedSceneById(locale, id) } catch (error) {
-    console.error(`[getSceneById] failed for ${id}:`, error)
-    return null
   }
 }
 
@@ -85,88 +100,130 @@ export interface SceneOverviewScene {
   topicName: string | null
 }
 
-async function loadSceneOverviewScene(locale: AppLocale, id: string): Promise<SceneOverviewScene | null> {
+/**
+ * 场景大纲页与 generateMetadata 共用的场景读取（单一真源）。
+ * 一条 SQL 同时覆盖 SEO 元数据与大纲页的场景信息，避免同一请求查两遍；
+ * 失败向上抛，由 error.tsx 呈现可重试失败态，不伪装成「场景不存在」。
+ */
+async function loadSceneOverviewScene(id: string): Promise<SceneOverviewScene | null> {
   const result = await neonSql`
     SELECT s.id, s.name, s.description, s.category, s.difficulty, s.tags,
-           s.topic_id, t.name AS topic_name, t.description AS topic_description
-    FROM scenes s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.id = ${id}
+           s.topic_id, t.name AS topic_name
+    FROM scenes s
+    LEFT JOIN topics t ON t.id = s.topic_id
+    WHERE s.id = ${id}
   `
-  if (!result || result.length === 0) return null
-  const row = result[0] as RawScene
-  const sceneOverlays = await loadUsableOverlays('scene', [id], locale, new Map([[id, row]]))
-  const merged = localizeScene(row, locale, sceneOverlays.get(id))
-  let topicName: string | null = row.topic_name ?? null
-  if (row.topic_id && translatesTarget(locale)) {
-    const topicOverlays = await loadUsableOverlays('topic', [row.topic_id], locale, new Map([[row.topic_id, { id: row.topic_id, name: row.topic_name, description: row.topic_description }]]))
-    topicName = localizeTopic({ name: row.topic_name, description: row.topic_description }, locale, topicOverlays.get(row.topic_id)).name ?? null
+
+  if (!result || result.length === 0) {
+    return null
   }
+
+  const data = result[0] as {
+    id: string
+    name: string
+    description: string
+    category: string
+    difficulty: string
+    tags: string | string[]
+    topic_id: string | null
+    topic_name: string | null
+  }
+
+  let tags = data.tags
+  if (typeof tags === 'string') {
+    try {
+      tags = JSON.parse(tags)
+    } catch {
+      tags = []
+    }
+  }
+
   return {
-    id: row.id,
-    name: merged.name,
-    description: merged.description,
-    category: row.category,
-    difficulty: row.difficulty,
-    tags: parseTags(merged.tags),
-    topicId: row.topic_id,
-    topicName,
+    id: data.id,
+    name: data.name,
+    description: data.description,
+    category: data.category,
+    difficulty: data.difficulty,
+    tags: (tags as string[]) || [],
+    topicId: data.topic_id,
+    topicName: data.topic_name,
   }
 }
 
-const cachedOverviewScene = cachedCatalog(['scene-overview-scene'], loadSceneOverviewScene)
-export function getSceneOverviewScene(id: string, locale: AppLocale = DEFAULT_LOCALE): Promise<SceneOverviewScene | null> {
-  return cachedOverviewScene(locale, id)
+/**
+ * cachedCatalog 同时提供跨请求 TTL 缓存与同 key 在途去重，
+ * 因此 generateMetadata 与页面组件并发调用时只打一次 SQL，无需再包 React.cache。
+ */
+export const getSceneOverviewScene = cachedCatalog(['scene-overview-scene'], loadSceneOverviewScene)
+
+/** 场景基础信息（API 目录查询用，失败上抛） */
+async function loadSceneBasicInfo(id: string) {
+  const result = await neonSql`
+    SELECT id, name, description, category, difficulty FROM scenes WHERE id = ${id}
+  `
+  return (result?.[0] as
+    | { id: string; name: string; description: string; category: string; difficulty: string }
+    | undefined) ?? null
 }
 
-async function loadSceneBasicInfo(locale: AppLocale, id: string) {
-  const result = await neonSql`SELECT id, name, description, category, difficulty, tags FROM scenes WHERE id = ${id}`
-  if (!result?.[0]) return null
-  const row = result[0] as Record<string, any>
-  const overlays = await loadUsableOverlays('scene', [id], locale, new Map([[id, row]]))
-  const merged = localizeScene(row, locale, overlays.get(id))
-  return { id: row.id as string, name: merged.name as string, description: merged.description as string, category: row.category as string, difficulty: row.difficulty as string }
-}
-const cachedSceneBasicInfo = cachedCatalog(['scene-basic-info'], loadSceneBasicInfo)
-export function getSceneBasicInfo(id: string, locale: AppLocale = DEFAULT_LOCALE) {
-  return cachedSceneBasicInfo(locale, id)
-}
+export const getSceneBasicInfo = cachedCatalog(['scene-basic-info'], loadSceneBasicInfo)
 
+/** 场景目录分页：count 与 rows 并行，纯目录读取进 cachedCatalog */
 export interface ScenesPageData {
   data: {
-    id: string; name: string; category: string; description: string; difficulty: string
-    duration: number | null; tags: string | string[] | null; createdAt: string | null; updatedAt: string | null
+    id: string
+    name: string
+    category: string
+    description: string
+    difficulty: string
+    duration: number | null
+    tags: string | string[] | null
+    createdAt: string | null
+    updatedAt: string | null
   }[]
   pagination: { page: number; pageSize: number; totalCount: number; totalPages: number; hasMore: boolean }
 }
 
-/**
- * Search matches canonical English AND the current locale overlay (title/description/tags).
- * Data volume is small, so filtering/sorting in one place guarantees zh queries like 「餐厅」 work.
- */
-async function loadScenesPage(locale: AppLocale, category: string | null, search: string | null, page: number, pageSize: number): Promise<ScenesPageData> {
-  const rows = (await neonSql`SELECT * FROM scenes ORDER BY id`) as RawScene[]
-  const overlays = await loadUsableOverlays('scene', rows.map((r) => r.id), locale, new Map(rows.map((r) => [r.id, r])))
-  const needle = search?.trim().toLowerCase() ?? ''
-  const filtered = rows.map((raw) => {
-    const merged = localizeScene(raw, locale, overlays.get(raw.id))
-    const tags = parseTags(merged.tags)
-    return { raw, merged, tags }
-  }).filter(({ raw, merged, tags }) => {
-    if (category && raw.category !== category) return false
-    if (!needle) return true
-    const haystack = buildSceneSearchHaystack(raw, merged, tags)
-    return haystack.includes(needle)
-  }).sort((a, b) => String(a.raw.category).localeCompare(String(b.raw.category)) || String(a.merged.name).localeCompare(String(b.merged.name), locale) || String(a.raw.id).localeCompare(String(b.raw.id)))
-  const totalCount = filtered.length
-  const totalPages = Math.ceil(totalCount / pageSize)
-  const start = (page - 1) * pageSize
-  const data = filtered.slice(start, start + pageSize).map(({ raw, merged, tags }) => ({
-    id: raw.id, name: merged.name, category: raw.category, description: merged.description, difficulty: raw.difficulty,
-    duration: raw.duration ?? null, tags, createdAt: raw.created_at ?? null, updatedAt: raw.updated_at ?? null,
+async function loadScenesPage(
+  category: string | null,
+  search: string | null,
+  page: number,
+  pageSize: number
+): Promise<ScenesPageData> {
+  const offset = (page - 1) * pageSize
+  const searchPattern = search ? '%' + search + '%' : null
+
+  const [countResult, rawScenes] = await Promise.all([
+    category
+      ? searchPattern
+        ? neonSql`SELECT COUNT(*) as count FROM scenes WHERE category = ${category} AND (name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern})`
+        : neonSql`SELECT COUNT(*) as count FROM scenes WHERE category = ${category}`
+      : searchPattern
+        ? neonSql`SELECT COUNT(*) as count FROM scenes WHERE name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern}`
+        : neonSql`SELECT COUNT(*) as count FROM scenes`,
+    category
+      ? searchPattern
+        ? neonSql`SELECT * FROM scenes WHERE category = ${category} AND (name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern}) ORDER BY name LIMIT ${pageSize} OFFSET ${offset}`
+        : neonSql`SELECT * FROM scenes WHERE category = ${category} ORDER BY name LIMIT ${pageSize} OFFSET ${offset}`
+      : searchPattern
+        ? neonSql`SELECT * FROM scenes WHERE name ILIKE ${searchPattern} OR description ILIKE ${searchPattern} OR tags::text ILIKE ${searchPattern} ORDER BY category, name LIMIT ${pageSize} OFFSET ${offset}`
+        : neonSql`SELECT * FROM scenes ORDER BY category, name LIMIT ${pageSize} OFFSET ${offset}`,
+  ])
+
+  const totalCount = parseInt(String((countResult[0] as { count?: unknown } | undefined)?.count || '0'), 10)
+  const data = (rawScenes as Record<string, unknown>[]).map((scene) => ({
+    id: scene.id as string,
+    name: scene.name as string,
+    category: scene.category as string,
+    description: scene.description as string,
+    difficulty: scene.difficulty as string,
+    duration: (scene.duration as number | null) ?? null,
+    tags: (scene.tags as string | string[] | null) ?? null,
+    createdAt: (scene.created_at as string | null) ?? null,
+    updatedAt: (scene.updated_at as string | null) ?? null,
   }))
+  const totalPages = Math.ceil(totalCount / pageSize)
   return { data, pagination: { page, pageSize, totalCount, totalPages, hasMore: page < totalPages } }
 }
 
-const cachedScenesPage = cachedCatalog(['scenes-page'], loadScenesPage)
-export function getScenesPage(locale: AppLocale, category: string | null, search: string | null, page: number, pageSize: number): Promise<ScenesPageData> {
-  return cachedScenesPage(locale, category, search, page, pageSize)
-}
+export const getScenesPage = cachedCatalog(['scenes-page'], loadScenesPage)

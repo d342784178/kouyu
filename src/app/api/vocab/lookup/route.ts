@@ -1,8 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { getServerT } from '@/i18n/messages'
+import { NextResponse } from 'next/server'
 import { findWords } from '@/lib/vocab/server/repo'
-import type { LocalizedWordEntry } from '@/lib/vocab/types'
+import type { WordEntry } from '@/lib/vocab/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,10 +18,7 @@ const KEY_RE = /^[a-z0-9]{1,40}$/
  * 返回体里不存在的词显式给 null：调用方据此区分「查过但没有」（负缓存）
  * 与「还没查」（undefined），这两种状态在词卡上是两个完全不同的界面。
  */
-export async function GET(request: NextRequest) {
-  const resolved = resolveRequestLocale(request)
-  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-  const t = await getServerT(resolved.locale, 'server')
+export async function GET(request: Request) {
   const url = new URL(request.url)
   const raw = url.searchParams.get('words') ?? ''
   const keys = raw
@@ -33,18 +28,16 @@ export async function GET(request: NextRequest) {
     .slice(0, MAX_WORDS)
 
   if (keys.length === 0) {
-    return NextResponse.json({ error: t('api.vocab.wordsRequired'), code: 'INVALID_WORDS' }, { status: 400 })
+    return NextResponse.json({ error: 'words is required', code: 'INVALID_WORDS' }, { status: 400 })
   }
 
   try {
-    const found = await findWords(keys, resolved.locale)
-    const data: Record<string, LocalizedWordEntry | null> = {}
+    const found = await findWords(keys)
+    const data: Record<string, WordEntry | null> = {}
     for (const key of keys) data[key] = found.get(key) ?? null
-    const response = NextResponse.json({ data })
-    response.headers.set('Cache-Control', 'private, no-store')
-    return response
+    return NextResponse.json({ data })
   } catch (error) {
     console.error('[vocab/lookup] 查询失败:', error)
-    return NextResponse.json({ error: t('api.vocab.lookupFailed'), code: 'LOOKUP_FAILED' }, { status: 500 })
+    return NextResponse.json({ error: '查询失败', code: 'LOOKUP_FAILED' }, { status: 500 })
   }
 }

@@ -10,8 +10,6 @@
  */
 
 import type { VocabularyItem } from '@/lib/db/schema'
-import type { TextTranslator } from '@/i18n/translator'
-import { translatePracticeEnglish } from '@/lib/i18n/default-practice-translator'
 
 export interface PracticeContentQaInput {
   dialogueMode: string
@@ -59,8 +57,7 @@ export function buildPracticeContent(
   scene: PracticeContentSceneInput,
   subScenes: PracticeContentSubSceneInput[],
   qaPairs: PracticeContentQaInput[],
-  vocabulary: VocabularyItem[] = [],
-  t: TextTranslator = translatePracticeEnglish
+  vocabulary: VocabularyItem[] = []
 ): PracticeContent {
   const roleCount = new Map<string, number>()
   for (const q of qaPairs) {
@@ -70,42 +67,32 @@ export function buildPracticeContent(
   const sortedRoles = Array.from(roleCount.entries())
     .sort((a, b) => b[1] - a[1])
     .map(([role]) => role)
-  const aiRole = sortedRoles[0] || t('content.defaultAiRole')
-  const userRole = sortedRoles[1] || t('content.defaultUserRole')
+  const aiRole = sortedRoles[0] || '对方'
+  const userRole = sortedRoles[1] || '你'
 
   // 词汇主真源已从 sub_scenes 迁到 qa_pairs.vocabulary；调用方按出现顺序汇总去重后传入。
   const words = Array.from(
     new Map(vocabulary.filter((v) => v.word?.trim()).map((v) => [v.word.trim().toLowerCase(), v.word.trim()])).values()
   ).slice(0, MAX_KEY_WORDS)
   const subSceneNames = subScenes.map((s) => s.name)
-  const separator = t('listSeparator')
-  const stages = subSceneNames.join(separator)
 
   const analysisLines = [
-    t(subScenes.length === 1 ? 'content.stageSummaryOne' : 'content.stageSummaryOther', { count: subScenes.length, stages }),
-    words.length > 0 ? t('content.keyExpressions', { words: words.join(' / ') }) : '',
-    t('content.workThrough'),
+    `本场景包含 ${subScenes.length} 个环节：${subSceneNames.join('、')}。`,
+    words.length > 0 ? `核心表达：${words.join(' / ')}。` : '',
+    '对话中把每个环节都走一遍即可，不需要逐句背课文。',
   ].filter(Boolean)
 
   const opening = qaPairs.find((q) => q.dialogueMode === 'user_asks' && q.triggerText)?.triggerText ?? ''
 
   return {
     roles: [
-      {
-        name: aiRole,
-        suggest: false,
-        description: t('content.aiRoleDescription', { role: aiRole, scene: scene.name }),
-      },
-      {
-        name: userRole,
-        suggest: true,
-        description: t('content.userRoleDescription', { scene: scene.name }),
-      },
+      { name: aiRole, suggest: false, description: `${scene.name}场景里的${aiRole}` },
+      { name: userRole, suggest: true, description: `在${scene.name}场景里办事的你` },
     ],
     topic: scene.name,
-    analysis: analysisLines.join(t('join')),
+    analysis: analysisLines.join(''),
     description: scene.description,
-    scenario_context: t('content.scenarioContext', { description: scene.description, stages }),
+    scenario_context: `${scene.description} 需要依次处理：${subSceneNames.join('、')}。`,
     suggested_opening: opening,
   }
 }

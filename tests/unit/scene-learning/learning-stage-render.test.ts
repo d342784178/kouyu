@@ -19,8 +19,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DictionaryContext } from '@/components/dict/dictionary-context'
 import type { DictionaryValue } from '@/lib/dictionary/types'
 import type { QAPair } from '@/types'
-import LearningStage from '@/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage'
-import { withZhCatalog } from '../helpers/intl'
+import LearningStage from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage'
 
 vi.mock('@/components/vocab/ClickableText', () => ({
   ClickableText: (props: { text: string }) => props.text,
@@ -63,7 +62,7 @@ const respond = {
 
 const renderStage = (qaPairs: QAPair[]) =>
   renderToStaticMarkup(
-    withZhCatalog(createElement(
+    createElement(
       DictionaryContext.Provider,
       {
         value: {
@@ -82,7 +81,7 @@ const renderStage = (qaPairs: QAPair[]) =>
         sceneHeader: { name: '机场值机与行李托运', category: 'travel', topicName: '机场与航班' },
         onProceed: () => {},
       }),
-    )),
+    ),
   )
 
 const count = (html: string, needle: string) => html.split(needle).length - 1
@@ -167,7 +166,7 @@ describe('逐句精学页 v1.70 渲染契约', () => {
     const source = readFileSync(
       path.resolve(
         process.cwd(),
-        'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
+        'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/LearningStage.tsx',
       ),
       'utf8',
     )

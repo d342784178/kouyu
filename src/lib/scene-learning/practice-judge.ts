@@ -21,9 +21,7 @@
  *   所以让模型只产出可机械验证的东西（槽位对应的原话子串），措辞交给代码。
  */
 import type { LLMMessage } from '@/lib/llm'
-import { SLOT_KEY } from '@/lib/scene-learning/practice-guidance'
-import type { TextTranslator } from '@/i18n/translator'
-import { translatePracticeEnglish } from '@/lib/i18n/default-practice-translator'
+import { slotLabel } from '@/lib/scene-learning/practice-guidance'
 
 export interface JudgeInput {
   /** 这一题的交际意图（中文），判定的锚点 */
@@ -164,44 +162,62 @@ export interface ComposeReasoningInput {
   userAnswer: string
 }
 
-function learnerLabel(slot: string, t: TextTranslator): string | null {
-  const key = SLOT_KEY[slot]
-  return key ? t(`slots.${key}`) : null
+/** 槽位名能否翻成学习者语言；翻不出来说明词表没收录，不能直接把它画到屏幕上 */
+function knownLabel(slot: string): string | null {
+  const label = slotLabel(slot)
+  return label === slot ? null : label
 }
 
-/** Describe what is missing using only catalog labels; unknown internal names only count. */
-function describeMissing(slots: string[], t: TextTranslator): string {
-  const separator = t('listSeparator')
-  const labels: string[] = []
+const CN_NUM = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十']
+
+function countLabel(n: number): string {
+  return `${CN_NUM[n] ?? String(n)}项信息`
+}
+
+/** 把「缺什么」说成一句话：认识的报名字，不认识的只说条数，绝不泄漏内部命名 */
+function describeMissing(slots: string[]): string {
+  if (!slots.length) return '这一题要说的信息'
+  const known: string[] = []
   let unknown = 0
   for (const slot of slots) {
-    const label = learnerLabel(slot, t)
-    if (label) labels.push(label)
+    const label = knownLabel(slot)
+    if (label) known.push(label)
     else unknown += 1
   }
-  if (!labels.length) return t(unknown === 1 ? 'judge.missingOne' : 'judge.missingOther', { count: unknown || 1 })
-  const knownText = labels.join(separator)
-  if (!unknown) return knownText
-  return knownText + t(unknown === 1 ? 'judge.moreUnknownOne' : 'judge.moreUnknownOther', { count: unknown, separator })
+  if (!known.length) return countLabel(unknown)
+  if (!unknown) return known.join('、')
+  return `${known.join('、')}等${countLabel(known.length + unknown)}`
 }
 
 /**
- * Compose learner-facing reasoning from verified slots and quotes only.
- * The caller injects the practice catalog translator; no language pair is hard-coded here.
+ * 用「槽位 + 原话证据」拼出给学习者看的一句话。
+ *
+ * 只陈述两件可验证的事实：哪些信息传达到了，还缺哪些。
+ * 不评价表达好坏、不给「怎么改」——那需要发音与流利度数据，判定器没有；
+ * 硬写就只能虚构，这正是原先缺陷的来源（学习者说 "near the window"，理由写
+ * 「使用了 near 而不是 ready」）。
+ *
+ * 不回引学习者原话：他刚说完，原样念回去没有信息量；而且证据常是同一句里重叠的
+ * 片段，并列引用会读成「用「Can we sit」、「near the window」把…」，比不引更难读。
+ * 证据只用来确认判定确有依据（见 isVerbatimEvidence），不作为文案。
+ *
+ * 槽位名一律不直接输出：题库的 requiredSlots 是模型自由命名的（实测 37 种，
+ * 含 place / landmark / cashQuery 这类），词表不可能覆盖。认不出来的只报条数——
+ * 「还缺两项信息」是朴素但真实的话，`还缺 cashQuery` 则是把实现细节丢给学习者。
  */
-export function composeReasoning(input: ComposeReasoningInput, t: TextTranslator = translatePracticeEnglish): string {
+export function composeReasoning(input: ComposeReasoningInput): string {
   const { completed, requiredSlots, missingSlots, evidence, userAnswer } = input
   const verifiedSlots = requiredSlots.filter((slot) => {
     const quote = evidence[slot]
     return Boolean(quote) && isVerbatimEvidence(quote, userAnswer)
   })
 
-  if (completed) return t('judge.completed')
+  if (completed) return '这一题要说的信息都传达到位了。'
 
-  const missingList = missingSlots.length ? missingSlots : requiredSlots
-  const missingText = describeMissing(missingList, t)
-  const conveyed = verifiedSlots.map((slot) => learnerLabel(slot, t)).filter((x): x is string => Boolean(x))
+  const missing = describeMissing(missingSlots.length ? missingSlots : requiredSlots)
+  // 有把握的正面反馈才说：只报词表里认得出的槽位名，认不出的不猜。
+  const conveyed = verifiedSlots.map(knownLabel).filter((x): x is string => Boolean(x))
   return conveyed.length
-    ? t('judge.conveyedAndMissing', { conveyed: conveyed.join(t('listSeparator')), missing: missingText })
-    : t('judge.missingThenRetry', { missing: missingText })
+    ? `${conveyed.join('、')}传达到了，还缺${missing}。`
+    : `还缺${missing}，再试一次。`
 }

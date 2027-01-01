@@ -6,17 +6,9 @@
  */
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { resolveRouteLoading } from '@/app/[locale]/loading'
+import { describe, expect, it } from 'vitest'
+import { resolveRouteLoading } from '@/app/loading'
 import { resolveRouteVisual } from '@/lib/route/visual'
-
-// The loading boundary now consumes the locale-aware navigation wrapper. Unit tests
-// render without a Next request context, so provide only the pathname it reads.
-vi.mock('@/i18n/navigation', () => ({
-  usePathname: () => '/',
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
-  Link: () => null,
-}))
 
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), 'utf8')
 
@@ -60,30 +52,30 @@ describe('resolveRouteVisual: 路由 → 视觉契约单一真源', () => {
 
 describe('路由加载边界的物理约束', () => {
   it('只有根 loading.tsx，没有路由级 loading.tsx（避免双骨架闪烁）', () => {
-    const root = read('src/app/[locale]/loading.tsx')
+    const root = read('src/app/loading.tsx')
     expect(root).toContain("'use client'")
     expect(root).toContain('usePathname()')
     expect(root).toContain('resolveRouteLoading')
 
     expect(existsSync(path.join(process.cwd(), 'src/app/topic/[topicId]/loading.tsx'))).toBe(false)
-    expect(existsSync(path.join(process.cwd(), 'src/app/[locale]/scene/[sceneId]/overview/loading.tsx'))).toBe(false)
-    expect(existsSync(path.join(process.cwd(), 'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/demo/loading.tsx'))).toBe(false)
+    expect(existsSync(path.join(process.cwd(), 'src/app/scene/[sceneId]/overview/loading.tsx'))).toBe(false)
+    expect(existsSync(path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]/demo/loading.tsx'))).toBe(false)
   })
 
   it('页面、外壳、骨架都不再自带路由 → glow 的第二份映射', () => {
-    expect(read('src/app/[locale]/loading.tsx')).toContain('resolveRouteVisual')
+    expect(read('src/app/loading.tsx')).toContain('resolveRouteVisual')
     expect(read('src/app/_shared/shell/AppShell.tsx')).toContain('resolveRouteVisual')
     expect(read('src/components/ui/PageShell.tsx')).toContain('resolveRouteVisual')
     expect(read('src/components/ui/RouteLoading.tsx')).not.toMatch(/page-glow--g\d/)
     expect(read('src/components/ui/RouteLoading.tsx')).not.toMatch(/glow="g\d"/)
     for (const file of [
-      'src/app/[locale]/page.tsx',
-      'src/app/[locale]/scene/page.tsx',
-      'src/app/[locale]/profile/page.tsx',
-      'src/app/[locale]/vocab-book/VocabBookClient.tsx',
-      'src/app/[locale]/scene/[sceneId]/overview/SceneOverviewClient.tsx',
-      'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient.tsx',
-      'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx',
+      'src/app/page.tsx',
+      'src/app/scene/page.tsx',
+      'src/app/profile/page.tsx',
+      'src/app/vocab-book/VocabBookClient.tsx',
+      'src/app/scene/[sceneId]/overview/SceneOverviewClient.tsx',
+      'src/app/scene/[sceneId]/sub/[subSceneId]/demo/DialogueClient.tsx',
+      'src/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell.tsx',
     ]) {
       expect(read(file)).not.toMatch(/glow="g\d"/)
     }
@@ -110,7 +102,7 @@ describe('路由加载边界的物理约束', () => {
   })
 
   it('根 error.tsx 给出可重试的失败态，只记录 digest', () => {
-    const source = read('src/app/[locale]/error.tsx')
+    const source = read('src/app/error.tsx')
     expect(source).toContain("'use client'")
     expect(source).toContain('reset: () => void')
     expect(source).toContain('<EmptyState')

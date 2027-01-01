@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { sql as neonSql } from '@/lib/db'
 import { getPracticeAttemptsWithQuestion } from '@/lib/db/sub-scenes'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import { derivePracticeScore } from '@/lib/scene-learning/practice-score'
-import { renderAttemptView } from '@/lib/scene-learning/attempt-view'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -21,20 +18,16 @@ export const revalidate = 0
  * 它们描述的是**过程**，不参与通过率。
  */
 export async function GET(
-  request: NextRequest,
+  _request: Request,
   { params }: { params: { subSceneId: string } }
 ) {
   const { subSceneId } = params
-  const resolved = resolveRequestLocale(request)
-  if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-  const locale = resolved.locale
-  const [t, pt] = await Promise.all([getServerT(locale, 'server'), getServerT(locale, 'practice')])
 
   try {
     const user = await getCurrentUser()
     const [totalRows, attempts] = await Promise.all([
       neonSql`SELECT count(*)::int AS total FROM practice_questions WHERE sub_scene_id = ${subSceneId}`,
-      getPracticeAttemptsWithQuestion(subSceneId, user.id, locale),
+      getPracticeAttemptsWithQuestion(subSceneId, user.id),
     ])
 
     const total = Number((totalRows?.[0] as { total?: number } | undefined)?.total ?? 0)
@@ -54,10 +47,14 @@ export async function GET(
       (a) => a.verdict === 'correct' && a.hintLevel === 0
     ).length
 
-    // 复盘面向当前界面语言：答案与理由从结构化作答 + 当前题目文案重渲染。
+    // 听力题落库的是选项 id（opt_1），复盘要展示人话：用题目 content 里的选项文案还原
     const withDisplay = attempts.map((a) => {
-      const { feedbackExplanation, ...attempt } = a
-      return { ...attempt, ...renderAttemptView({ ...attempt, feedbackExplanation }, locale, pt) }
+      let displayAnswer = a.rawAnswer
+      if (a.questionType === 'LISTENING') {
+        const options = (a.questionContent as { intentOptions?: { id: string; intentCn: string }[] } | null)?.intentOptions
+        displayAnswer = options?.find((o) => o.id === a.rawAnswer)?.intentCn ?? a.rawAnswer
+      }
+      return { ...a, displayAnswer }
     })
 
     const score = derivePracticeScore({
@@ -80,6 +77,6 @@ export async function GET(
     )
   } catch (error) {
     console.error(`[GET /api/sub-scenes/${subSceneId}/practice/attempts]`, error)
-    return NextResponse.json({ error: t('api.scene.loadAttemptsFailed'), code: 'ATTEMPTS_LOAD_FAILED' }, { status: 503 })
+    return NextResponse.json({ error: '作答记录加载失败，请重试', code: 'ATTEMPTS_LOAD_FAILED' }, { status: 503 })
   }
 }

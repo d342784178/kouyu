@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { motion } from 'framer-motion'
 import ActionDock from '@/components/ui/ActionDock'
@@ -17,6 +16,12 @@ import { RoleSelectionViewProps, DifficultyLevel } from './types'
  * 选中态靠「橙色描边 + 浅底」。Dawn 里选中只有一档——墨色；
  * 余烬橙留给「现在正在发生」，不用来表达「我选了哪个」。
  */
+const DIFFICULTY_OPTIONS: { key: DifficultyLevel; label: string; desc: string }[] = [
+  { key: 'easy', label: '入门', desc: 'AI 语速慢，词汇简单' },
+  { key: 'medium', label: '标准', desc: '正常语速，日常词汇' },
+  { key: 'hard', label: '挑战', desc: '正常语速，地道表达' },
+]
+
 /**
  * 角色选择视图（只负责呈现，选中/确认的真源仍在页面）。
  *
@@ -37,16 +42,10 @@ export default function RoleSelectionView({
   onToggleVoice,
   onConfirm,
   onClearError
-}: RoleSelectionViewProps) { const __t = useAutoT();
+}: RoleSelectionViewProps) {
   if (!questionAnalysis) return null
 
   const { sceneType, sceneDescription, userRoles, dialogueGoal, suggestedTopics } = questionAnalysis
-  // Labels depend on the active locale, so they live inside the component.
-  const DIFFICULTY_OPTIONS: { key: DifficultyLevel; label: string; desc: string }[] = [
-    { key: 'easy', label: __t("a_efb6ecddd347"), desc: __t("a_79206dc91c56") },
-    { key: 'medium', label: __t("a_8beedd9bb9fe"), desc: __t("a_f385b7c092f5") },
-    { key: 'hard', label: __t("a_9294c931e171"), desc: __t("a_45479bea7a09") },
-  ]
 
   return (
     <div className="w-full px-5 pt-1 pb-[132px]">
@@ -57,7 +56,8 @@ export default function RoleSelectionView({
             {/* 「分析完成」是状态而不是「正在发生」，所以用纸面 chip；余烬橙留给当前角色 */}
             <Chip tone="done">
               <Icon name="check" size={11} strokeWidth={2} />
-              {__t("a_a0c6deeb50ab")}</Chip>
+              题目分析完成
+            </Chip>
             <span className="truncate text-[10.5px] text-faint">{sceneType}</span>
           </div>
           <h2 className="serif mt-[9px] text-[19px] leading-[1.2] tracking-[-0.2px] text-ink">{sceneName}</h2>
@@ -67,15 +67,15 @@ export default function RoleSelectionView({
         </div>
         <div className="border-t border-[var(--hairline)] px-4 py-3">
           {/* 原型 .analysis-goal：标签 10px 淡色、正文 11.5/1.5 */}
-          <span className="text-[10px] text-faint">{__t("a_34f7240da6e1")}</span>
+          <span className="text-[10px] text-faint">对话目标</span>
           <p className="mt-[3px] text-[11.5px] leading-[1.5] text-body">{dialogueGoal}</p>
         </div>
       </Paper>
 
       {/* 角色：整屏唯一的可点卡片组，选中 = 墨色描边 + 右下角墨色勾点 */}
       <SectionHead
-        title={__t("a_d0bbfb6a9981")}
-        meta={userRoles.length > 1 ? __t("a_60930bc026c0", userRoles.length) : undefined}
+        title="对话角色"
+        meta={userRoles.length > 1 ? `${userRoles.length} 个` : undefined}
         className="mt-6"
       />
       <div className="space-y-2.5">
@@ -114,7 +114,7 @@ export default function RoleSelectionView({
                     <span className="serif truncate text-[16px] leading-[1.2] tracking-[-0.15px] text-ink">
                       {role.name}
                     </span>
-                    <span className="ml-1.5 rounded-[4px] bg-[var(--chip)] px-[5px] py-px text-[9px] font-semibold tracking-[0.02em] text-muted">{__t("a_c3dffa83c322")}</span>
+                    <span className="ml-1.5 rounded-[4px] bg-[var(--chip)] px-[5px] py-px text-[9px] font-semibold tracking-[0.02em] text-muted">你扮演</span>
                   </span>
                   <span className="mt-[3px] block truncate text-[10.5px] leading-[1.45] text-muted">
                     {role.description}
@@ -130,7 +130,7 @@ export default function RoleSelectionView({
       </div>
 
       {/* 难度：三档并排，选中 = 墨色实心（与 Chip 的选中态同一语义） */}
-      <SectionHead title={__t("a_98e1168b782e")} className="mt-6" />
+      <SectionHead title="难度等级" className="mt-6" />
       <div className="grid grid-cols-3 gap-2">
         {DIFFICULTY_OPTIONS.map((option) => {
           const isActive = difficultyLevel === option.key
@@ -164,7 +164,7 @@ export default function RoleSelectionView({
       {/* 练习要点：只读标签，用默认 paper chip */}
       {suggestedTopics && suggestedTopics.length > 0 && (
         <>
-          <SectionHead title={__t("a_5ccae888d7f4")} className="mt-6" />
+          <SectionHead title="练习要点参考" className="mt-6" />
           <div className="flex flex-wrap gap-1.5">
             {suggestedTopics.map((topic) => (
               <Chip key={topic}>{topic}</Chip>
@@ -178,12 +178,13 @@ export default function RoleSelectionView({
         <div className="flex items-center justify-between px-4 py-3">
           <span className="flex items-center gap-2 text-[12px] text-body">
             <Icon name="speaker" size={16} className="text-muted" />
-            {__t("a_5f3c22dd44b0")}</span>
+            AI 语音播放
+          </span>
           <button
             type="button"
             role="switch"
             aria-checked={voiceEnabled}
-            aria-label={__t("a_5f3c22dd44b0")}
+            aria-label="AI 语音播放"
             onClick={onToggleVoice}
             className={
               'relative h-6 w-10 shrink-0 rounded-full transition-colors ' +
@@ -211,7 +212,8 @@ export default function RoleSelectionView({
       {/* 底部：整屏唯一的墨色胶囊。固定在视口底部之上，滚动时也一直在 */}
       <ActionDock>
         <InkPill wide onClick={onConfirm}>
-          {__t("a_23c0665c705c")}</InkPill>
+          开始对话练习
+        </InkPill>
       </ActionDock>
     </div>
   )

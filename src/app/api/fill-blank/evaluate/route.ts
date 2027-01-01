@@ -1,18 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { feedbackLanguageInstruction } from '@/i18n/prompts'
-import { getServerT } from '@/i18n/messages'
 
 // 问答题评测
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const startTime = Date.now()
     const body: any = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    const locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const { question, userAnswer, referenceAnswers } = body
 
     console.log('[问答题评测] 开始处理:', new Date().toISOString())
@@ -24,8 +17,8 @@ export async function POST(request: NextRequest) {
     if (!question || !userAnswer) {
       return NextResponse.json(
         {
-          error: t('api.evaluation.missingParams'),
-          details: t('api.evaluation.missingParamsDetails')
+          error: '缺少必要的参数',
+          details: '请提供题目(question)和用户答案(userAnswer)'
         },
         {
           status: 400
@@ -43,17 +36,16 @@ export async function POST(request: NextRequest) {
     // 构建系统提示词（参考答案放在 system prompt，避免 user 消息中的措辞矛盾）
     const systemPrompt = `You are an English speaking evaluator. Evaluate whether the user's answer matches the expected expression for the given question.
 
-${feedbackLanguageInstruction(locale)}
-Evaluation criteria (the learner is practising English):
+Evaluation criteria:
 1. isCorrect: Compare the user's answer against the expected expressions. Accept synonyms, paraphrases, and grammatical variants that convey the same meaning.
-2. analysis: Explain in the support language why the answer is correct or incorrect. Be specific and constructive. Do NOT mention reference-answer scaffolding metadata.
-3. suggestions: 2-3 actionable improvement tips in the support language.
+2. analysis: Write in Chinese. Explain why the answer is correct or incorrect. Be specific and constructive. Do NOT mention "参考答案" or "标准回答".
+3. suggestions: 2-3 actionable improvement tips in Chinese.
 
 ${referenceAnswersText ? `Expected expressions for this question:\n${referenceAnswersText}\n` : ''}
 Output ONLY valid JSON, no other text:
 {
   "isCorrect": true/false,
-  "analysis": "<explanation>",
+  "analysis": "<Chinese explanation>",
   "suggestions": ["<tip1>", "<tip2>", "<tip3>"]
 }`.trim()
 
@@ -73,8 +65,8 @@ Output ONLY valid JSON, no other text:
     // 处理评测响应
     let evaluationResult = {
       isCorrect: false,
-      analysis: t('api.evaluation.answerSubmitted'),
-      suggestions: [t('api.evaluation.keepPractisingSuggestion')]
+      analysis: '回答已提交。',
+      suggestions: ['继续保持良好的学习习惯']
     }
 
     try {
@@ -102,8 +94,7 @@ Output ONLY valid JSON, no other text:
 
     return NextResponse.json(evaluationResult)
   } catch (error) {
-    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
-    const errorMessage = error instanceof Error ? error.message : t('api.common.internalError')
+    const errorMessage = error instanceof Error ? error.message : '问答题评测API错误'
     console.error('[问答题评测] 处理错误:', errorMessage)
     return NextResponse.json(
       {

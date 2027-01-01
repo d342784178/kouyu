@@ -8,13 +8,8 @@ import React, { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
-import { withZhCatalog } from '../helpers/intl'
-
-vi.mock('@/i18n/navigation', () => ({
-  usePathname: () => '/scene/s1/sub/sub1/learn',
-}))
-import SubSceneLearnShell from '@/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell'
+import { describe, expect, it } from 'vitest'
+import SubSceneLearnShell from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/components/SubSceneLearnShell'
 
 ;(globalThis as unknown as { React: typeof React }).React = React
 
@@ -26,17 +21,17 @@ const data = {
 
 const renderShell = (extra: { isLoading?: boolean; error?: string | null } = {}) =>
   renderToStaticMarkup(
-    withZhCatalog(createElement(SubSceneLearnShell, {
+    createElement(SubSceneLearnShell, {
       data,
       isLoading: extra.isLoading ?? false,
       error: extra.error ?? null,
       onRetry: () => {},
       children: createElement('div', { 'data-test-card': true }, '题卡'),
-    })),
+    }),
   )
 
 const readStage = (relative: string) =>
-  readFileSync(path.join(process.cwd(), 'src/app/[locale]/scene/[sceneId]/sub/[subSceneId]', relative), 'utf8')
+  readFileSync(path.join(process.cwd(), 'src/app/scene/[sceneId]/sub/[subSceneId]', relative), 'utf8')
 
 describe('SubSceneLearnShell 只负责内容状态与高度', () => {
   it('加载完成时渲染 children，不自行渲染页头', () => {

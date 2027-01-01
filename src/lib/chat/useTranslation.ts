@@ -9,7 +9,6 @@
  */
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { createTranslationStore, type TranslationStore } from './translation-store'
-import { getClientLocale } from '@/lib/i18n/client-locale'
 
 export interface UseTranslationOptions {
   /** 翻译接口；默认 POST /api/translate，做成参数是为了单测不依赖网络。 */
@@ -35,7 +34,7 @@ async function defaultRequest(text: string): Promise<string> {
   const res = await fetch('/api/translate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, locale: getClientLocale() }),
+    body: JSON.stringify({ text }),
   })
   if (!res.ok) throw new Error('translate failed: ' + res.status)
   const data = (await res.json()) as { translation?: string }

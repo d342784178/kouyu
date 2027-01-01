@@ -1,7 +1,4 @@
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
-import { getLocaleConfig, translatesTarget, type AppLocale } from '@/i18n/locales'
-import type { TextTranslator } from '@/i18n/translator'
-import { translateReplyIntentEnglish } from '@/lib/i18n/default-reply-intent-translator'
 import {
   formatDialogueForPrompt,
   selectHistoryWindow,
@@ -92,55 +89,69 @@ export interface ReplyIntentRequest {
  * 四个固定角度：标题与副标只从这里来，模型只产 key 与例句。
  * 这样"策略叫什么、干什么用"不会被模型的措辞带跑，两页展示也永远一致。
  */
-/** Fixed strategy keys. Titles and hints are UI copy from `replyIntent.angles.*`. */
-export const REPLY_ANGLE_KEYS: ReplyAngleKey[] = ['direct', 'confirm', 'expand', 'followup']
+export const ANGLE_LABEL: Record<ReplyAngleKey, { title: string; hint: string }> = {
+  direct: { title: '直接回答', hint: '正面给出对方要的信息，最快解开这个问题' },
+  confirm: { title: '确认澄清', hint: '先复述确认对方要什么再答，指令含糊或没听清时用' },
+  expand: { title: '补充展开', hint: '在答案上多给一点，让对方有话可接' },
+  followup: { title: '反问推进', hint: '答完反抛一个问题，把对话继续推下去' },
+}
 
-/**
- * Internal model instruction (not learner-facing copy). The model always sees one
- * stable English instruction frame; only the requested output language changes via
- * the locale registry's `promptName`. Target-language UI never asks for translations.
- */
-export function buildReplyIntentSystemPrompt(context: DialogueContext, locale: AppLocale = 'en'): string {
-  const config = getLocaleConfig(locale)
-  const language = config.promptName
-  const supportTranslation = translatesTarget(locale)
-  const identity = context.userRole || context.aiRole
-    ? `Learner role: ${context.userRole || 'unspecified'}. AI partner role: ${context.aiRole || 'unspecified'}. Match this relationship and register.`
-    : 'Roles are unspecified: suggest generally appropriate everyday spoken English.'
+const ANGLE_KEYS = Object.keys(ANGLE_LABEL) as ReplyAngleKey[]
+
+export function buildReplyIntentSystemPrompt(context: DialogueContext): string {
+  // 缺身份时不硬编角色，退回通用口语口径——expression-alternatives/route.ts:45-47 同款兜底。
+  const identity =
+    context.userRole || context.aiRole
+      ? '学习者扮演：' + (context.userRole || '（未指定）') + '；AI 搭档扮演：' + (context.aiRole || '（未指定）') + '。'
+      : '未指定双方身份：按通用日常口语的语域给建议。'
   return [
-    'You are the analysis module of an English speaking coach. A learner is reviewing the last reply from their AI role-play partner and deciding how to respond.',
+    '你是英语口语教练的分析模块：学习者正在回看角色扮演对话里 AI 搭档刚说的一条回复，要决定自己怎么接。',
     identity,
-    context.sceneContext ? 'Scene: ' + context.sceneContext : '',
-    context.dialogueGoal ? 'Communicative goal: ' + context.dialogueGoal : '',
-    context.difficultyLevel === 'easy' ? 'The learner is at an easy level: use simple words and short sentences.' : context.difficultyLevel === 'hard' ? 'The learner is at a hard level: use natural, register-appropriate English.' : '',
-    'Produce three layers:',
-    supportTranslation
-      ? `0) aiTranslation: a natural one-sentence translation of the partner's exact reply into ${language}. Do not explain, add brackets, or translate word for word.`
-      : '0) aiTranslation: empty string. Do not translate English into English.',
-    `1) summary: tag is a short intent label in ${language} (at most 10 characters; for example a question-type or request label); line explains in clear ${language} what the partner is waiting for and the implied meaning. Say what they are waiting for first, then the subtext, separated by a full stop. Keep it under 60 characters, without brackets, placeholders, or repeating the tag.`,
-    `2) angles: choose 3 of direct / confirm / expand / followup. Each has 2-3 natural English replies the learner can say. Each example has text (English) and translation: a short explanatory note in ${language} about what the reply communicates in this situation, not a word-for-word gloss. Do not start it with "This sentence means".`,
-    'Hard rules: angles must differ in communicative strategy, not just wording. Keep all facts from the reply and history. Do not invent details. Only English example text is the target practice sentence; all explanatory fields must be written in the requested feedback language. Return JSON only.',
+    context.sceneContext ? '场景：' + context.sceneContext + '。' : '',
+    context.dialogueGoal ? '本次交际目的：' + context.dialogueGoal + '。' : '',
+    context.difficultyLevel === 'easy'
+      ? '学习者水平 easy：建议用简单词和短句，不出现生僻习语。'
+      : context.difficultyLevel === 'hard'
+        ? '学习者水平 hard：建议要语域得体、接近母语者的自然表达。'
+        : '',
+    '',
+    '请产出三层：',
+    '0) aiTranslation：把「AI 刚才说」那一句原句译成自然中文（一句话，不要逐词直译，',
+    '   不要加解释或括号补充）。',
+    '1) summary 意图摘要：',
+    '   tag 是这条回复的句型/意图标签（中文，10 字以内，如「是非问句」「要信息」）；',
+    '   line 用两段话说清：先说他在等什么，再一句话点破潜台词，中间用句号隔开',
+    '   （中文，60 字以内）。直接写内容，不要输出任何方括号、占位符或标签，不要重复 tag。',
+    '2) angles 回复建议：从 direct / confirm / expand / followup 四个角度里选 3 个，',
+    '   每组 2-3 句学习者能直接说出口的英文，每句都配一句它的中文意思（translation）。',
+    '   translation 说这句英文在实际语境里表达什么，不是逐词直译；不要写成「这句话的意思是…」。',
+    '硬要求：',
+    '- 四个角度是策略差异不是措辞差异：三组若是同一句话的同义改写即为失败。',
+    '- 英文句必须保留这条回复与历史里出现的事实（名字、日期、房型、航班号等），绝不编造。',
+    '- 建议要符合上面的身份关系与语域，不得越过（对上级/服务人员不用命令式）。',
+    '- 只返回 JSON，不要任何其他文字。',
   ].filter(Boolean).join('\n')
 }
 
-export function buildReplyIntentJsonShape(locale: AppLocale = 'en'): string {
-  const language = getLocaleConfig(locale).promptName
-  const note = translatesTarget(locale)
-    ? `Every explanatory string (aiTranslation, summary.tag, summary.line, examples.translation) must be written in ${language}.`
-    : `Every explanatory string must be written in clear learner-friendly ${language}; aiTranslation stays empty.`
+export function buildReplyIntentJsonShape(): string {
   return [
     '{',
-    '  "aiTranslation": "translation note for the exact AI reply, or empty for target-language UI",',
-    `  "summary": { "tag": "short ${language} intent label", "line": "${language} explanation of what the partner wants and implies" },`,
+    '  "aiTranslation": "AI 刚才那句原句的中文意思（中文，一句话）",',
+    '  "summary": {',
+    '    "tag": "句型/意图标签（中文，10字以内）",',
+    '    "line": "他在等什么 + 潜台词（中文，60字以内）"',
+    '  },',
     '  "angles": [',
-    `    { "key": "direct", "examples": [{ "text": "English reply", "translation": "${language} note on what this reply communicates" }] },`,
-    `    { "key": "confirm", "examples": [{ "text": "English reply", "translation": "${language} note" }] },`,
-    `    { "key": "expand", "examples": [{ "text": "English reply", "translation": "${language} note" }] },`,
-    `    { "key": "followup", "examples": [{ "text": "English reply", "translation": "${language} note" }] }`,
+    '    { "key": "direct", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "confirm", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "expand", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] },',
+    '    { "key": "followup", "examples": [{ "text": "英文句1", "translation": "它的中文意思" }] }',
     '  ]',
     '}',
-    'key must be one of direct / confirm / expand / followup. Return exactly 3 distinct angles with 2-3 English examples each. The four groups in the shape show available strategies; do not return all four.',
-    note,
+    'key 只能是 direct / confirm / expand / followup，从中选 3 个；每组 examples 给 2-3 句英文。',
+    // 示例必须给满四组：只列三组时模型倾向照抄示例，followup（反问推进）
+    // 因此长期不会被选中，四个角度的多样性打折——这是 prompt 质量问题，不是错误。
+    '示例里四组都写了，是为了让你看到四组都可以用；实际只需返回其中 3 组。',
   ].join('\n')
 }
 
@@ -152,11 +163,12 @@ export function buildReplyIntentUserPrompt(request: ReplyIntentRequest): string 
     dialogueGoal: request.dialogueGoal,
     difficultyLevel: request.difficultyLevel,
   }
+  // 历史已在 buildReplyIntentRequest 截好并带角色名，这里只负责排版，不再截。
   const historyText = formatDialogueForPrompt(request.history, context)
   return [
-    historyText ? 'Conversation history:\n' + historyText : '',
-    'The AI partner just said: ' + request.aiText,
-    'Analyze this reply and return the intent summary and 3 reply strategies in the JSON shape requested.',
+    historyText ? '对话历史：\n' + historyText : '',
+    'AI 刚才说：' + request.aiText,
+    '针对这条回复，按 JSON 结构返回意图摘要与 3 组回复建议。',
   ].filter(Boolean).join('\n\n')
 }
 
@@ -188,7 +200,7 @@ function parseExample(item: unknown): ReplyExample | null {
  * 解析模型返回。失败一律返回 null（服务端转 502）：
  * 解析不出结构时绝不能兜底造一个空摘要——那会把"没分析出来"伪装成"他什么都没等"。
  */
-export function parseReplyIntent(raw: string, t: TextTranslator = translateReplyIntentEnglish): RawReplyIntent | null {
+export function parseReplyIntent(raw: string): RawReplyIntent | null {
   const parsed = extractJsonObject<{ aiTranslation?: unknown; summary?: unknown; angles?: unknown }>(
     raw,
     'summary',
@@ -217,7 +229,7 @@ export function parseReplyIntent(raw: string, t: TextTranslator = translateReply
   for (const item of parsed.angles) {
     if (!item || typeof item !== 'object') continue
     const { key, examples } = item as ParsedAngle
-    if (typeof key !== 'string' || !REPLY_ANGLE_KEYS.includes(key as ReplyAngleKey)) continue
+    if (typeof key !== 'string' || !ANGLE_KEYS.includes(key as ReplyAngleKey)) continue
     if (!Array.isArray(examples)) continue
     const parsedExamples = examples
       .map(parseExample)
@@ -229,8 +241,8 @@ export function parseReplyIntent(raw: string, t: TextTranslator = translateReply
     seen.add(angleKey)
     angles.push({
       key: angleKey,
-      title: t(`angles.${angleKey}.title`),
-      hint: t(`angles.${angleKey}.hint`),
+      title: ANGLE_LABEL[angleKey].title,
+      hint: ANGLE_LABEL[angleKey].hint,
       examples: parsedExamples,
     })
   }

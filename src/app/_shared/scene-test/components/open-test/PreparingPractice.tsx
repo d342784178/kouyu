@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import Icon from '@/components/ui/Icon'
 import PageShell from '@/components/ui/PageShell'
@@ -19,18 +18,16 @@ export interface PreparingStateProps {
 
 /** 纯内容：可嵌在已存在的 PageShell 内（如对话初始化），避免双层外壳 */
 export function PreparingState({
-  message,
-  subMessage,
-}: PreparingStateProps) { const __t = useAutoT();
-  const resolvedMessage = message ?? __t("a_e93b45b77001");
-  const resolvedSubMessage = subMessage ?? __t("a_0ab097473ab8");
+  message = '正在准备练习内容...',
+  subMessage = 'AI 正在为您生成个性化对话场景',
+}: PreparingStateProps) {
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-[9px] px-6 text-center">
       <div aria-hidden className="loading-orb">
         <Icon name="spark" size={22} />
       </div>
-      <p className="serif mt-[6px] text-[17px] leading-[1.3] text-ink">{resolvedMessage}</p>
-      <p className="text-[11px] leading-[1.5] text-muted">{resolvedSubMessage}</p>
+      <p className="serif mt-[6px] text-[17px] leading-[1.3] text-ink">{message}</p>
+      <p className="text-[11px] leading-[1.5] text-muted">{subMessage}</p>
     </div>
   )
 }

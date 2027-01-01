@@ -69,8 +69,8 @@ export function labelForRole(role: string, context: DialogueContext): string {
   // 在适配器组装请求体时就被转掉了（见 goalDialogueTransport），不会流到这里。
   // 保留第二套判断只会让"这条历史到底是哪种词汇"永远说不清。
   const isAssistant = role === 'assistant'
-  if (isAssistant) return context.aiRole ? 'AI (' + context.aiRole + ')' : 'AI'
-  return context.userRole ? 'Learner (' + context.userRole + ')' : 'Learner'
+  if (isAssistant) return context.aiRole ? 'AI（' + context.aiRole + '）' : 'AI'
+  return context.userRole ? '学习者（' + context.userRole + '）' : '学习者'
 }
 
 /**

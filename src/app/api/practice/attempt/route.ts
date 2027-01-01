@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
-import { getPracticeQuestionById, getUsablePracticeExplanation, recordPracticeAttempt } from '@/lib/db/sub-scenes'
+import { getPracticeQuestionById, recordPracticeAttempt } from '@/lib/db/sub-scenes'
 import { buildJudgeMessages, composeReasoning, parseJudgeOutput } from '@/lib/scene-learning/practice-judge'
 import { getCurrentUser } from '@/lib/vocab/server/identity'
 import type { ListeningQuestion, ControlledOutputQuestion } from '@/types'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { getServerT } from '@/i18n/messages'
-import { translatesTarget } from '@/i18n/locales'
-import { computeContentSourceHash } from '@/lib/i18n/content-hash'
 
 /** content 是 jsonb，题目类型在 type 列上，所以按 type 分支后再窄化 content */
 type ListeningContent = Pick<ListeningQuestion, 'audioUrl' | 'intentOptions' | 'explanation' | 'speakerText'>
@@ -81,17 +77,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser()
     if (rateLimited(user.id)) {
-      const rateLocale = resolveRequestLocale(request).locale
-      const t = await getServerT(rateLocale, 'server')
-      return NextResponse.json({ error: t('api.practice.rateLimited'), code: 'RATE_LIMITED' }, { status: 429 })
+      return NextResponse.json({ error: '提交太频繁，请稍后再试', code: 'RATE_LIMITED' }, { status: 429 })
     }
 
     const body = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    const locale = resolved.locale
-    const t = await getServerT(locale, 'server')
-    const pt = await getServerT(locale, 'practice')
     const { questionId, rawAnswer, hintLevel = 0, attemptNo, skip } = body as {
       questionId?: string
       rawAnswer?: string
@@ -101,16 +90,16 @@ export async function POST(request: NextRequest) {
     }
 
     if (!questionId || (typeof rawAnswer !== 'string' && !skip)) {
-      return NextResponse.json({ error: t('api.practice.invalidBody'), code: 'INVALID_BODY' }, { status: 400 })
+      return NextResponse.json({ error: '缺少 questionId 或 rawAnswer', code: 'INVALID_BODY' }, { status: 400 })
     }
 
     const question = await getPracticeQuestionById(questionId)
     if (!question) {
-      return NextResponse.json({ error: t('api.practice.questionNotFound'), code: 'QUESTION_NOT_FOUND' }, { status: 404 })
+      return NextResponse.json({ error: '题目不存在', code: 'QUESTION_NOT_FOUND' }, { status: 404 })
     }
+
     const answerText = typeof rawAnswer === 'string' ? rawAnswer : ''
     const safeHintLevel = normalizeHintLevel(hintLevel)
-    const questionHash = computeContentSourceHash('practice_question', question as unknown as Record<string, any>)
     const resolvedAttemptNo =
       typeof attemptNo === 'number' && attemptNo > 0 ? Math.floor(attemptNo) : 1
 
@@ -126,11 +115,6 @@ export async function POST(request: NextRequest) {
         hintLevel: safeHintLevel,
         attemptNo: resolvedAttemptNo,
         reasoning: null,
-        questionHash,
-        completed: false,
-        missingSlots: [],
-        evidence: null,
-        feedbackLocale: locale,
       })
       return NextResponse.json({ evaluated: true, verdict: 'skipped', completed: false, missingSlots: [], reasoning: '' })
     }
@@ -139,24 +123,16 @@ export async function POST(request: NextRequest) {
     let reasoning = ''
     let missingSlots: string[] = []
     let correctOptionId: string | undefined
-    let evidence: Record<string, string> | null = null
 
     if (question.type === 'LISTENING') {
-      // Option ids and truth always come from the canonical question. Only the learner-facing
-      // explanation is localized, and English canonical must never leak into zh feedback.
       const content = question.content as ListeningContent
       const options = content.intentOptions ?? []
       const picked = options.find((o) => o.id === answerText.trim())
       correctOptionId = options.find((o) => o.isCorrect)?.id
       verdict = picked?.isCorrect ? 'correct' : 'incorrect'
-      if (picked?.isCorrect) {
-        reasoning = t('api.practice.listeningCorrect')
-      } else if (translatesTarget(locale)) {
-        const explanation = await getUsablePracticeExplanation(question, locale)
-        reasoning = explanation || t('api.practice.listeningWrongFallback')
-      } else {
-        reasoning = content.explanation || t('api.practice.listeningWrongFallback')
-      }
+      reasoning = picked?.isCorrect
+        ? '你听出了对方这句话的目的。'
+        : content.explanation || '这句话的目的不是这个，注意对方说的关键信息。'
     } else {
       const content = question.content as OpenContent
       const messages: LLMMessage[] = buildJudgeMessages({
@@ -175,7 +151,7 @@ export async function POST(request: NextRequest) {
       if (!judged.evaluated) {
         // 没判到 ≠ 判错。既不写作答记录，也不给错误反馈。
         return NextResponse.json(
-          { evaluated: false, message: t('api.practice.notEvaluated') },
+          { evaluated: false, message: '这次没有拿到判定结果，请重试一次' },
           { status: 200 }
         )
       }
@@ -191,9 +167,8 @@ export async function POST(request: NextRequest) {
         missingSlots: judged.missingSlots,
         evidence: judged.evidence,
         userAnswer: answerText,
-      }, pt)
+      })
       missingSlots = judged.missingSlots
-      evidence = judged.evidence
     }
 
     await recordPracticeAttempt({
@@ -206,11 +181,6 @@ export async function POST(request: NextRequest) {
       hintLevel: safeHintLevel,
       attemptNo: resolvedAttemptNo,
       reasoning: reasoning || null,
-      questionHash,
-      completed: verdict === 'correct',
-      missingSlots,
-      evidence,
-      feedbackLocale: locale,
     })
 
     return NextResponse.json({
@@ -224,8 +194,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // 落库失败也走这里：不返回 200，界面才不会在没写进去的情况下说"已保存"
     console.error('[practice/attempt] 判定失败:', error)
-    const errorLocale = resolveRequestLocale(request).locale
-    const t = await getServerT(errorLocale, 'server')
-    return NextResponse.json({ error: t('api.practice.judgeUnavailable'), code: 'JUDGE_UNAVAILABLE' }, { status: 503 })
+    return NextResponse.json({ error: '判定服务暂时不可用，请稍后再试', code: 'JUDGE_UNAVAILABLE' }, { status: 503 })
   }
 }

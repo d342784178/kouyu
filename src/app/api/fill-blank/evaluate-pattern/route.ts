@@ -1,21 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { feedbackLanguageInstruction } from '@/i18n/prompts'
-import { getServerT } from '@/i18n/messages'
 
 /**
  * 填空题（Pattern Drill）语义评测 API
  * 接收用户填写的答案，调用大模型进行语义评测
  * 使用模型: nvidia/qwen/qwen3-next-80b-a3b-instruct (测评模型)
  */
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const body: any = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    const locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const { template, userAnswers, referenceAnswer, keywords, scenarioHint } = body
 
     console.log('[填空题评测] 开始处理:', new Date().toISOString())
@@ -26,8 +19,8 @@ export async function POST(request: NextRequest) {
     if (!template || !userAnswers) {
       return NextResponse.json(
         {
-          error: t('api.evaluation.missingParams'),
-          details: t('api.evaluation.patternMissingParamsDetails')
+          error: '缺少必要的参数',
+          details: '请提供句型模板(template)和用户答案(userAnswers)'
         },
         { status: 400 }
       )
@@ -44,11 +37,10 @@ export async function POST(request: NextRequest) {
     const systemPrompt = `You are an English language evaluator for a speaking practice app. 
 Evaluate whether the user's filled-in sentence is appropriate for the given scenario.
 
-${feedbackLanguageInstruction(locale)}
-Evaluation criteria (the learner is practising English):
+Evaluation criteria:
 1. isCorrect: Whether the filled answer(s) are semantically appropriate for the scenario and grammatically correct. Accept synonyms and reasonable alternatives.
-2. semanticAnalysis: In the support language, analyze the semantic appropriateness of the answer. Be specific.
-3. feedback: In the support language, provide constructive feedback. If correct, affirm and explain why it works well. If incorrect, explain what would be better.
+2. semanticAnalysis: Write in Chinese. Analyze the semantic appropriateness of the user's answer. Be specific.
+3. feedback: Write in Chinese. Provide constructive feedback. If correct, affirm and explain why it works well. If incorrect, explain what would be better.
 
 ${referenceAnswer ? `Reference answer: ${referenceAnswer}` : ''}
 ${keywords && keywords.length > 0 ? `Suggested keywords: ${keywords.join(', ')}` : ''}
@@ -57,8 +49,8 @@ ${scenarioHint ? `Scenario context: ${scenarioHint}` : ''}
 Output ONLY valid JSON, no other text:
 {
   "isCorrect": true/false,
-  "semanticAnalysis": "<analysis>",
-  "feedback": "<feedback>"
+  "semanticAnalysis": "<Chinese analysis>",
+  "feedback": "<Chinese feedback>"
 }`.trim()
 
     // 构建用户消息
@@ -80,8 +72,8 @@ User's answers: ${answersArray.join(', ')}`
     let evaluationResult = {
       isCorrect: false,
       referenceAnswer: referenceAnswer || '',
-      semanticAnalysis: t('api.evaluation.patternAnswerSubmitted'),
-      feedback: t('api.evaluation.keepPractising')
+      semanticAnalysis: '答案已提交。',
+      feedback: '请继续练习，加油！'
     }
 
     try {
@@ -107,8 +99,7 @@ User's answers: ${answersArray.join(', ')}`
 
     return NextResponse.json(evaluationResult)
   } catch (error) {
-    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
-    const errorMessage = error instanceof Error ? error.message : t('api.common.internalError')
+    const errorMessage = error instanceof Error ? error.message : '填空题评测API错误'
     console.error('[填空题评测] 处理错误:', errorMessage)
     return NextResponse.json(
       { error: errorMessage },

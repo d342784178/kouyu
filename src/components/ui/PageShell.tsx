@@ -1,6 +1,6 @@
 'use client'
 
-import { usePathname } from '@/i18n/navigation'
+import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { resolveRouteVisual, type PageGlowVariant } from '@/lib/route/visual'
 import { Haze, type HazeVariant } from './Haze'

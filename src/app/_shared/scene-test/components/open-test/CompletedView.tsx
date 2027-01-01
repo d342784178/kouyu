@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { motion } from 'framer-motion'
 import Icon from '@/components/ui/Icon'
@@ -17,7 +16,7 @@ import { CompletedViewProps } from './types'
 export default function CompletedView({
   currentRound,
   onViewAnalysis
-}: CompletedViewProps) { const __t = useAutoT();
+}: CompletedViewProps) {
   return (
     <motion.div
       className="flex min-h-[60vh] flex-1 flex-col items-center justify-center px-5"
@@ -44,7 +43,8 @@ export default function CompletedView({
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
       >
-        {__t("a_506368a16f3d")}</motion.h3>
+        测试完成
+      </motion.h3>
 
       <motion.p
         className="mt-2 max-w-[300px] text-center text-[12.5px] leading-[1.6] text-[var(--muted)]"
@@ -52,7 +52,8 @@ export default function CompletedView({
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.28 }}
       >
-        {__t("a_520e3a936e0b")}{currentRound} {__t("a_985fd572a852")}</motion.p>
+        你已经完成 {currentRound} 轮对话，报告里是逐句的发音与表达读数
+      </motion.p>
 
       <motion.div
         className="mt-7"
@@ -60,7 +61,7 @@ export default function CompletedView({
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.36 }}
       >
-        <InkPill onClick={onViewAnalysis}>{__t("a_abea7ff8db0e")}</InkPill>
+        <InkPill onClick={onViewAnalysis}>查看分析报告</InkPill>
       </motion.div>
     </motion.div>
   )

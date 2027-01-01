@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -17,8 +16,6 @@ import StatBlock from '@/components/ui/StatBlock'
 import { ChatBubble } from '@/components/chat/ChatBubble'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import type { OpenTestMessage } from '@/lib/chat/types'
-import { getClientLocale } from '@/lib/i18n/client-locale'
-import { formatLocaleTime } from '../../../i18n/locale-support'
 
 // 消息模型只有一份真源（src/lib/chat/types.ts）：报告页曾经自己定义了第二份
 // 「Message」，字段一改就要两处同步，漏改的表现是报告里少一条或时间显示为空。
@@ -75,10 +72,10 @@ interface TestAnalysis {
 /** Tab 的键：改造前是 `setActiveTab(tab.key as any)`，键名一改就成了静默的无效点击。 */
 type TabKey = 'dimensions' | 'conversation' | 'suggestions'
 
-const TABS: { key: TabKey; labelKey: string; icon: IconName }[] = [
-  { key: 'dimensions', labelKey: 'a_cb9c70b2ab79', icon: 'chart' },
-  { key: 'conversation', labelKey: 'a_8d104761cecb', icon: 'book' },
-  { key: 'suggestions', labelKey: 'a_ff3e71a72d44', icon: 'bulb' },
+const TABS: { key: TabKey; label: string; icon: IconName }[] = [
+  { key: 'dimensions', label: '维度分析', icon: 'chart' },
+  { key: 'conversation', label: '对话记录', icon: 'book' },
+  { key: 'suggestions', label: '改进建议', icon: 'bulb' },
 ]
 
 /**
@@ -111,8 +108,8 @@ function messageOwnerId(message: Message): string {
 }
 
 /** 报告里的时间只到分钟：秒与毫秒在这里没有信息量，反而让右侧标签变长。 */
-function formatTime(timestamp: number, locale: string): string {
-  return formatLocaleTime(locale, timestamp, { hour: '2-digit', minute: '2-digit' })
+function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
 interface TestAnalysisProps {
@@ -123,7 +120,7 @@ interface TestAnalysisProps {
   onComplete: () => void
 }
 
-export default function TestAnalysis({ sceneId, testId, conversation, rounds, onComplete }: TestAnalysisProps) { const __t = useAutoT();
+export default function TestAnalysis({ sceneId, testId, conversation, rounds, onComplete }: TestAnalysisProps) {
   const [analysis, setAnalysis] = useState<TestAnalysis | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
@@ -185,7 +182,6 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
         body: JSON.stringify({
           conversation,
           rounds,
-          locale: getClientLocale(),
         }),
         signal: controller.signal,
       })
@@ -203,8 +199,8 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       console.error('获取分析结果失败:', err)
       setError(
         aborted
-          ? __t("a_69053ae9aa3b")
-          : __t("a_31677d46a116"),
+          ? '生成报告超时（40 秒），请点击重试'
+          : '获取分析结果失败，请点击重试',
       )
     } finally {
       globalThis.clearTimeout(timeoutId)
@@ -280,7 +276,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
 
     const messagesWithAudio = analysis?.transcript.filter(msg => msg.audioUrl) || []
     if (messagesWithAudio.length === 0) {
-      setError(__t("a_edb8bca54492"))
+      setError('没有可播放的音频')
       return
     }
 
@@ -326,78 +322,78 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   const getScoreLevel = (score: number) => {
     // Level 4: 优秀 (90-100分) - 接近母语者水平
     if (score >= 95) return {
-      label: __t("a_82ad75fe301c"),
+      label: '卓越',
       level: 'Level 4',
       toefl: '26-30',
-      description: __t("a_95f91fc3f11d")
+      description: '接近母语者水平'
     }
     if (score >= 90) return {
-      label: __t("a_3e61f3679297"),
+      label: '优秀',
       level: 'Level 4',
       toefl: '26-30',
-      description: __t("a_98137511ce1f")
+      description: '表达清晰流畅，语言使用准确多样'
     }
 
     // Level 3: 良好 (75-89分)
     if (score >= 85) return {
-      label: __t("a_77cb3ae99419"),
+      label: '良好+',
       level: 'Level 3+',
       toefl: '23-25',
-      description: __t("a_2c65923ed0eb")
+      description: '表达基本清晰，有小瑕疵但不影响理解'
     }
     if (score >= 80) return {
-      label: __t("a_9d2c3d1616d2"),
+      label: '良好',
       level: 'Level 3',
       toefl: '20-22',
-      description: __t("a_f188b07328be")
+      description: '表达基本清晰，内容较完整'
     }
     if (score >= 75) return {
-      label: __t("a_8d96cb36542e"),
+      label: '良好-',
       level: 'Level 3-',
       toefl: '20-22',
-      description: __t("a_485738e6e6f1")
+      description: '基本能表达，但需要一定引导'
     }
 
     // Level 2: 中等 (60-74分)
     if (score >= 70) return {
-      label: __t("a_6056a6f18bd3"),
+      label: '中等+',
       level: 'Level 2+',
       toefl: '17-19',
-      description: __t("a_b4c068a24161")
+      description: '表达有限，错误影响部分理解'
     }
     if (score >= 65) return {
-      label: __t("a_839de24a0c59"),
+      label: '中等',
       level: 'Level 2',
       toefl: '17-19',
-      description: __t("a_c1b97da22c1a")
+      description: '表达不够清晰，内容不够完整'
     }
     if (score >= 60) return {
-      label: __t("a_3c5b9afb0714"),
+      label: '中等-',
       level: 'Level 2-',
       toefl: '14-16',
-      description: __t("a_ff77063a0d40")
+      description: '表达困难，需要大量引导'
     }
 
     // Level 1: 薄弱 (40-59分)
     if (score >= 50) return {
-      label: __t("a_a41002d9e27c"),
+      label: '薄弱',
       level: 'Level 1',
       toefl: '10-13',
-      description: __t("a_15b393e50017")
+      description: '表达困难，错误严重影响理解'
     }
     if (score >= 40) return {
-      label: __t("a_b31289412cab"),
+      label: '薄弱-',
       level: 'Level 1-',
       toefl: '10-13',
-      description: __t("a_d4dfc56220a2")
+      description: '表达极度困难，内容严重缺失'
     }
 
     // Level 0: 基础 (0-39分)
     return {
-      label: __t("a_5f83e7f6a1ee"),
+      label: '基础',
       level: 'Level 0',
       toefl: '0-9',
-      description: __t("a_c6d6bcb1a599")
+      description: '几乎无法表达，无法参与对话'
     }
   }
 
@@ -405,43 +401,43 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   const getDimensions = (analysis: TestAnalysis): Dimension[] => [
     {
       key: 'content',
-      title: __t("a_4d2058159c20"),
+      title: '内容完整性',
       score: analysis.dimensions.content,
       explanation: analysis.dimensions.contentExplanation,
       icon: 'cards',
-      description: __t("a_bade723322de")
+      description: '评估回答的完整性和信息丰富度'
     },
     {
       key: 'grammar',
-      title: __t("a_4dde054971a6"),
+      title: '语法正确性',
       score: analysis.dimensions.grammar,
       explanation: analysis.dimensions.grammarExplanation,
       icon: 'check',
-      description: __t("a_e702b5d0cddf")
+      description: '评估语法结构和时态使用的准确性'
     },
     {
       key: 'vocabulary',
-      title: __t("a_72fce20c6990"),
+      title: '词汇丰富度',
       score: analysis.dimensions.vocabulary,
       explanation: analysis.dimensions.vocabularyExplanation,
       icon: 'book',
-      description: __t("a_b555ad652ef3")
+      description: '评估词汇量和表达方式的多样性'
     },
     {
       key: 'pronunciation',
-      title: __t("a_b267091f1bc0"),
+      title: '发音准确性',
       score: analysis.dimensions.pronunciation,
       explanation: analysis.dimensions.pronunciationExplanation,
       icon: 'mic',
-      description: __t("a_919e7ecc6952")
+      description: '评估发音清晰度和语音语调'
     },
     {
       key: 'fluency',
-      title: __t("a_60625ed5c884"),
+      title: '对话流畅度',
       score: analysis.dimensions.fluency,
       explanation: analysis.dimensions.fluencyExplanation,
       icon: 'flame',
-      description: __t("a_7c6d7bb62bd8")
+      description: '评估对话的连贯性和自然程度'
     },
   ]
 
@@ -449,8 +445,8 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-16">
         <Loading
-          message={__t("a_c1668c3f764d")}
-          subMessage={__t("a_9fa17333526e")}
+          message="正在生成分析报告..."
+          subMessage="AI 正在分析你的对话表现，请稍候"
           size="md"
           variant="purple"
         />
@@ -464,10 +460,11 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
         <EmptyState
           icon={<Icon name="alert" size={22} />}
           title={error}
-          desc={__t("a_2a7420f2652c")}
+          desc="报告没有生成成功，可以直接重试"
           action={
             <InkPill size="sm" onClick={() => void fetchAnalysis()}>
-              {__t("a_2e19057052a3")}</InkPill>
+              重新生成
+            </InkPill>
           }
         />
       </div>
@@ -477,7 +474,8 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
   if (!analysis) {
     return (
       <div className="flex flex-1 items-center justify-center px-5 py-16 text-[12.5px] text-muted">
-        {__t("a_734dfd080e81")}</div>
+        分析结果不存在
+      </div>
     )
   }
 
@@ -501,7 +499,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
       <section className="px-5 pt-3">
         <Paper pad="none" className="overflow-hidden">
           <div className="px-5 pb-4 pt-5">
-            <p className="kicker">{__t("a_506368a16f3d")}</p>
+            <p className="kicker">测试完成</p>
             <div className="mt-2 flex items-end gap-2">
               <span className="serif num text-[52px] leading-[0.9] tracking-[-1.5px] text-ink">
                 {analysis.overallScore}
@@ -510,18 +508,18 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
               <Chip tone="paper" className="mb-1 ml-auto">{overallLevel.label}</Chip>
             </div>
             <p className="mt-2.5 text-[11.5px] leading-[1.55] text-muted">
-              {__t("a_62e955fb334d")}{rounds} {__t("a_b5ac08b11991")}{overallLevel.description}
+              基于 {rounds} 轮对话的综合评估 · {overallLevel.description}
             </p>
           </div>
           <div className="grid grid-cols-3 divide-x divide-[var(--hairline)] border-t border-[var(--hairline)]">
-            <StatBlock className="px-3 py-3" label={__t("a_ed8b3bbbcd4e")} value={overallLevel.level} detail={overallLevel.label} />
-            <StatBlock className="px-3 py-3" label={__t("a_3a97e3f6e3a3")} value={rounds} unit={__t("a_f8880e7f2c69")} />
+            <StatBlock className="px-3 py-3" label="综合评级" value={overallLevel.level} detail={overallLevel.label} />
+            <StatBlock className="px-3 py-3" label="对话轮次" value={rounds} unit="轮" />
             <StatBlock
               className="px-3 py-3"
-              label={__t("a_6fdc25f5344b")}
+              label="维度均分"
               value={dimensionAverage}
-              unit={__t("a_0d7416e2e222")}
-              detail={dimensionAverage >= SCORE_PASS ? __t("a_ae4e7c5394a5") : __t("a_b1cf259d2050")}
+              unit="分"
+              detail={dimensionAverage >= SCORE_PASS ? '五项达标' : '仍可提升'}
             />
           </div>
         </Paper>
@@ -544,7 +542,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                 }
               >
                 <Icon name={tab.icon} size={15} />
-                {__t(tab.labelKey)}
+                {tab.label}
                 {isActive && (
                   <span
                     aria-hidden
@@ -571,7 +569,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
             >
               {/* 雷达图：网格用发丝线，数据面用墨色 5% 淡面——五个维度不各占一个颜色 */}
               <Paper pad="none" className="px-4 pb-2 pt-3.5">
-                <SectionHead title={__t("a_11a31bbb8158")} meta={__t("a_81f1f0415885", dimensions.length)} />
+                <SectionHead title="能力雷达" meta={`${dimensions.length} 个维度`} />
                 <div className="relative flex h-[196px] items-center justify-center">
                   <svg viewBox="0 0 200 180" className="h-full w-full max-w-[290px]">
                     {/* 背景网格 */}
@@ -694,7 +692,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                             <span className={'serif num text-[22px] leading-none ' + scoreClass(dim.score)}>
                               {dim.score}
                             </span>
-                            <span className="text-[10px] text-faint">{__t("a_0d7416e2e222")}</span>
+                            <span className="text-[10px] text-faint">分</span>
                           </span>
                           <span className={'mt-0.5 block text-[10px] font-medium ' + scoreClass(dim.score)}>
                             {level.label}
@@ -731,7 +729,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                           className="overflow-hidden border-t border-[var(--hairline)]"
                         >
                           <div className="px-4 py-3.5">
-                            <span className="kicker">{__t("a_64f5c5a72bf4")}</span>
+                            <span className="kicker">详细分析</span>
                             {dim.explanation && (
                               <p className="mt-1.5 text-[12.5px] leading-[1.65] text-body">{dim.explanation}</p>
                             )}
@@ -739,13 +737,13 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                             {/* 发音评估详细维度展示 */}
                             {dim.key === 'pronunciation' && analysis.pronunciationDetails && (
                               <div className="mt-4">
-                                <span className="kicker">{__t("a_6d0accde5cda")}</span>
+                                <span className="kicker">发音评估详情</span>
                                 <div className="mt-2 grid grid-cols-2 gap-2">
                                   {[
-                                    { label: __t("a_ae28102ded67"), value: analysis.pronunciationDetails.accuracyScore },
-                                    { label: __t("a_3ab8ad32d443"), value: analysis.pronunciationDetails.fluencyScore },
-                                    { label: __t("a_072769847890"), value: analysis.pronunciationDetails.prosodyScore },
-                                    { label: __t("a_d5d7517017e1"), value: analysis.pronunciationDetails.completenessScore },
+                                    { label: '准确度', value: analysis.pronunciationDetails.accuracyScore },
+                                    { label: '流畅度', value: analysis.pronunciationDetails.fluencyScore },
+                                    { label: '韵律度', value: analysis.pronunciationDetails.prosodyScore },
+                                    { label: '完整度', value: analysis.pronunciationDetails.completenessScore },
                                   ].map((item) => (
                                     <div key={item.label} className="rounded-[12px] bg-[var(--chip)] px-3 py-2">
                                       <p className="text-[10px] leading-[1.3] text-muted">{item.label}</p>
@@ -755,7 +753,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                                         >
                                           {item.value}
                                         </span>
-                                        <span className="text-[9.5px] text-faint">{__t("a_0d7416e2e222")}</span>
+                                        <span className="text-[9.5px] text-faint">分</span>
                                       </p>
                                     </div>
                                   ))}
@@ -764,7 +762,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                                 {/* 问题单词列表 */}
                                 {analysis.pronunciationDetails.problemWords.length > 0 && (
                                   <div className="mt-3">
-                                    <span className="kicker">{__t("a_59b2e8a731da")}</span>
+                                    <span className="kicker">需重点练习的单词</span>
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                       {analysis.pronunciationDetails.problemWords.slice(0, 6).map((word, i) => (
                                         <span
@@ -782,9 +780,9 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                                           </span>
                                           {word.errorType && word.errorType !== 'None' && (
                                             <span className="text-faint">
-                                              ({word.errorType === 'Mispronunciation' ? __t("a_0d73cae6126a") :
-                                                word.errorType === 'Omission' ? __t("a_935a4409bc87") :
-                                                word.errorType === 'Insertion' ? __t("a_43d007774a7a") : ''})
+                                              ({word.errorType === 'Mispronunciation' ? '发音错误' :
+                                                word.errorType === 'Omission' ? '遗漏' :
+                                                word.errorType === 'Insertion' ? '多余' : ''})
                                             </span>
                                           )}
                                         </span>
@@ -816,9 +814,10 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
               {/* 播放控制：次要动作 = 纸面胶囊（墨色胶囊留给底部唯一主行动） */}
               <Paper pad="none" className="flex items-center justify-between px-4 py-3">
                 <div>
-                  <h3 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">{__t("a_a2d42925596b")}</h3>
+                  <h3 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">对话回放</h3>
                   <p className="mt-0.5 text-[11px] text-muted">
-                    {__t("a_3b6ef811b85a")}{analysis.transcript.length} {__t("a_3bee8e7c33d8")}{playableCount > 0 ? __t("a_34d6383428bd", playableCount) : __t("a_ec898316a59e")}
+                    共 {analysis.transcript.length} 条消息
+                    {playableCount > 0 ? ` · ${playableCount} 条可听` : ' · 无可播放音频'}
                   </p>
                 </div>
                 <button
@@ -828,7 +827,7 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-3.5 py-2 text-[11.5px] text-body transition-colors disabled:opacity-40"
                 >
                   <Icon name={isPlaying ? 'pause' : 'play'} size={13} />
-                  {isPlaying ? __t("a_130448bce675") : __t("a_a661761ba755")}
+                  {isPlaying ? '暂停' : '播放全部'}
                 </button>
               </Paper>
 
@@ -850,13 +849,13 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                         role={message.role === 'assistant' ? 'assistant' : 'user'}
                         text={message.content}
                         label={
-                          (message.role === 'assistant' ? __t("a_5341ec296262") : __t("a_34f201bc507e")) + ' · ' + formatTime(message.timestamp, getClientLocale())
+                          (message.role === 'assistant' ? 'AI 助手' : '我') + ' · ' + formatTime(message.timestamp)
                         }
                         actions={
                           message.audioUrl ? (
                             <CircleButton
                               size="xs"
-                              ariaLabel={isThisPlaying ? __t("a_f2ae668bb930") : __t("a_29dd9a544aad")}
+                              ariaLabel={isThisPlaying ? '暂停这条语音' : '播放这条语音'}
                               onClick={() => playMessageAudio(message)}
                               className={
                                 isThisPlaying
@@ -890,13 +889,13 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
                 <div className="flex items-start gap-2.5">
                   <Icon name="spark" size={15} className="mt-0.5 shrink-0 text-[var(--ember-ink)]" />
                   <div className="min-w-0">
-                    <h4 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">{__t("a_2451a3ed9fa7")}</h4>
+                    <h4 className="serif text-[15px] leading-[1.3] tracking-[-0.15px] text-ink">整体评价</h4>
                     <p className="mt-1.5 text-[12.5px] leading-[1.65] text-body">{analysis.conversationFlow}</p>
                   </div>
                 </div>
               </Paper>
 
-              <SectionHead title={__t("a_789570a50018")} meta={__t("a_577183acce5b", analysis.suggestions.length)} className="pt-1.5" />
+              <SectionHead title="提升建议" meta={`${analysis.suggestions.length} 条`} className="pt-1.5" />
               <PaperList>
                 {analysis.suggestions.map((suggestion, index) => (
                   <div key={index} className="flex items-start gap-3 px-4 py-3">
@@ -917,7 +916,8 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
           那个 64px 会让按钮悬在半空，还会被长报告的内容压住。 */}
       <ActionDock>
         <InkPill wide onClick={onComplete}>
-          {__t("a_83ded01c992f")}</InkPill>
+          完成测试
+        </InkPill>
       </ActionDock>
     </div>
   )

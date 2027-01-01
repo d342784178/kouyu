@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { callLLMForScene } from '@/lib/llm'
 import { extractJsonObject } from '@/lib/scene-learning/utterance'
 import { normalizeEvaluationResult } from '@/lib/scene-learning/evaluation'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { feedbackLanguageInstruction } from '@/i18n/prompts'
-import { getServerT } from '@/i18n/messages'
 
 /**
  * POST /api/sub-scenes/evaluate-speaking
@@ -17,29 +14,25 @@ import { getServerT } from '@/i18n/messages'
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    const locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const { userAnswer, expectedAnswer, context } = body
 
     if (!userAnswer || !expectedAnswer) {
-      return NextResponse.json({ error: t('api.practice.evaluateSpeakingInvalidBody'), code: 'INVALID_BODY' }, { status: 400 })
+      return NextResponse.json({ error: '缺少必要参数' }, { status: 400 })
     }
 
     const prompt = [
-      feedbackLanguageInstruction(locale),
-      'You are an English speaking evaluator. Judge whether the learner\'s English response achieves the communicative purpose.',
-      'Other speaker: ' + (context?.triggerText || expectedAnswer),
-      // Support-language context must never be re-injected as a legacy Chinese field.
-      'Reference expression (English target, not the only accepted answer): ' + expectedAnswer,
-      'Learner response: ' + userAnswer,
-      'Criteria: is the meaning appropriate and does it achieve the purpose; is the grammar basically correct; is the word choice appropriate? It need not match the reference verbatim.',
-      'Return ONLY JSON: {"isCorrect":true/false,"feedback":"<concise, constructive feedback in the support language>"}',
+      '你是英语口语评测专家。评测学习者的英语回应是否达成交际目的。',
+      '对方说：' + (context?.triggerText || expectedAnswer),
+      '对方说（中文）：' + (context?.triggerTextCn || ''),
+      '参考表达：' + expectedAnswer,
+      '学习者的回答：' + userAnswer,
+      '评测标准：语义是否正确、语法是否基本正确、用词是否恰当；不要求与参考表达完全一致，意思对、语法基本正确即可。',
+      '返回 JSON：{"isCorrect":true/false,"feedback":"中文反馈（30字以内）"}',
+      '只返回 JSON。',
     ].join('\n')
 
     const llmResponse = await callLLMForScene('question-evaluation', [
-      { role: 'system' as const, content: 'You are an English speaking evaluator who gives fair, specific and constructive feedback.' },
+      { role: 'system' as const, content: '你是英语口语评测专家，擅长评估学习者的表达是否正确、恰当。' },
       { role: 'user' as const, content: prompt },
     ], 0.7, 500)
 
@@ -47,7 +40,7 @@ export async function POST(request: NextRequest) {
     const evaluation = normalizeEvaluationResult(parsed, {
       source: 'llm',
       fallbackPass: false,
-      fallbackIssue: t('api.practice.evaluationComplete'),
+      fallbackIssue: '评测完成',
       raw: llmResponse.content,
     })
 
@@ -55,13 +48,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       ...evaluation,
       isCorrect: evaluation.passed,
-      feedback: evaluation.feedback.issue || (evaluation.passed
-        ? t('api.practice.goodAnswer')
-        : t('api.practice.needsImprovement')),
+      feedback: evaluation.feedback.issue || (evaluation.passed ? '表达正确' : '需要改进'),
     })
   } catch (error) {
     console.error('[评测API] 评测失败:', error)
-    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
-    return NextResponse.json({ error: t('api.practice.evaluationFailed'), code: 'EVALUATION_FAILED' }, { status: 500 })
+    return NextResponse.json({ error: '评测失败，请重试', details: error instanceof Error ? error.message : String(error) }, { status: 500 })
   }
 }

@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.16
-> 最后更新: 2026-12-29
+> 版本: v1.14
+> 最后更新: 2026-12-27
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -22,7 +22,6 @@
 - [AI服务问题](#ai服务问题)
 - [音频问题](#音频问题)
 - [音频与交互问题（本轮重构新增）](#音频与交互问题本轮重构新增)（含 Q25 音频 404 与 TTS 兜底、Q26 dev 缓存陷阱）
-- [多语言问题](#多语言问题)（Q28–Q34：前缀与 NEXT_LOCALE、缺词/collision、auto、API locale 与缓存头、英文界面译文、canonical 回退、TTS 500 边界）
 - [部署问题](#部署问题)
 - [性能问题](#性能问题)
 
@@ -619,145 +618,6 @@ Cannot find module './vendor-chunks/@opentelemetry+api@1.9.0.js'
 
 ---
 
-## 多语言问题
-
-> 2026-12-28 新增：v4 分支已落地 zh / en 界面多语言。先分清三件事：**界面/支持语言**（zh 或 en）、**目标语**（永远是英语，不随界面变）、**内容存储**（英文 canonical + `content_localizations` 的 zh overlay）。下面每条先给判定依据，再给修复方向。
-
-### Q28: 页面语言不对 / 根路径跳到别的语言？先确认 `/zh`、`/en` 前缀与 `NEXT_LOCALE`
-
-**问题描述：** 访问 `http://localhost:3000/` 后没有落在期望的界面语言；或切换语言后，页面文案与部分请求的语言不一致。
-
-**判定与排查：**
-
-1. **页面 URL 必须带 locale 前缀。** 页面全部位于 `src/app/[locale]/**`，`src/i18n/routing.ts` 为 `locales: ['zh', 'en']`、`defaultLocale: 'en'`、`localePrefix: 'always'`；不带前缀的页面路径先被 `src/middleware.ts`（`next-intl/middleware` 的 `createMiddleware(routing)`）重定向到 `/zh/...` 或 `/en/...`。middleware 的 matcher 只拦页面（排除 `api`、`_next`、`_vercel` 和带扩展名的文件），`/api/**` 不进这套页面路由，API 语言见 Q31。
-2. **根路径目标 locale 的优先级固定：** `NEXT_LOCALE` cookie → `Accept-Language` → 默认 `en`。例如旧会话带着 `NEXT_LOCALE=zh`，直接访问 `/` 仍会被带回 `/zh`；显式访问 `/en/...` 以路径为准，不被旧 cookie 覆盖。
-3. **窥探 `NEXT_LOCALE`：**
-   - 浏览器 Console：`document.cookie.split('; ').find((c) => c.startsWith('NEXT_LOCALE=')) ?? 'NEXT_LOCALE is not set'`（next-intl 默认 `sameSite: 'lax'`，本仓库未设 `HttpOnly`）；也可看 DevTools → Application → Cookies。
-   - 看网络：DevTools → Network → 文档请求的 `Set-Cookie` 与后续请求的 `Cookie`；命令行可试 `curl -sI http://localhost:3000/ -H 'Accept-Language: en-US' | grep -i '^set-cookie'`（本地 dev 需已启动）。
-   - 隔离复现：用无痕窗口或无 cookie 的 curl 对比，或显式带 `-H 'Cookie: NEXT_LOCALE=en'`；先清 cookie 再测根路径，避免把旧偏好当 bug。
-4. **页面语言与客户端请求语言不一致时：** `getClientLocale()`（`src/lib/i18n/client-locale.ts`）优先取显式参数，其次读 `document.documentElement.lang`，再默认 `en`。`src/app/[locale]/layout.tsx` 把 zh 输出为 `<html lang="zh-CN">`、en 输出为 `<html lang="en">`，`matchSupportedLocale` 把 `zh-CN` / `en-US` 归一成 `zh` / `en`。所以先看 `<html lang>` 是否与 URL 前缀一致（应分别为 `zh-CN` / `en`），以及 next-intl 导航在带 `locale` 跳转时是否同步写入了 `NEXT_LOCALE`。
-
----
-
-### Q29: 页面报缺词或 `Message namespace collision`（缺词 / 命名空间冲突）
-
-**判定：** `src/i18n/messages.ts` 的 `loadMessages(locale)` 在服务端按当前 locale 合并：基础文件 `messages/<locale>.json` + 功能组 `messages/<locale>/{learn,catalog,open}.json` + 生成文案 `messages/<locale>/auto.json`。缺词时 next-intl 报 `MISSING_MESSAGE`（如 `MISSING_MESSAGE: auto`）；命名空间冲突时加载直接抛出 `Message namespace collision for "<key>" in locale <locale>`。
-
-**排查顺序：**
-
-1. 先用 Q28 确认当前 locale。同一 key 要同时存在于 zh 与 en 的对应目录。2026-12-28 实测基线：zh / en 的 `auto.json` 各 464 个 key 且集合一致；`learn.json` 各只有 1 个顶层 `learn` 组；`catalog.json`、`open.json` 均为空；基础文件含 `meta` / `common` / `nav` / `home` / `language` / `error` / `profile` 7 个顶层组。
-2. 手写组 `learn` / `catalog` / `open` 的顶层 key 不能与基础文件或已合并的组**同名但值不同**：检查逻辑是 `if (key in merged && JSON.stringify(merged[key]) !== JSON.stringify(value)) throw ...`。同名且 JSON 完全一致不会抛错，但会被后合并的组覆盖；新增功能文案优先放对应功能的组文件，不要往共享基础文件塞同名顶层组。
-3. `auto` 是保留命名空间：合并结果里只要已有顶层 `auto`（基础文件或功能组里手写了 `"auto"`），loader 直接抛碰撞。不要在 base / learn / catalog / open 里定义 `auto`。
-4. 修完重启 dev 或重新请求页面，并看服务端日志与浏览器 Console；只补目标语言文字，不要用中文兜底英文界面（见 Q32）。
-
----
-
-### Q30: `auto` 文案为什么是扁平 namespace？改完仍报 `MISSING_MESSAGE: auto`
-
-**结论：** `messages/<locale>/auto.json` 不是按页面分组的嵌套 JSON，而是一张**扁平的 `key → 文案` 表**：自动抽取给每个中文模板生成稳定 key `a_<hash>`（当前 zh / en 各 464 条、key 集合一致），值里用位置参数 `{v0}`、`{v1}`…。`loadMessages` 不会把它摊到根上，而是**整体挂到 `merged.auto = auto`**；客户端统一通过 `useTranslations('auto')` 或 `src/i18n/use-auto-t.ts` 的 `useAutoT()` 读取：
-
-```typescript
-const t = useTranslations('auto')
-// useAutoT()(key, ...values)：values 按位置变成 ICU 参数 v0、v1、…
-const vars: Record<string, string | number> = {}
-values.forEach((value, index) => { vars[`v${index}`] = typeof value === 'number' ? value : String(value ?? '') })
-return t(key as never, vars as never)
-```
-
-**常见错误：**
-
-- 以为它是顶层键而用 `useTranslations()` 直接查 `a_xxx`，或把扁平文件摊到根：根上不应该有 `auto` 组（loader 会自己挂 `merged.auto = auto`），否则查 `auto` 命名空间会落空并可能报 `MISSING_MESSAGE`。
-- 在 `auto.json` 里再套一层 `{ "auto": { ... } }`：查 `auto.a_xxx` 会找不到。`auto.json` 文件本身必须保持扁平。
-- 只给 zh 加了 `a_<hash>`，或 en 漏了模板占位符：两种语言 key 集合应一致，en 的 `{v0}`、`{v1}`… 数量与位置必须和调用方传参一致，否则会残留占位符或参数错位。
-- 手工可编辑或属于产品流程的文案（如 `home`、`profile`、`learn` 等）优先放手写功能命名空间，不要和生成的 `auto` 混放。
-
----
-
-### Q31: API 返回的语言不对，或共享缓存把 zh / en 串了
-
-**解析顺序（`src/i18n/request-locale.ts` 的 `resolveRequestLocale(request, bodyLocale?)`）：** 取第一个命中的来源：
-
-1. `?locale=` query；
-2. 请求体 `body.locale`（仅显式传入时）；
-3. `x-app-locale` 请求头；
-4. `NEXT_LOCALE` cookie；
-5. `Accept-Language`（支持 q 值、跳过 `*` 与 q=0，`zh-CN` / `en-US` 归一成 `zh` / `en`）；
-6. 默认 `en`。
-
-显式来源取值非法（如 `?locale=fr`、`body.locale='fr'`、非法 `x-app-locale`）时不会静默改用 cookie：带校验的端点（调用 `invalidLocaleResponse` 的路由）直接返回 HTTP 400，`code` 为 `UNSUPPORTED_LOCALE`，`error` 文案按解析到的回退语言给 `不支持的语言：fr` 或 `Unsupported locale: fr`。只有隐式来源无匹配时才落到默认 `en`。
-
-**客户端实际带了什么：** 多数客户端请求用 `getClientLocale()` 从 `<html lang>` 取当前页面 locale，再放进 query、body 或请求头——例如 `transports.ts`、查词/词书/短语等把 locale 放 query 或 body；学习页 `PracticeStage` / `ReviewStage` 发请求带 `x-app-locale: <locale>`。排查时先看本次请求 URL / body / header 里的 locale，再看 cookie；不要只删 cookie 就断言 API 语言错了。
-
-**缓存头规则（调用 `applyLocaleCacheHeaders` 的目录/查询路由）：**
-
-| 解析来源 | `explicitPublic` | 响应 `Cache-Control` |
-|---|---|---|
-| 合法 `?locale=zh` 或 `?locale=en` | true | 路由声明的公共头，如 `/api/topics`、`/api/scenes` 的 `public, s-maxage=60, stale-while-revalidate=30`；`/api/dictionaries` 的 `public, max-age=0, s-maxage=300, stale-while-revalidate=86400` |
-| `body.locale` / `x-app-locale` / `NEXT_LOCALE` / `Accept-Language` / 默认值 | false | `private, no-store` |
-
-只有合法 `?locale=` 才把语言作为 URL 的一部分进入公共缓存键；其余来源哪怕值是 `en` 也一律私有。补充：`/api/dictionaries?fresh=1` 走 `no-store, no-cache, must-revalidate`（告警条重试绕开旧 CDN 条目）；`/api/scenes/[id]` 等个别路由本身返回 `no-store` 系列。**复现串语言：**
-
-```bash
-# 显式 query：应返回 public 头，正文语言与 locale 一致
-curl -s -D - 'http://localhost:3000/api/topics?locale=en' -o /dev/null | grep -i cache-control
-# 仅靠请求头/cookie 解析：应返回 private, no-store
-curl -s -D - http://localhost:3000/api/topics -H 'x-app-locale: en' -o /dev/null | grep -i cache-control
-```
-
----
-
-### Q32: 英文界面里出现了中文译文 / 英文句子自带「翻译」——是预期还是泄漏？
-
-**预期行为（不是缺翻译）：** `en` 只是界面与支持语言，英语始终是唯一目标语，英文界面不显示英语目标句的译文或中文注释：
-
-- **读路径**：`loadUsableOverlays` 对 `locale === 'en'` 直接返回空 Map（英文永不读 overlay）；`src/lib/i18n/merge.ts` 的 `localize*` 在 `en` 时把 `translation`、`triggerTranslation`、例句 / 短语译文字段置 `undefined`，不会返回 zh 译文，释义/标题等回退英文 canonical。
-- **生成路径**：`src/i18n/prompts.ts` 的 `feedbackLanguageInstruction('en')` 要求解释、提示、反馈用清楚易懂的英文，并明确 `Do NOT generate English translations of English target sentences or examples`；英语目标句、目标短语、可接受回答、英文例句与 JSON keys 保持原样。
-- **翻译接口**：`/api/translate` 在解析到 `en` 时直接返回 `{ "translation": "", "skipped": true }`，不调用 LLM 做英译英；`zh` 才生成中文释义。
-
-**如果英文界面真的渲染了中文：** 先抓对应 API 原始响应（带 `?locale=en`、`body.locale='en'` 或 `x-app-locale: en`），看 `translation` 等字段是否已省略、目标句/释义是否为英文。API 正确而页面仍显示中文时，问题在消费端组件无视 `en` 渲染了译文或翻译入口（或用了旧的缓存响应）：按 `useLocale()` 与字段是否为空加守卫，**不要**为了让它「看起来有内容」而恢复 en 译文或开放英译英。若 API 原始响应本身带中文，再按 Q31 查实际解析到的 locale，以及 canonical 是否残留中文（本地 v4 审计残留全为 0，见 Q33）。
-
----
-
-### Q33: 中文界面某些条目显示英文 —— canonical 回退，不是「中文 canonical 没了」
-
-**机制：** 0010 之后 canonical 列只存英文，中文只来自 `content_localizations` 的 `zh` overlay。运行时 `loadUsableOverlays` 只认同时满足以下条件的行（`src/lib/db/localizations.ts` 的 `isUsableOverlay`）：
-
-- `status = 'published'`（`draft` / `stale` 都不读）；
-- `hash_version = 'v1'` 且 `source_hash` 非空；
-- `source_hash` 等于当前 canonical 按 `computeContentSourceHash(entityType, canonical, 'v1')` 重算的值——canonical 的语义字段改动后，旧 overlay 的哈希即失效。
-
-`src/lib/i18n/merge.ts` 的 `localize*` 对缺失或空白的 overlay 字段回退到 canonical 英文；**绝不回退中文**（其他语言同样以英文为安全回退）；`en` 根本不读 overlay。字典同一套语义：`dictionaries.label` 是英文 canonical，中文标签来自 `entity_type = 'dictionary'`、`locale = 'zh'`、`status = 'published'` 且哈希匹配的 overlay `payload.label`。
-
-**中文界面出现英文条目时的排查：**
-
-1. 这不是旧中文列「没迁完」：0010 已删 `dictionaries.zh` 等旧列，查不到是正常的；本地 v4 审计显示 canonical 的 CJK / 空值残留全部为 0。
-2. 查该实体在 `content_localizations` 是否有 zh 行、状态是否 `published`、`hash_version` 是否为 `v1`、`source_hash` 是否与当前 canonical 重算值一致。只读 SQL：
-
-   ```sql
-   SELECT entity_type, entity_id, locale, status, hash_version, source, source_hash
-   FROM content_localizations
-   WHERE entity_type = 'topic' AND entity_id = 'travel.airport' AND locale = 'zh';
-   ```
-
-   按实际实体替换 `entity_type` / `entity_id`；dictionary 的 `entity_id` 形如 `scene-category:travel`。
-3. 若是 canonical 内容后来被改写、overlay 仍是旧哈希：运行时会丢弃该 overlay 并回退英文。应为该条重新生成/复核 zh overlay，让 `source_hash` 与当前 canonical 匹配并保持 `published`；不要把英文 canonical 改回中文，也不要在读路径塞回中文兜底。
-4. 本地 v4 当前基线（`.temp/i18n-run/final-data-audit.json`）：8702 条 `zh/legacy_zh` overlay 全部 `published`，`hashMatch` 8702、`hashMismatch` 0、`bad` 0；zh overlay 中不含汉字的仅 `vocabulary` 2 条（其余 8 类为 0，这 2 条属于已发布 overlay 本身不含汉字，不是缺行或哈希不匹配）。若页面出现 `DICTIONARY_LOAD_FAILED` 告警条，那是 layout 字典预取超时/失败落到了 `staticFallbackSnapshot(locale)`（内置 9 条字典，zh 用中文标签、en 用英文标签），按 Q14 查字典查询与重试 `?fresh=1`。
-
----
-
-### Q34: `/api/open-test/speech` 报 500，别先当成多语言回归
-
-**现象：** 多语言上线后的页面审计里，`/zh/.../dialogue` 加载时出现 `500 /api/open-test/speech`，容易被误判为 zh overlay 或 locale 路由导致。
-
-**判定：这是外部 TTS 合成链路的问题，不归多语言层。**
-
-- v4 对 `/api/open-test/speech` 的多语言相关改动只有音色解析：`src/i18n/target-speech.ts` 规定目标语音固定英语（`language: 'en-US'`、默认音色 `en-US-AriaNeural`，白名单 6 个 en-US Neural 音色）；路由用 `resolveTargetVoice(body.voice)`，只接受白名单或匹配 `en-XX-*Neural` 的英文目标音色，其余回退默认。`speechGenerator.ts` 内部再解析一次，送给合成器的 `text` 仍是英语目标句。
-- **整条 speech 链路不读取界面 locale、zh overlay 或消息目录**，界面是 zh 还是 en 都不会改变 TTS 的目标语言。合成时外部 Azure Speech WebSocket 的连接/鉴权/网络失败会被 SDK 抛错，经 `generateSpeech` 冒泡到路由 catch：服务端 `console.log('语音处理API错误:', errorMessage)`，HTTP 返回 `{ "error": errorMessage }`、状态 500。这是 TTS 供应商/出网链路异常。
-
-**排查：** 看 dev / Vercel 服务端日志里 `语音处理API错误:` 后的原始错误，按 Q13（Azure 配置、额度、网络）与 Q25（录音 404 与 TTS 兜底口径、`data-state`）核对 `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` 与出网。**不要**为此放宽 `resolveTargetVoice`、把 TTS 改成跟随界面语言，或把这个 500 计作缺 en / zh 翻译；多语言回归应拿 Q28–Q33 的页面文案、API locale 响应与 overlay 证据说话。
-
----
-
 ## 部署问题
 
 ### Q14: Vercel 构建失败
@@ -940,8 +800,6 @@ curl -I http://localhost:3000/api/scenes
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v1.16 | 2026-12-29 | Q28/Q31 纠正默认 locale：路由 `defaultLocale`、根路径协商回退、`getClientLocale()` 与 API `resolveRequestLocale` 的默认均为 `en`（显式非法值仍 400，不静默回退） | AI |
-| v1.15 | 2026-12-28 | 新增「多语言问题」章（Q28–Q34）：Q28 `/zh` `/en` 前缀与 `NEXT_LOCALE` cookie 的查看/隔离及 `<html lang>`；Q29 缺词与 `Message namespace collision`（`learn`/`catalog`/`open` 与基础文件同名冲突）；Q30 `auto` 扁平 key 表、`merged.auto = auto` 与 `useAutoT` ICU 位置参数；Q31 API `resolveRequestLocale` 解析顺序、`UNSUPPORTED_LOCALE` 与 `applyLocaleCacheHeaders` 的 public/private 规则；Q32 英文界面不出现译文（en 不读 overlay、生成指令禁止英译英、`/api/translate` 返回 skipped）；Q33 zh overlay 的 published + hash v1 校验与 canonical 英文回退（本地 8702 条全部匹配、vocab 2 条不含汉字）；Q34 `/api/open-test/speech` 外部 TTS WebSocket 500 不当作多语言回归 | AI |
 | v1.14 | 2026-12-27 | Q14 补字典超时边界（drizzle/neon-http 不支持逐请求 signal，超时不取消底层 fetch，后续真实错误单独记日志）与告警重试 `?fresh=1` 绕开 CDN 旧条目口径 | AI |
 | v1.13 | 2026-12-26 | Q14 构建日志补 `DYNAMIC_SERVER_USAGE` 不是数据库故障的排查口径（及 `force-dynamic` 与 `generateStaticParams` 互斥）与字典 4000ms 超时 / 静态中文兜底告警说明 | AI |
 | v1.12 | 2026-12-26 | Q24 同步学习页页头统一后的槽位位置：触发器仍 portal 进 `#sub-scene-header-slot`，但该容器现位于 `AIDialogueStage.tsx` 的 `headerSlot` 右栏（绝对定位，不撑高与大纲页同款的 `TopBar`）；可见文案「目标 0 / N」 | AI |

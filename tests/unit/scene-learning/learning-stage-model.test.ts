@@ -6,30 +6,30 @@ import {
   buildLearningCards,
   collectVocabularyHints,
   isPracticeSentence,
-  levelLabelKey,
+  levelLabel,
   parseAlternatives,
   parseFollowUps,
   parseVocabulary,
   studySentenceKey,
-} from '@/app/[locale]/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model'
+} from '@/app/scene/[sceneId]/sub/[subSceneId]/learn/learning-stage-model'
 
 const ask = {
   id: 'qa1',
   dialogueMode: 'user_asks',
   triggerText: 'Excuse me, how do I get to the train station?',
-  triggerTranslation: '打扰一下，请问去火车站怎么走？',
+  triggerTextCn: '打扰一下，请问去火车站怎么走？',
   audioUrl: 'COS:/scene/a.mp3',
   order: 1,
   followUps: [
-    { text: 'Go straight for two blocks.', translation: '直走两个街区。' },
-    { text: 'Take the subway.', translation: '坐地铁。', audio_url: 'COS:/scene/b.mp3' },
+    { text: 'Go straight for two blocks.', text_cn: '直走两个街区。' },
+    { text: 'Take the subway.', text_cn: '坐地铁。', audio_url: 'COS:/scene/b.mp3' },
   ],
   vocabulary: [
     { word: 'straight', meaning: '直走', level: 'basic' },
     { word: 'block', meaning: '街区', level: 'natural' },
   ],
   alternatives: [
-    { text: 'Sorry, could you tell me the way to the station?', translation: '不好意思，能告诉我去车站的路吗？', level: 'polite' },
+    { text: 'Sorry, could you tell me the way to the station?', text_cn: '不好意思，能告诉我去车站的路吗？', level: 'polite' },
   ],
 }
 
@@ -37,9 +37,9 @@ const respond = {
   id: 'qa2',
   dialogueMode: 'user_responds',
   triggerText: 'Do you have a reservation?',
-  triggerTranslation: '您有预订吗？',
+  triggerTextCn: '您有预订吗？',
   order: 2,
-  followUps: [{ text: 'Yes, under Lee.', translation: '有，姓李。' }],
+  followUps: [{ text: 'Yes, under Lee.', text_cn: '有，姓李。' }],
   vocabulary: [],
   alternatives: [],
 }
@@ -48,7 +48,7 @@ describe('buildLearningCard', () => {
   it('user_asks 的主目标是 trigger，跟读示范音用 trigger 的录音', () => {
     const card = buildLearningCard(ask)
     expect(card.mode).toBe('user_asks')
-    expect(card.practiceKey).toBe('qa1:ask')
+    expect(card.roleLabel).toBe('这一句：你问')
     expect(card.practice.text).toBe(ask.triggerText)
     expect(card.practice.demoAudioUrl).toBe('COS:/scene/a.mp3')
     expect(card.alternatives.map((a) => a.text)).toEqual([ask.alternatives[0].text])
@@ -57,7 +57,7 @@ describe('buildLearningCard', () => {
   it('user_asks 的「对方可能这样答」最多 3 条，并保留各自音频', () => {
     const card = buildLearningCard({
       ...ask,
-      followUps: [1, 2, 3, 4].map((n) => ({ text: `reply ${n}`, translation: `回答 ${n}` })),
+      followUps: [1, 2, 3, 4].map((n) => ({ text: `reply ${n}`, text_cn: `回答 ${n}` })),
     })
     expect(card.followUps).toHaveLength(3)
     expect(buildLearningCard(ask).followUps[1].audioUrl).toBe('COS:/scene/b.mp3')
@@ -67,13 +67,13 @@ describe('buildLearningCard', () => {
     const card = buildLearningCard({
       ...respond,
       alternatives: [
-        { text: 'Yes, it is under Lee.', translation: '有，订在李先生名下。', level: 'natural' },
-        { text: 'Yes, I booked online.', translation: '有，我在网上订的。', level: 'basic' },
+        { text: 'Yes, it is under Lee.', text_cn: '有，订在李先生名下。', level: 'natural' },
+        { text: 'Yes, I booked online.', text_cn: '有，我在网上订的。', level: 'basic' },
       ],
     })
-    expect(card.practiceKey).toBe('qa2:alternative:0')
+    expect(card.roleLabel).toBe('这一句：你答')
     expect(card.practice.text).toBe('Yes, it is under Lee.')
-    expect(card.practice.translation).toBe('有，订在李先生名下。')
+    expect(card.practice.textCn).toBe('有，订在李先生名下。')
     expect(card.alternatives).toHaveLength(2)
   })
 
@@ -106,10 +106,10 @@ describe('buildLearningCards', () => {
 describe('parsers', () => {
   it('忽略缺字段与非法档位，非法档位不进入 tag', () => {
     expect(parseFollowUps([{ text: 'hi' }, { text_cn: '没英文' }, null])).toEqual([
-      { text: 'hi', translation: '', audioUrl: null },
+      { text: 'hi', textCn: '', audioUrl: null },
     ])
-    expect(parseAlternatives([{ text: 'ok', translation: '好', level: 'weird' }])).toEqual([
-      { text: 'ok', translation: '好', level: undefined, audioUrl: null },
+    expect(parseAlternatives([{ text: 'ok', text_cn: '好', level: 'weird' }])).toEqual([
+      { text: 'ok', textCn: '好', level: undefined, audioUrl: null },
     ])
   })
 
@@ -122,9 +122,7 @@ describe('parsers', () => {
   })
 
   it('档位标签三档齐全', () => {
-    expect([levelLabelKey('basic'), levelLabelKey('natural'), levelLabelKey('polite')]).toEqual([
-      'levels.basic', 'levels.natural', 'levels.polite',
-    ])
+    expect([levelLabel('basic'), levelLabel('natural'), levelLabel('polite')]).toEqual(['基础', '自然', '得体'])
   })
 })
 
@@ -153,8 +151,8 @@ describe('advanceSentence / buildCompletionView', () => {
     const view = buildCompletionView(3)
     expect(view.dots).toHaveLength(3)
     expect(view.dots.every(Boolean)).toBe(true)
-    expect(view.titleKey).toBe('stage.completion.title')
-    expect(view.subtitleKey).toBe('stage.completion.subtitle')
+    expect(view.title).toBe('3 句都学完了')
+    expect(view.subtitle).toContain('3 道题')
   })
 })
 
@@ -186,7 +184,7 @@ describe('StudySentence：每句各有音频，跟读资格只归我方句', () 
       'COS:/scene/b.mp3',
       null,
     ])
-    expect(card.sentences.map((s) => s.translation)).toEqual([
+    expect(card.sentences.map((s) => s.textCn)).toEqual([
       '打扰一下，请问去火车站怎么走？',
       '直走两个街区。',
       '坐地铁。',
@@ -198,8 +196,8 @@ describe('StudySentence：每句各有音频，跟读资格只归我方句', () 
     const card = buildLearningCard({
       ...respond,
       alternatives: [
-        { text: 'Yes, under Lee.', translation: '有，姓李。', level: 'basic' },
-        { text: 'Yes, I booked a table for two.', translation: '有，我订了两人桌。', level: 'natural' },
+        { text: 'Yes, under Lee.', text_cn: '有，姓李。', level: 'basic' },
+        { text: 'Yes, I booked a table for two.', text_cn: '有，我订了两人桌。', level: 'natural' },
       ],
     })
     expect(card.sentences.map((s) => s.role)).toEqual(['utterance', 'alternative', 'alternative'])

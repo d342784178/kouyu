@@ -1,10 +1,9 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { AddOutcome, VocabBookItem, VocabBookStats, LocalizedWordEntry } from '@/lib/vocab/types'
+import type { AddOutcome, VocabBookItem, VocabBookStats, WordEntry } from '@/lib/vocab/types'
 import { createGenerationGuard } from '@/lib/vocab/book-guard'
 import { readAddOutcome } from '@/lib/vocab/add-outcome'
-import { getClientLocale } from '@/lib/i18n/client-locale'
 
 export interface BookMeta {
   sceneId?: string
@@ -24,7 +23,7 @@ export interface VocabBook {
    * created/existed 是成功，skipped 是「该词不在词库、什么都没写」（业务可解释，需提示），
    * 网络/服务端故障仍抛错，由调用方回滚。
    */
-  add: (entry: LocalizedWordEntry, meta?: BookMeta) => Promise<AddOutcome>
+  add: (entry: WordEntry, meta?: BookMeta) => Promise<AddOutcome>
   remove: (sw: string) => Promise<void>
   /** 只拉收藏键（几十字节）：句子下划线需要它，不需要整份列表 */
   ensureKeys: () => Promise<void>
@@ -60,7 +59,7 @@ async function defaultList(): Promise<{ items: VocabBookItem[]; stats: VocabBook
   const all: VocabBookItem[] = []
   let stats: VocabBookStats = EMPTY_STATS
   for (let offset = 0; offset < MAX_ITEMS; offset += PAGE_SIZE) {
-    const res = await fetch(`/api/vocab/book?limit=${PAGE_SIZE}&offset=${offset}&locale=${getClientLocale()}`, { cache: 'no-store' })
+    const res = await fetch(`/api/vocab/book?limit=${PAGE_SIZE}&offset=${offset}`, { cache: 'no-store' })
     if (!res.ok) throw new Error(`book list failed: ${res.status}`)
     const json = (await res.json()) as { data?: VocabBookItem[]; stats?: VocabBookStats }
     const page = json.data ?? []
@@ -72,7 +71,7 @@ async function defaultList(): Promise<{ items: VocabBookItem[]; stats: VocabBook
 }
 
 async function defaultKeys(): Promise<string[]> {
-  const res = await fetch('/api/vocab/book/keys?locale=' + getClientLocale(), { cache: 'no-store' })
+  const res = await fetch('/api/vocab/book/keys', { cache: 'no-store' })
   if (!res.ok) throw new Error(`book keys failed: ${res.status}`)
   const json = (await res.json()) as { data?: string[] }
   return json.data ?? []
@@ -82,7 +81,7 @@ async function defaultAdd(sw: string, meta?: BookMeta): Promise<AddOutcome> {
   const res = await fetch('/api/vocab/book', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sw, sceneId: meta?.sceneId, sentence: meta?.sentence, locale: getClientLocale() }),
+    body: JSON.stringify({ sw, sceneId: meta?.sceneId, sentence: meta?.sentence }),
   })
   // 判失败只看响应体里的 code，不看状态码——判定规则与理由见 lib/vocab/add-outcome。
   let code: string | null = null
@@ -178,7 +177,7 @@ export function useVocabBook(options: Options = {}): VocabBook {
   }, [keysRequest, listRequest])
 
   const add = useCallback(
-    async (entry: LocalizedWordEntry, meta: BookMeta = {}): Promise<AddOutcome> => {
+    async (entry: WordEntry, meta: BookMeta = {}): Promise<AddOutcome> => {
       const sw = entry.id
       const guard = guardRef.current
       const g = guard.bump(sw)
@@ -217,7 +216,7 @@ export function useVocabBook(options: Options = {}): VocabBook {
               sw,
               word: entry.word,
               phonetic: entry.phonetic,
-              meaning: entry.meaning,
+              translation: entry.translation,
               isIelts: entry.isIelts,
               // id 与名字是两个字段，各存各的：
               // 拿 sceneId 当 sceneName 显示，用户会在复习册里看到「来自 daily_001」。

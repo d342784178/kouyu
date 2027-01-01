@@ -1,6 +1,4 @@
 'use client'
-import { useTranslations } from 'next-intl'
-import { localizeRuntimeMessage } from '@/i18n/runtime-messages'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getAudioUrl } from '@/lib/audioUrl'
@@ -114,7 +112,7 @@ export function useAudioPlayback(): AudioPlayback {
   const fail = useCallback((key: string, message: string) => {
     clearPending()
     setErrorKey(key)
-    setError(localizeRuntimeMessage(message))
+    setError(message)
   }, [clearPending])
 
   const stop = useCallback(() => {

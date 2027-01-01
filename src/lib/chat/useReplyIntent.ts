@@ -17,7 +17,6 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import type { RawReplyIntent, ReplyIntent, ReplyIntentRequest } from './reply-intent'
 import { createMessageResourceStore, decideMessageResource } from './message-resource'
-import { getClientLocale } from '@/lib/i18n/client-locale'
 
 export type ReplyIntentDecision = 'fetch' | 'reuse' | 'wait'
 
@@ -37,7 +36,7 @@ async function defaultRequest(request: ReplyIntentRequest): Promise<RawReplyInte
   const res = await fetch('/api/reply-intent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...request, locale: getClientLocale() }),
+    body: JSON.stringify(request),
   })
   if (!res.ok) throw new Error('reply-intent failed: ' + res.status)
   const data = (await res.json()) as RawReplyIntent

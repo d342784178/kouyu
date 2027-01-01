@@ -19,7 +19,6 @@ import type { UiMessage } from '@/lib/chat/types'
 import AiMessage from '@/components/chat/message/AiMessage'
 import UserMessage from '@/components/chat/message/UserMessage'
 import MessageAction from '@/components/chat/MessageAction'
-import { withZhCatalog } from '../helpers/intl'
 
 function aiMessage(patch: Partial<UiMessage> = {}): UiMessage {
   return { id: 'a1', role: 'assistant', text: 'Hello there', ...patch }
@@ -40,7 +39,7 @@ function userMessage(patch: Partial<UiMessage> = {}): UiMessage {
 ;(globalThis as unknown as { React: typeof React }).React = React
 
 const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
-  renderToStaticMarkup(withZhCatalog(element))
+  renderToStaticMarkup(element)
 
 describe('MessageAction 三态', () => {
   it('loading 时禁用按钮并换成 spinner，守卫重复计费', () => {

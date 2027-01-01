@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { generateSpeech } from '../utils/speechGenerator'
-import { resolveTargetVoice } from '@/i18n/target-speech'
 import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 
 interface SpeechRequest {
@@ -19,8 +18,7 @@ function parseDifficulty(value: string | undefined): DifficultyLevel | null {
 export async function POST(request: Request) {
   try {
     const body: SpeechRequest = await request.json()
-    const { text } = body
-    const voice = resolveTargetVoice(body.voice)
+    const { text, voice = 'en-US-AriaNeural' } = body
 
     if (!text || text.trim() === '') {
       return NextResponse.json(

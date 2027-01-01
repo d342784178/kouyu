@@ -9,20 +9,9 @@
 /** 例句来源：词库自带 / 场景原句 / AI 生成 */
 export type WordExampleFrom = 'dict' | 'scene' | 'ai'
 
-/**
- * Canonical example as stored in `vocabulary.examples`: English only, with a
- * stable id used to attach locale overlays. Never add a support-language field here.
- */
-export interface CanonicalWordExample {
-  id: string
-  en: string
-  from: WordExampleFrom
-}
-
-/** Localized example returned to the UI. `translation` is empty for target-language support. */
 export interface WordExample {
   en: string
-  translation: string
+  zh: string
   from: WordExampleFrom
 }
 
@@ -30,34 +19,12 @@ export interface WordExample {
 export type WordEntrySource = 'ecdict' | 'ai' | 'manual'
 
 /**
- * Canonical (language-neutral) dictionary entry. English lexical content is
- * shared by every learner; support-language explanations live only in views/overlays.
- */
-export interface CanonicalWordEntry {
-  id: string
-  word: string
-  type: 'word' | 'phrase'
-  phonetic: string | null
-  phoneticUs: string | null
-  definition: string | null
-  examples: CanonicalWordExample[]
-  frequency: number
-  bnc: number
-  tags: string[]
-  isIelts: boolean
-  collins: number | null
-  oxford: boolean
-  exchange: string | null
-  source: WordEntrySource
-}
-
-/**
- * 一个按当前 locale 本地化后的词条（API/UI 读取视图）。
+ * 一个词条。
  *
  * id 是归一化键（ECDICT 的 sw），不是数据库自增 id——分词器算出的 lookupKey
  * 直接就是它，中间不需要任何映射。
  */
-export interface LocalizedWordEntry {
+export interface WordEntry {
   id: string
   word: string
   type: 'word' | 'phrase'
@@ -65,9 +32,7 @@ export interface LocalizedWordEntry {
   phonetic: string | null
   /** 美式音标（ECDICT 无此列，目前为 null，留给 TTS/后续补） */
   phoneticUs: string | null
-  /** Displayed explanation in the learner's support language; validated English fallback allowed. */
-  meaning: string | null
-  /** Canonical English definition; never overwritten by a localized explanation. */
+  translation: string | null
   definition: string | null
   examples: WordExample[]
   /** ECDICT frq 词频排名（越小越常用） */
@@ -84,9 +49,6 @@ export interface LocalizedWordEntry {
   source: WordEntrySource
 }
 
-/** @deprecated Use LocalizedWordEntry at read/UI boundaries and CanonicalWordEntry at storage boundaries. */
-export type WordEntry = LocalizedWordEntry
-
 /**
  * 词卡的四种状态（判别联合，不用 state + entry 两个字段）。
  *
@@ -99,7 +61,7 @@ export type WordCardView =
   | { status: 'loading'; word: string }
   | {
       status: 'ready'
-      entry: LocalizedWordEntry
+      entry: WordEntry
       /** 主键查不到、按 fallbackKeys 回退命中时，命中的那个 key（词卡上标注「按 X 回退」） */
       fallbackFrom?: string
     }
@@ -127,8 +89,7 @@ export interface VocabBookItem {
   sw: string
   word: string
   phonetic: string | null
-  /** Displayed explanation for this locale (English fallback when no validated overlay exists). */
-  meaning: string | null
+  translation: string | null
   isIelts: boolean
   /** 来源场景 id，可空。撤销「移出」时要原样回传，否则那条收藏的归因永久丢失 */
   sceneId: string | null
@@ -166,13 +127,13 @@ export interface WordLookup {
   /** 批量确保若干词已缓存；只查缺失的 key */
   ensure(targets: LookupTarget[]): Promise<void>
   /** 读缓存：undefined = 未知（未查过），null = 查过但词库没有 */
-  get(key: string): LocalizedWordEntry | null | undefined
+  get(key: string): WordEntry | null | undefined
   loading: boolean
   isPending(key: string): boolean
   /** 网络失败的 key（与「词库没有」严格区分：失败的不能写负缓存） */
   failedKeys: Set<string>
   retry(key: string): Promise<void>
   /** 词库未收录时走 AI 现场释义 */
-  explain(word: string, context?: string): Promise<LocalizedWordEntry | null>
+  explain(word: string, context?: string): Promise<WordEntry | null>
   clear(): void
 }

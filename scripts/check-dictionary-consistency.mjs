@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 字典一致性校验（改迁移/种子/导入脚本后跑一次，需要 DATABASE_URL 或 .env.local）
 // 校验：scenes/topics.category ⊆ dictionaries(scene-category)、scenes.difficulty ⊆ dictionaries(scene-difficulty)，
-// 且每条被引用的 key 都有非空 canonical 英文 label 与已发布的 zh overlay label。失败退出码 1。
+// 且每条被引用的 key 在字典中有可用中文文案。失败退出码 1。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,21 +34,12 @@ async function checkColumn(label, table, column, dictType) {
     'SELECT DISTINCT ' + column + ' AS v FROM ' + table + ' ORDER BY 1'
   )
   const dict = await sql.query(
-    'SELECT key, label FROM dictionaries WHERE type = $1', [dictType]
+    'SELECT key, zh FROM dictionaries WHERE type = $1', [dictType]
   )
-  const zhOverlays = await sql.query(
-    `SELECT entity_id, payload->>'label' AS label
-       FROM content_localizations
-      WHERE entity_type = 'dictionary' AND locale = 'zh' AND status = 'published'
-        AND source_hash IS NOT NULL AND entity_id = ANY($1::text[])`,
-    [dict.map((r) => dictType + ':' + r.key)]
-  )
-  const dictMap = new Map(dict.map((r) => [r.key, r.label]))
-  const zhMap = new Map(zhOverlays.map((r) => [r.entity_id, r.label]))
+  const dictMap = new Map(dict.map((r) => [r.key, r.zh]))
   for (const r of rows) {
     if (!dictMap.has(r.v)) fails.push(label + ' 使用了字典 ' + dictType + ' 中不存在的 key: ' + r.v)
-    else if (!dictMap.get(r.v)) fails.push(label + ' 的字典项 ' + r.v + ' 缺少 canonical 英文文案')
-    else if (!zhMap.get(dictType + ':' + r.v)) fails.push(label + ' 的字典项 ' + r.v + ' 缺少已发布的 zh overlay 文案')
+    else if (!dictMap.get(r.v)) fails.push(label + ' 的字典项 ' + r.v + ' 缺少中文文案')
   }
   return { observed: rows.map((r) => r.v), dict: [...dictMap.keys()] }
 }

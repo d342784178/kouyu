@@ -9,7 +9,7 @@ function item(over: Partial<VocabBookItem> = {}): VocabBookItem {
     sw: 'reservation',
     word: 'reservation',
     phonetic: 'ˌrezəˈveɪʃn',
-    meaning: 'n. 预订\n保留',
+    translation: 'n. 预订\n保留',
     isIelts: false,
     sceneId: null,
     sceneName: null,
@@ -48,14 +48,14 @@ describe('filterBookItems', () => {
     expect(filterBookItems(items, { q: 'RESERV', now: NOW }).map((i) => i.sw)).toEqual(['reservation'])
   })
 
-  it('搜索也匹配当前语言释义（含第二条释义）', () => {
-    const items = [item({ sw: 'reservation' }), item({ sw: 'menu', word: 'menu', meaning: 'n. 菜单' })]
+  it('搜索也匹配中文释义（含第二条释义）', () => {
+    const items = [item({ sw: 'reservation' }), item({ sw: 'menu', word: 'menu', translation: 'n. 菜单' })]
     expect(filterBookItems(items, { q: '菜单', now: NOW }).map((i) => i.sw)).toEqual(['menu'])
     expect(filterBookItems(items, { q: '保留', now: NOW }).map((i) => i.sw)).toEqual(['reservation'])
   })
 
   it('translation 为 null 时不抛错', () => {
-    const items = [item({ meaning: null })]
+    const items = [item({ translation: null })]
     expect(() => filterBookItems(items, { q: 'x', now: NOW })).not.toThrow()
   })
 

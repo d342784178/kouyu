@@ -6,9 +6,6 @@ import { extractJsonObject } from '@/lib/scene-learning/utterance'
 import { normalizeEvaluationResult } from '@/lib/scene-learning/evaluation'
 import { DEFAULT_MAX_TURNS, acceptCoverage, buildRubric, isGoalAchieved, isTurnsExhausted, nextUncovered } from '@/lib/scene-learning/dialogue'
 import type { AIDialogueRequest, AIDialogueResponse, FollowUp } from '@/types'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { feedbackLanguageInstruction } from '@/i18n/prompts'
-import { getServerT } from '@/i18n/messages'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -25,14 +22,9 @@ export async function POST(
   { params }: { params: { subSceneId: string } }
 ) {
   const { subSceneId } = params
-  let locale = resolveRequestLocale(request).locale
 
   try {
     const body: AIDialogueRequest = await request.json()
-    const resolved = resolveRequestLocale(request, (body as { locale?: unknown }).locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const {
       userMessage,
       conversationHistory = [],
@@ -51,13 +43,13 @@ export async function POST(
       DEFAULT_MAX_TURNS
     )
 
-    const subScene = await getSubSceneById(subSceneId, locale)
+    const subScene = await getSubSceneById(subSceneId)
     if (!subScene) {
-      return NextResponse.json({ error: t('api.scene.subSceneNotFound') }, { status: 404 })
+      return NextResponse.json({ error: 'Sub-scene not found' }, { status: 404 })
     }
 
     // 量规必须从服务端 QA 数据构建，不信任客户端传来的 rubric（防篡改）
-    const qaPairs = await getQAPairsBySubSceneId(subSceneId, locale)
+    const qaPairs = await getQAPairsBySubSceneId(subSceneId)
     const serverRubric = buildRubric(qaPairs)
     const qaMap = new Map(qaPairs.map((qa) => [qa.id, qa]))
     const validIds = new Set(serverRubric.map((r) => r.id))
@@ -73,16 +65,16 @@ export async function POST(
     // 判定从"是否达成交际目的"退化成"像不像参考答案"。
     const rubricText = serverRubric
       .map((item, i) => {
-        const state = covered.has(item.id) ? 'covered' : 'not covered'
-        const lines = [(i + 1) + '. [id=' + item.id + '] [' + state + '] Communicative goal: ' + item.goal]
+        const state = covered.has(item.id) ? '已覆盖' : '未覆盖'
+        const lines = [(i + 1) + '. [id=' + item.id + '] [' + state + '] 交际目的：' + item.goal]
         if (item.dialogueMode === 'user_responds' && item.aiPrompt) {
-          lines.push('    The other speaker (AI) has just said / will say: ' + item.aiPrompt)
+          lines.push('   对方（AI）刚说过/会说：' + item.aiPrompt)
         } else {
-          lines.push('   In this step the learner speaks first')
+          lines.push('   这一环节由学习者先开口')
         }
         // 要素清单只用来提示"这个功能点必须说全哪些信息"，不是要学生照抄的句子。
         if (item.expectedExpressions.length > 0) {
-          lines.push('   Information elements to convey (example wording from the scenario; the learner may use their own real information): ' + item.expectedExpressions.join(' / '))
+          lines.push('   需要说到的信息要素（示例措辞，学习者可用自己的信息替换）：' + item.expectedExpressions.join(' / '))
         }
         return lines.join('\n')
       })
@@ -90,8 +82,8 @@ export async function POST(
 
     const uncovered = serverRubric.filter((item) => !covered.has(item.id))
     const focusHint = uncovered.length > 0
-      ? uncovered.map((i) => i.goal).join('; ')
-      : 'All communicative goals have been covered'
+      ? uncovered.map((i) => i.goal).join('；')
+      : '所有功能点已覆盖'
 
     // 判定与生成拆成两次独立、并行的调用：
     // - 判定：低温、只做"覆盖 + 表达质量"，不负责接话，避免模型为了把对话推进下去而凑覆盖；
@@ -110,19 +102,18 @@ export async function POST(
       '3) 宁可少报不可多报：拿不准就不算覆盖；',
       '4) 判断覆盖要看"信息要素是否说全"：该功能点的每个关键要素（姓名/房型/时间/金额等，取值可不同）都要在学习者原话里出现，缺任何一个都不算覆盖；只说了一部分只能算部分达成，不要报。例如要素是[姓名+房型+晚数]，学生只说了"姓名和今晚"→不算覆盖；',
       '5) 每个判定为覆盖的功能点必须给出 evidence：从学习者本轮原话里原样摘录的英文连续片段（必须能在原话中逐字找到，并包含上述关键要素）；摘不出证据就说明没达成，不要报；',
-      feedbackLanguageInstruction(locale),
-      '6) evaluation.reason: explain concisely (about 20 words/characters or fewer) whether this turn achieved its communicative purpose, in the learner support language. Do not include English grammar/vocabulary coaching here;',
+      '6) evaluation.reason 用中文，20 字内，说明这一句是否达成交际目的；',
       '返回 JSON（下面只是结构示意，所有字段值都要按本轮真实内容填写，禁止照抄示例文字）：',
       '{"covered":[{"qaId":"功能点id","evidence":"学习者本轮原话中的英文连续片段"}],"evaluation":{"pass":true,"reason":"判断理由"}}',
       '只返回 JSON。',
     ].join('\n')
 
     const judgeUserText = [
-      'Conversation history:\n' + (historyText || '(Just started)'),
-      'Communicative goals:\n' + rubricText,
-      'Still to cover: ' + focusHint,
-      'Turn: ' + (turnCount + 1) + '/' + effectiveMaxTurns,
-      'Learner said this turn: ' + userMessage,
+      '对话历史：\n' + (historyText || '（刚开始）'),
+      '功能点清单：\n' + rubricText,
+      '仍待覆盖：' + focusHint,
+      '轮次：' + (turnCount + 1) + '/' + effectiveMaxTurns,
+      '学习者本轮说：' + userMessage,
     ].join('\n\n')
 
     const generateSystemText = [
@@ -135,9 +126,9 @@ export async function POST(
     ].join('\n')
 
     const generateUserText = [
-      'Conversation history:\n' + (historyText || '(Just started)'),
-      'Learner said this turn: ' + userMessage,
-      'Possible next goals (use only to decide what to ask next; do not recite the list): ' + focusHint,
+      '对话历史：\n' + (historyText || '（刚开始）'),
+      '本轮学习者说：' + userMessage,
+      '还可以推进的点（只用于决定下一句问什么，不要逐条念出来）：' + focusHint,
     ].join('\n\n')
 
     const t0 = Date.now()
@@ -237,7 +228,6 @@ export async function POST(
     }, { signal: request.signal })
   } catch (error) {
     console.error('[POST /api/sub-scenes/' + subSceneId + '/ai-dialogue] 处理失败:', error)
-    const t = await getServerT(locale, 'server')
-    return NextResponse.json({ error: t('api.common.internalError') }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

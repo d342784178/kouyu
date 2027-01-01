@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { motion } from 'framer-motion'
 
@@ -46,14 +45,13 @@ const colorMap = {
 }
 
 export default function Loading({
-  message: messageProp,
+  message = '加载中...',
   subMessage,
   size = 'md',
   variant = 'primary',
   fullScreen = false,
   className = ''
-}: LoadingProps) { const __t = useAutoT();
-  const message = messageProp ?? __t("a_514c33af5cf4")
+}: LoadingProps) {
   const sizes = sizeMap[size]
   const colors = colorMap[variant]
 
@@ -187,13 +185,12 @@ export function LoadingSpinner({
 
 // 行内加载 - 用于按钮等场景
 export function InlineLoading({
-  message: messageProp,
+  message = '加载中...',
   size = 'sm'
 }: {
   message?: string
   size?: 'sm' | 'md'
-}) { const __t = useAutoT();
-  const message = messageProp ?? __t("a_514c33af5cf4")
+}) {
   return (
     <div className="flex items-center gap-2">
       <LoadingSpinner size={size} />

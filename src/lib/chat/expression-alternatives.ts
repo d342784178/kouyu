@@ -1,6 +1,4 @@
 import type { BetterExpression } from '@/types'
-import type { AppLocale } from '@/i18n/locales'
-import { getClientLocale } from '@/lib/i18n/client-locale'
 
 /**
  * 替代表达的请求（L1）。
@@ -23,8 +21,6 @@ export interface ExpressionAlternativesInput {
   userRole?: string
   aiRole?: string
   difficultyLevel?: string
-  /** Support language for explanations. Defaults to the active <html lang>, never a hardcoded target language. */
-  locale?: AppLocale
 }
 
 const cache = new Map<string, Promise<BetterExpression[]>>()
@@ -45,9 +41,6 @@ export function buildExpressionAlternativesBody(input: ExpressionAlternativesInp
     userRole: input.userRole,
     aiRole: input.aiRole,
     difficultyLevel: input.difficultyLevel,
-    // Part of the request and therefore the cache key: a locale switch must not reuse
-    // explanations generated for another support language.
-    locale: getClientLocale(input.locale),
   }
 }
 

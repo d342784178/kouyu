@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
 import { emptySnapshot, groupEntries } from '@/lib/dictionary/snapshot'
 import { translate } from '@/lib/dictionary/translate'
 import type {
@@ -25,8 +24,6 @@ export type { DictionaryValue }
  * 把失败当成"加载中"会让横幅永远转圈，当成"就绪"会让页面显示一堆英文 key。
  */
 export function useDictionary(initial: { snapshot: DictionarySnapshot; error: string | null }): DictionaryValue {
-  const locale = useLocale()
-  const serverT = useTranslations('server')
   const [snapshot, setSnapshot] = useState<DictionarySnapshot>(initial.snapshot ?? emptySnapshot())
   const [status, setStatus] = useState<DictionaryStatus>(initial.error ? 'error' : 'ready')
   const [error, setError] = useState<string | null>(initial.error)
@@ -41,7 +38,7 @@ export function useDictionary(initial: { snapshot: DictionarySnapshot; error: st
     void (async () => {
       try {
         // fresh=1 让路由返回 no-store，绕开 CDN 的 s-maxage=300 / SWR 旧条目
-        const res = await fetch(`/api/dictionaries?fresh=1&locale=${encodeURIComponent(locale)}`, { cache: 'no-store' })
+        const res = await fetch('/api/dictionaries?fresh=1', { cache: 'no-store' })
         if (!res.ok) {
           const body = await res.json().catch(() => null)
           throw new Error(body?.code || ('HTTP ' + res.status))
@@ -50,7 +47,7 @@ export function useDictionary(initial: { snapshot: DictionarySnapshot; error: st
         setSnapshot(groupEntries(body.data ?? []))
         setStatus('ready')
       } catch (e) {
-        const message = e instanceof Error ? e.message : serverT('api.unknownError')
+        const message = e instanceof Error ? e.message : '未知错误'
         console.error('[useDictionary] 字典加载失败:', message)
         setError(message)
         setStatus('error')
@@ -58,11 +55,11 @@ export function useDictionary(initial: { snapshot: DictionarySnapshot; error: st
         inFlight.current = false
       }
     })()
-  }, [locale, serverT])
+  }, [])
 
   const t = useCallback(
-    (type: DictionaryType, key: string) => translate(snapshot, type, key, locale as DictionaryLang),
-    [snapshot, locale]
+    (type: DictionaryType, key: string, lang: DictionaryLang = 'zh') => translate(snapshot, type, key, lang),
+    [snapshot]
   )
 
   return useMemo(

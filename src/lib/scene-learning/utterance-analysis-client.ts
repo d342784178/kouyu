@@ -1,7 +1,6 @@
 import type { UtteranceAnalysis, PronunciationAssessmentResult } from '@/types'
 import { MIN_PCM_BYTES_FOR_ASSESSMENT, pickPronunciationReference } from './utterance'
 import type { AnalyzeUtterancePayload } from './utterance-context'
-import { getClientLocale } from '@/lib/i18n/client-locale'
 
 // 请求体的形状由 utterance-context 定义（与"分析需要什么上下文"同一处真源），
 // 这里只做再导出，避免调用方出现第二份定义。
@@ -18,7 +17,7 @@ export async function analyzeUtterance(
     const res = await fetch('/api/utterance-analysis', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, locale: getClientLocale() }),
+      body: JSON.stringify(payload),
     })
     if (!res.ok) return null
     return (await res.json()) as UtteranceAnalysis

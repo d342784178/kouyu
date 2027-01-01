@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { TARGET_SPEECH } from '@/i18n/target-speech'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
 
@@ -53,7 +52,7 @@ export async function POST(request: NextRequest) {
 
     // 创建 SDK 配置
     const speechConfig = sdk.SpeechConfig.fromSubscription(subscriptionKey, serviceRegion)
-    speechConfig.speechRecognitionLanguage = TARGET_SPEECH.language
+    speechConfig.speechRecognitionLanguage = 'en-US'
     // 设置 10 秒超时
     speechConfig.setProperty(sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, '10000')
     speechConfig.setProperty(sdk.PropertyId.SpeechServiceConnection_EndSilenceTimeoutMs, '10000')

@@ -1,10 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { callLLM, LLMMessage } from '@/lib/llm'
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { feedbackLanguageInstruction } from '@/i18n/prompts'
-import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/locales'
-import { getServerT } from '@/i18n/messages'
 
 // ==================== 类型定义 ====================
 
@@ -64,22 +60,18 @@ interface ConversationAnalysisResult {
  * 对话分析接口 - 不带缓存
  * 用于分析用户的对话表现，每次对话都是独特的，不需要缓存
  */
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   const startTime = Date.now()
   
   try {
     const body = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    const locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const { conversation, rounds } = body
 
     console.log('[对话分析] 收到请求:', { rounds, messageCount: conversation?.length })
 
     if (!conversation || !Array.isArray(conversation) || conversation.length === 0) {
       return NextResponse.json(
-        { error: t('api.common.missingParams'), details: t('api.dialogue.analysisMissingParamsDetails') },
+        { error: '缺少必要的参数', details: '请提供对话历史(conversation)' },
         { status: 400 }
       )
     }
@@ -89,7 +81,7 @@ export async function POST(request: NextRequest) {
     console.log('[对话分析] 发音评估数据:', pronunciationData ? '有数据' : '无数据')
     
     // 调用LLM进行分析（不带缓存）
-    const result = await analyzeConversationWithLLM(conversation, rounds || 0, pronunciationData, locale)
+    const result = await analyzeConversationWithLLM(conversation, rounds || 0, pronunciationData)
     
     // 添加对话记录到结果
     const finalResult = { ...result, transcript: conversation }
@@ -98,8 +90,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(finalResult)
     
   } catch (error) {
-    const t = await getServerT(resolveRequestLocale(request).locale, 'server')
-    const errorMessage = error instanceof Error ? error.message : t('api.common.internalError')
+    const errorMessage = error instanceof Error ? error.message : '对话分析API错误'
     console.error('[对话分析] 处理错误:', errorMessage)
     return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
@@ -202,29 +193,27 @@ function extractPronunciationData(conversation: ConversationTurn[]): Pronunciati
 async function analyzeConversationWithLLM(
   conversation: ConversationTurn[],
   rounds: number,
-  pronunciationData: PronunciationData | null,
-  locale: AppLocale
+  pronunciationData: PronunciationData | null
 ): Promise<ConversationAnalysisResult> {
-  const t = await getServerT(locale, 'server')
-  const systemPrompt = buildConversationAnalysisPrompt(pronunciationData, locale)
+  const systemPrompt = buildConversationAnalysisPrompt(pronunciationData)
   
   const conversationText = conversation.map(msg => 
-    `${msg.role === 'assistant' ? 'AI' : 'Learner'}: ${msg.content}`
+    `${msg.role === 'assistant' ? 'AI' : '用户'}: ${msg.content}`
   ).join('\n')
   
   // 构建用户消息，包含发音评估数据（如果有）
-  let userContent = `Analyse this dialogue transcript. A "round" means one user turn; user turns reported: ${rounds}.\n\n${conversationText}`
+  let userContent = `请分析以下对话（共${rounds}轮）：\n\n${conversationText}`
   
   if (pronunciationData?.hasRealData) {
-  userContent += `\n\nREAL PRONUNCIATION ASSESSMENT DATA (authoritative, do not invent pronunciation scores):
-- Overall pronunciation: ${pronunciationData.avgPronunciation}
-- Accuracy: ${pronunciationData.avgAccuracy}
-- Fluency: ${pronunciationData.avgFluency}
-- Prosody: ${pronunciationData.avgProsody}
-- Completeness: ${pronunciationData.avgCompleteness}
+    userContent += `\n\n【真实发音评估数据】
+- 综合发音分: ${pronunciationData.avgPronunciation}
+- 准确度: ${pronunciationData.avgAccuracy}
+- 流畅度: ${pronunciationData.avgFluency}
+- 韵律度: ${pronunciationData.avgProsody}
+- 完整度: ${pronunciationData.avgCompleteness}
 ${pronunciationData.problemWords.length > 0 ? `
-Words needing attention:
-${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}/100${w.errorType ? ` (${translateErrorType(w.errorType, t)})` : ''}`).join('\n')}
+问题单词（需改进）:
+${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}分${w.errorType ? ` (${translateErrorType(w.errorType)})` : ''}`).join('\n')}
 ` : ''}`
   }
   
@@ -239,14 +228,14 @@ ${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}/100${w.errorT
     
     if (!content) {
       console.log('[对话分析] LLM返回空内容，使用默认结果')
-      return await generateMockAnalysis(conversation, pronunciationData, locale)
+      return generateMockAnalysis(conversation, pronunciationData)
     }
     
     // 提取JSON部分
     const jsonMatch = content.match(/\{[\s\S]*\}/)
     if (!jsonMatch) {
       console.log('[对话分析] 未找到JSON格式，使用默认结果')
-      return await generateMockAnalysis(conversation, pronunciationData, locale)
+      return generateMockAnalysis(conversation, pronunciationData)
     }
     
     const parsedResult = JSON.parse(jsonMatch[0])
@@ -292,18 +281,18 @@ ${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}/100${w.errorT
           problemWords: pronunciationData.problemWords
         } : undefined,
         suggestions: parsedResult.suggestions,
-        conversationFlow: parsedResult.conversationFlow || t('api.dialogue.analysisCompleted'),
+        conversationFlow: parsedResult.conversationFlow || '对话分析完成',
         transcript: conversation,
         audioUrl: undefined
       }
     }
     
     console.log('[对话分析] JSON验证失败，使用默认结果')
-    return await generateMockAnalysis(conversation, pronunciationData, locale)
+    return generateMockAnalysis(conversation, pronunciationData)
     
   } catch (error) {
     console.error('[对话分析] LLM调用或解析失败:', error)
-    return await generateMockAnalysis(conversation, pronunciationData, locale)
+    return generateMockAnalysis(conversation, pronunciationData)
   }
 }
 
@@ -311,14 +300,13 @@ ${pronunciationData.problemWords.map(w => `- ${w.word}: ${w.score}/100${w.errorT
  * 构建对话分析 Prompt - 精简版托福标准
  * overallScore 由代码层计算（5维度均值），LLM 只负责各维度评分和文字说明
  */
-function buildConversationAnalysisPrompt(pronunciationData: PronunciationData | null, locale: AppLocale): string {
+function buildConversationAnalysisPrompt(pronunciationData: PronunciationData | null): string {
   // 如果有真实发音评估数据，提示 LLM 不要评估发音维度
   const pronunciationInstruction = pronunciationData?.hasRealData
     ? `IMPORTANT: Real pronunciation assessment data is provided below. Do NOT score pronunciation - use the provided score instead. Focus your pronunciationExplanation on analyzing the problem words and giving improvement tips.`
     : `- pronunciation: clarity, stress, intonation (infer from text patterns)`
   
-  return `${feedbackLanguageInstruction(locale)}
-You are a Cambridge-style speaking examiner. Evaluate the LEARNER's English performance in the conversation below. Focus only on the learner's turns, not the AI's. Scores describe this short practice sample, not a certified TOEFL result.
+  return `You are a TOEFL Speaking examiner. Evaluate the USER's English performance in the conversation below. Focus only on the user's turns, not the AI's.
 
 Score each dimension 0-100 using TOEFL standards:
 - 90-100: Near-native, rare
@@ -340,44 +328,42 @@ Output ONLY valid JSON, no other text:
 {
   "dimensions": {
     "content": <number>,
-    "contentExplanation": "<specific strength/issue + improvement tip in the learner support language>",
+    "contentExplanation": "<specific issue + improvement tip in Chinese>",
     "grammar": <number>,
-    "grammarExplanation": "<specific strength/issue + improvement tip in the learner support language>",
+    "grammarExplanation": "<specific issue + improvement tip in Chinese>",
     "vocabulary": <number>,
-    "vocabularyExplanation": "<specific strength/issue + improvement tip in the learner support language>",
+    "vocabularyExplanation": "<specific issue + improvement tip in Chinese>",
     "pronunciation": <number>,
-    "pronunciationExplanation": "<specific strength/issue + improvement tip in the learner support language; focus on problem words if provided>",
+    "pronunciationExplanation": "<specific issue + improvement tip in Chinese, focus on problem words if provided>",
     "fluency": <number>,
-    "fluencyExplanation": "<specific strength/issue + improvement tip in the learner support language>"
+    "fluencyExplanation": "<specific issue + improvement tip in Chinese>"
   },
-  "suggestions": ["<actionable tip>", "<actionable tip>", "<actionable tip>"],
-  "conversationFlow": "<overall assessment, 2-3 sentences, all explanation fields and tips in the learner support language>"
+  "suggestions": ["<actionable tip in Chinese>", "<actionable tip in Chinese>", "<actionable tip in Chinese>"],
+  "conversationFlow": "<overall assessment in Chinese, 2-3 sentences>"
 }`
 }
 
-/** Resolve Azure error-type labels from the server catalog; unknown codes stay canonical. */
-function translateErrorType(
-  errorType: string,
-  t: Awaited<ReturnType<typeof getServerT>>,
-): string {
-  if (errorType === 'None') return ''
-  const labels: Record<string, string> = {
-    Mispronunciation: t('api.dialogue.errorType.mispronunciation'),
-    Omission: t('api.dialogue.errorType.omission'),
-    Insertion: t('api.dialogue.errorType.insertion'),
+/**
+ * 翻译错误类型
+ */
+function translateErrorType(errorType: string): string {
+  const translations: Record<string, string> = {
+    'Mispronunciation': '发音错误',
+    'Omission': '遗漏',
+    'Insertion': '多余',
+    'None': ''
   }
-  return labels[errorType] || errorType
+  return translations[errorType] || errorType
 }
 
 /**
  * 生成默认兜底结果（LLM 调用或解析失败时使用）
  * 注意：这是兜底数据，不代表真实评测结果
  */
-async function generateMockAnalysis(
+function generateMockAnalysis(
   conversation: ConversationTurn[],
-  pronunciationData: PronunciationData | null,
-  locale: AppLocale = DEFAULT_LOCALE
-): Promise<ConversationAnalysisResult> {
+  pronunciationData: PronunciationData | null
+): ConversationAnalysisResult {
   // 使用真实发音评估分数（如果有）
   const pronunciationScore = pronunciationData?.hasRealData 
     ? pronunciationData.avgPronunciation 
@@ -387,27 +373,21 @@ async function generateMockAnalysis(
     ? Math.round((70 + 70 + 70 + pronunciationScore + 70) / 5)
     : 70
   
-  const t = await getServerT(locale, 'server')
-  const unavailable = t('api.dialogue.analysisUnavailable')
-  const focus = pronunciationData?.problemWords.length
-    ? t('api.dialogue.pronunciationFocusWords', {
-        words: pronunciationData.problemWords.slice(0, 3).map(w => w.word).join(t('api.dialogue.wordListSeparator')),
-      })
-    : ''
-  const pronunciationFallback = t('api.dialogue.pronunciationFallback', { score: pronunciationScore, focus })
   return {
     overallScore,
     dimensions: {
       content: 70,
-      contentExplanation: unavailable,
+      contentExplanation: '评测服务暂时不可用，请稍后重试',
       grammar: 70,
-      grammarExplanation: unavailable,
+      grammarExplanation: '评测服务暂时不可用，请稍后重试',
       vocabulary: 70,
-      vocabularyExplanation: unavailable,
+      vocabularyExplanation: '评测服务暂时不可用，请稍后重试',
       pronunciation: pronunciationScore,
-      pronunciationExplanation: pronunciationData?.hasRealData ? pronunciationFallback : unavailable,
+      pronunciationExplanation: pronunciationData?.hasRealData 
+        ? `发音评估完成，综合得分 ${pronunciationScore} 分。${pronunciationData.problemWords.length > 0 ? '建议重点练习以下单词：' + pronunciationData.problemWords.slice(0, 3).map(w => w.word).join('、') : ''}`
+        : '评测服务暂时不可用，请稍后重试',
       fluency: 70,
-      fluencyExplanation: unavailable,
+      fluencyExplanation: '评测服务暂时不可用，请稍后重试',
     },
     // 添加发音评估详细维度
     pronunciationDetails: pronunciationData?.hasRealData ? {
@@ -419,7 +399,7 @@ async function generateMockAnalysis(
     } : undefined,
     transcript: conversation,
     audioUrl: undefined,
-    suggestions: [unavailable],
-    conversationFlow: t('api.dialogue.analysisFlowUnavailable'),
+    suggestions: ['评测服务暂时不可用，请稍后重试'],
+    conversationFlow: '评测服务暂时不可用，无法完成本次对话分析，请稍后重试。',
   }
 }

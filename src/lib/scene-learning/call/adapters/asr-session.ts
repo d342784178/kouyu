@@ -14,7 +14,6 @@ import { decideFlush, frameHasSpeech } from '../transport/flush-policy'
 import { rmsOfInt16 } from '../pcm'
 import type { AsrEvent, AsrSession, AsrSessionLost, AsrStatus, Clock, Unsub } from '../ports'
 import { systemClock } from '../ports'
-import { TARGET_SPEECH } from '@/i18n/target-speech'
 
 /** 只暴露适配器需要的那一个传输入口，便于单测替换为假实现（不触网）。 */
 export interface AsrTransport {
@@ -24,7 +23,7 @@ export interface AsrTransport {
 export const defaultAsrTransport: AsrTransport = { startSession }
 
 export interface TransportAsrSessionOptions {
-  /** 识别语言，固定英语目标语；不随界面 locale 改变。 */
+  /** 识别语言，默认 zh-CN。 */
   language?: string
   /** 服务端端点检测窗口；只影响服务端断句，不参与客户端计时（D1-A）。 */
   segmentationMs?: number
@@ -35,7 +34,7 @@ export interface TransportAsrSessionOptions {
 }
 
 const DEFAULTS = {
-  language: TARGET_SPEECH.language,
+  language: 'zh-CN',
   segmentationMs: 500,
   sampleRate: 16000,
   /** close() 后等待 done 的兜底；CallSession 自身还有 2s 收尾兜底。 */

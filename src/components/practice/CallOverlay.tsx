@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 /**
  * CallOverlay —— 语音通话全屏沉浸层（P5，纯展示）。
@@ -44,19 +43,19 @@ export interface CallOverlayProps {
 
 // 验收要求的状态文案：只保留这 7 种，避免同一状态出现两套措辞。
 const STATUS_TEXT: Record<VoiceCallState, string> = {
-  idle: 'a_a7359f92c1ff',
-  connecting: 'a_a7359f92c1ff',
-  listening: 'a_100495ef6021',
-  userSpeaking: 'a_100495ef6021',
-  thinking: 'a_138d5364bb0b',
-  speaking: 'a_ad1e34a58dc5',
-  reconnecting: 'a_f610d02e5f94',
+  idle: '正在接通',
+  connecting: '正在接通',
+  listening: '正在听',
+  userSpeaking: '正在听',
+  thinking: '思考中',
+  speaking: '说话中',
+  reconnecting: '重连中',
   // 仅为 Record<VoiceCallState, string> 类型完备保留；切回打字会立即卸载 Overlay，
   // 实际不会渲染到这一态（继续语音入口在页面输入栏）。
-  suspended: 'a_dbf9ed2bf942',
-  closing: 'a_50fc2d99aa06',
-  ended: 'a_50fc2d99aa06',
-  degraded: 'a_1772f20d33ed',
+  suspended: '已切回打字',
+  closing: '正在挂断',
+  ended: '正在挂断',
+  degraded: '连接受限',
 }
 
 const BAR_WEIGHTS = [0.45, 0.72, 1, 0.86, 0.62, 0.42] as const
@@ -116,7 +115,7 @@ export default function CallOverlay({
   onToggleSubtitles,
   onHangup,
   onUseTyping,
-}: CallOverlayProps) { const __t = useAutoT();
+}: CallOverlayProps) {
   const hangupRef = useRef<HTMLButtonElement>(null)
   const subtitlesEndRef = useRef<HTMLDivElement>(null)
 
@@ -177,7 +176,7 @@ export default function CallOverlay({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={__t("a_fd33af0f06dc", aiRoleName)}
+      aria-label={`与 ${aiRoleName} 的语音通话`}
     >
       <div
         className="pointer-events-none absolute inset-0"
@@ -195,17 +194,17 @@ export default function CallOverlay({
       >
         <div className="flex items-center gap-2 rounded-full bg-card/10 px-3 py-1.5 text-sm tabular-nums text-white/80">
           <Timer className="h-4 w-4" aria-hidden="true" />
-          <span aria-label={__t("a_0910a3a9e632", formatElapsed(elapsedMs))}>{formatElapsed(elapsedMs)}</span>
+          <span aria-label={`通话时长 ${formatElapsed(elapsedMs)}`}>{formatElapsed(elapsedMs)}</span>
         </div>
         <button
           type="button"
           onClick={onToggleSubtitles}
           aria-pressed={subtitlesOn}
-          aria-label={subtitlesOn ? __t("a_cd100b631977") : __t("a_a6dcabffb68e")}
+          aria-label={subtitlesOn ? '关闭字幕（空格）' : '打开字幕（空格）'}
           className="flex items-center gap-1.5 rounded-full bg-card/10 px-3 py-1.5 text-sm text-white/80 transition-colors hover:bg-card/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
           <Captions className="h-4 w-4" aria-hidden="true" />
-          <span>{subtitlesOn ? __t("a_2455135293e6") : __t("a_e9f6e4076af2")}</span>
+          <span>{subtitlesOn ? '字幕开' : '字幕关'}</span>
         </button>
       </header>
 
@@ -251,7 +250,7 @@ export default function CallOverlay({
             transition={state === 'thinking' || state === 'connecting' ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
             aria-hidden="true"
           />
-          <span>{__t(STATUS_TEXT[state])}</span>
+          <span>{STATUS_TEXT[state]}</span>
           {(state === 'thinking' || state === 'connecting' || state === 'reconnecting') && (
             <span className="flex gap-0.5" aria-hidden="true">
               {[0, 1, 2].map((i) => (
@@ -268,7 +267,8 @@ export default function CallOverlay({
 
         {slowHint && (
           <p className="mt-1 text-xs text-amber-200/90" role="status">
-            {__t("a_4fd541bfbe7f")}</p>
+            网络较慢，仍在处理…
+          </p>
         )}
 
         <div className="mt-2 h-16 w-full max-w-sm">
@@ -288,9 +288,9 @@ export default function CallOverlay({
               <div className="flex items-start gap-2">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-medium text-amber-100">{__t("a_f424fa92d5d7")}</p>
+                  <p className="text-sm font-medium text-amber-100">麦克风或识别不可用</p>
                   <p className="mt-1 text-xs leading-relaxed text-amber-100/70">
-                    {error ?? __t("a_79ce08dcfe5d")}
+                    {error ?? '请检查浏览器麦克风权限，或直接改用打字继续练习。'}
                   </p>
                 </div>
               </div>
@@ -300,13 +300,15 @@ export default function CallOverlay({
                   onClick={onUseTyping}
                   className="h-9 flex-1 rounded-full bg-[var(--card)] text-sm font-medium text-[var(--ink)] transition-colors hover:bg-card/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
-                  {__t("a_a87b96db3a96")}</button>
+                  改用打字
+                </button>
                 <button
                   type="button"
                   onClick={onHangup}
                   className="h-9 rounded-full border border-white/20 px-4 text-sm text-white/80 transition-colors hover:bg-card/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
-                  {__t("a_b10b943e1437")}</button>
+                  挂断
+                </button>
               </div>
             </motion.div>
           ) : subtitlesOn ? (
@@ -323,7 +325,7 @@ export default function CallOverlay({
               <div className="space-y-4 text-left">
                 {messages.length === 0 && !partialText && !assistantText && (
                   <p className="py-6 text-center text-xs text-white/[0.35]">
-                    {listening ? __t("a_355b88198135") : suspended ? __t("a_31baabbcb9f1") : ' '}
+                    {listening ? '请开始说话…' : suspended ? '通话已暂停，可切回打字继续' : ' '}
                   </p>
                 )}
 
@@ -365,23 +367,24 @@ export default function CallOverlay({
           <button
             type="button"
             onClick={onUseTyping}
-            aria-label={__t("a_79543bb7c15c")}
+            aria-label="切回打字，保留通话"
             className="flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm text-white/85 transition-colors hover:bg-card/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            {__t("a_db5c956be99d")}</button>
+            切回打字
+          </button>
 
           <motion.button
             ref={hangupRef}
             type="button"
             onClick={onHangup}
             whileTap={{ scale: 0.94 }}
-            aria-label={__t("a_6643044843df")}
+            aria-label="挂断通话（Esc）"
             className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--err)] text-white shadow-float transition-colors hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ember-ink)]"
           >
             <PhoneOff className="h-6 w-6" aria-hidden="true" />
           </motion.button>
         </div>
-        <p className="text-[11px] text-white/[0.35]">{__t("a_1feeba5916ce")}</p>
+        <p className="text-[11px] text-white/[0.35]">Esc 挂断 · 空格切换字幕</p>
       </footer>
     </motion.div>
   )

@@ -1,7 +1,7 @@
 # 语习集 · 文档中心
 
-> 版本: v2.61
-> 最后更新: 2026-12-31
+> 版本: v2.51
+> 最后更新: 2026-12-27
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -45,8 +45,7 @@
 
 ### 架构（01-architecture）
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 当前 14 张表（13 张业务表 + `content_localizations`）的结构与 ER 关系图、迁移 0009 / 0010 收口后的英文 canonical 与 overlay 字段契约、旧列去向、JSONB 格式、查询示例与索引
-- [多语言架构设计](./01-architecture/arch-multilingual-i18n-v1.0.md) — 面向开发的当前架构：三轴分离、英语 canonical + overlay、next-intl 路由与消息目录、AI/语音边界、zh / en 已落地现状与第三种语言的准备清单、v6 内容生成流水线（英文 canonical 独立复核、zh overlay 受保护 draft→publish；尚未切库）
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 13 张表结构与 ER 关系图（含 topics 主题层、practice_questions / practice_attempts、qa_pairs 逐句 vocabulary / alternatives 与迁移 0007 / 0008）、JSONB 字段格式、查询示例与索引设计
 - [项目结构](./01-architecture/arch-project-structure-v1.0.md) — 目录划分、命名规范、Server/Client 组件选择指南
 - [技术栈详解](./01-architecture/arch-tech-stack-v1.0.md) — 前后端技术、存储、AI 与语音服务及选型理由
 - [对话流内核与插件设计](./01-architecture/arch-dialogue-flow-plugin-design-v1.0.md) — Slice 0/1 已实施（对话流内核 + 覆盖/引导插件 + 引导卡试点），Slice 2/3 待评估：内核/插件边界、回合事务与撤销、L3 界面贡献、引导卡与迁移验收
@@ -86,7 +85,7 @@
 
 以下文档包含 Mermaid 图表，在支持 Mermaid 的阅读器（GitHub、Typora、VS Code 插件等）中可直接渲染：
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：14 表 ER 关系图、场景分类饼图
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md)：13 表 ER 关系图、场景分类饼图
 - [项目概述](./00-core/core-project-overview-v1.0.md)：技术架构图、AI 对话流程图
 - [部署流程](./04-operations/ops-deployment-v1.0.md)：部署架构分层图、部署流程图
 
@@ -109,16 +108,6 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
-| v2.61 | 2026-12-31 | 多语言架构升至 v1.37：新增 ja/ko/es/fr/de 的 UI 文案目录并注册语种，key 与占位符全量校验通过 | AI |
-| v2.60 | 2026-12-31 | 数据生成脚本统一收敛到 prepare/scene-v6（11 模块 + INDEX.md），架构文档同步目录与索引 | AI |
-| v2.59 | 2026-12-31 | 多语言架构升至 v1.35、项目结构升至 v4.2：定稿纯自动 v6 内容生成脚本契约（角色契约、编译器干扰项、计数归一化、共享格式修复与有界局部修复）；文末过程性记录收敛为最终契约 | AI |
-| v2.58 | 2026-12-30 | 多语言架构升至 v1.17、项目结构升至 v3.88：补充 Anthropic 稳定请求子集、V5 重试上限与捕获诊断、真实试跑零整套产出及模型身份未认证的边界；文档清单不增减 | AI |
-| v2.57 | 2026-12-29 | 多语言架构升至 v1.15：记录 v6 内容生成流水线、命令/环境变量/严格复核协议、写库并发保护（canonical 快照行锁与子场景归属绑定）和未切库边界；项目结构升至 v3.86（新增 prepare/scene-v6、tests/unit/content-v6 与包入口）；文档清单不增减，仅更新索引说明 | AI |
-| v2.56 | 2026-12-29 | 多语言架构重排为 v1.13（按当前职责组织、去重、字段级 DDL 归数据库文档）；数据库设计升至 v2.22 并回写本地实库最终结构（14 表、content_localizations、迁移 0009/0010 收口）；索引同步表数与说明，并修复一条旧变更日志缺列 | AI |
-| v2.55 | 2026-12-29 | 多语言架构索引更新到 v1.6；关联同步 API v2.30、编码规范 v1.21、项目结构 v3.81 的二轮评审收尾 | AI（复核第二轮独立评审） |
-| v2.54 | 2026-12-29 | 多语言架构索引说明更新到 v1.5；关联同步 API v2.29、数据库 v2.20、项目结构 v3.80、编码规范 v1.20 与部署文档的评审修复范围 | AI（复核独立评审修复） |
-| v2.53 | 2026-12-28 | 多语言架构文档 v1.3 回写 as-built（zh / en 首批已落地、实测数据与验证、未覆盖项）；索引说明同步为已落地；关联同步数据库/项目结构/API/技术栈/组件/编码规范文档 | AI |
-| v2.52 | 2026-12-27 | 新增架构设计评审稿 `arch-multilingual-i18n-v1.0`：三轴分离、英语 canonical + overlay、next-intl 路由、AI/语音边界、本地 v4 数据改造与验证方案；登记文档清单 | AI |
 | v2.43 | 2026-12-27 | 逐句精学页三项优化（用户 m02381）：跟读资格按角色分（`isPracticeSentence`：对方句只听、我方句听+跟读）、并列句同级展示（删暖底斜体推荐句）、词区「这句的词与短语」自适应换行；同步 `ui-shared-components` v1.133、`ui-interaction-style` v5.2、`arch-project-structure` v3.71；文档清单不变 | AI |
 | v2.44 | 2026-12-27 | 修正逐句精学页视觉重心：按「谁要说」分 focus / reference 两档，我方要开口说的话进 `.focus-paper` 纸白发丝线层，对方句褪为 14px 裸纸面参考；同步 `ui-shared-components` v1.134、`ui-interaction-style` v5.3、`arch-project-structure` v3.72；文档清单不变 | AI |
 | v2.45 | 2026-12-27 | 你问屏视觉改三级主次：主句「我该怎么说」独占 `.focus-paper` → 「对方可能这样答」15px → 「换一种说法」13px，组内仍并列无推荐句；同步 `ui-shared-components` v1.135、`ui-interaction-style` v5.4、`arch-project-structure` v3.73；文档清单不变 | AI |
@@ -153,7 +142,7 @@
 | v2.20 | 2026-12-16 | 新增正式 V4 子场景生成脚本 `generate-sub-scenes-v4.cjs`（spec 驱动 / 并发 / 检查器回归单测），同步 `arch-project-structure` v3.17；不新增文档，文档清单不变 | AI |
 | v2.19 | 2026-12-14 | `getAudioUrl` 按来源分流：外部完整 URL（有道 CDN）浏览器直连、自有 COS 相对路径走服务端代理，学习页词汇发音随之直连有道；同步 `05-components` v1.58、`arch-project-structure` v3.16、`prod-scene-content-model` V5.16 | AI |
 | v2.18 | 2026-12-14 | 单词发音改走有道词典 CDN：`lib/audioUrl.ts` 新增 `buildYoudaoAudioUrl`（拼链接收口），`playWord` 直连播放、无 TTS 兜底，例句保留 TTS；同步 `05-components` v1.57、`arch-project-structure` v3.15、`prod-scene-content-model` V5.15 | AI |
-| v2.17 | 2026-12-14 | 练习答题三视图按用户选定的 **A 单卡流** 落地：整题一张白卡 + 1px 分隔线分段（听力播放条与选项行式化、判定长在卡内、产出六段同构、语音输入行式、操作栏 `mt-auto` 贴底）；未换设计风格，只重排内容层级。`05-components` §20.6 规格表同步更新（v1.56） | AI |
+| v2.17 | 2026-12-14 | 练习答题三视图按用户选定的 **A 单卡流** 落地：整题一张白卡 + 1px 分隔线分段（听力播放条与选项行式化、判定长在卡内、产出六段同构、语音输入行式、操作栏 `mt-auto` 贴底）；未换设计风格，只重排内容层级。`05-components` §20.6 规格表同步更新（v1.56） |
 | v2.16 | 2026-12-14 | 练习答题三视图（听力 / 产出 / 已答反馈）按信息层级重设计：选项加序号三态圆标、反馈卡改白底描边、操作栏按钮同高同圆角、空槽由 `___` 改虚线「待填」、提示改左竖线批注、题头改分段进度、播放占位改居中大播放键；`05-components` §20.6 新增「答题三视图的视觉规格」表 | AI |
 | v2.15 | 2026-12-14 | 四个练习相关页面按 A 方向统一重设计并落地：角色选择（渐变场景卡 + 分段难度 + 底部单按钮）、对话练习（点阵轮次进度 + 「轮到你说了」提示卡）、逐句跟读（对方台词放大、首条回应主选高亮、底栏横向并排）、复盘（分数卡 + 逐题三态列表）；修复逐句跟读底部 `pb-32`+`spacer` 叠出近 200px 空白；`05-components` 新增「四屏统一视觉语言」与「吸底栏与滚动容器的两条硬约束」 | AI |
 | v2.14 | 2026-12-14 | 练习结果页按设计稿重做（A「成绩单」方向）：分数占最大字号 + 70% 刻度画在进度条上、未通过/通过分两组、未通过题展开「你的回答 / 可以这样说」、两个出口横向并排（未达门槛主按钮置灰不隐藏）、完成态收起页头与题号进度；`00-core` 新增 7.2.1 结果页五条设计与反例、`05-components` §20.6 补结果页装配三条约束 | AI |

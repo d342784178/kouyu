@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
@@ -83,9 +82,8 @@ export default function AudioInputBar({
   prefill,
   onDraftChange,
   className = '',
-  placeholder: placeholderProp,
-}: AudioInputBarProps) { const __t = useAutoT();
-  const placeholder = placeholderProp ?? __t("a_a9081d963e3a")
+  placeholder = '请输入英文回复...',
+}: AudioInputBarProps) {
   const [showTextInput, setShowTextInput] = useState(defaultMode === 'text')
   const [textInput, setTextInput] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -193,7 +191,7 @@ export default function AudioInputBar({
             className="shrink-0 h-11 w-11 bg-[var(--ink)] text-[var(--on-ink)] rounded-full flex items-center justify-center disabled:bg-[var(--chip)] disabled:text-[var(--faint)] shadow-pill hover:bg-[var(--text-body)]"
             onClick={handleSendText}
             disabled={isGeneratingResponse}
-            aria-label={__t("a_1214d633a448")}
+            aria-label="发送"
           >
             <Send className="h-5 w-5" />
           </motion.button>
@@ -202,7 +200,7 @@ export default function AudioInputBar({
             className="shrink-0 h-11 w-11 bg-[var(--card)] text-[var(--ink)] rounded-full flex items-center justify-center disabled:bg-[var(--chip)] shadow-paper border border-[var(--hairline)] hover:bg-[var(--chip)]"
             onClick={handleToggleVoice}
             disabled={isGeneratingResponse}
-            aria-label={__t("a_42a88a4d3258")}
+            aria-label="改用语音"
           >
             <Mic className="h-5 w-5" />
           </motion.button>
@@ -228,28 +226,28 @@ export default function AudioInputBar({
             {isRecording ? (
               <>
                 <RecordingWaveform isRecording={true} audioLevel={audioLevel} />
-                <span className="whitespace-nowrap">{__t("a_6b4a00b6421a")}</span>
+                <span className="whitespace-nowrap">停止录音</span>
               </>
             ) : isRecognizing ? (
               <>
                 <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
-                <span className="whitespace-nowrap">{__t("a_04f8cce1f193")}</span>
+                <span className="whitespace-nowrap">识别中...</span>
               </>
             ) : showAssessing ? (
               <>
                 <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
-                <span className="whitespace-nowrap">{__t("a_1f9f34e6759f")}</span>
+                <span className="whitespace-nowrap">发音评估中...</span>
               </>
             ) : isGeneratingResponse ? (
               <>
                 <LoadingSpinner size="sm" variant="primary" className="border-white/30 border-t-white" />
-                <span className="whitespace-nowrap">{__t("a_81033c713dc6")}</span>
+                <span className="whitespace-nowrap">AI 思考中...</span>
               </>
             ) : (
               <>
                 {/* 原型是「文字在前、麦克风在后」（.ink-pill 内 = 开始录音 + i-mic）：
                     图标在右才像一颗动作按钮，图标在左会让整条读成麦克风模式的开关 */}
-                <span className="whitespace-nowrap">{__t("a_736ac7c73c67")}</span>
+                <span className="whitespace-nowrap">开始录音</span>
                 <Mic className="h-5 w-5 shrink-0" />
               </>
             )}
@@ -260,7 +258,7 @@ export default function AudioInputBar({
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--text-body)] shadow-none transition-colors hover:bg-[var(--chip)] disabled:bg-[var(--chip)]"
             onClick={handleToggleText}
             disabled={isGeneratingResponse}
-            aria-label={__t("a_a87b96db3a96")}
+            aria-label="改用打字"
           >
             <Keyboard className="h-5 w-5" />
           </motion.button>

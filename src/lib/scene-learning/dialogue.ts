@@ -22,10 +22,15 @@ export const DEFAULT_MAX_TURNS = 12
 type DialogueMode = 'user_responds' | 'user_asks'
 
 /**
- * Canonical English goal only. Localized overlays never enter judging/rubrics.
+ * 生成学生视角的交际目标。
+ * usageNote 是教学注释，视角不保证一致：以"用户/顾客/你需"等开头或含主动行为词才算学生视角；
+ * 以"服务员/店员/馆员"等开头的是对方视角，此时用学生该说的话兜底。
  */
-export function toLearnerGoal(qa: Pick<QAPair, 'learningGoal' | 'triggerText'>): string {
-  return (qa.learningGoal || '').trim()
+function toLearnerGoal(usageNote: string, expectedCn?: string, triggerCn?: string): string {
+  const staffLead = /^(服务员|店员|工作人员|馆员|服务人员|收银员|店家|商家|银行|前台)/.test(usageNote)
+  const learnerMark = /用户|学习者|顾客|你需|你需要|请你|应明确|需清晰|需根据|主动询问|提问|表达|说明|提出|询问|回应对方/.test(usageNote)
+  if (usageNote && learnerMark && !staffLead) return usageNote
+  return expectedCn || triggerCn || '完成这一交际环节'
 }
 
 /** 把 QA_Pair 列表降级为评分量规 */
@@ -33,13 +38,18 @@ export function buildRubric(qaPairs: QAPair[]): DialogueRubricItem[] {
   return qaPairs.map((qa) => {
     const mode: DialogueMode = (qa.dialogueMode as DialogueMode) || 'user_responds'
     const userAsks = mode === 'user_asks'
-    const followUpDefs = Array.isArray(qa.followUps) ? qa.followUps : []
+    const followUpDefs = Array.isArray(qa.followUps)
+      ? (qa.followUps as { text?: string; text_cn?: string }[])
+      : []
     const followUpTexts = followUpDefs.map((f) => f.text).filter((t): t is string => !!t)
+    const followUpCn = followUpDefs.map((f) => f.text_cn).filter((t): t is string => !!t)
     const alternativeDefs = Array.isArray(qa.alternatives)
-      ? qa.alternatives
+      ? (qa.alternatives as { text?: string; text_cn?: string }[])
       : []
     const alternativeTexts = alternativeDefs.map((a) => a.text).filter((t): t is string => !!t)
+    const alternativeCn = alternativeDefs.map((a) => a.text_cn).filter((t): t is string => !!t)
     const triggerText = qa.triggerText || ''
+    const triggerCn = qa.triggerTextCn || ''
 
     // 学生该说的话：user_asks→triggerText（学生主动）；user_responds→alternatives（旧数据回退 followUps）
     const expectedExpressions = userAsks
@@ -54,12 +64,14 @@ export function buildRubric(qaPairs: QAPair[]): DialogueRubricItem[] {
     const aiResponseHints = userAsks
       ? (followUpTexts.length ? followUpTexts : undefined)
       : (alternativeTexts.length && followUpTexts.length ? followUpTexts : undefined)
-    const goal = toLearnerGoal(qa)
+    // 学生视角目标：用学生该说的话对应的中文兜底
+    const expectedCn = userAsks ? triggerCn : (alternativeCn[0] || followUpCn[0])
+    const goal = toLearnerGoal(qa.usageNote || '', expectedCn, triggerCn)
 
     return {
       id: qa.id,
       goal,
-      scenarioHint: qa.scenarioHint || undefined,
+      scenarioHint: qa.scenarioHintCn || qa.scenarioHint || undefined,
       dialogueMode: mode,
       aiPrompt,
       expectedExpressions,

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
-import { TARGET_SPEECH } from '@/i18n/target-speech'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -97,8 +96,7 @@ function clampSampleRate(raw: unknown): number {
 }
 
 function readParams(request: NextRequest) {
-  // Recognition targets English only; the support locale never selects ASR language.
-  const lang = TARGET_SPEECH.language
+  const lang = request.nextUrl.searchParams.get('lang') || 'en-US'
   // Speech_SegmentationSilenceTimeoutMs 的服务端合法区间是 100~5000ms
   const rawSeg = Number(request.nextUrl.searchParams.get('segmentationMs'))
   const segmentationMs = Number.isFinite(rawSeg) ? Math.max(100, Math.min(5000, rawSeg)) : 800

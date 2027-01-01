@@ -42,7 +42,6 @@ import {
 } from './practice-turn'
 import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 import type { ConversationStore } from '../conversation/conversation-store'
-import { TARGET_SPEECH } from '@/i18n/target-speech'
 
 export type PracticeCallEvent =
   | { type: 'state'; state: CallState; reason: string }
@@ -99,7 +98,7 @@ export interface PracticeCallStartOptions {
 }
 
 const DEFAULT_MAX_ROUNDS = 7
-const DEFAULT_LANGUAGE = TARGET_SPEECH.language
+const DEFAULT_LANGUAGE = 'zh-CN'
 
 const noopTelemetry: Telemetry = { event: () => {} }
 

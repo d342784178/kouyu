@@ -28,7 +28,6 @@ import type {
   Vad,
   VadDecision,
 } from './ports'
-import { TARGET_SPEECH } from '@/i18n/target-speech'
 
 export type CallState =
   | 'idle'
@@ -136,8 +135,8 @@ export interface CallSessionOptions {
 }
 
 const DEFAULTS = {
-  language: TARGET_SPEECH.language,
-  voice: TARGET_SPEECH.defaultVoice,
+  language: 'zh-CN',
+  voice: 'zh-CN-XiaoxiaoNeural',
   bargeInMinMs: 150,
   bargeInRatio: 3.0,
   /** 与 vad.ts 的 absStartRms 对齐：低于此值不可能是人声起点。 */
@@ -148,7 +147,19 @@ const DEFAULTS = {
 } as const
 
 const DEFAULT_BACKCHANNEL: readonly string[] = [
-  'uh-huh', 'mm-hmm', 'yeah', 'right', 'got it', 'sure', 'ok', 'okay',
+  '嗯',
+  '嗯嗯',
+  '嗯哼',
+  '对',
+  '对对',
+  '好',
+  '好的',
+  '好嘞',
+  '行',
+  '是',
+  '是的',
+  'ok',
+  'okay',
 ]
 
 /**
@@ -1229,10 +1240,7 @@ export class CallSession {
   private isBackchannel(text: string): boolean {
     const normalized = normalizeBackchannel(text)
     if (!normalized) return false
-    // Short acknowledgement tokens only. English acknowledgements such as
-    // "uh-huh" / "got it" are longer than one Chinese character, so the cap
-    // counts normalized letters rather than assuming a CJK one-syllable reply.
-    if (Array.from(normalized).length > 10) return false
+    if (Array.from(normalized).length > 4) return false
     return this.backchannel.has(normalized)
   }
 

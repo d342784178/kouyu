@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { resolveWordView } from '@/lib/vocab/view'
-import type { LocalizedWordEntry } from '@/lib/vocab/types'
+import type { WordEntry } from '@/lib/vocab/types'
 
-function entry(id: string): LocalizedWordEntry {
+function entry(id: string): WordEntry {
   return {
     id,
     word: id,
     type: 'word',
     phonetic: null,
     phoneticUs: null,
-    meaning: `n. ${id} 的释义`,
+    translation: `n. ${id} 的释义`,
     definition: null,
     examples: [],
     frequency: 0,
@@ -24,7 +24,7 @@ function entry(id: string): LocalizedWordEntry {
 }
 
 /** 用一个 Map 造缓存读函数：值 undefined 表示没查过，null 表示查过但没有 */
-function cache(entries: Record<string, LocalizedWordEntry | null | undefined>) {
+function cache(entries: Record<string, WordEntry | null | undefined>) {
   return (key: string) => entries[key]
 }
 

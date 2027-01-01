@@ -1,9 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { callLLMForScene, LLMMessage } from '@/lib/llm'
 import { generateSpeech } from '../utils/speechGenerator'
 import { generateInitiatePrompt } from '@/lib/prompts/role-play-prompts'
-import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
-import { getServerT } from '@/i18n/messages'
 
 // 定义响应类型
 interface InitiateResponse {
@@ -13,23 +11,18 @@ interface InitiateResponse {
   round: number
 }
 
-export async function POST(request: NextRequest) {
-  let locale = resolveRequestLocale(request).locale
+export async function POST(request: Request) {
   try {
     const startTime = Date.now()
     const body: any = await request.json()
-    const resolved = resolveRequestLocale(request, body?.locale)
-    if (resolved.invalidExplicit !== undefined) return await invalidLocaleResponse(request, resolved)
-    locale = resolved.locale
-    const t = await getServerT(locale, 'server')
     const { sceneId, testId, scene, aiRole, userRole, dialogueGoal, difficultyLevel } = body
 
     // 验证必要的参数
     if (!scene || !aiRole || !userRole || !dialogueGoal || !difficultyLevel) {
       return NextResponse.json(
         {
-          error: t('api.common.missingParams'),
-          details: t('api.dialogue.initiateMissingParamsDetails'),
+          error: '缺少必要的参数',
+          details: '请提供场景、AI角色、用户角色、对话目标和难度等级'
         },
         {
           status: 400
@@ -50,7 +43,7 @@ export async function POST(request: NextRequest) {
     // 构建消息历史 - GLM API 需要至少一条 user 消息
     const messages: LLMMessage[] = [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: 'Please start the conversation.' }
+      { role: 'user', content: '请开始对话。' }
     ]
 
     console.log('[对话初始化] 调用对话生成模型API...')
@@ -66,8 +59,8 @@ export async function POST(request: NextRequest) {
       console.error('[对话初始化] 未成功提取到回复')
       return NextResponse.json(
         {
-          error: t('api.dialogue.noReply'),
-          details: t('api.dialogue.noReplyDetails'),
+          error: '未成功提取到回复',
+          details: '大模型返回的响应中未包含有效的回复'
         },
         {
           status: 500
@@ -113,9 +106,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(initiateResponse)
   } catch (error) {
-    const errorMessage = error instanceof Error
-      ? error.message
-      : (await getServerT(locale, 'server'))('api.dialogue.initFailed')
+    const errorMessage = error instanceof Error ? error.message : '对话初始化API错误'
     console.error('[对话初始化] 处理错误:', errorMessage)
     // 返回真实错误信息
     return NextResponse.json(

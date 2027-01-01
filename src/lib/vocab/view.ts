@@ -5,7 +5,7 @@
  * 三者优先于「继续转圈」）是这条链路里最容易出错、又完全不需要 React 的一段。
  * 留在钩子里只能用「渲染后看效果」验证；抽成纯函数就能在 node 里钉住每条分支。
  */
-import type { WordCardView, LocalizedWordEntry } from '@/lib/vocab/types'
+import type { WordCardView, WordEntry } from '@/lib/vocab/types'
 
 export interface ResolveInput {
   /** 用户点的那个词（展示用，回退时也显示它而不是命中词） */
@@ -15,7 +15,7 @@ export interface ResolveInput {
   /** 分词器算好的回退键，按优先级排列 */
   fallbackKeys: readonly string[]
   /** 读缓存：undefined = 还没查过，null = 查过但没有 */
-  get: (key: string) => LocalizedWordEntry | null | undefined
+  get: (key: string) => WordEntry | null | undefined
   /** 网络失败的键（与「查过但没有」严格区分） */
   failedKeys: ReadonlySet<string>
 }

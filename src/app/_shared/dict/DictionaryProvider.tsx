@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { useTranslations } from 'next-intl'
 import { useDictionary } from '@/hooks/useDictionary'
 import { DictionaryContext, type DictionaryContextValue } from '@/components/dict/dictionary-context'
 import type { DictionarySnapshot } from '@/lib/dictionary/types'
@@ -10,7 +9,7 @@ import type { DictionarySnapshot } from '@/lib/dictionary/types'
  * 字典装配件（L4）。
  *
  * 零 fetch、零缓存：数据由 layout（Server Component）预取后经 initial 传入，
- * 钩子只负责状态与重试。这样首帧就是当前 locale，不会先闪一遍字典 key。
+ * 钩子只负责状态与重试。这样首帧就是中文，不会先闪一遍英文 key。
  *
  * 状态处理：layout 预取超时/失败时传 initialError 与构建期静态中文快照，这里渲染一条可重试的横幅。
  * 不静默——字典挂了页面还能看，但必须让人知道"现在显示的是静态兜底文案"（ARCH-019 / HC-002）。
@@ -28,7 +27,6 @@ export function DictionaryProvider({
   children: ReactNode
 }) {
   const dict = useDictionary({ snapshot: initialSnapshot, error: initialError })
-  const t = useTranslations('common')
 
   // 断言成上下文契约：钩子少实现一个字段就编译报错
   const contextValue: DictionaryContextValue = dict
@@ -43,11 +41,11 @@ export function DictionaryProvider({
           className="fixed top-0 inset-x-0 z-[60] flex items-center justify-center gap-3 bg-[var(--peach-tint)] text-[var(--ember-ink)] text-xs px-4 py-2"
         >
           {dict.status === 'loading' ? (
-            <span>{t('dictionaryReloading')}</span>
+            <span>正在重新加载分类文案…</span>
           ) : (
             <span>
-              {t('dictionaryLoadFailed')}
-              {dict.error ? ` (${dict.error})` : ''}
+              分类文案加载失败，当前显示的是静态兜底文案
+              {dict.error ? `（${dict.error}）` : ''}
             </span>
           )}
           <button
@@ -56,7 +54,7 @@ export function DictionaryProvider({
             disabled={dict.status === 'loading'}
             className="shrink-0 rounded-full bg-[var(--ember-ink)] text-white px-3 py-1 font-medium disabled:opacity-50"
           >
-            {t('retry')}
+            重试
           </button>
         </div>
       )}

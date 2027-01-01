@@ -1,5 +1,4 @@
 'use client'
-import { useAutoT } from '@/i18n/use-auto-t'
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -42,14 +41,14 @@ export interface UndoLastTurnControlProps {
 }
 
 const REASON_TEXT: Record<string, string> = {
-  loading: 'a_2814891a0bc7',
-  generating: 'a_35c0cb60dea3',
-  recording: 'a_3ddb775ffefd',
-  call_active: 'a_b20fec986155',
-  undoing: 'a_d2a19bc7ca19',
-  inconsistent: 'a_4e98f3a83018',
-  opening_only: 'a_024161779c25',
-  report_locked: 'a_a4f941111075',
+  loading: '正在准备对话，稍后可撤销',
+  generating: 'AI 正在回复，生成结束后可撤销',
+  recording: '录音或识别中，结束后可撤销',
+  call_active: '通话结束后可撤销',
+  undoing: '正在撤销…',
+  inconsistent: '当前会话状态需要刷新后才能撤销',
+  opening_only: '还没有可撤销的发言',
+  report_locked: '报告已提交，无法撤销',
 }
 
 export default function UndoLastTurnControl({
@@ -59,7 +58,7 @@ export default function UndoLastTurnControl({
   onConfirm,
   variant = 'action',
   className = '',
-}: UndoLastTurnControlProps) { const __t = useAutoT();
+}: UndoLastTurnControlProps) {
   const [confirming, setConfirming] = useState(false)
 
   // 入口不可见（报告锁定/加载中）时不渲染，也不保留弹层。
@@ -70,8 +69,7 @@ export default function UndoLastTurnControl({
   if (!availability.visible) return null
 
   const disabled = !availability.enabled
-  const reasonKey = availability.reason ? REASON_TEXT[availability.reason] : undefined
-  const reason = reasonKey ? __t(reasonKey) : undefined
+  const reason = availability.reason ? REASON_TEXT[availability.reason] : undefined
 
   const triggerClass =
     variant === 'summary'
@@ -91,12 +89,12 @@ export default function UndoLastTurnControl({
         onClick={() => setConfirming(true)}
         disabled={disabled}
         aria-disabled={disabled}
-        aria-label={__t("a_c36ec1020389")}
+        aria-label="撤销上一轮"
         title={reason}
       >
         <Reply className="h-3.5 w-3.5" aria-hidden="true" />
         {/* 图标态把文字交给读屏：动作行里只放图标，名字走 aria-label/title。 */}
-        <span className={variant === 'action' ? 'sr-only' : undefined}>{__t("a_c36ec1020389")}</span>
+        <span className={variant === 'action' ? 'sr-only' : undefined}>撤销上一轮</span>
       </button>
 
       {confirming && typeof document !== 'undefined' && createPortal(
@@ -107,20 +105,20 @@ export default function UndoLastTurnControl({
           style={{ zIndex: 100 }}
           role="dialog"
           aria-modal="true"
-          aria-label={__t("a_8ae786cb8c57")}
+          aria-label="确认撤销上一轮"
         >
           <div className="w-full max-w-md rounded-2xl bg-[var(--card)] p-5 shadow-float">
             {/* 多轮撤销必须把「会一起消失几轮」写进标题：用户点的是第 2 轮的按钮，
                 但第 3–5 轮也会一起没——不写清楚就是一次意外删除。 */}
             <h2 className="text-base font-semibold text-gray-900">
               {removingTurns > 1 && targetTurn
-                ? __t("a_96a08a618cb2", targetTurn)
-                : __t("a_673032e05f4b")}
+                ? `撤销到第 ${targetTurn} 轮？`
+                : '撤销上一轮？'}
             </h2>
             <p className="mt-1 text-xs text-gray-500">
               {removingTurns > 1
-                ? __t("a_7eb7687b1aad", targetTurn, removingTurns)
-                : __t("a_b767861f36e7")}
+                ? `第 ${targetTurn} 轮及之后共 ${removingTurns} 轮将一起删除`
+                : '这一轮的对话将被删除'}
             </p>
 
             <div className="mt-5 flex gap-2">
@@ -130,7 +128,8 @@ export default function UndoLastTurnControl({
                 onClick={() => setConfirming(false)}
                 className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--chip)]"
               >
-                {__t("a_4d0b4688c787")}</button>
+                取消
+              </button>
               <button
                 type="button"
                 data-testid="undo-turn-confirm"
@@ -140,7 +139,8 @@ export default function UndoLastTurnControl({
                 }}
                 className="flex-1 rounded-xl bg-[var(--err)] py-2.5 text-sm font-semibold text-white hover:bg-red-600"
               >
-                {__t("a_9fcefd8dc81e")}</button>
+                撤销
+              </button>
             </div>
           </div>
         </div>,
