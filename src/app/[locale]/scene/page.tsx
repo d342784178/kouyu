@@ -196,19 +196,30 @@ export default function SceneLearningList() { const __t = useAutoT();
 
       <div className="mt-1">
         {isLoading ? (
-          <div role="status" aria-label={__t("a_0f5f43ef98ef")} className="space-y-5 px-4">
-            {[0, 1].map((section) => (
-              <div key={section}>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <div className="h-5 w-20 animate-pulse rounded bg-chip" />
-                  <div className="h-3 w-12 animate-pulse rounded bg-chip" />
+          <div role="status" aria-label={__t("a_0f5f43ef98ef")}>
+            {[0, 1, 2, 3].map((section) => (
+              <section key={section} className="pb-3.5">
+                <div className="mb-2 mt-3 flex items-baseline justify-between gap-3 px-5 pb-2.5">
+                  <div className="h-6 w-24 animate-pulse rounded-full bg-chip" />
+                  <div className="h-3.5 w-12 animate-pulse rounded-full bg-chip" />
                 </div>
-                <div className="flex gap-3 overflow-hidden">
+                <div className="flex gap-3 overflow-x-auto px-4 pb-2 pt-0.5 scrollbar-hide">
                   {[0, 1].map((card) => (
-                    <div key={card} className="h-[158px] w-[248px] shrink-0 animate-pulse rounded-[18px] bg-chip" />
+                    <div
+                      key={card}
+                      className="relative h-[158px] w-[248px] shrink-0 overflow-hidden rounded-[18px] bg-cover-holder"
+                      style={{ boxShadow: '0 18px 32px -26px rgba(52,36,22,.62), inset 0 0 0 1px rgba(255,255,255,.18)' }}
+                    >
+                      <div className="absolute inset-x-[13px] bottom-[35px] right-[46px] flex animate-pulse flex-col gap-1.5">
+                        <div className="h-4 w-28 rounded-full bg-chip" />
+                        <div className="h-4 w-20 rounded-full bg-chip" />
+                      </div>
+                      <div className="absolute bottom-[11px] left-[13px] h-[18px] w-16 animate-pulse rounded-full bg-chip" />
+                      <div className="absolute bottom-[10px] right-[10px] h-7 w-7 animate-pulse rounded-full bg-chip" />
+                    </div>
                   ))}
                 </div>
-              </div>
+              </section>
             ))}
           </div>
         ) : loadError ? (

@@ -1,10 +1,10 @@
 # 语习集 - 交互风格说明文档
 
-> 版本: v5.10
-> 最后更新: 2026-12-31
+> 版本: v5.12
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 12分钟
-> 视觉基线：Dawn Chapter（暖纸晨光） · 实现真源：`src/styles/globals.css`、`tailwind.config.js`、`src/components/ui/` · 组件契约：`./ui-shared-components-v1.0.md` v1.147
+> 视觉基线：Dawn Chapter（暖纸晨光） · 实现真源：`src/styles/globals.css`、`tailwind.config.js`、`src/components/ui/` · 组件契约：`./ui-shared-components-v1.0.md` v1.149
 
 ---
 
@@ -176,7 +176,7 @@
 | `PageShell` | 画布、晨光 `glow`、雾团 `haze`、内容列；光层 `z-0`、内容 `z-[1]`，不用 `isolate` + 负 z-index |
 | `PageHead` / `TopBar` | 页头：返回钮 + 标题 + 右槽；索引页 `pt 14`、右上按钮 `top 20` |
 | `StudyFlowHeader` | 学习流程面包屑 `34px 1fr` + 四阶段刻度（示范对话 → 逐句精学 → 练习 → AI 对话） |
-| `RouteLoading` | 路由切换骨架：点击后即刻显示与目标页同 `glow`、同高度、同布局的静态占位（`topic` g4 / `overview` g1 / `dialogue` g2 / 其余 g1），由唯一根 `app/loading.tsx` 按 pathname 选中；失败态由根 `app/error.tsx` 给出可重试入口 |
+| `RouteLoading` | 路由切换骨架：点击后即刻显示与目标页同 `glow`、同高度、同版式的静态占位，由唯一根 `app/[locale]/loading.tsx` 经 `resolveRouteVisual()` 派生；六套预设按真实页头/容器分流（`index` 左对齐大标题、`scene-list` 左对齐大标题 + 分类标题 + 横向 248×158 封面轨、`topbar` 44px 返回圆钮、`topic` 240px 封面 + 序号场景行、`overview` 24px hero + 单墨胶囊 + 发丝线路线、`immersive` 示范对话气泡 + `.dock.reader-dock`）；失败态由根 `app/[locale]/error.tsx` 给出可重试入口 |
 
 ### 4.3 底部让位与层叠顺序
 
@@ -343,4 +343,6 @@
 | v5.7（2026-12-27） | 2026-12-27 | 应用户要求把左上「你问 / 你答」墨色胶囊加回（用户「还是把你问跟你答加回去吧，然后还是黑色的背景」）：两种模式统一 `bg-[var(--ink)] text-[var(--on-ink)]`，右上保留「第 x / N 句」进度；材质三分与三级主次不变；对应 `ui-shared-components` v1.138 | AI |
 | v5.9（2026-12-27） | 2026-12-27 | 练习页识别结果按「最近一次录音」覆盖而非追加；底部导航补「上一题」圆钮（与精学页「上一句」同款，首题禁用），移除底栏「已答对 / 已达成这一题的目标」状态文字（结论已在题内反馈卡中）；AI 对话页「目标 0 / N」触发器去底边细线 | AI |
 | v5.8（2026-12-27） | 2026-12-27 | 重排你问屏三档主次为严格单调递减（用户「重点是你需说什么；然后是用户可能怎么回答；最后才是你还可以怎么回答」）：唯一 `.paper-tray` 纸白托盘 + 三层纸影挪给「我该怎么说」（24px 墨字）；「对方可能这样答」改裸纸面 15px `--text-body`；「换一种说法」改裸纸面 13px `--muted` + 轻喇叭与淡色跟读，删除 `.alt-note` 桃雾卡与 `--peach-line`；黑底「你问 / 你答」胶囊保留；对应 `ui-shared-components` v1.139 | AI |
+| v5.12（2027-01-01） | 2027-01-01 | `/scene` 拆出 `scene-list` 骨架预设：分类标题（17/650）+ 横向 248×158 `bg-cover-holder` 主题封面轨，与真实 `TopicCard` 的文字/场景数/箭头坐标同源；页内骨架同步；对应 `ui-shared-components` v1.149 | AI |
+| v5.11（2027-01-01） | 2027-01-01 | 修正骨架与目标页版式错位：`RouteLoading` 预设拆为 `index` / `topbar` / `topic` / `overview` / `immersive`，按真实 `PageHead` / `TopBar` / `PaperList` / `SectionHead` / `.dock.reader-dock` 与 7px 气泡收角逐项对齐；页内骨架修 `SubSceneLearnShell`、`scene/page.tsx`、`ReviewStage`；对应 `ui-shared-components` v1.148 | AI |
 | v5.10（2026-12-31） | 2026-12-31 | 应用户反馈「右侧我发言的对话框也加一下阴影」：`BubbleShell` 对 `surface=user` 的学习者气泡同样输出 `shadow-paper`，示范对话右侧桃色气泡与 AI 对话页用户气泡同步获得三层纸影；对方气泡仍保留左下收角，`bubble-me` 右下收角不变；对应 `ui-shared-components` v1.147 | AI |

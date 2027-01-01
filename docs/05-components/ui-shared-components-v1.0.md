@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.147
-> 最后更新: 2026-12-31
+> 版本: v1.149
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -2818,9 +2818,11 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 | `src/components/ui/ActionDock.tsx` | 贴底动作区：渐隐遮罩 + 安全区 + 贴在全局导航之上 | `children`、`fade?: 'sm'\|'md'` | 底部主行动（学习流程里的「下一句 / 提交」） | 自己写 `fixed bottom-0`：`fixed` 不参与 `main` 的 padding 让位，会被不透明的导航压住并点不到（历史上 review / test 两页都踩过） |
 | `src/components/ui/EmptyState.tsx` | 空态 / 失败态：图标 + 结论 + 说明 + 动作 | `icon?/title/desc?/action?` | 列表为空、请求失败 | 「加载失败」在 4 个页面被写过 4 遍、文案与重试按钮位置各不相同 |
 | `src/components/ui/Icon.tsx` | 线性图标集（12/16/20px，`stroke` 1.55，与原型 `.ic` 同值） | `name: IconName`、`size?`、`className?`、`strokeWidth?` | 页面内一切小图标 | 再引入第二套图标库：线宽与端点会不一致（项目里仍存量的 emoji 属于待收口内容，不要新增）。`play` / `speaker` 的路径照抄原型 `<symbol id="i-play">` / `#i-volume`，不要换成「看起来差不多」的自绘三角/喇叭 |
-| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同布局的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'generic'\|'topic'\|'overview'\|'immersive'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；glow / 形态 / 沉浸态全部来自 L0 `@/lib/route/visual` 的 `resolveRouteVisual()`，骨架不自带第二份映射 | 逐页新增 `loading.tsx`、骨架自带 `motion.` / 网络请求或写死某一档 `page-glow--gX`：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者与真实页漂移 |
+| `src/components/ui/RouteLoading.tsx` | 路由切换骨架（L2 纯呈现）：与目标页同 `glow`、同高度、同版式的静态占位，消除点击后「点了没反应」的等待真空 | `glow?: PageGlowVariant`、`preset?: 'index'\|'topbar'\|'scene-list'\|'topic'\|'overview'\|'immersive'`、`label?` | 仅由 `src/app/loading.tsx` 渲染；glow / 形态 / 沉浸态全部来自 L0 `@/lib/route/visual` 的 `resolveRouteVisual()`，骨架不自带第二份映射 | 逐页新增 `loading.tsx`、骨架自带 `motion.` / 网络请求或写死某一档 `page-glow--gX`：前者造成「通用骨架→专属骨架→内容」两段闪烁，后者与真实页漂移 |
 
-**路由加载与错误边界（v1.116 新增，v1.118 收口单一真源）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`，只记录 `error.digest`）。`glow` / `immersive` / `skeletonPreset` 的唯一真源是 L0 `src/lib/route/visual.ts`（`resolveRouteVisual`）：`AppShell`（导航显隐）、`PageShell`（默认 glow）、`SubSceneLearnShell`、`DialogueClient` 与 `RouteLoading` 全部从这一份派生，页面不再传 `glow="gX"`、沉浸骨架的高度与色温随同一 `immersive` 标志切换。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
+**路由加载与错误边界（v1.116 新增，v1.118 收口单一真源，v1.148 对齐骨架几何）**：全站只有根 `src/app/loading.tsx`（`'use client'` 薄适配层，`usePathname()` → `resolveRouteLoading()` → `RouteLoading`）与根 `src/app/error.tsx`（`EmptyState` + `InkPill onClick={reset}`，只记录 `error.digest`）。`glow` / `immersive` / `skeletonPreset` 的唯一真源是 L0 `src/lib/route/visual.ts`（`resolveRouteVisual`）：`AppShell`（导航显隐）、`PageShell`（默认 glow）、`SubSceneLearnShell`、`DialogueClient` 与 `RouteLoading` 全部从这一份派生，页面不再传 `glow="gX"`、沉浸骨架的高度与色温随同一 `immersive` 标志切换。根 `loading.tsx` 挂在 `AppShell` 的 `{children}` 插槽上，`AppShell` 常驻边界之外，因此骨架与沉浸态由同一次 commit 确定，不闪底部导航；不得新增路由级 `loading.tsx`、`template.tsx` 或客户端页 `loading.tsx`。
+
+六套骨架预设与目标页版式逐项对齐（v1.148 起，v1.149 拆出 `scene-list`）：`index` 用 `PageHeadBones`（左对齐大标题、无返回钮）服务 `/`、`/vocab-book`、`/profile`；`scene-list` 服务 `/scene`，沿用 `PageHeadBones` 并画 `SectionHead size="sm"` 分类标题 + 横向 248×158 `bg-cover-holder` 主题封面轨（标题、场景数胶囊与右下箭头骨都落在 `TopicCard` 同坐标）；`topbar` 用 `TopBarBones`（44px 返回圆钮 + 眉标/标题）服务 `/phrase-library`、`/phrase-detail` 及非示范的 `/sub/*`、`/open-practice/*`；`topic` 为 240px 封面 hero + `SectionHead` + `paper rows` 序号场景行；`overview` 为 24px 纸面 hero（雾团位 + 84×118 小封面 + 单 42px 墨胶囊）+ `SectionHead size="md"` + 发丝线路线 + 综合演练卡；`immersive` 仅服务示范对话，气泡骨用 18px/7px 收角、说话人标签与音频位，底栏用 `.dock.reader-dock` + 50px 墨主按钮 + 跳过位，不再画 48px 裸灰胶囊。页内骨架同步收口：`SubSceneLearnShell` 去掉未定义的 `rounded-card` 并补 TopBar 占位与 `paper` 卡，`scene/page.tsx` 分类标题骨对齐 `SectionHead size="sm"` 与 `bg-cover-holder` 封面骨，`ReviewStage` 改发丝线分隔行。
 
 **三条硬性约束（v1.89 起）**
 
@@ -3192,6 +3194,8 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.149 | 2027-01-01 | `/scene` 从 `index` 预设拆出 `scene-list`：骨架按 `SectionHead size="sm"` + 横向 248×158 `TopicCard`（`bg-cover-holder`、标题/场景数胶囊/箭头骨同坐标）重画，`scene/page.tsx` 页内骨架同步到同一几何；`route-loading.test.ts` 补封面轨坐标断言；对应 `ui-interaction-style` v5.12 | AI |
+| v1.148 | 2027-01-01 | 骨架几何与目标页版式对齐：`RouteLoading` 预设 `generic` 拆为 `index` / `topbar`，`immersive` 收窄到示范对话；`TopicBody` / `OverviewBody` / `CardListBody` / `BubbleBones` / `ImmersiveDockBones` 按真实页的页头、连续 `PaperList`、`SectionHead`、24px hero、7px 气泡收角与 `.dock.reader-dock` 重画；页内骨架修 `SubSceneLearnShell` 未定义 `rounded-card` 与缺失页头、`scene/page.tsx` 标题/封面骨、`ReviewStage` 发丝线行；`route-loading.test.ts` 补几何守卫；对应 `ui-interaction-style` v5.11 | AI |
 | v1.147 | 2026-12-31 | 对话双方气泡统一带 `shadow-paper`：`BubbleShell` 不再对 `surface=user` 省略阴影，示范对话右侧「我」的桃色气泡与 AI 对话页用户气泡均获得与对方气泡相同的三层暖灰投影（仍保持 `bubble-me` 奶油渐变与右下收角，不用墨色）；补渲染契约断言双方气泡均含 `shadow-paper`、仅对方含 `bubble-partner`；同步 `ui-interaction-style` v5.10 | AI |
 | v1.145 | 2026-12-29 | §40 `useWordLookup` 缓存规则增补 locale 代次隔离：旧响应/异常/最终清理不得污染新代；实现拆出纯 L0 `lookup-session.ts`，并补延迟 Promise 回归 | AI |
 | v1.146 | 2026-12-29 | §40 多义项释义消费字段由旧 `translation` 表述校正为 `meaning`（兼容层映射后统一走 `splitSenses`）；其余无行为变更 | AI |

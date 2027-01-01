@@ -1,7 +1,7 @@
 # 语习集 - 常见问题解决方案
 
-> 版本: v1.16
-> 最后更新: 2026-12-29
+> 版本: v1.18
+> 最后更新: 2027-01-01
 > 优先级: P1
 > 阅读时间: 20分钟
 
@@ -211,7 +211,7 @@ export const sql = neon(process.env.DATABASE_URL || '', {
 
 **目录数据的 TTL 缓存与在途去重（v1.7，v1.9 扩面，v1.11 补在途去重）：** DB 层仍保持 no-store；主题 / 场景 / 子场景 / 问答 / 练习题以及场景大纲元数据（`scene-overview-scene`）、语言资源条数（`language-resource-counts`）、场景基础信息（`scene-basic-info`）这类目录只读数据由 `src/lib/db/cache.ts` 的 `cachedCatalog` 显式缓存（`unstable_cache`，默认 TTL 60s，环境变量 `CATALOG_CACHE_TTL_SECONDS` 可调，统一 tag `catalog`）。`unstable_cache` 自身不合并冷缓存的并发请求，所以 `cachedCatalog` 另有一层按 `keyParts + args` 的模块级 in-flight Promise 去重（`finally` 释放、失败不缓存 Promise），`generateMetadata` 与页面组件并发调用或冷缓存并发只打一次 SQL，不再另套 `React.cache`。因此数据更新后页面最多延迟一个 TTL 生效，无需重新部署；同一服务端进程内的写路径可用 `revalidateTag('catalog')` 立即失效。带 `userId` 的进度 / 作答查询不缓存。若页面显示旧值：先确认是否仍在 TTL 内，再按上面的 `/* variant */` 方法判断是否 SQL 层被缓存。
 
-**点击导航后先看到骨架、稍后才出内容：** 全站只有根 `src/app/loading.tsx`（`usePathname()` → `resolveRouteLoading()` → `RouteLoading`），骨架与目标页同 `glow` / 高度；Neon HTTP 冷连接仍可能带来 1–5 s 真等待（间歇 `ECONNRESET` 会拖到 ~30s），骨架只消除「点了没反应」的真空期，不消除网络延迟。若骨架与目标页色温或高度不一致，检查 L0 单一真源 `src/lib/route/visual.ts` 的 `resolveRouteVisual()`（glow / immersive / skeletonPreset），以及消费方 `AppShell`、`PageShell`、`SubSceneLearnShell`、`RouteLoading` 是否都从中派生，不得在页面或骨架里另写 `glow="gX"` / `page-glow--gX`。服务端读失败会由根 `src/app/error.tsx` 接住并给出重试按钮，不应在页面里 catch 成 `notFound()` 或空数组。
+**点击导航后先看到骨架、稍后才出内容：** 全站只有根 `src/app/[locale]/loading.tsx`（locale-aware `usePathname()` → `resolveRouteLoading()` → `RouteLoading`），骨架与目标页同 `glow` / 高度 / 版式；Neon HTTP 冷连接仍可能带来 1–5 s 真等待（间歇 `ECONNRESET` 会拖到 ~30s），骨架只消除「点了没反应」的真空期，不消除网络延迟。若骨架与目标页色温、高度或版式不一致，检查 L0 单一真源 `src/lib/route/visual.ts` 的 `resolveRouteVisual()`（glow / immersive / skeletonPreset），以及消费方 `AppShell`、`PageShell`、`SubSceneLearnShell`、`RouteLoading` 是否都从中派生，不得在页面或骨架里另写 `glow="gX"` / `page-glow--gX`；同时核对预设几何是否与目标页同源（`index` 左对齐 `PageHead`、`scene-list` 分类标题 + 横向 248×158 封面轨、`topbar` 44px 返回钮、`topic` 240px 封面 + 序号场景行、`overview` 24px hero + 单 42px 墨胶囊 + 发丝线路线、`immersive` 7px 气泡收角 + `.dock.reader-dock`）。服务端读失败会由根 `src/app/[locale]/error.tsx` 接住并给出重试按钮，不应在页面里 catch 成 `notFound()` 或空数组。
 
 ---
 
@@ -941,6 +941,8 @@ curl -I http://localhost:3000/api/scenes
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
 | v1.16 | 2026-12-29 | Q28/Q31 纠正默认 locale：路由 `defaultLocale`、根路径协商回退、`getClientLocale()` 与 API `resolveRequestLocale` 的默认均为 `en`（显式非法值仍 400，不静默回退） | AI |
+| v1.18 | 2027-01-01 | 排查项补 `scene-list` 预设（`/scene` 分类标题 + 横向封面轨）；对应 `ui-shared-components` v1.149 | AI |
+| v1.17 | 2027-01-01 | 「点击导航后先看到骨架」排查项同步 `[locale]` 前缀路径、五套骨架预设与真实页几何对齐口径（`index`/`topbar`/`topic`/`overview`/`immersive`）；对应 `ui-shared-components` v1.148 | AI |
 | v1.15 | 2026-12-28 | 新增「多语言问题」章（Q28–Q34）：Q28 `/zh` `/en` 前缀与 `NEXT_LOCALE` cookie 的查看/隔离及 `<html lang>`；Q29 缺词与 `Message namespace collision`（`learn`/`catalog`/`open` 与基础文件同名冲突）；Q30 `auto` 扁平 key 表、`merged.auto = auto` 与 `useAutoT` ICU 位置参数；Q31 API `resolveRequestLocale` 解析顺序、`UNSUPPORTED_LOCALE` 与 `applyLocaleCacheHeaders` 的 public/private 规则；Q32 英文界面不出现译文（en 不读 overlay、生成指令禁止英译英、`/api/translate` 返回 skipped）；Q33 zh overlay 的 published + hash v1 校验与 canonical 英文回退（本地 8702 条全部匹配、vocab 2 条不含汉字）；Q34 `/api/open-test/speech` 外部 TTS WebSocket 500 不当作多语言回归 | AI |
 | v1.14 | 2026-12-27 | Q14 补字典超时边界（drizzle/neon-http 不支持逐请求 signal，超时不取消底层 fetch，后续真实错误单独记日志）与告警重试 `?fresh=1` 绕开 CDN 旧条目口径 | AI |
 | v1.13 | 2026-12-26 | Q14 构建日志补 `DYNAMIC_SERVER_USAGE` 不是数据库故障的排查口径（及 `force-dynamic` 与 `generateStaticParams` 互斥）与字典 4000ms 超时 / 静态中文兜底告警说明 | AI |

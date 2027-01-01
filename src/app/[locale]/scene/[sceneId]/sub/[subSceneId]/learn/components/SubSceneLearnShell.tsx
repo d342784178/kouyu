@@ -12,8 +12,29 @@ import { usePathname } from '@/i18n/navigation'
 import { resolveRouteVisual, type PageGlowVariant } from '@/lib/route/visual'
 import type { SubSceneDetailResponse } from '@/types'
 
-function LoadingSkeleton() {
-  return <div className="flex-1 p-4 space-y-4 animate-pulse">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-24 bg-[var(--chip)] rounded-card" />)}</div>
+/** 页内加载骨架：与真实学习流程同为 TopBar + 纸面卡，避免加载完成时页头突然出现、卡片从直角跳圆角 */
+function LoadingSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+      <div className="relative z-[2] grid grid-cols-[44px_1fr_44px] items-center gap-2 px-4 pb-0.5 pt-2.5">
+        <div className="h-11 w-11 animate-pulse rounded-full bg-chip" />
+        <div className="flex animate-pulse flex-col items-center gap-1">
+          <div className="h-2.5 w-20 rounded-full bg-chip" />
+          <div className="h-[17px] w-32 rounded-full bg-chip" />
+        </div>
+        <div />
+      </div>
+      <div className="flex-1 space-y-4 px-4 pt-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="paper animate-pulse px-4 py-5">
+            <div className="h-3 w-1/3 rounded-full bg-chip" />
+            <div className="mt-3 h-3.5 w-11/12 rounded-full bg-chip" />
+            <div className="mt-2 h-3.5 w-4/5 rounded-full bg-chip" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function ErrorView({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -90,6 +111,7 @@ export default function SubSceneLearnShell({
   children: ReactNode
 }) {
   const resolvedGlow = glow ?? resolveRouteVisual(usePathname() ?? '/').glow
+  const tCommon = useTranslations('common')
   return (
     // 与自主练习页共用同一个高度口径：视口减掉底部导航带（含安全区）。
     // 写死 80px 在刘海机型上会少让一个安全区，页面底部被导航压住。
@@ -105,7 +127,7 @@ export default function SubSceneLearnShell({
       <div aria-hidden className={`pointer-events-none absolute inset-0 z-0 page-glow page-glow--${resolvedGlow}`} />
       {haze && <Haze variant={haze} />}
       <div className="relative z-[1] max-w-[430px] mx-auto w-full flex-1 min-h-0 flex flex-col">
-        {isLoading && <LoadingSkeleton />}
+        {isLoading && <LoadingSkeleton label={tCommon('loading')} />}
         {!isLoading && error && <ErrorView message={error} onRetry={onRetry} />}
         {!isLoading && !error && data && children}
       </div>

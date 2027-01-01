@@ -12,7 +12,7 @@
  */
 
 export type PageGlowVariant = 'g1' | 'g2' | 'g3' | 'g4'
-export type RouteLoadingPreset = 'generic' | 'topic' | 'overview' | 'immersive'
+export type RouteLoadingPreset = 'index' | 'topbar' | 'scene-list' | 'topic' | 'overview' | 'immersive'
 
 export interface RouteVisual {
   glow: PageGlowVariant
@@ -55,7 +55,11 @@ const GLOW_ROUTES: Array<[RegExp, PageGlowVariant]> = [
 const PRESET_ROUTES: Array<[RegExp, RouteLoadingPreset, string]> = [
   [/^\/topic\/[^/]+(\/|$)/, 'topic', '主题详情加载中'],
   [/^\/scene\/[^/]+\/overview(\/|$)/, 'overview', '场景大纲加载中'],
-  [/^\/scene\/[^/]+\/(sub|open-practice)(\/|$)/, 'immersive', '页面加载中'],
+  [/^\/scene\/[^/]+\/sub\/[^/]+\/demo(\/|$)/, 'immersive', '页面加载中'],
+  [/^\/scene\/[^/]+\/(sub|open-practice)(\/|$)/, 'topbar', '页面加载中'],
+  [/^\/phrase-(library|detail)(\/|$)/, 'topbar', '页面加载中'],
+  [/^\/scene\/?$/, 'scene-list', '页面加载中'],
+  [/^\/(phrase-library|vocab-book|profile)\/?$/, 'index', '页面加载中'],
 ]
 
 export function resolveRouteVisual(pathname: string): RouteVisual {
@@ -65,7 +69,7 @@ export function resolveRouteVisual(pathname: string): RouteVisual {
   return {
     glow,
     immersive,
-    skeletonPreset: preset?.[1] ?? 'generic',
+    skeletonPreset: preset?.[1] ?? 'index',
     skeletonLabel: preset?.[2] ?? '页面加载中',
   }
 }

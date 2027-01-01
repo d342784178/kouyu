@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v4.3
-> 最后更新: 2026-12-30
+> 版本: v4.5
+> 最后更新: 2027-01-01
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -629,6 +629,8 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v4.5 | 2027-01-01 | `RouteLoadingPreset` 新增 `scene-list`，`/scene` 路由骨架与页内骨架按 `SectionHead size="sm"` + 248×158 `TopicCard` 封面轨对齐；对应 `ui-shared-components` v1.149 | AI |
+| v4.4 | 2027-01-01 | 骨架版式对齐目标页：`src/lib/route/visual.ts` 的 `RouteLoadingPreset` 拆为 `index` / `topbar` / `topic` / `overview` / `immersive`（`immersive` 收窄到示范对话），`RouteLoading` 按真实页头 / `PaperList` / `SectionHead` / `.dock.reader-dock` 重画；页内骨架修 `SubSceneLearnShell`、`scene/page.tsx`、`ReviewStage`；`tests/unit/components/route-loading.test.ts` 补几何守卫；对应 `ui-shared-components` v1.148 | AI |
 | v3.86 | 2026-12-29 | 登记 v6 内容生成脚本与单测职责：`prepare/scene-v6/{lib,canonical,overlay}` 与两个 CLI、`prepare/scene-v6/tests`；新增 `pnpm content:canonical/content:overlay/test:content-v6` 入口；多语言架构同步 v1.15（生成约束、环境、严格复核协议与发布/入库并发保护，未切库） | AI |
 | v3.84 | 2026-12-29 | 词表 v1.9 评审修补同步：新增纯状态机 `lib/vocab/lookup-session.ts`；`useWordLookup` 职责改为代次隔离、render 同步 locale 与通知订阅；repo 的缺 id 例句全链沿用只读投影、saveAiWord 返回写入结果；观察指标 attempt/failed/build 口径同步 | AI |
 | v3.85 | 2026-12-29 | 统一 `saveAiWord` 返回语义为是否写入 runtime overlay（英语无需译文返回 false 不代表 canonical 未写入）；同步第二轮复审核对 | AI |

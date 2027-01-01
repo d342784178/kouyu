@@ -295,7 +295,18 @@ export default function ReviewStage({
       {practiceData && <PracticePerformance data={practiceData} />}
 
       {isLoading ? (
-        <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-[20px] bg-[var(--chip)]" />)}</div>
+        <div role="status" aria-label={t('heading')} className="divide-y divide-hairline border-t border-b border-hairline">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex animate-pulse items-start gap-2 px-3.5 py-3.5">
+              <div className="mt-1 h-3 w-3 shrink-0 rounded-full bg-chip" />
+              <div className="flex flex-1 flex-col gap-2">
+                <div className="h-3.5 w-3/5 rounded-full bg-chip" />
+                <div className="h-3 w-full rounded-full bg-chip" />
+                <div className="h-3 w-4/5 rounded-full bg-chip" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : reviewError ? (
         <Paper pad="none" className="px-5 py-8 text-center">
           <p className="text-[13px] text-ink">{t('errors.loadFailed')}</p>
