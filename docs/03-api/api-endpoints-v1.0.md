@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.37
+> 版本: v2.39
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1854,6 +1854,9 @@ interface GuidedRoleplayEvaluateRequest {
 | `GET /api/admin/overview` | `?days=30`（1–365 整数，默认 30） | `{ data: { days, calls, llmTokens, ttsChars, audioSeconds, activeUsers, usageWriteFailures } }`；`days` 非法 400 `INVALID_DAYS` |
 | `GET /api/admin/users` | `?q=&status=all\|active\|banned&sort=calls\|tokens\|recent&page=1&days=30` | `{ data: { users: [{ id, name, email, role, banned, banReason, createdAt, lastUsageAt, calls, llmTokens, ttsChars, audioSeconds }], total, page, pageSize } }`；参数非法 400 `INVALID_QUERY` |
 | `PATCH /api/admin/users/[id]/status` | body `{ banned: boolean, banReason?: string }` | `{ data: { id, banned, banReason } }`；服务端调 `auth.api.banUser` / `unbanUser` 复用插件的清会话 + 阻止再登录。错误码：`INVALID_BODY` / `INVALID_USER_ID` / `USER_NOT_FOUND` / `CANNOT_BAN_SELF` / `LAST_ADMIN`（均 400/404） |
+| `PATCH /api/admin/users/[id]/quota`（0013） | body `{ monthlyQuota: number \| null }`（0–1000000 整数或 null） | `{ data: { id, monthlyQuota } }`；`null`=不限额，`0`=禁止付费能力。错误码：`INVALID_BODY` / `INVALID_QUOTA` / `INVALID_USER_ID` / `USER_NOT_FOUND`（均 400/404） |
+
+**额度拦截口径（0013）**：`withAuth` 对 `src/lib/usage/quota.ts` 登记的 24 个付费路由（含 3 个动态子场景付费路由，精确匹配不放行整个子目录）统一检查 `users.monthly_quota`；自然月已用次数直接 `count(*)` `user_usage_events`，达到上限返回 `403 { error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' }` + `private, no-store`；额度状态无法核实返回 `503 QUOTA_CHECK_UNAVAILABLE`（fail-closed）。目录/查词/个人数据/后台接口不受影响；管理员不受额度限制。
 
 ---
 
@@ -1868,11 +1871,11 @@ interface GuidedRoleplayEvaluateRequest {
 | 204 | 无内容 | 移出复习册成功 |
 | 400 | 参数错误 | 缺少必要参数或参数格式错误 |
 | 401 | 未登录 | 个人数据接口无有效会话，返回 `{ error, code: 'UNAUTHORIZED' }` 且 `Cache-Control: private, no-store` |
-| 403 | 禁用 / 非管理员 | 禁用用户 `USER_DISABLED`（`withAuth` 统一拦截）；非管理员访问 `/api/admin/*` 或外部访问 `/api/auth/admin/*` 返回 `ADMIN_FORBIDDEN`，均 `private, no-store` |
+| 403 | 禁用 / 非管理员 / 额度用尽 | 禁用用户 `USER_DISABLED`、额度用尽 `QUOTA_EXCEEDED`（`withAuth` 统一拦截）；非管理员访问 `/api/admin/*` 或外部访问 `/api/auth/admin/*` 返回 `ADMIN_FORBIDDEN`，均 `private, no-store` |
 | 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
 | 429 | 请求过频 | AI 释义单用户超 20 次/分钟（`user_id` 限流） |
 | 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
-| 503 | 下游加载/分析失败 | 练习题加载失败（`PRACTICE_LOAD_FAILED`）、复盘分析全量失败（`REVIEW_LOAD_FAILED`） |
+| 503 | 下游加载/分析失败 / 额度校验不可用 | 练习题加载失败（`PRACTICE_LOAD_FAILED`）、复盘分析全量失败（`REVIEW_LOAD_FAILED`）、额度状态无法核实（`QUOTA_CHECK_UNAVAILABLE`，fail-closed） |
 | 500 | 服务器错误 | 数据库连接失败、AI服务异常等 |
 
 ### 错误响应格式
@@ -1922,6 +1925,8 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.39 | 2027-01-02 | 额度拦截收口：动态付费路由改精确正则（不误伤免费子场景读接口），新增 503 `QUOTA_CHECK_UNAVAILABLE` fail-closed 口径 | AI |
+| v2.38 | 2027-01-02 | 用户额度控制（0013）：新增 `PATCH /api/admin/users/[id]/quota`、403 `QUOTA_EXCEEDED` 与付费路由统一拦截口径 | AI |
 | v2.37 | 2027-01-02 | 0012 管理后台与付费用量统计：新增 `/api/admin/{overview,users,users/[id]/status}` 与管理后台章节；`POST /api/translate` 补 `withAuth` 从公开表移入需登录；新增 403 `USER_DISABLED` / `ADMIN_FORBIDDEN` 与外部 `/api/auth/admin/*` 阻断说明 | AI |
 | v2.36 | 2027-01-01 | API 层登录拦截补全：除公开目录/浏览内容/查词/翻译/音频与 `/api/auth/*` 外，全部学习/LLM/语音/个人数据路由接入 `withAuth`（25 个新路由，含 `practice-content`、子场景详情/练习、open-test、ai-dialogue、review、speaking-practice、evaluate-*、speech、reply-intent、expression-alternatives、utterance-analysis、test/role-play）；鉴权表拆分公开/认证/个人数据/学习 LLM 语音四类，并说明静态回归校验覆盖整个 `src/app/api/**` | AI |
 | v2.35 | 2027-01-01 | 独立评审修复：7 个个人数据端点分端点错误表补 401 `UNAUTHORIZED`；修正 `429` 文案为按 `user_id` 限流（原「单设备」）；补充 auth 限流改为数据库存储（`auth_rate_limits`，跨实例共享）与 `/email-otp/send-verification-otp` 60s/5 次口径 | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.25
+> 版本: v2.26
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 25分钟
@@ -1206,6 +1206,11 @@ export const users = pgTable('users', {
 - 新增 `user_usage_events`：一条事件 = 一次付费外部调用（LLM / TTS / ASR / 发音评估），`unit` 解释 `quantity`（`tokens` / `chars` / `seconds` / `calls`），`status` 区分 `success` / `error` / `aborted`；索引 `(user_id, created_at DESC)` 与 `(created_at DESC)`。不建日汇总表，后台按 `date_trunc` / `GROUP BY` 现算（遵循「能派生就不存储」）。
 - 发布顺序：0012 须在启用 `admin()` 插件的代码前执行，否则插件 `init()` 注入的 `role` 会让 drizzleAdapter 抛字段不存在。按 `pnpm db:migrate` 单事务执行；回滚 `drizzle/0012_usage_admin.down.sql` 会删 `user_usage_events`（先确认不再需要历史用量）。
 
+#### 0013 用户额度（`drizzle/0013_user_quota.sql`）
+
+- `users` 补 `monthly_quota integer`（可空；`null`=不限额，默认；`0`=禁止付费能力；正整数=自然月付费调用次数上限）与部分索引 `users_monthly_quota_idx`；回滚 `drizzle/0013_user_quota.down.sql`。
+- 本月已用次数直接对 `user_usage_events` 按自然月 `count(*)`，不建第二份汇总真源（遵循「能派生就不存储」）。
+
 ---
 ## user_vocab 表（单词功能新增）
 
@@ -1604,6 +1609,7 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('english', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.26 | 2027-01-02 | 用户额度（0013_user_quota）：`users` 补 `monthly_quota` 与部分索引、迁移/回滚及「本月已用由账本现算」口径 | AI |
 | v2.25 | 2027-01-02 | 管理后台与付费用量统计（0012_usage_admin）：表数 18 → **19**，新增 `user_usage_events` 与 0012 迁移/回滚及列名映射契约；`users` 补 `role/banned/ban_reason/ban_expires`、`auth_sessions` 补 `impersonated_by` | AI |
 | v2.24 | 2027-01-01 | 登录一期（0011_auth）：表数 14 → **18**，新增 `auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits` 四张认证/限流表章节；`users` 补 `email` / `email_verified` / `image` 与 `users_email_unique` 部分唯一索引，`is_default` 退位为遗留标记（迁移置 `local-default` 为 false）；说明 Better Auth drizzle 映射、`cookieCache` 禁用原因、`rateLimit.storage='database'` 跨实例限流与 0011 迁移/回滚顺序；身份解析改为会话、未登录不回退默认用户；修正 ER/ID 规则/索引表的遗留一期口径 | AI |
 | v2.23 | 2026-12-29 | 补充可执行 overlay 契约：新增统一 `overlay-contracts.ts`（render 兼容存量部分译文 / publish 严格完整）、读取校验与 `invalid_payload`/`id_mismatch` 指标、词表 runtime 发布门槛；更新按题型白名单与本地 8,702 行重放结果（8,702 render 通过、8,687 publish 通过） | AI |

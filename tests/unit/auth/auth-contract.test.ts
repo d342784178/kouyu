@@ -4,15 +4,30 @@ import { NextRequest, NextResponse } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
+  countRows: vi.fn(async () => 0),
+  quotaQueryThrows: false,
 }))
 
 vi.mock('@/lib/vocab/server/identity', () => ({
   getCurrentUser: (...args: unknown[]) => mocks.getCurrentUser(...args),
 }))
 
+vi.mock('@/lib/db/index', () => ({
+  db: {
+    select: () => ({
+      from: () => ({
+        where: () => {
+          if (mocks.quotaQueryThrows) return Promise.reject(new Error('db down'))
+          return Promise.resolve([{ used: mocks.countRows() }])
+        },
+      }),
+    }),
+  },
+}))
+
 import { withAuth } from '@/lib/auth/api-guard'
 import { emailLocaleFromRequest } from '@/lib/auth/email'
-import { UnauthorizedError } from '@/lib/auth/errors'
+import { QuotaExceededError, UnauthorizedError } from '@/lib/auth/errors'
 import { isSafeNextPath, loginPath, sanitizeNextPath } from '@/lib/auth/next-path'
 import { getServerT } from '@/i18n/messages'
 
@@ -57,6 +72,9 @@ describe('登录回跳路径策略（next-path）', () => {
 describe('个人数据 API 鉴权包装（withAuth）', () => {
   beforeEach(() => {
     mocks.getCurrentUser.mockReset()
+    mocks.countRows.mockReset()
+    mocks.countRows.mockResolvedValue(0)
+    mocks.quotaQueryThrows = false
   })
 
   it('未登录返回 401 UNAUTHORIZED（本地化 + no-store），不执行 handler', async () => {
@@ -73,7 +91,7 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
   })
 
   it('已登录把 userId 传给 handler，并透传 params', async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: 'u-1', name: 'Alice' })
+    mocks.getCurrentUser.mockResolvedValue({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
     let seenUser: unknown
     let seenContext: unknown
     const route = withAuth<{ params: { sw: string } }>(async (_request, user, context) => {
@@ -87,7 +105,7 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
     })
 
     expect(response.status).toBe(200)
-    expect(seenUser).toEqual({ id: 'u-1', name: 'Alice' })
+    expect(seenUser).toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
     expect(seenContext).toEqual({ params: { sw: 'apple' } })
   })
 
@@ -95,6 +113,45 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
     mocks.getCurrentUser.mockRejectedValue(new Error('db down'))
     const route = withAuth(async () => NextResponse.json({ ok: true }))
     await expect(route(new NextRequest('http://localhost/api/vocab/book?locale=en'), undefined)).rejects.toThrow('db down')
+  })
+
+  it('额度耗尽时付费接口返回 403 QUOTA_EXCEEDED，不执行 handler', async () => {
+    mocks.countRows.mockReturnValue(3)
+    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 3 })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    const response = await route(new NextRequest('http://localhost/api/translate?locale=zh'), undefined)
+
+    expect(response.status).toBe(403)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({ error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('额度耗尽时非付费接口仍可访问', async () => {
+    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 0 })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    const response = await route(new NextRequest('http://localhost/api/vocab/book?locale=zh'), undefined)
+
+    expect(response.status).toBe(200)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('额度查询失败时 fail-closed 返回 503 QUOTA_CHECK_UNAVAILABLE', async () => {
+    mocks.quotaQueryThrows = true
+    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 10 })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    const response = await route(new NextRequest('http://localhost/api/translate?locale=zh'), undefined)
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({ error: '额度校验暂时不可用，请稍后重试', code: 'QUOTA_CHECK_UNAVAILABLE' })
+    expect(handler).not.toHaveBeenCalled()
   })
 })
 

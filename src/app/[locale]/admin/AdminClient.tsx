@@ -37,6 +37,8 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState<AdminUserRow | null>(null)
   const [banReason, setBanReason] = useState('')
+  const [quotaEditing, setQuotaEditing] = useState<AdminUserRow | null>(null)
+  const [quotaInput, setQuotaInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -119,6 +121,35 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
     }
   }
 
+  async function submitQuota() {
+    if (!quotaEditing || submitting) return
+    const trimmed = quotaInput.trim()
+    const monthlyQuota = trimmed === '' ? null : Number(trimmed)
+    if (monthlyQuota !== null && (!Number.isInteger(monthlyQuota) || monthlyQuota < 0 || monthlyQuota > 1_000_000)) {
+      setError('额度须为 0–1000000 的整数，留空为不限额')
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(quotaEditing.id)}/quota`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthlyQuota }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(body.error || `设置失败 (${res.status})`)
+      }
+      setQuotaEditing(null)
+      await load({ q, status, sort, page })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '设置失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const stats = [
     { label: '付费调用总次数', value: fmt(overview.calls), unit: '次' },
@@ -191,7 +222,7 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
           <option value="recent">按最近付费时间降序</option>
         </select>
         <span className="ml-auto text-[12px] text-muted">
-          统计口径：调用次数 · LLM token · TTS 字符 · 一次性音频秒数
+          统计口径：本月 / 额度 · 调用次数 · LLM token · TTS 字符 · 一次性音频秒数
         </span>
       </div>
 
@@ -214,6 +245,7 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                 <th className="px-3.5 py-3">用户</th>
                 <th className="px-3.5 py-3">注册时间</th>
                 <th className="px-3.5 py-3">最近付费</th>
+                <th className="px-3.5 py-3 text-right">本月 / 额度</th>
                 <th className="px-3.5 py-3 text-right">调用次数</th>
                 <th className="px-3.5 py-3 text-right">LLM Token</th>
                 <th className="px-3.5 py-3 text-right">TTS 字符</th>
@@ -231,6 +263,11 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                   </td>
                   <td className="px-3.5 py-3 text-[12px] text-muted">{u.createdAt?.slice(0, 10) || '—'}</td>
                   <td className="px-3.5 py-3 text-[13px] tabular-nums">{u.lastUsageAt?.slice(0, 16).replace('T', ' ') || '—'}</td>
+                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">
+                    <span className={u.monthlyQuota !== null && u.monthCalls >= u.monthlyQuota ? 'text-err' : ''}>
+                      {fmt(u.monthCalls)} / {u.monthlyQuota === null ? '不限' : fmt(u.monthlyQuota)}
+                    </span>
+                  </td>
                   <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmt(u.calls)}</td>
                   <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmtCompact(u.llmTokens)}</td>
                   <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmt(u.ttsChars)}</td>
@@ -245,31 +282,44 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                     </span>
                   </td>
                   <td className="px-3.5 py-3 text-right">
-                    {u.banned ? (
+                    <div className="inline-flex items-center gap-2">
                       <button
                         type="button"
                         disabled={submitting}
-                        onClick={() => void unban(u)}
+                        onClick={() => {
+                          setQuotaEditing(u)
+                          setQuotaInput(u.monthlyQuota === null ? '' : String(u.monthlyQuota))
+                        }}
                         className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
                       >
-                        恢复
+                        设额度
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={submitting || u.role === 'admin'}
-                        title={u.role === 'admin' ? '不能禁用管理员' : undefined}
-                        onClick={() => setPending(u)}
-                        className="rounded-lg border border-err/30 bg-err-tint px-3 py-1.5 text-[12px] text-err hover:border-err disabled:opacity-40"
-                      >
-                        禁用
-                      </button>
-                    )}
+                      {u.banned ? (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void unban(u)}
+                          className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
+                        >
+                          恢复
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={submitting || u.role === 'admin'}
+                          title={u.role === 'admin' ? '不能禁用管理员' : undefined}
+                          onClick={() => setPending(u)}
+                          className="rounded-lg border border-err/30 bg-err-tint px-3 py-1.5 text-[12px] text-err hover:border-err disabled:opacity-40"
+                        >
+                          禁用
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
               {users.length === 0 && !loading && (
-                <tr><td colSpan={9} className="px-3.5 py-10 text-center text-[13px] text-muted">没有匹配的用户</td></tr>
+                <tr><td colSpan={10} className="px-3.5 py-10 text-center text-[13px] text-muted">没有匹配的用户</td></tr>
               )}
             </tbody>
           </table>
@@ -296,6 +346,47 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
           </div>
         </div>
       </div>
+
+      {quotaEditing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-5" role="dialog" aria-modal="true" aria-labelledby="admin-quota-title">
+          <div className="w-[420px] max-w-full rounded-2xl border border-line-strong bg-card p-6 shadow-paper">
+            <h3 id="admin-quota-title" className="mb-2 text-[16px] font-medium text-ink">设置月度额度</h3>
+            <p className="mb-3.5 text-[13px] leading-relaxed text-muted">
+              <strong className="font-medium text-ink">{quotaEditing.name}（{quotaEditing.email || quotaEditing.id}）</strong>
+              本月已用 {fmt(quotaEditing.monthCalls)} 次。额度按自然月统计付费调用次数；留空为不限额，填 0 为禁止使用付费能力。
+            </p>
+            <label htmlFor="admin-quota-input" className="mb-1.5 block text-[12px] text-muted">每月付费调用上限（次）</label>
+            <input
+              id="admin-quota-input"
+              type="number"
+              min={0}
+              max={1000000}
+              value={quotaInput}
+              onChange={(e) => setQuotaInput(e.target.value)}
+              placeholder="不限额"
+              className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => { setQuotaEditing(null); setError('') }}
+                className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void submitQuota()}
+                className="rounded-lg border border-ink bg-ink px-3 py-1.5 text-[12px] text-card hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? '处理中…' : '保存'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-5" role="dialog" aria-modal="true" aria-labelledby="admin-ban-title">

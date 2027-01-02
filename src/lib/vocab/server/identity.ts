@@ -27,6 +27,7 @@ export interface CurrentUser {
   name: string
   role: string
   banned: boolean
+  monthlyQuota: number | null
 }
 
 /**
@@ -41,10 +42,14 @@ export async function getOptionalCurrentUser(): Promise<CurrentUser | null> {
   if (!session?.user) return null
   const id = session.user.id
   if (!id) return null
-  const u = session.user as typeof session.user & { banned?: boolean | null; role?: string | null }
+  const u = session.user as typeof session.user & {
+    banned?: boolean | null
+    role?: string | null
+    monthlyQuota?: number | null
+  }
   if (u.banned === true) return null
   const name = u.name?.trim() || u.email || id
-  return { id: String(id), name, role: u.role || 'user', banned: false }
+  return { id: String(id), name, role: u.role || 'user', banned: false, monthlyQuota: u.monthlyQuota ?? null }
 }
 
 /**
@@ -57,8 +62,12 @@ export async function getOptionalCurrentUser(): Promise<CurrentUser | null> {
 export async function getCurrentUser(): Promise<CurrentUser> {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user?.id) throw new UnauthorizedError()
-  const u = session.user as typeof session.user & { banned?: boolean | null; role?: string | null }
+  const u = session.user as typeof session.user & {
+    banned?: boolean | null
+    role?: string | null
+    monthlyQuota?: number | null
+  }
   if (u.banned === true) throw new DisabledUserError()
   const name = u.name?.trim() || u.email || u.id
-  return { id: String(u.id), name, role: u.role || 'user', banned: false }
+  return { id: String(u.id), name, role: u.role || 'user', banned: false, monthlyQuota: u.monthlyQuota ?? null }
 }

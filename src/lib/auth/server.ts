@@ -89,7 +89,14 @@ export const auth = betterAuth({
   secret: resolveAuthSecret(),
   trustedOrigins: resolveTrustedOrigins(),
   emailAndPassword: { enabled: false },
-  user: { modelName: 'users' },
+  user: {
+    modelName: 'users',
+    // Better Auth 只输出 schema 中声明的字段；0013 的额度列必须在此声明，
+    // 否则 getSession 返回的 user 上没有 monthlyQuota，withAuth 的额度拦截会失效。
+    additionalFields: {
+      monthlyQuota: { type: 'number', required: false, defaultValue: null, input: false },
+    },
+  },
   session: {
     modelName: 'auth_sessions',
     expiresIn: 60 * 60 * 24 * 30,

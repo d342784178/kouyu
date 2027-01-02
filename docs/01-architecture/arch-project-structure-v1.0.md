@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v4.8
+> 版本: v4.9
 > 最后更新: 2027-01-02
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -29,7 +29,7 @@
 kouyu/
 ├── src/                          # 源代码目录
 │   ├── app/                      # Next.js App Router
-│   │   ├── api/                  # API 路由（39 个 route.ts，含 0012 的 3 个 /api/admin/*）
+│   │   ├── api/                  # API 路由（48 个 route.ts，含 0012/0013 的 4 个 /api/admin/*）
 │   │   ├── _shared/              # 页面层共享装配（不可被 components/ 反向 import）
 │   │   │   ├── audio/            # GlobalAudioController（全局音频互斥，持有播放实现）
 │   │   │   ├── chat/             # MessagePanels（两个消息抽屉的唯一挂载）
@@ -644,6 +644,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v4.9 | 2027-01-02 | 用户额度控制（0013）：新增 `src/lib/usage/quota.ts`、`src/app/api/admin/users/[id]/quota/route.ts`、`drizzle/0013_user_quota.{sql,down.sql}`；`withAuth` 对付费路由统一拦截 `QUOTA_EXCEEDED`；后台表格增「本月 / 额度」列与设额度弹窗 | AI |
 | v4.8 | 2027-01-02 | 管理后台与付费用量统计（0012）：新增 `src/app/[locale]/admin/{layout,page,AdminClient}.tsx`、`src/app/api/admin/{overview,users,users/[id]/status}/route.ts`、`src/lib/admin/queries.ts`、`src/lib/usage/{context,sampling}.ts`、`drizzle/0012_usage_admin.{sql,down.sql}`；`src/lib/auth/{server,errors,api-guard}.ts` 启用 admin 插件 + `DisabledUserError`/`ADMIN_FORBIDDEN`/`requireAdmin`，`/api/auth/[...all]` 阻断外部 admin 插件端点；`PageShell` 增 `wide` 宽度变体、`visual.ts` 登记 `/admin` 沉浸路由；`POST /api/translate` 补 `withAuth` | AI |
 | v4.7 | 2027-01-02 | 场景学习页 `/scene` 的 PC 端滚轮横滑支持：新增 L1 `src/hooks/useWheelHorizontalScroll.ts`（事件委托 + `data-hscroll` 标记，边界放行、不拦截 ctrlKey/横向手势），页面只挂 ref 与标记；对应 `ui-shared-components` v1.151 | AI |
 | v4.6 | 2027-01-01 | 登录一期（0011）：新增 `src/lib/auth/{server,client,email,errors,api-guard,next-path,require-login,client-guard}.ts`、`src/hooks/useAuthLogin.ts`、`src/app/[locale]/login/*`、`src/app/api/auth/[...all]/route.ts`、学习路由 4 个 server `layout.tsx` 登录闸门、`messages/{en,zh}/auth.json` 与 `tests/unit/auth/auth-contract.test.ts`；更新 `vocab/server/identity.ts` 为会话解析（`getCurrentUser` 未登录抛 401，不回退默认用户）；`visual.ts` 把 `/login` 列为沉浸路由；`drizzle/0011_auth.sql` | AI |

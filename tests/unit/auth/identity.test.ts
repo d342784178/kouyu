@@ -34,12 +34,12 @@ describe('身份解析（identity）：会话是唯一真源，未登录不回�
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-1', name: 'Alice', email: 'alice@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
 
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-2', name: '  ', email: 'bob@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-2', name: 'bob@example.com', role: 'user', banned: false })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-2', name: 'bob@example.com', role: 'user', banned: false, monthlyQuota: null })
   })
 
   it('会话对象缺少 user.id 视为未登录', async () => {
@@ -59,6 +59,13 @@ describe('身份解析（identity）：会话是唯一真源，未登录不回�
     mocks.getSession.mockResolvedValue({
       user: { id: 'u-admin', name: 'Admin', email: 'a@example.com', role: 'admin', banned: false },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-admin', name: 'Admin', role: 'admin', banned: false })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-admin', name: 'Admin', role: 'admin', banned: false, monthlyQuota: null })
+  })
+
+  it('monthlyQuota 从会话透出', async () => {
+    mocks.getSession.mockResolvedValue({
+      user: { id: 'u-q', name: 'Quota', email: 'q@example.com', role: 'user', banned: false, monthlyQuota: 10 },
+    })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 10 })
   })
 })

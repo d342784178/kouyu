@@ -8,6 +8,7 @@ import { and, desc, eq, gte, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { userUsageEvents, users } from '@/lib/db/schema'
 import { getUsageWriteFailures } from '@/lib/usage/context'
+import { currentMonthRange } from '@/lib/usage/quota'
 
 export interface AdminOverview {
   days: number
@@ -26,6 +27,8 @@ export interface AdminUserRow {
   role: string
   banned: boolean
   banReason: string | null
+  monthlyQuota: number | null
+  monthCalls: number
   createdAt: string | null
   lastUsageAt: string | null
   calls: number
@@ -102,9 +105,14 @@ export async function getAdminUsers(options: {
   page: number
   pageSize: number
   days: number
+  monthStart?: Date
+  monthEnd?: Date
 }): Promise<AdminUserList> {
   const { q = '', status = 'all', sort = 'calls', page, pageSize, days } = options
   const since = sinceDays(days)
+  const month = options.monthStart && options.monthEnd
+    ? { start: options.monthStart, end: options.monthEnd }
+    : currentMonthRange()
   const where: SQL[] = [gte(userUsageEvents.createdAt, since)]
 
   const conditions: SQL[] = []
@@ -132,6 +140,8 @@ export async function getAdminUsers(options: {
       role: users.role,
       banned: users.banned,
       banReason: users.banReason,
+      monthlyQuota: users.monthlyQuota,
+      monthCalls: sql<number>`count(case when ${userUsageEvents.createdAt} >= ${month.start} and ${userUsageEvents.createdAt} < ${month.end} then 1 end)::int`.as('month_calls'),
       createdAt: users.createdAt,
       lastUsageAt: sql<Date | null>`max(${userUsageEvents.createdAt})`.as('last_usage_at'),
       calls: sql<number>`count(${userUsageEvents.id})::int`.as('calls'),
@@ -162,6 +172,8 @@ export async function getAdminUsers(options: {
       role: String(r.role),
       banned: Boolean(r.banned),
       banReason: r.banReason ? String(r.banReason) : null,
+      monthlyQuota: r.monthlyQuota === null || r.monthlyQuota === undefined ? null : Number(r.monthlyQuota),
+      monthCalls: Number(r.monthCalls),
       createdAt: toIso(r.createdAt),
       lastUsageAt: toIso(r.lastUsageAt),
       calls: Number(r.calls),

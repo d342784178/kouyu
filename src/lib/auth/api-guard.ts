@@ -1,12 +1,16 @@
 import type { NextRequest } from 'next/server'
 import { withUsageUser } from '@/lib/usage/context'
+import { QuotaCheckUnavailableError, isMonthlyQuotaExceeded, isPaidApiPath } from '@/lib/usage/quota'
 import { getCurrentUser, type CurrentUser } from '@/lib/vocab/server/identity'
 import {
   AdminForbiddenError,
   DisabledUserError,
+  QuotaExceededError,
   UnauthorizedError,
   adminForbiddenResponse,
   disabledUserResponse,
+  quotaCheckUnavailableResponse,
+  quotaExceededResponse,
   unauthorizedResponse,
 } from './errors'
 
@@ -26,6 +30,16 @@ export function withAuth<C = unknown>(
   return async (request, context) => {
     try {
       const user = await getCurrentUser()
+      // 额度检查在 withAuth 统一执行：只拦付费路由，非付费的目录/查词/个人数据不受影响。
+      // 管理员不受额度限制，避免管理员自己被锁死在后台之外。
+      if (
+        user.role !== 'admin' &&
+        typeof user.monthlyQuota === 'number' &&
+        isPaidApiPath(request.nextUrl.pathname) &&
+        (await isMonthlyQuotaExceeded(user.id, user.monthlyQuota))
+      ) {
+        throw new QuotaExceededError()
+      }
       return await withUsageUser(user.id, () => handler(request, user, context))
     } catch (error) {
       if (error instanceof UnauthorizedError) {
@@ -36,6 +50,12 @@ export function withAuth<C = unknown>(
       }
       if (error instanceof AdminForbiddenError) {
         return adminForbiddenResponse()
+      }
+      if (error instanceof QuotaExceededError) {
+        return quotaExceededResponse()
+      }
+      if (error instanceof QuotaCheckUnavailableError) {
+        return quotaCheckUnavailableResponse()
       }
       throw error
     }

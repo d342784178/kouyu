@@ -39,6 +39,15 @@ export class AdminForbiddenError extends Error {
   }
 }
 
+/** 本月付费调用额度已用尽（0013）。 */
+export class QuotaExceededError extends Error {
+  readonly code = 'QUOTA_EXCEEDED'
+  constructor(message = 'Monthly quota exceeded') {
+    super(message)
+    this.name = 'QuotaExceededError'
+  }
+}
+
 /**
  * 统一 401 响应：`code` 稳定（`UNAUTHORIZED`）供调用方分支，`error` 按请求 locale 本地化；
  * 缓存头 `private, no-store`（个人数据响应不得被 CDN 缓存）。
@@ -69,6 +78,26 @@ export function adminForbiddenResponse(): NextResponse {
   const response = NextResponse.json(
     { error: '需要管理员权限', code: 'ADMIN_FORBIDDEN' },
     { status: 403 },
+  )
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}
+
+/** 月度额度耗尽的统一 403 响应。 */
+export function quotaExceededResponse(): NextResponse {
+  const response = NextResponse.json(
+    { error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' },
+    { status: 403 },
+  )
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}
+
+/** 额度状态无法核实时的 503 响应（fail-closed，不让未知额度的用户继续调用付费服务）。 */
+export function quotaCheckUnavailableResponse(): NextResponse {
+  const response = NextResponse.json(
+    { error: '额度校验暂时不可用，请稍后重试', code: 'QUOTA_CHECK_UNAVAILABLE' },
+    { status: 503 },
   )
   response.headers.set('Cache-Control', 'private, no-store')
   return response

@@ -1,6 +1,6 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.13
+> 版本: v1.14
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 15分钟
@@ -239,7 +239,7 @@ npx drizzle-kit push
 
 ### 手写迁移（0004 起）、字典迁移 0006、语言资源迁移 0007 / 0008、多语言迁移 0009 / 0010 与登录迁移 0011
 
-`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`、`0011_auth.sql`、`0012_usage_admin.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 / 0011 / 0012 的 journal `idx` 为 9 / 10 / 11 / 12），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
+`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`、`0011_auth.sql`、`0012_usage_admin.sql`、`0013_user_quota.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 / 0011 / 0012 / 0013 的 journal `idx` 为 9 / 10 / 11 / 12 / 13），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
 
 `0006_dictionaries`（分类/难度枚举 key 化 + 通用字典表）的部署与回滚：
 
@@ -338,6 +338,10 @@ pnpm db:migrate
 - **执行**：**须在任何启用 admin 插件的代码发布前执行**，否则 drizzleAdapter 的 `checkMissingFields` 会因缺少 `role` 列让注册/登录直接报错。按 `pnpm db:migrate` 单事务应用（目标库须已按 0010/0011 账本对齐；真实生产库仍停在 0000，需先补齐迁移基线）。
 - **初始化管理员**：迁移本身不预设任何 admin 账号；发布后用一次性 SQL 指定：`UPDATE users SET role = 'admin' WHERE email = '<管理员邮箱>';`。不要通过 `/api/auth/admin/*` 提权（该路径已 403 阻断）。
 - **回滚**：`node scripts/apply-migration.mjs drizzle/0012_usage_admin.down.sql` 会删 `user_usage_events` 并撤掉 5 列；执行前确认不再需要历史用量与 ban 状态，且先回滚启用 admin 插件的代码。
+
+#### 用户额度迁移 0013_user_quota（2027-01-02）
+
+`0013_user_quota.sql` / `0013_user_quota.down.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 13`），手写 SQL、不补 snapshot；给 `users` 加 `monthly_quota integer` 与部分索引。用 `node scripts/apply-migration.mjs drizzle/0013_user_quota.sql` 应用，回滚用 `0013_user_quota.down.sql`。须在额度拦截代码发布前执行。
 
 ---
 
@@ -515,13 +519,13 @@ node scripts/apply-migration.mjs drizzle/0006_dictionaries.down.sql
 module.exports = {
   // 启用压缩
   compress: true,
-  
+
   // 图片优化
   images: {
     domains: ['your-bucket.cos.ap-beijing.myqcloud.com'],
     formats: ['image/webp'],
   },
-  
+
   // 代码分割
   experimental: {
     optimizePackageImports: ['lucide-react'],
@@ -535,7 +539,7 @@ module.exports = {
 // API 路由缓存控制
 export async function GET() {
   const data = await fetchData()
-  
+
   return NextResponse.json(data, {
     headers: {
       'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
@@ -558,6 +562,7 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.14 | 2027-01-02 | 用户额度迁移 0013_user_quota：手写迁移清单补 0013，新增迁移与回滚小节 | AI |
 | v1.13 | 2027-01-02 | 0012 管理后台与用量统计迁移：手写迁移清单补 `0012_usage_admin`；新增「迁移 0012_usage_admin」小节（admin 插件 5 列、`user_usage_events`、先库后代码、一次性 SQL 指定管理员、生产库 0000 漂移提醒与 down 回滚） | AI |
 | v1.12 | 2027-01-01 | 登录一期（0011）：环境变量清单新增 `BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID/SECRET`、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`、`AUTH_TRUSTED_ORIGINS`；新增「登录迁移 0011_auth」小节（内容、`apply-migration.mjs` 执行与 down 回滚、先库后代码、Google 回调与 Resend 域名验证、本地已应用/生产未执行现状）；手写迁移清单补 0011 | AI |
 | v1.9 | 2026-12-28 | 新增「多语言部署」：next-intl 4.17.5、`[locale]` 动态路由与 middleware、`localePrefix: 'always'`、`NEXT_LOCALE` cookie、根路径语言判定与旧链接 307 重定向及部署检查清单；新增「多语言迁移 0009 → 0010」：expand/contract 的 DDL 与 JSONB 收口明细、本地 v4 审计（8702 条 zh/legacy_zh published overlay 哈希全部匹配、canonical CJK/空值残留全 0、vocab 2 条 zh overlay 本身不含汉字）、备份与报告仅存 `.temp/i18n-run/` 不入库且两迁移无 down；补充 `pnpm verify` 三步与 `check-dictionary-consistency` 的 canonical label + published zh overlay 语义（含无 DATABASE_URL 时 SKIP 退出 0）；标注 V5 生产发布记录只到 0008、新版字典校验不适用于旧 schema；「域名重定向」示例改为实际 `permanent: false` 双组规则 | AI |
