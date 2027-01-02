@@ -2,6 +2,7 @@ import type { UtteranceAnalysis, PronunciationAssessmentResult } from '@/types'
 import { MIN_PCM_BYTES_FOR_ASSESSMENT, pickPronunciationReference } from './utterance'
 import type { AnalyzeUtterancePayload } from './utterance-context'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 // 请求体的形状由 utterance-context 定义（与"分析需要什么上下文"同一处真源），
 // 这里只做再导出，避免调用方出现第二份定义。
@@ -20,7 +21,10 @@ export async function analyzeUtterance(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, locale: getClientLocale() }),
     })
-    if (!res.ok) return null
+    if (!res.ok) {
+      await handleQuotaResponse(res)
+      return null
+    }
     return (await res.json()) as UtteranceAnalysis
   } catch (error) {
     console.error('[analyzeUtterance] 分析请求失败:', error)
@@ -60,12 +64,15 @@ export async function requestPronunciationAssessment(
   formData.append('sampleRate', String(sampleRate))
   const res = await fetch('/api/speech/pronunciation-assessment', { method: 'POST', body: formData })
   if (!res.ok) {
-    let msg = '发音评估失败'
-    try {
-      const data = await res.json()
-      msg = data.error || msg
-    } catch (_) {
-      msg = '发音评估失败 (HTTP ' + res.status + ')'
+    const quotaExceeded = await handleQuotaResponse(res)
+    let msg = quotaExceeded ? '语音额度已用完' : '发音评估失败'
+    if (!quotaExceeded) {
+      try {
+        const data = await res.json()
+        msg = data.error || msg
+      } catch (_) {
+        msg = '发音评估失败 (HTTP ' + res.status + ')'
+      }
     }
     const err = new Error(msg) as Error & { status?: number }
     err.status = res.status

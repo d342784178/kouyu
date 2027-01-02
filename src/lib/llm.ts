@@ -335,6 +335,9 @@ export async function callLLMStream(
   console.log('[LLM Stream] 开始流式调用:', new Date().toISOString())
 
   const config = getProviderConfig(provider, model)
+  // 0014（HC-001）：捕获流末尾 usage 帧（最后一个为准）；实测 GLM 与 NVIDIA 均返回。
+  let streamUsage: { total: number } | null = null
+  let streamedChars = 0
   try {
     console.log(`[LLM Stream] 使用提供商: ${config.provider}, 模型: ${config.model}`)
 
@@ -353,6 +356,8 @@ export async function callLLMStream(
       max_tokens: maxTokens,
       top_p: 0.95,
       stream: true,
+      // 0014（HC-001）：请求末尾 usage 帧；provider 不支持时无此帧，落 tokens_est 估算（不计额度）
+      stream_options: { include_usage: true },
     }
 
     // 构建 API URL
@@ -403,7 +408,13 @@ export async function callLLMStream(
       try {
         const parsed = JSON.parse(data)
         const content = parsed.choices?.[0]?.delta?.content || ''
-        if (content) onChunk(content)
+        if (content) {
+          onChunk(content)
+          streamedChars += content.length
+        }
+        if (parsed.usage?.total_tokens != null) {
+          streamUsage = { total: Number(parsed.usage.total_tokens) }
+        }
       } catch (e) {
         // 断帧/非 JSON 行留可观测日志，不静默丢 token（P-18）
         console.warn('[LLM Stream] 无法解析 SSE 数据帧:', data.slice(0, 200), e)
@@ -448,28 +459,45 @@ export async function callLLMStream(
     }
 
     console.log('[LLM Stream] 流式调用完成')
-    await recordUsage({
-      capability: 'llm',
-      unit: 'calls',
-      quantity: 1,
-      route: 'llm.callLLMStream',
-      provider: config.provider,
-      model: config.model,
-      status: 'success',
-    })
+    // 客户端中止/超时会 break 出循环并落到这里（不走 catch），必须补判状态（评审 HIGH）
+    const finalStatus = signal?.aborted ? 'aborted' : timeoutController.signal.aborted ? 'error' : 'success'
+    await recordStreamUsage(finalStatus, streamUsage, streamedChars, config)
   } catch (error) {
-    await recordUsage({
-      capability: 'llm',
-      unit: 'calls',
-      quantity: 1,
-      route: 'llm.callLLMStream',
-      provider: config.provider,
-      model: config.model,
-      status: signal?.aborted ? 'aborted' : 'error',
-    })
+    await recordStreamUsage(signal?.aborted ? 'aborted' : 'error', streamUsage, streamedChars, config)
     console.error('[LLM Stream] 流式调用失败:', error)
     throw error
   }
+}
+
+/** 0014：按是否捕获到 usage 帧决定单位（tokens 计额度 / tokens_est 只展示）；status 由调用路径定。 */
+async function recordStreamUsage(
+  status: 'success' | 'aborted' | 'error',
+  streamUsage: { total: number } | null,
+  streamedChars: number,
+  config: { provider: string; model: string },
+): Promise<void> {
+  if (streamUsage && streamUsage.total > 0) {
+    await recordUsage({
+      capability: 'llm',
+      unit: 'tokens',
+      quantity: streamUsage.total,
+      route: 'llm.callLLMStream',
+      provider: config.provider,
+      model: config.model,
+      status,
+    })
+    return
+  }
+  // 无 usage 帧（provider 不支持 stream_options）→ 按字符估算，HC-001 拍板：不计入额度
+  await recordUsage({
+    capability: 'llm',
+    unit: 'tokens_est',
+    quantity: Math.ceil(streamedChars / 4),
+    route: 'llm.callLLMStream',
+    provider: config.provider,
+    model: config.model,
+    status,
+  })
 }
 
 // ==================== 智能模型路由 ====================

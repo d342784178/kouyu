@@ -9,6 +9,7 @@
  * 否则客户端挂断后上游 LLM 继续生成并计费（见 sse-server 的 P5 前置缺陷）。
  */
 import { parseSSEChunk, parseEventData } from '../../sse-client'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 import type { TurnEvent, TurnRunner } from '../ports'
 
 export interface ContinueRequestConfig {
@@ -95,7 +96,12 @@ export class HttpTurnRunner implements TurnRunner {
     }
 
     if (!response.ok || !response.body) {
-      yield { type: 'error', error: new Error('流式请求失败 (' + response.status + ')') }
+      // 0014：SSE 入口 403 可能是额度用尽；先读 JSON 发提示，再走原有失败分支
+      const quotaExceeded = await handleQuotaResponse(response)
+      yield {
+        type: 'error',
+        error: new Error(quotaExceeded ? '本月额度已用完' : '流式请求失败 (' + response.status + ')'),
+      }
       return
     }
 

@@ -19,6 +19,8 @@ vi.mock('next/headers', () => ({
 import { getCurrentUser, getOptionalCurrentUser } from '@/lib/vocab/server/identity'
 import { DisabledUserError, UnauthorizedError } from '@/lib/auth/errors'
 
+const base = { role: 'user', banned: false, quotaLlmTokens: null, quotaTtsChars: null, quotaAsrSeconds: null }
+
 describe('身份解析（identity）：会话是唯一真源，未登录不回退 local-default', () => {
   beforeEach(() => {
     mocks.getSession.mockReset()
@@ -34,12 +36,12 @@ describe('身份解析（identity）：会话是唯一真源，未登录不回�
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-1', name: 'Alice', email: 'alice@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
+    await expect(getCurrentUser()).resolves.toEqual({ ...base, id: 'u-1', name: 'Alice' })
 
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-2', name: '  ', email: 'bob@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-2', name: 'bob@example.com', role: 'user', banned: false, monthlyQuota: null })
+    await expect(getCurrentUser()).resolves.toEqual({ ...base, id: 'u-2', name: 'bob@example.com' })
   })
 
   it('会话对象缺少 user.id 视为未登录', async () => {
@@ -59,13 +61,29 @@ describe('身份解析（identity）：会话是唯一真源，未登录不回�
     mocks.getSession.mockResolvedValue({
       user: { id: 'u-admin', name: 'Admin', email: 'a@example.com', role: 'admin', banned: false },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-admin', name: 'Admin', role: 'admin', banned: false, monthlyQuota: null })
+    await expect(getCurrentUser()).resolves.toEqual({ ...base, id: 'u-admin', name: 'Admin', role: 'admin' })
   })
 
-  it('monthlyQuota 从会话透出', async () => {
+  it('三维额度从会话透出', async () => {
     mocks.getSession.mockResolvedValue({
-      user: { id: 'u-q', name: 'Quota', email: 'q@example.com', role: 'user', banned: false, monthlyQuota: 10 },
+      user: {
+        id: 'u-q',
+        name: 'Quota',
+        email: 'q@example.com',
+        role: 'user',
+        banned: false,
+        quotaLlmTokens: 100000,
+        quotaTtsChars: 5000,
+        quotaAsrSeconds: 300,
+      },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 10 })
+    await expect(getCurrentUser()).resolves.toEqual({
+      ...base,
+      id: 'u-q',
+      name: 'Quota',
+      quotaLlmTokens: 100000,
+      quotaTtsChars: 5000,
+      quotaAsrSeconds: 300,
+    })
   })
 })

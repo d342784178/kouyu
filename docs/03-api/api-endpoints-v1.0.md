@@ -1,6 +1,6 @@
 # 语习集 - API接口文档
 
-> 版本: v2.39
+> 版本: v2.40
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -1854,9 +1854,13 @@ interface GuidedRoleplayEvaluateRequest {
 | `GET /api/admin/overview` | `?days=30`（1–365 整数，默认 30） | `{ data: { days, calls, llmTokens, ttsChars, audioSeconds, activeUsers, usageWriteFailures } }`；`days` 非法 400 `INVALID_DAYS` |
 | `GET /api/admin/users` | `?q=&status=all\|active\|banned&sort=calls\|tokens\|recent&page=1&days=30` | `{ data: { users: [{ id, name, email, role, banned, banReason, createdAt, lastUsageAt, calls, llmTokens, ttsChars, audioSeconds }], total, page, pageSize } }`；参数非法 400 `INVALID_QUERY` |
 | `PATCH /api/admin/users/[id]/status` | body `{ banned: boolean, banReason?: string }` | `{ data: { id, banned, banReason } }`；服务端调 `auth.api.banUser` / `unbanUser` 复用插件的清会话 + 阻止再登录。错误码：`INVALID_BODY` / `INVALID_USER_ID` / `USER_NOT_FOUND` / `CANNOT_BAN_SELF` / `LAST_ADMIN`（均 400/404） |
-| `PATCH /api/admin/users/[id]/quota`（0013） | body `{ monthlyQuota: number \| null }`（0–1000000 整数或 null） | `{ data: { id, monthlyQuota } }`；`null`=不限额，`0`=禁止付费能力。错误码：`INVALID_BODY` / `INVALID_QUOTA` / `INVALID_USER_ID` / `USER_NOT_FOUND`（均 400/404） |
+| `PATCH /api/admin/users/[id]/quota`（0014 三维） | body `{ llmTokens?, ttsChars?, asrSeconds? }`（各 0–1000000 或 null，只更新传入键） | `{ data: { id, quotaLlmTokens, quotaTtsChars, quotaAsrSeconds } }`。错误码：`INVALID_BODY` / `INVALID_QUOTA` / `INVALID_USER_ID` / `USER_NOT_FOUND` |
+| `POST /api/admin/users/[id]/grants`（0014 P1） | body `{ capability, amount, expiresAtDays?, reason? }`，capability 为 llm/tts/asr，amount 1–1000000，expiresAtDays 1–365 或 null | `201 { data: { grantId } }`；错误码 `INVALID_CAPABILITY` / `INVALID_AMOUNT` / `INVALID_EXPIRY` |
+| `POST /api/admin/grants/[grantId]/void`（0014 P1） | — | `{ data: { grantId, voidedRemaining } }`；不存在/已作废 404 `GRANT_NOT_VOIDABLE` |
 
-**额度拦截口径（0013）**：`withAuth` 对 `src/lib/usage/quota.ts` 登记的 24 个付费路由（含 3 个动态子场景付费路由，精确匹配不放行整个子目录）统一检查 `users.monthly_quota`；自然月已用次数直接 `count(*)` `user_usage_events`，达到上限返回 `403 { error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' }` + `private, no-store`；额度状态无法核实返回 `503 QUOTA_CHECK_UNAVAILABLE`（fail-closed）。目录/查词/个人数据/后台接口不受影响；管理员不受额度限制。
+**额度拦截口径（0014 三维）**：`src/lib/usage/quota.ts` 的 `dimensionsOf` 把 24 个付费路由映射到三维（`llmTokens` / `ttsChars` / `asrSeconds`，混合路由如 `open-test/chat`、`ai-dialogue` 返回多维）；`withAuth` 对每个维度：`limit === null` 直接放行跳过查询，否则判 `used >= limit + grantsCapacity`（`grantsCapacity` = 未过期 active grants 的**发放总量 Σamount**，不是 Σremaining；自然月 `sum(quantity)`，只计 `tokens`/`chars`/`seconds`，`tokens_est` 与 `calls` 不计）→ `403 { error: '本月LLM/TTS/语音额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED', details: { dimension, used, limit, grants } }` + `private, no-store`；额度状态无法核实返回 `503 QUOTA_CHECK_UNAVAILABLE`（fail-closed）。`/api/open-test/speech/warmup` 按 `ttsChars` 维度拦截但不落账不计额度。目录/查词/个人数据/后台接口不受影响；管理员不受额度限制。
+
+> 临时额度（0014 P1）：`user_quota_grants` 的 `remaining` 按「先过期先用」扣减，用于展示与作废；判定容量用 Σamount（`used` 已含被 grant 抵扣的用量，若用 remaining 会双重计算）。扣减失败 fail-open（少拦，remaining 虚高，可对账）。
 
 ---
 
@@ -1925,6 +1929,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.40 | 2027-01-02 | 三维额度 P0+P1（0014）：`PATCH quota` 改三维 body；新增 `POST users/[id]/grants` 与 `POST grants/[grantId]/void`；拦截口径改按维度（混合路由多维），403 带 `details.dimension`，warmup 拦但不计账 | AI |
 | v2.39 | 2027-01-02 | 额度拦截收口：动态付费路由改精确正则（不误伤免费子场景读接口），新增 503 `QUOTA_CHECK_UNAVAILABLE` fail-closed 口径 | AI |
 | v2.38 | 2027-01-02 | 用户额度控制（0013）：新增 `PATCH /api/admin/users/[id]/quota`、403 `QUOTA_EXCEEDED` 与付费路由统一拦截口径 | AI |
 | v2.37 | 2027-01-02 | 0012 管理后台与付费用量统计：新增 `/api/admin/{overview,users,users/[id]/status}` 与管理后台章节；`POST /api/translate` 补 `withAuth` 从公开表移入需登录；新增 403 `USER_DISABLED` / `ADMIN_FORBIDDEN` 与外部 `/api/auth/admin/*` 阻断说明 | AI |

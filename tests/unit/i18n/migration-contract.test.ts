@@ -40,6 +40,7 @@ describe('0010 i18n contract 迁移文本合同', () => {
       { idx: 11, tag: '0011_auth', when: 1797071000000, breakpoints: true },
       { idx: 12, tag: '0012_usage_admin', when: 1798800000000, breakpoints: true },
       { idx: 13, tag: '0013_user_quota', when: 1798801000000, breakpoints: true },
+      { idx: 14, tag: '0014_quota_v2', when: 1798802000000, breakpoints: true },
     ])
   })
 

@@ -22,7 +22,7 @@ import InkPill from '@/components/ui/InkPill'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AudioButton } from '@/components/ui/AudioButton'
 import { useAudioPlayback, sceneAudioSource, type AudioButtonState } from '@/hooks/useAudioPlayback'
-import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
+import { handleQuotaResponse, isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import type {
@@ -277,6 +277,11 @@ function ListeningView({
         if (isUnauthorizedResponse(res)) {
           setSelected(null)
           redirectToLogin()
+          return
+        }
+        if (await handleQuotaResponse(res)) {
+          setSelected(null)
+          setErrorMsg('本月额度已用完，请联系管理员')
           return
         }
         const data: JudgeResponse = await res.json()
@@ -619,6 +624,10 @@ function OpenOutputView({
         })
         if (isUnauthorizedResponse(res)) {
           redirectToLogin()
+          return
+        }
+        if (await handleQuotaResponse(res)) {
+          setErrorMsg('本月额度已用完，请联系管理员')
           return
         }
         const data: JudgeResponse = await res.json()

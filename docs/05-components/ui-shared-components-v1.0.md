@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.152
+> 版本: v1.153
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -2801,7 +2801,7 @@ L2 共享件，路径 `src/components/practice/SpeakingPracticeSheet.tsx`。它�
 
 | 路径 | 一句话职责 | 关键 props | 何时用 | 反例 |
 |------|-----------|-----------|--------|------|
-| `src/app/_shared/shell/AppShell.tsx` | 页面外壳：挂全局 `BottomNav`，并按路由前缀判定**沉浸页**（`/sub/**`、`/test**`）；沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"` | 无 | 只在 `src/app/layout.tsx` 用一次 | 不要在页面里再挂 `BottomNav`，也不要靠页面私有标记去改导航（见底部导航带三条契约） |
+| `src/app/_shared/shell/AppShell.tsx` | 页面外壳：挂全局 `BottomNav`，并按路由前缀判定**沉浸页**（`/sub/**`、`/test**`）/ `QuotaNoticeHost`（额度超额 toast，0014）；沉浸页把 `--bottom-reserve` 覆盖为 `0px` 并写 `data-chrome="immersive"` | 无 | 只在 `src/app/layout.tsx` 用一次 | 不要在页面里再挂 `BottomNav`，也不要靠页面私有标记去改导航（见底部导航带三条契约） |
 | `src/components/ui/Haze.tsx` | 雾团：晨光之下的第二层柔光（三颗模糊彩圆：桃/雾蓝/薄荷） | `variant: 'home'\|'hero'\|'reader'` | 任何有晨光的页面都该配一层；表里没列变体就说明该屏不该有雾团 | 自己写 `filter: blur()` 的装饰圆：半径/位置/透明度一散就再也对不齐原型 |
 | `src/components/ui/PageShell.tsx` | 索引页外壳：画布底 + 一层晨光 + 430px 内容列 + `pb-[var(--bottom-reserve)]` | `glow: 'g1'\|'g2'\|'g3'\|'g4'`（按页面固定分配）、`haze?: 'home'\|'hero'\|'reader'`、`bare?`、`className?` | 首页 / 场景学习 / 复习册 / 我的 / 短语库这类一级页 | 页面自己写 `min-h-screen bg-… max-w-[430px] mx-auto`：三处细节会各自漂移（历史上有的带 max-w、有的自己写 `pb-20`） |
 | `src/components/ui/PageHead.tsx` | 索引页大标题：眉标 + 衬线 31px 标题 + 副标题 + 右上动作位 | `kicker?/title/sub?/trailing?` | 一级页顶部 | 用 `text-2xl font-bold` 自己拼标题：层级会退回「靠字重和颜色」 |
@@ -3194,6 +3194,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.153 | 2027-01-02 | 额度超额提示宿主 `src/app/_shared/quota/QuotaNoticeHost.tsx`（L4 装配件，Provider 状态 + L0 `quota-notice.ts` 事件通道，挂 `AppShell`）；`AppShell` 行补挂载说明 | AI |
 | v1.152 | 2027-01-02 | `PageShell` 新增 `wide?: boolean` 宽度变体（PC 宽内容列 `max-w-[1200px] px-8 py-8`，与默认 430px 移动列同属一个组件的显式变体，不新增第二份布局真源），供 `/admin` 管理后台宽表使用；`visual.ts` 把 `/admin` 登记为沉浸路由 + g1 + `overview` 骨架预设 | AI |
 | v1.151 | 2027-01-02 | `/scene` 横滑主题轨新增 PC 滚轮转发：L1 `useWheelHorizontalScroll` 用单个 `{ passive: false }` 委托 listener 将纵向滚轮映射到 `[data-hscroll]` 轨道的 `scrollLeft`；到达左右边界时不 preventDefault，滚轮交还页面纵向滚动；不拦截 ctrlKey 与横向触控板手势；页面只挂 ref 与 `data-hscroll` 标记，对应 `arch-project-structure` v4.7 | AI |
 | v1.150 | 2027-01-01 | 登录一期（0011）：分层速查表登记登录能力 L0 `lib/auth/*` 与 L1 `useAuthLogin`（独立登录页 `/login` 装配，邮箱 OTP + Google）；`vocab/server/identity` 改为会话解析（未登录 401 `UNAUTHORIZED`，不回退默认用户） | AI |

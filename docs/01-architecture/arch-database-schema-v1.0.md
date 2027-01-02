@@ -1,6 +1,6 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.26
+> 版本: v2.27
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 25分钟
@@ -67,6 +67,7 @@
 | `auth_verifications` | 验证凭据（0011 新增，Better Auth verification） | identifier、value（OTP 存 hash）、过期时间 | 0 条 |
 | `auth_rate_limits` | 认证限流计数（0011 新增，Better Auth `rateLimit.storage='database'`） | key、count、last_request（毫秒时间戳） | 0 条 |
 | `user_usage_events` | 用户付费用量事件（0012 新增） | 用户、能力、provider/model、路由、数量与单位、状态、时间 | 0 条 |
+| `user_quota_grants` | 临时额度发放（0014 新增） | 用户、capability、amount、remaining、expires_at、status、created_by | 0 条 |
 
 > **语言真源边界（0010 后）**：上表 13 张业务表的中文/展示文本列与 `_cn` JSON 键已删除或改写为英语 canonical；非英语展示文案统一存于 `content_localizations.payload`，按 `status='published'` 且 `source_hash` 与当前 canonical 重算值一致才可被运行时读取。英语不读 overlay，直接回退 canonical；缺 overlay 时永远回退英语，绝不回退中文。完整契约见[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
 
@@ -1206,10 +1207,16 @@ export const users = pgTable('users', {
 - 新增 `user_usage_events`：一条事件 = 一次付费外部调用（LLM / TTS / ASR / 发音评估），`unit` 解释 `quantity`（`tokens` / `chars` / `seconds` / `calls`），`status` 区分 `success` / `error` / `aborted`；索引 `(user_id, created_at DESC)` 与 `(created_at DESC)`。不建日汇总表，后台按 `date_trunc` / `GROUP BY` 现算（遵循「能派生就不存储」）。
 - 发布顺序：0012 须在启用 `admin()` 插件的代码前执行，否则插件 `init()` 注入的 `role` 会让 drizzleAdapter 抛字段不存在。按 `pnpm db:migrate` 单事务执行；回滚 `drizzle/0012_usage_admin.down.sql` 会删 `user_usage_events`（先确认不再需要历史用量）。
 
-#### 0013 用户额度（`drizzle/0013_user_quota.sql`）
+#### 0013 用户额度（`drizzle/0013_user_quota.sql`，已由 0014 替换）
 
 - `users` 补 `monthly_quota integer`（可空；`null`=不限额，默认；`0`=禁止付费能力；正整数=自然月付费调用次数上限）与部分索引 `users_monthly_quota_idx`；回滚 `drizzle/0013_user_quota.down.sql`。
 - 本月已用次数直接对 `user_usage_events` 按自然月 `count(*)`，不建第二份汇总真源（遵循「能派生就不存储」）。
+
+#### 0014 三维额度与临时额度（`drizzle/0014_quota_v2.sql`）
+
+- 删 `users.monthly_quota` 与 `users_monthly_quota_idx`，加 `quota_llm_tokens` / `quota_tts_chars` / `quota_asr_seconds`（可空，null=不限，0=禁止该维度）；
+- 新增 `user_quota_grants`（临时额度发放，`remaining` 为派生余额，`created_by ON DELETE SET NULL`，amount>0 与 remaining>=0 CHECK）与索引 `user_usage_events_user_cap_created_idx`；
+- `down` 恢复 `monthly_quota` 列与部分索引（数据不恢复）。
 
 ---
 ## user_vocab 表（单词功能新增）
@@ -1609,6 +1616,7 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('english', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.27 | 2027-01-02 | 用量额度 P0+P1（0014_quota_v2）：删 `monthly_quota` 加三列 `quota_llm_tokens/tts_chars/asr_seconds`，新增 `user_quota_grants` 临时额度表，表数 19 → 20 | AI |
 | v2.26 | 2027-01-02 | 用户额度（0013_user_quota）：`users` 补 `monthly_quota` 与部分索引、迁移/回滚及「本月已用由账本现算」口径 | AI |
 | v2.25 | 2027-01-02 | 管理后台与付费用量统计（0012_usage_admin）：表数 18 → **19**，新增 `user_usage_events` 与 0012 迁移/回滚及列名映射契约；`users` 补 `role/banned/ban_reason/ban_expires`、`auth_sessions` 补 `impersonated_by` | AI |
 | v2.24 | 2027-01-01 | 登录一期（0011_auth）：表数 14 → **18**，新增 `auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits` 四张认证/限流表章节；`users` 补 `email` / `email_verified` / `image` 与 `users_email_unique` 部分唯一索引，`is_default` 退位为遗留标记（迁移置 `local-default` 为 false）；说明 Better Auth drizzle 映射、`cookieCache` 禁用原因、`rateLimit.storage='database'` 跨实例限流与 0011 迁移/回滚顺序；身份解析改为会话、未登录不回退默认用户；修正 ER/ID 规则/索引表的遗留一期口径 | AI |

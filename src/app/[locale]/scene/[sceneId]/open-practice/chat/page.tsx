@@ -25,6 +25,7 @@ import { useVoiceTurn } from '@/lib/chat/useVoiceTurn'
 import { type DialogueContext } from '@/lib/scene-learning/utterance-context'
 import { normalizeDifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 import { useVoicePractice } from '@/lib/scene-learning/useVoicePractice'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 import {
   createConversationStore,
   DEFAULT_MAX_ROUNDS,
@@ -556,6 +557,9 @@ export default function ChatPage() { const __t = useAutoT();
         body: JSON.stringify(initRequest),
       })
 
+      if (await handleQuotaResponse(response)) {
+        throw new Error('本月额度已用完')
+      }
       const responseData = await response.json()
 
       if (!response.ok) {

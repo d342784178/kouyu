@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   countRows: vi.fn(async () => 0),
+  grantCapacity: vi.fn(async () => 0),
   quotaQueryThrows: false,
 }))
 
@@ -18,7 +19,7 @@ vi.mock('@/lib/db/index', () => ({
       from: () => ({
         where: () => {
           if (mocks.quotaQueryThrows) return Promise.reject(new Error('db down'))
-          return Promise.resolve([{ used: mocks.countRows() }])
+          return Promise.resolve([{ used: mocks.countRows(), capacity: mocks.grantCapacity() }])
         },
       }),
     }),
@@ -73,7 +74,9 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
   beforeEach(() => {
     mocks.getCurrentUser.mockReset()
     mocks.countRows.mockReset()
-    mocks.countRows.mockResolvedValue(0)
+    mocks.countRows.mockReturnValue(0)
+    mocks.grantCapacity.mockReset()
+    mocks.grantCapacity.mockReturnValue(0)
     mocks.quotaQueryThrows = false
   })
 
@@ -91,7 +94,10 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
   })
 
   it('已登录把 userId 传给 handler，并透传 params', async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-1', name: 'Alice', role: 'user', banned: false,
+      quotaLlmTokens: null, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
     let seenUser: unknown
     let seenContext: unknown
     const route = withAuth<{ params: { sw: string } }>(async (_request, user, context) => {
@@ -105,7 +111,10 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
     })
 
     expect(response.status).toBe(200)
-    expect(seenUser).toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false, monthlyQuota: null })
+    expect(seenUser).toEqual({
+      id: 'u-1', name: 'Alice', role: 'user', banned: false,
+      quotaLlmTokens: null, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
     expect(seenContext).toEqual({ params: { sw: 'apple' } })
   })
 
@@ -115,9 +124,12 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
     await expect(route(new NextRequest('http://localhost/api/vocab/book?locale=en'), undefined)).rejects.toThrow('db down')
   })
 
-  it('额度耗尽时付费接口返回 403 QUOTA_EXCEEDED，不执行 handler', async () => {
+  it('额度耗尽时付费接口返回 403 QUOTA_EXCEEDED，并带维度 details', async () => {
     mocks.countRows.mockReturnValue(3)
-    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 3 })
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: 3, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
     const handler = vi.fn(async () => NextResponse.json({ ok: true }))
     const route = withAuth(handler)
 
@@ -125,12 +137,44 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
 
     expect(response.status).toBe(403)
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(await response.json()).toEqual({ error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' })
+    expect(await response.json()).toEqual({
+      error: '本月LLM额度已用完，请联系管理员',
+      code: 'QUOTA_EXCEEDED',
+      details: { dimension: 'llmTokens', used: 3, limit: 3, grants: 0 },
+    })
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it('临时额度参与判定：limit 1000 + grant 100，used 1050 放行、1100 拦', async () => {
+    mocks.grantCapacity.mockReturnValue(100)
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: 1000, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    mocks.countRows.mockReturnValue(1050)
+    const allowed = await route(new NextRequest('http://localhost/api/translate?locale=zh'), undefined)
+    expect(allowed.status).toBe(200)
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    mocks.countRows.mockReturnValue(1100)
+    const blocked = await route(new NextRequest('http://localhost/api/translate?locale=zh'), undefined)
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toEqual({
+      error: '本月LLM额度已用完，请联系管理员',
+      code: 'QUOTA_EXCEEDED',
+      details: { dimension: 'llmTokens', used: 1100, limit: 1000, grants: 100 },
+    })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it('额度耗尽时非付费接口仍可访问', async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 0 })
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: 0, quotaTtsChars: 0, quotaAsrSeconds: 0,
+    })
     const handler = vi.fn(async () => NextResponse.json({ ok: true }))
     const route = withAuth(handler)
 
@@ -140,9 +184,47 @@ describe('个人数据 API 鉴权包装（withAuth）', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('额度为 null 的维度直接放行且不查库', async () => {
+    mocks.quotaQueryThrows = true
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: null, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    const response = await route(new NextRequest('http://localhost/api/translate?locale=zh'), undefined)
+
+    expect(response.status).toBe(200)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('混合路由涉及多维度：仅 TTS 超额也会被拦', async () => {
+    // countRows 同时被 monthUsed 与 grantsAvailable 的桩命中；tts 的 limit 设为 0 → used(0) >= 0 触发
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: 1000, quotaTtsChars: 0, quotaAsrSeconds: null,
+    })
+    const handler = vi.fn(async () => NextResponse.json({ ok: true }))
+    const route = withAuth(handler)
+
+    const response = await route(new NextRequest('http://localhost/api/open-test/chat?locale=zh'), undefined)
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({
+      error: '本月TTS额度已用完，请联系管理员',
+      code: 'QUOTA_EXCEEDED',
+      details: { dimension: 'ttsChars', used: 0, limit: 0, grants: 0 },
+    })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it('额度查询失败时 fail-closed 返回 503 QUOTA_CHECK_UNAVAILABLE', async () => {
     mocks.quotaQueryThrows = true
-    mocks.getCurrentUser.mockResolvedValue({ id: 'u-q', name: 'Quota', role: 'user', banned: false, monthlyQuota: 10 })
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'u-q', name: 'Quota', role: 'user', banned: false,
+      quotaLlmTokens: 10, quotaTtsChars: null, quotaAsrSeconds: null,
+    })
     const handler = vi.fn(async () => NextResponse.json({ ok: true }))
     const route = withAuth(handler)
 

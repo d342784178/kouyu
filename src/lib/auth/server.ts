@@ -91,10 +91,13 @@ export const auth = betterAuth({
   emailAndPassword: { enabled: false },
   user: {
     modelName: 'users',
-    // Better Auth 只输出 schema 中声明的字段；0013 的额度列必须在此声明，
-    // 否则 getSession 返回的 user 上没有 monthlyQuota，withAuth 的额度拦截会失效。
+    // Better Auth 只输出 schema 中声明的字段；0014 的三维额度列必须在此声明，
+    // 否则 getSession 返回的 user 上没有 quota_*，withAuth 的额度拦截会失效。
+    // input:false 保证客户端无法自行改额度（提权防护）。
     additionalFields: {
-      monthlyQuota: { type: 'number', required: false, defaultValue: null, input: false },
+      quotaLlmTokens: { type: 'number', required: false, defaultValue: null, input: false },
+      quotaTtsChars: { type: 'number', required: false, defaultValue: null, input: false },
+      quotaAsrSeconds: { type: 'number', required: false, defaultValue: null, input: false },
     },
   },
   session: {

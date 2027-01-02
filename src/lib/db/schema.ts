@@ -276,8 +276,13 @@ export const users = pgTable('users', {
   banned: boolean('banned').notNull().default(false),
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires', { withTimezone: true }),
-  /** 0013：自然月付费调用额度；null=不限额，0=禁止付费能力 */
-  monthlyQuota: integer('monthly_quota'),
+  /**
+   * 0014：自然月三维付费额度（替换 0013 单列 monthly_quota）。
+   * null = 不限（默认）；0 = 禁止该维度；正整数 = 自然月上限。
+   */
+  quotaLlmTokens: integer('quota_llm_tokens'),
+  quotaTtsChars: integer('quota_tts_chars'),
+  quotaAsrSeconds: integer('quota_asr_seconds'),
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
@@ -383,6 +388,28 @@ export const userUsageEvents = pgTable('user_usage_events', {
 })
 
 export type UserUsageEvent = typeof userUsageEvents.$inferSelect
+
+/**
+ * 临时额度发放表（0014 新增）。
+ *
+ * 一条记录 = 一笔发放（活动赠送 / 客服补偿 / 试用），带独立有效期；
+ * 「先过期先用」的扣减顺序与 Stripe Credit Grants 一致。
+ * remaining 是派生余额（真源为 user_usage_events 账本 + amount），扣减失败 fail-open 少拦。
+ */
+export const userQuotaGrants = pgTable('user_quota_grants', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  capability: text('capability').notNull(),
+  amount: integer('amount').notNull(),
+  remaining: integer('remaining').notNull(),
+  reason: text('reason'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  status: text('status').notNull().default('active'),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+export type UserQuotaGrant = typeof userQuotaGrants.$inferSelect
 
 /**
  * 系统词库表（vocabulary）。

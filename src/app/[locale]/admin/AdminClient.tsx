@@ -38,7 +38,9 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
   const [pending, setPending] = useState<AdminUserRow | null>(null)
   const [banReason, setBanReason] = useState('')
   const [quotaEditing, setQuotaEditing] = useState<AdminUserRow | null>(null)
-  const [quotaInput, setQuotaInput] = useState('')
+  const [quotaForm, setQuotaForm] = useState({ llmTokens: '', ttsChars: '', asrSeconds: '' })
+  const [grantEditing, setGrantEditing] = useState<AdminUserRow | null>(null)
+  const [grantForm, setGrantForm] = useState({ capability: 'llm', amount: '', expiresAtDays: '', reason: '' })
   const [submitting, setSubmitting] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -123,11 +125,15 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
 
   async function submitQuota() {
     if (!quotaEditing || submitting) return
-    const trimmed = quotaInput.trim()
-    const monthlyQuota = trimmed === '' ? null : Number(trimmed)
-    if (monthlyQuota !== null && (!Number.isInteger(monthlyQuota) || monthlyQuota < 0 || monthlyQuota > 1_000_000)) {
-      setError('额度须为 0–1000000 的整数，留空为不限额')
-      return
+    const body: Record<string, number | null> = {}
+    for (const [key, raw] of Object.entries(quotaForm)) {
+      const trimmed = raw.trim()
+      const value = trimmed === '' ? null : Number(trimmed)
+      if (value !== null && (!Number.isInteger(value) || value < 0 || value > 1_000_000)) {
+        setError('额度须为 0–1000000 的整数，留空为不限额')
+        return
+      }
+      body[key] = value
     }
     setSubmitting(true)
     setError('')
@@ -135,7 +141,7 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(quotaEditing.id)}/quota`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthlyQuota }),
+        body: JSON.stringify(body),
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string }
@@ -145,6 +151,46 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
       await load({ q, status, sort, page })
     } catch (e) {
       setError(e instanceof Error ? e.message : '设置失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function submitGrant() {
+    if (!grantEditing || submitting) return
+    const amount = Number(grantForm.amount.trim())
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000) {
+      setError('数量须为 1–1000000 的整数')
+      return
+    }
+    const trimmedDays = grantForm.expiresAtDays.trim()
+    const expiresAtDays = trimmedDays === '' ? null : Number(trimmedDays)
+    if (expiresAtDays !== null && (!Number.isInteger(expiresAtDays) || expiresAtDays < 1 || expiresAtDays > 365)) {
+      setError('有效期须为 1–365 天，留空为不过期')
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(grantEditing.id)}/grants`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          capability: grantForm.capability,
+          amount,
+          expiresAtDays,
+          reason: grantForm.reason.trim() || null,
+        }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(body.error || `发放失败 (${res.status})`)
+      }
+      setGrantEditing(null)
+      setGrantForm({ capability: 'llm', amount: '', expiresAtDays: '', reason: '' })
+      await load({ q, status, sort, page })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '发放失败')
     } finally {
       setSubmitting(false)
     }
@@ -245,11 +291,10 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                 <th className="px-3.5 py-3">用户</th>
                 <th className="px-3.5 py-3">注册时间</th>
                 <th className="px-3.5 py-3">最近付费</th>
-                <th className="px-3.5 py-3 text-right">本月 / 额度</th>
-                <th className="px-3.5 py-3 text-right">调用次数</th>
                 <th className="px-3.5 py-3 text-right">LLM Token</th>
                 <th className="px-3.5 py-3 text-right">TTS 字符</th>
                 <th className="px-3.5 py-3 text-right">音频秒数</th>
+                <th className="px-3.5 py-3 text-right">调用次数</th>
                 <th className="px-3.5 py-3">状态</th>
                 <th className="px-3.5 py-3 text-right">操作</th>
               </tr>
@@ -264,14 +309,42 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                   <td className="px-3.5 py-3 text-[12px] text-muted">{u.createdAt?.slice(0, 10) || '—'}</td>
                   <td className="px-3.5 py-3 text-[13px] tabular-nums">{u.lastUsageAt?.slice(0, 16).replace('T', ' ') || '—'}</td>
                   <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">
-                    <span className={u.monthlyQuota !== null && u.monthCalls >= u.monthlyQuota ? 'text-err' : ''}>
-                      {fmt(u.monthCalls)} / {u.monthlyQuota === null ? '不限' : fmt(u.monthlyQuota)}
+                    <span
+                      className={
+                        u.quotaLlmTokens !== null && u.monthLlmTokens >= u.quotaLlmTokens + u.grantLlmTokens
+                          ? 'text-err'
+                          : ''
+                      }
+                    >
+                      {fmtCompact(u.monthLlmTokens)} / {u.quotaLlmTokens === null ? '不限' : fmtCompact(u.quotaLlmTokens)}
+                      {u.grantLlmTokens > 0 ? ` +${fmtCompact(u.grantLlmTokens)}` : ''}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">
+                    <span
+                      className={
+                        u.quotaTtsChars !== null && u.monthTtsChars >= u.quotaTtsChars + u.grantTtsChars
+                          ? 'text-err'
+                          : ''
+                      }
+                    >
+                      {fmt(u.monthTtsChars)} / {u.quotaTtsChars === null ? '不限' : fmt(u.quotaTtsChars)}
+                      {u.grantTtsChars > 0 ? ` +${fmt(u.grantTtsChars)}` : ''}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">
+                    <span
+                      className={
+                        u.quotaAsrSeconds !== null && u.monthAudioSeconds >= u.quotaAsrSeconds + u.grantAsrSeconds
+                          ? 'text-err'
+                          : ''
+                      }
+                    >
+                      {fmt(u.monthAudioSeconds)} / {u.quotaAsrSeconds === null ? '不限' : fmt(u.quotaAsrSeconds)}
+                      {u.grantAsrSeconds > 0 ? ` +${fmt(u.grantAsrSeconds)}` : ''}
                     </span>
                   </td>
                   <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmt(u.calls)}</td>
-                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmtCompact(u.llmTokens)}</td>
-                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmt(u.ttsChars)}</td>
-                  <td className="px-3.5 py-3 text-right text-[13px] tabular-nums">{fmt(u.audioSeconds)}</td>
                   <td className="px-3.5 py-3">
                     <span className={
                       'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] ' +
@@ -288,11 +361,26 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                         disabled={submitting}
                         onClick={() => {
                           setQuotaEditing(u)
-                          setQuotaInput(u.monthlyQuota === null ? '' : String(u.monthlyQuota))
+                          setQuotaForm({
+                            llmTokens: u.quotaLlmTokens === null ? '' : String(u.quotaLlmTokens),
+                            ttsChars: u.quotaTtsChars === null ? '' : String(u.quotaTtsChars),
+                            asrSeconds: u.quotaAsrSeconds === null ? '' : String(u.quotaAsrSeconds),
+                          })
                         }}
                         className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
                       >
                         设额度
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          setGrantEditing(u)
+                          setGrantForm({ capability: 'llm', amount: '', expiresAtDays: '', reason: '' })
+                        }}
+                        className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
+                      >
+                        发临时
                       </button>
                       {u.banned ? (
                         <button
@@ -353,19 +441,29 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
             <h3 id="admin-quota-title" className="mb-2 text-[16px] font-medium text-ink">设置月度额度</h3>
             <p className="mb-3.5 text-[13px] leading-relaxed text-muted">
               <strong className="font-medium text-ink">{quotaEditing.name}（{quotaEditing.email || quotaEditing.id}）</strong>
-              本月已用 {fmt(quotaEditing.monthCalls)} 次。额度按自然月统计付费调用次数；留空为不限额，填 0 为禁止使用付费能力。
+              按自然月统计三维用量；留空为不限额，填 0 为禁止该维度。额度用完即拦截并提示前端。
             </p>
-            <label htmlFor="admin-quota-input" className="mb-1.5 block text-[12px] text-muted">每月付费调用上限（次）</label>
-            <input
-              id="admin-quota-input"
-              type="number"
-              min={0}
-              max={1000000}
-              value={quotaInput}
-              onChange={(e) => setQuotaInput(e.target.value)}
-              placeholder="不限额"
-              className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
-            />
+            {(
+              [
+                ['llmTokens', 'LLM Token 上限'],
+                ['ttsChars', 'TTS 字符上限'],
+                ['asrSeconds', '语音秒数上限'],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="mb-2.5">
+                <label htmlFor={`admin-quota-${key}`} className="mb-1 block text-[12px] text-muted">{label}</label>
+                <input
+                  id={`admin-quota-${key}`}
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  value={quotaForm[key]}
+                  onChange={(e) => setQuotaForm((f) => ({ ...f, [key]: e.target.value }))}
+                  placeholder="不限额"
+                  className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+                />
+              </div>
+            ))}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -382,6 +480,85 @@ export default function AdminClient({ initialOverview, initialUsers }: Props) {
                 className="rounded-lg border border-ink bg-ink px-3 py-1.5 text-[12px] text-card hover:opacity-90 disabled:opacity-50"
               >
                 {submitting ? '处理中…' : '保存'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {grantEditing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-5" role="dialog" aria-modal="true" aria-labelledby="admin-grant-title">
+          <div className="w-[420px] max-w-full rounded-2xl border border-line-strong bg-card p-6 shadow-paper">
+            <h3 id="admin-grant-title" className="mb-2 text-[16px] font-medium text-ink">发放临时额度</h3>
+            <p className="mb-3.5 text-[13px] leading-relaxed text-muted">
+              <strong className="font-medium text-ink">{grantEditing.name}（{grantEditing.email || grantEditing.id}）</strong>
+              临时额度优先于月度额度扣减，未用完可作废。
+            </p>
+            <div className="mb-2.5">
+              <label htmlFor="admin-grant-cap" className="mb-1 block text-[12px] text-muted">维度</label>
+              <select
+                id="admin-grant-cap"
+                value={grantForm.capability}
+                onChange={(e) => setGrantForm((f) => ({ ...f, capability: e.target.value }))}
+                className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+              >
+                <option value="llm">LLM Token</option>
+                <option value="tts">TTS 字符</option>
+                <option value="asr">语音秒数</option>
+              </select>
+            </div>
+            <div className="mb-2.5">
+              <label htmlFor="admin-grant-amount" className="mb-1 block text-[12px] text-muted">数量</label>
+              <input
+                id="admin-grant-amount"
+                type="number"
+                min={1}
+                max={1000000}
+                value={grantForm.amount}
+                onChange={(e) => setGrantForm((f) => ({ ...f, amount: e.target.value }))}
+                placeholder="例如 50000"
+                className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+              />
+            </div>
+            <div className="mb-2.5">
+              <label htmlFor="admin-grant-expiry" className="mb-1 block text-[12px] text-muted">有效天数（留空为不过期）</label>
+              <input
+                id="admin-grant-expiry"
+                type="number"
+                min={1}
+                max={365}
+                value={grantForm.expiresAtDays}
+                onChange={(e) => setGrantForm((f) => ({ ...f, expiresAtDays: e.target.value }))}
+                placeholder="例如 30"
+                className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+              />
+            </div>
+            <div className="mb-3">
+              <label htmlFor="admin-grant-reason" className="mb-1 block text-[12px] text-muted">备注（可选）</label>
+              <input
+                id="admin-grant-reason"
+                value={grantForm.reason}
+                onChange={(e) => setGrantForm((f) => ({ ...f, reason: e.target.value }))}
+                placeholder="例如 活动赠送 / 客服补偿"
+                className="w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[13px] outline-none focus:border-ink"
+              />
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => { setGrantEditing(null); setError('') }}
+                className="rounded-lg border border-line-strong bg-card px-3 py-1.5 text-[12px] hover:border-ink disabled:opacity-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void submitGrant()}
+                className="rounded-lg border border-ink bg-ink px-3 py-1.5 text-[12px] text-card hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? '处理中…' : '发放'}
               </button>
             </div>
           </div>

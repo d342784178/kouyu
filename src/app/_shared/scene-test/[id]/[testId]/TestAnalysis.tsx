@@ -18,6 +18,7 @@ import { ChatBubble } from '@/components/chat/ChatBubble'
 import { playAudioUrl, stopSpeech } from '@/lib/scene-learning/speech-player'
 import type { OpenTestMessage } from '@/lib/chat/types'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 import { formatLocaleTime } from '../../../i18n/locale-support'
 
 // 消息模型只有一份真源（src/lib/chat/types.ts）：报告页曾经自己定义了第二份
@@ -189,6 +190,8 @@ export default function TestAnalysis({ sceneId, testId, conversation, rounds, on
         }),
         signal: controller.signal,
       })
+
+      if (await handleQuotaResponse(response)) throw new Error('本月额度已用完')
 
       if (!response.ok) {
         throw new Error('获取分析结果失败')

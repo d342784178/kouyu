@@ -4,6 +4,7 @@ import { usePathname } from '@/i18n/navigation'
 import { useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
 import BottomNav from '@/components/BottomNav'
+import QuotaNoticeHost from '@/app/_shared/quota/QuotaNoticeHost'
 import { resolveRouteVisual } from '@/lib/route/visual'
 
 /**
@@ -43,6 +44,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     <>
       {/* 底部让位由 main 承担：in-flow 内容永远不进导航带 */}
       <main className="pb-[var(--bottom-reserve)]">{children}</main>
+      <QuotaNoticeHost />
       {immersive ? null : (
         <>
           {/* 渐隐带：画在滚动内容之上（z-40）、页面贴底动作区之下（z-45）、导航之下（z-50）。

@@ -1,6 +1,7 @@
 import type { BetterExpression } from '@/types'
 import type { AppLocale } from '@/i18n/locales'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 /**
  * 替代表达的请求（L1）。
@@ -62,7 +63,10 @@ export function loadExpressionAlternatives(input: ExpressionAlternativesInput): 
     body: key,
   })
     .then(async (res) => {
-      if (!res.ok) throw new Error('status ' + res.status)
+      if (!res.ok) {
+        if (await handleQuotaResponse(res)) throw new Error('quota exceeded')
+        throw new Error('status ' + res.status)
+      }
       return res.json()
     })
     .then((data) => {

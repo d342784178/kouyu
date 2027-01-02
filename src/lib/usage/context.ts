@@ -26,7 +26,7 @@ export function getUsageUserId(): string | undefined {
 }
 
 export type UsageCapability = 'llm' | 'tts' | 'asr' | 'pronunciation'
-export type UsageUnit = 'tokens' | 'chars' | 'seconds' | 'calls'
+export type UsageUnit = 'tokens' | 'tokens_est' | 'chars' | 'seconds' | 'calls'
 export type UsageStatus = 'success' | 'error' | 'aborted'
 
 export interface UsageEvent {
@@ -39,6 +39,9 @@ export interface UsageEvent {
   model?: string | null
   status?: UsageStatus
 }
+
+/** 计入额度的维度归属统一复用 quota.ts（P-15：不再维护第二份映射；pronunciation → asrSeconds）。 */
+import { capabilityOfDimension, quotaDimensionOf } from '@/lib/usage/quota'
 
 /** 进程内可见的写账失败计数；/api/admin/overview 会把它读出来，便于发现漏记。 */
 const failures = { count: 0, lastError: '' as string }
@@ -78,6 +81,38 @@ export async function recordUsage(event: Omit<UsageEvent, 'userId'> & { userId?:
       userId,
       capability: event.capability,
       route: event.route,
+      error: failures.lastError,
+    })
+    return
+  }
+  await consumeGrantsIfAny(userId, event.capability, event.unit, quantity)
+}
+
+/**
+ * 账本落成功后扣临时额度（先过期先用，评审 v2 §4）。
+ * 失败方向是 fail-open 少拦（remaining 虚高），不阻断、不回滚账本。
+ */
+async function consumeGrantsIfAny(
+  userId: string,
+  capability: UsageCapability,
+  unit: UsageUnit,
+  quantity: number,
+): Promise<void> {
+  if (quantity <= 0) return
+  // 账本事件（capability+unit）归到额度维度；tokens_est / calls 不计额度也不扣 grants（HC-001）
+  const dimension = quotaDimensionOf(capability, unit)
+  if (!dimension) return
+  const grantCapability = capabilityOfDimension(dimension)
+  try {
+    const { consumeGrants } = await import('./grants')
+    await consumeGrants(userId, grantCapability, quantity)
+  } catch (error) {
+    failures.count += 1
+    failures.lastError = error instanceof Error ? error.message : String(error)
+    console.error('[usage] grants 扣减失败（fail-open 少拦）:', {
+      userId,
+      capability,
+      quantity,
       error: failures.lastError,
     })
   }

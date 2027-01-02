@@ -4,9 +4,9 @@
  * 所有聚合都在 SQL 里按索引完成，不把整张事件表拉进内存；
  * 参数白名单校验，不接受任意列名/排序表达式（P-10）。
  */
-import { and, desc, eq, gte, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { userUsageEvents, users } from '@/lib/db/schema'
+import { userQuotaGrants, userUsageEvents, users } from '@/lib/db/schema'
 import { getUsageWriteFailures } from '@/lib/usage/context'
 import { currentMonthRange } from '@/lib/usage/quota'
 
@@ -27,8 +27,18 @@ export interface AdminUserRow {
   role: string
   banned: boolean
   banReason: string | null
-  monthlyQuota: number | null
+  quotaLlmTokens: number | null
+  quotaTtsChars: number | null
+  quotaAsrSeconds: number | null
   monthCalls: number
+  /** 自然月三维已用（与拦截口径同源，用于与额度对比） */
+  monthLlmTokens: number
+  monthTtsChars: number
+  monthAudioSeconds: number
+  /** 未过期 active 临时额度容量（Σamount，与拦截同口径） */
+  grantLlmTokens: number
+  grantTtsChars: number
+  grantAsrSeconds: number
   createdAt: string | null
   lastUsageAt: string | null
   calls: number
@@ -140,8 +150,13 @@ export async function getAdminUsers(options: {
       role: users.role,
       banned: users.banned,
       banReason: users.banReason,
-      monthlyQuota: users.monthlyQuota,
+      quotaLlmTokens: users.quotaLlmTokens,
+      quotaTtsChars: users.quotaTtsChars,
+      quotaAsrSeconds: users.quotaAsrSeconds,
       monthCalls: sql<number>`count(case when ${userUsageEvents.createdAt} >= ${month.start} and ${userUsageEvents.createdAt} < ${month.end} then 1 end)::int`.as('month_calls'),
+      monthLlmTokens: sql<number>`coalesce(sum(case when ${userUsageEvents.capability} = 'llm' and ${userUsageEvents.unit} = 'tokens' and ${userUsageEvents.createdAt} >= ${month.start} and ${userUsageEvents.createdAt} < ${month.end} then ${userUsageEvents.quantity} else 0 end), 0)::bigint`.as('month_llm_tokens'),
+      monthTtsChars: sql<number>`coalesce(sum(case when ${userUsageEvents.capability} = 'tts' and ${userUsageEvents.unit} = 'chars' and ${userUsageEvents.createdAt} >= ${month.start} and ${userUsageEvents.createdAt} < ${month.end} then ${userUsageEvents.quantity} else 0 end), 0)::bigint`.as('month_tts_chars'),
+      monthAudioSeconds: sql<number>`coalesce(sum(case when ${userUsageEvents.unit} = 'seconds' and ${userUsageEvents.createdAt} >= ${month.start} and ${userUsageEvents.createdAt} < ${month.end} then ${userUsageEvents.quantity} else 0 end), 0)::bigint`.as('month_audio_seconds'),
       createdAt: users.createdAt,
       lastUsageAt: sql<Date | null>`max(${userUsageEvents.createdAt})`.as('last_usage_at'),
       calls: sql<number>`count(${userUsageEvents.id})::int`.as('calls'),
@@ -164,23 +179,62 @@ export async function getAdminUsers(options: {
     .limit(pageSize)
     .offset((page - 1) * pageSize)
 
+  // 未过期 active grants 的容量合计（Σamount，与 withAuth 拦截同口径；评审 HIGH）
+  const pageIds = rows.map((r) => String(r.id))
+  const grantRows = pageIds.length
+    ? await db
+        .select({
+          userId: userQuotaGrants.userId,
+          capability: userQuotaGrants.capability,
+          total: sql<number>`coalesce(sum(${userQuotaGrants.amount}), 0)::bigint`,
+        })
+        .from(userQuotaGrants)
+        .where(
+          and(
+            inArray(userQuotaGrants.userId, pageIds),
+            eq(userQuotaGrants.status, 'active'),
+            sql`(${userQuotaGrants.expiresAt} is null or ${userQuotaGrants.expiresAt} > now())`,
+          ),
+        )
+        .groupBy(userQuotaGrants.userId, userQuotaGrants.capability)
+    : []
+  const grantsByUser = new Map<string, { llm: number; tts: number; asr: number }>()
+  for (const g of grantRows) {
+    const entry = grantsByUser.get(g.userId) ?? { llm: 0, tts: 0, asr: 0 }
+    if (g.capability === 'llm') entry.llm += Number(g.total)
+    else if (g.capability === 'tts') entry.tts += Number(g.total)
+    else if (g.capability === 'asr') entry.asr += Number(g.total)
+    grantsByUser.set(g.userId, entry)
+  }
+
   return {
-    users: rows.map((r) => ({
-      id: String(r.id),
-      name: String(r.name),
-      email: r.email ? String(r.email) : null,
-      role: String(r.role),
-      banned: Boolean(r.banned),
-      banReason: r.banReason ? String(r.banReason) : null,
-      monthlyQuota: r.monthlyQuota === null || r.monthlyQuota === undefined ? null : Number(r.monthlyQuota),
-      monthCalls: Number(r.monthCalls),
-      createdAt: toIso(r.createdAt),
-      lastUsageAt: toIso(r.lastUsageAt),
-      calls: Number(r.calls),
-      llmTokens: Number(r.llmTokens),
-      ttsChars: Number(r.ttsChars),
-      audioSeconds: Number(r.audioSeconds),
-    })),
+    users: rows.map((r) => {
+      const g = grantsByUser.get(String(r.id)) ?? { llm: 0, tts: 0, asr: 0 }
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        email: r.email ? String(r.email) : null,
+        role: String(r.role),
+        banned: Boolean(r.banned),
+        banReason: r.banReason ? String(r.banReason) : null,
+        quotaLlmTokens: r.quotaLlmTokens === null || r.quotaLlmTokens === undefined ? null : Number(r.quotaLlmTokens),
+        quotaTtsChars: r.quotaTtsChars === null || r.quotaTtsChars === undefined ? null : Number(r.quotaTtsChars),
+        quotaAsrSeconds: r.quotaAsrSeconds === null || r.quotaAsrSeconds === undefined ? null : Number(r.quotaAsrSeconds),
+        monthCalls: Number(r.monthCalls),
+        monthLlmTokens: Number(r.monthLlmTokens),
+        monthTtsChars: Number(r.monthTtsChars),
+        monthAudioSeconds: Number(r.monthAudioSeconds),
+        grantLlmTokens: g.llm,
+        grantTtsChars: g.tts,
+        grantAsrSeconds: g.asr,
+        createdAt: toIso(r.createdAt),
+        lastUsageAt: toIso(r.lastUsageAt),
+        calls: Number(r.calls),
+        llmTokens: Number(r.llmTokens),
+        ttsChars: Number(r.ttsChars),
+        audioSeconds: Number(r.audioSeconds),
+      }
+    }),
     total: Number(totalRow?.total ?? 0),
     page,
     pageSize,

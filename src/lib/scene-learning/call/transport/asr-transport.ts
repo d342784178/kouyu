@@ -1,6 +1,7 @@
 'use client'
 
 import { decideFlush } from './flush-policy'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 /**
  * ASR 传输核心：会话创建 / 分片 POST / SSE 读事件 / 发送节奏 / 终态收口。
@@ -77,7 +78,10 @@ export async function startSession(opts: StartSessionOptions): Promise<AsrSessio
 
   const startResp = await fetch(base + '&action=start', { method: 'POST', signal: opts.signal })
   if (!startResp.ok) {
-    throw new Error('语音识别会话创建失败 (' + startResp.status + ')')
+    const quotaExceeded = await handleQuotaResponse(startResp)
+    throw new Error(
+      quotaExceeded ? '本月语音额度已用完，请联系管理员' : '语音识别会话创建失败 (' + startResp.status + ')',
+    )
   }
   const { id } = (await startResp.json()) as { id?: string }
   if (!id) {

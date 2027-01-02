@@ -39,14 +39,12 @@ export class AdminForbiddenError extends Error {
   }
 }
 
-/** 本月付费调用额度已用尽（0013）。 */
-export class QuotaExceededError extends Error {
-  readonly code = 'QUOTA_EXCEEDED'
-  constructor(message = 'Monthly quota exceeded') {
-    super(message)
-    this.name = 'QuotaExceededError'
-  }
-}
+/**
+ * 额度耗尽错误类的唯一真源在 `@/lib/usage/quota`（0014：带 dimension/used/limit/grants）；
+ * 这里只做再导出，避免两份 class 导致 `instanceof` 失配（评审 MEDIUM）。
+ */
+export { QuotaExceededError } from '@/lib/usage/quota'
+export type { QuotaDimension, QuotaExceededDetail } from '@/lib/usage/quota'
 
 /**
  * 统一 401 响应：`code` 稳定（`UNAUTHORIZED`）供调用方分支，`error` 按请求 locale 本地化；
@@ -83,10 +81,21 @@ export function adminForbiddenResponse(): NextResponse {
   return response
 }
 
-/** 月度额度耗尽的统一 403 响应。 */
-export function quotaExceededResponse(): NextResponse {
+/** 月度额度耗尽的统一 403 响应（0014：按维度换词，details 含 used/limit/grants 供前端/排障）。 */
+export function quotaExceededResponse(detail: {
+  dimension: 'llmTokens' | 'ttsChars' | 'asrSeconds'
+  used: number
+  limit: number
+  grants: number
+}): NextResponse {
+  const label =
+    detail.dimension === 'llmTokens' ? 'LLM' : detail.dimension === 'ttsChars' ? 'TTS' : '语音'
   const response = NextResponse.json(
-    { error: '本月付费额度已用完，请联系管理员', code: 'QUOTA_EXCEEDED' },
+    {
+      error: `本月${label}额度已用完，请联系管理员`,
+      code: 'QUOTA_EXCEEDED',
+      details: { dimension: detail.dimension, used: detail.used, limit: detail.limit, grants: detail.grants },
+    },
     { status: 403 },
   )
   response.headers.set('Cache-Control', 'private, no-store')

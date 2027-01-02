@@ -1,4 +1,5 @@
 import type { DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 /**
  * 朗读的「声音属性」。
@@ -125,6 +126,10 @@ export async function generateSpeech(
       body: JSON.stringify({ text, voice, difficultyLevel }),
     })
     if (!res.ok) {
+      if (await handleQuotaResponse(res)) {
+        recordSpeechFailure('QUOTA_EXCEEDED', text)
+        return null
+      }
       // 服务端错误体是稳定结构 { error, code }；读不到就退回状态码，绝不静默。
       const payload = await res.json().catch(() => null)
       const code = typeof payload?.code === 'string' ? payload.code : `HTTP_${res.status}`

@@ -1,6 +1,6 @@
 # 语习集 - 部署流程文档
 
-> 版本: v1.14
+> 版本: v1.15
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 15分钟
@@ -239,7 +239,7 @@ npx drizzle-kit push
 
 ### 手写迁移（0004 起）、字典迁移 0006、语言资源迁移 0007 / 0008、多语言迁移 0009 / 0010 与登录迁移 0011
 
-`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`、`0011_auth.sql`、`0012_usage_admin.sql`、`0013_user_quota.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 / 0011 / 0012 / 0013 的 journal `idx` 为 9 / 10 / 11 / 12 / 13），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
+`0002` 之后的迁移是**手写 SQL**（`drizzle/0004_scene_content_model.sql`、`0005_*.sql`、`0006_dictionaries.sql`、`0007_qa_language_resources.sql`、`0008_drop_subscene_language_resources.sql`、`0009_i18n_expand.sql`、`0010_i18n_contract.sql`、`0011_auth.sql`、`0012_usage_admin.sql`、`0013_user_quota.sql`、`0014_quota_v2.sql`），只往 `drizzle/meta/_journal.json` 追加一条 `idx`/`when`/`tag`（0009 / 0010 / 0011 / 0012 / 0013 / 0014 的 journal `idx` 为 9 / 10 / 11 / 12 / 13 / 14），不再补 snapshot——`drizzle-kit generate` 会尝试补齐缺失快照并夹带无关改动，不要用它生成新迁移。
 
 `0006_dictionaries`（分类/难度枚举 key 化 + 通用字典表）的部署与回滚：
 
@@ -341,7 +341,18 @@ pnpm db:migrate
 
 #### 用户额度迁移 0013_user_quota（2027-01-02）
 
-`0013_user_quota.sql` / `0013_user_quota.down.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 13`），手写 SQL、不补 snapshot；给 `users` 加 `monthly_quota integer` 与部分索引。用 `node scripts/apply-migration.mjs drizzle/0013_user_quota.sql` 应用，回滚用 `0013_user_quota.down.sql`。须在额度拦截代码发布前执行。
+`0013_user_quota.sql` / `0013_user_quota.down.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 13`），后由 0014 替换三维额度，手写 SQL、不补 snapshot；给 `users` 加 `monthly_quota integer` 与部分索引。用 `node scripts/apply-migration.mjs drizzle/0013_user_quota.sql` 应用，回滚用 `0013_user_quota.down.sql`。须在额度拦截代码发布前执行。
+
+#### 用量额度迁移 0014_quota_v2（2027-01-02）
+
+`0014_quota_v2.sql` / `0014_quota_v2.down.sql` 已写入 `drizzle/meta/_journal.json`（`idx: 14`），手写 SQL、不补 snapshot。
+
+- **内容**：删 `users.monthly_quota` 与 `users_monthly_quota_idx`；加 `quota_llm_tokens` / `quota_tts_chars` / `quota_asr_seconds`；新建 `user_quota_grants` 与索引 `user_usage_events_user_cap_created_idx`。全部 `IF NOT EXISTS` 幂等。
+- **执行**：须在 0014 额度拦截代码发布前执行（先库后代码）：
+  ```bash
+  node scripts/apply-migration.mjs drizzle/0014_quota_v2.sql
+  ```
+- **回滚**：`node scripts/apply-migration.mjs drizzle/0014_quota_v2.down.sql`（删临时额度表与三列、恢复 `monthly_quota` 列与部分索引；**不恢复 old monthly_quota 数据，回滚前请先导出**）。
 
 ---
 
@@ -562,6 +573,7 @@ export async function GET() {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.15 | 2027-01-02 | 0014_quota_v2 迁移：手写迁移清单与 journal 补 0014（删 monthly_quota、加三列与 user_quota_grants 表） | AI |
 | v1.14 | 2027-01-02 | 用户额度迁移 0013_user_quota：手写迁移清单补 0013，新增迁移与回滚小节 | AI |
 | v1.13 | 2027-01-02 | 0012 管理后台与用量统计迁移：手写迁移清单补 `0012_usage_admin`；新增「迁移 0012_usage_admin」小节（admin 插件 5 列、`user_usage_events`、先库后代码、一次性 SQL 指定管理员、生产库 0000 漂移提醒与 down 回滚） | AI |
 | v1.12 | 2027-01-01 | 登录一期（0011）：环境变量清单新增 `BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID/SECRET`、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`、`AUTH_TRUSTED_ORIGINS`；新增「登录迁移 0011_auth」小节（内容、`apply-migration.mjs` 执行与 down 回滚、先库后代码、Google 回调与 Resend 域名验证、本地已应用/生产未执行现状）；手写迁移清单补 0011 | AI |

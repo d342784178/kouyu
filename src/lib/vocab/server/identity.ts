@@ -27,7 +27,10 @@ export interface CurrentUser {
   name: string
   role: string
   banned: boolean
-  monthlyQuota: number | null
+  /** 0014：三维月度额度；null = 不限 */
+  quotaLlmTokens: number | null
+  quotaTtsChars: number | null
+  quotaAsrSeconds: number | null
 }
 
 /**
@@ -45,11 +48,21 @@ export async function getOptionalCurrentUser(): Promise<CurrentUser | null> {
   const u = session.user as typeof session.user & {
     banned?: boolean | null
     role?: string | null
-    monthlyQuota?: number | null
+    quotaLlmTokens?: number | null
+    quotaTtsChars?: number | null
+    quotaAsrSeconds?: number | null
   }
   if (u.banned === true) return null
   const name = u.name?.trim() || u.email || id
-  return { id: String(id), name, role: u.role || 'user', banned: false, monthlyQuota: u.monthlyQuota ?? null }
+  return {
+    id: String(id),
+    name,
+    role: u.role || 'user',
+    banned: false,
+    quotaLlmTokens: u.quotaLlmTokens ?? null,
+    quotaTtsChars: u.quotaTtsChars ?? null,
+    quotaAsrSeconds: u.quotaAsrSeconds ?? null,
+  }
 }
 
 /**
@@ -65,9 +78,19 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   const u = session.user as typeof session.user & {
     banned?: boolean | null
     role?: string | null
-    monthlyQuota?: number | null
+    quotaLlmTokens?: number | null
+    quotaTtsChars?: number | null
+    quotaAsrSeconds?: number | null
   }
   if (u.banned === true) throw new DisabledUserError()
   const name = u.name?.trim() || u.email || u.id
-  return { id: String(u.id), name, role: u.role || 'user', banned: false, monthlyQuota: u.monthlyQuota ?? null }
+  return {
+    id: String(u.id),
+    name,
+    role: u.role || 'user',
+    banned: false,
+    quotaLlmTokens: u.quotaLlmTokens ?? null,
+    quotaTtsChars: u.quotaTtsChars ?? null,
+    quotaAsrSeconds: u.quotaAsrSeconds ?? null,
+  }
 }

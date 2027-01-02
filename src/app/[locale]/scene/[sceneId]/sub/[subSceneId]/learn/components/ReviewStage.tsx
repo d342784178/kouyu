@@ -6,7 +6,7 @@ import { useRouter } from '@/i18n/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import type { QAPair, ReviewHighlight, ReviewRequest, ReviewResponse, UtteranceAnalysis } from '@/types'
 import { buildReviewPlan } from '@/lib/scene-learning/outcome'
-import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
+import { handleQuotaResponse, isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 import { ClickableText } from '@/components/vocab/ClickableText'
 import SectionHead from '@/components/ui/SectionHead'
 import Paper from '@/components/ui/Paper'
@@ -174,6 +174,7 @@ export default function ReviewStage({
         const res = await fetch('/api/sub-scenes/' + subSceneId + '/review?locale=' + encodeURIComponent(locale), {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-locale': locale }, body: JSON.stringify(body),
         })
+        if (await handleQuotaResponse(res)) throw new Error('review API failed: quota exceeded')
         if (!res.ok) throw new Error('review API failed: ' + res.status)
         const data: ReviewResponse = await res.json()
         if (!cancelled) setHighlights(data.highlights || [])

@@ -18,6 +18,7 @@ import { useMemo, useRef, useSyncExternalStore } from 'react'
 import type { RawReplyIntent, ReplyIntent, ReplyIntentRequest } from './reply-intent'
 import { createMessageResourceStore, decideMessageResource } from './message-resource'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 export type ReplyIntentDecision = 'fetch' | 'reuse' | 'wait'
 
@@ -39,7 +40,10 @@ async function defaultRequest(request: ReplyIntentRequest): Promise<RawReplyInte
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...request, locale: getClientLocale() }),
   })
-  if (!res.ok) throw new Error('reply-intent failed: ' + res.status)
+  if (!res.ok) {
+    if (await handleQuotaResponse(res)) throw new Error('reply-intent failed: quota exceeded')
+    throw new Error('reply-intent failed: ' + res.status)
+  }
   const data = (await res.json()) as RawReplyIntent
   if (!data || typeof data !== 'object' || !data.summary || !Array.isArray(data.angles)) {
     throw new Error('reply-intent failed: malformed body')

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { LocalizedWordEntry, WordLookup } from '@/lib/vocab/types'
 import { getClientLocale } from '@/lib/i18n/client-locale'
-import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
+import { isUnauthorizedResponse, redirectToLogin, handleQuotaResponse } from '@/lib/auth/client-guard'
 import { createLookupSession, type LookupSession } from '@/lib/vocab/lookup-session'
 
 interface Options {
@@ -33,7 +33,10 @@ async function defaultExplain(word: string, context?: string, locale = getClient
     redirectToLogin()
     throw new Error('explain unauthorized')
   }
-  if (!res.ok) throw new Error(`explain failed: ${res.status}`)
+  if (!res.ok) {
+    if (await handleQuotaResponse(res)) throw new Error('explain failed: quota exceeded')
+    throw new Error(`explain failed: ${res.status}`)
+  }
   const json = (await res.json()) as { data?: LocalizedWordEntry }
   return json.data ?? null
 }

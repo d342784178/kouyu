@@ -8,6 +8,7 @@ import { requestPronunciationAssessment } from '@/lib/scene-learning/utterance-a
 import { startStreamAsr, pcmBytesToWav, pcmBytesToBlob, type StreamAsrSession } from '@/lib/scene-learning/streaming-asr'
 import { detectAsrCapability, getSpeechRecognitionCtor, type AsrCapability } from '@/lib/scene-learning/asr-capability'
 import { composeDraft, type DraftState } from '@/lib/chat/draft-reveal'
+import { handleQuotaResponse } from '@/lib/auth/client-guard'
 
 /**
  * 句末标点：出现它就说明"这一句说完了"，收尾窗口可以缩短到 sentenceSilenceTimeout。
@@ -836,6 +837,7 @@ export function useSpeechRecognition({
             })
 
             if (!response.ok) {
+              if (await handleQuotaResponse(response)) throw new Error('语音额度已用完')
               let errMsg = '语音识别失败'
               try {
                 const errData = await response.json()
