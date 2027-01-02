@@ -230,7 +230,7 @@ function RolePill({ mode }: { mode: LearningCard['mode'] }) {
 function StudyHead({ mode, index, total }: { mode: LearningCard['mode']; index: number; total: number }) {
   const t = useTranslations('learn.stage')
   return (
-    <div className="mb-2 flex min-h-[22px] flex-none items-center justify-between gap-2">
+    <div className="mb-3.5 flex min-h-[22px] flex-none items-center justify-between gap-2">
       <RolePill mode={mode} />
       <span className="num whitespace-nowrap text-[10px] leading-none text-[var(--faint)]">
         {t('progress', { index: index + 1, total })}
@@ -257,18 +257,18 @@ function AskTarget({
   const t = useTranslations('learn.stage')
   const locale = useLocale()
   return (
-    <div className="paper-tray mt-[10px] flex flex-none flex-col px-4 py-3.5" data-emphasis="focus">
+    <div className="paper-tray mt-4 flex flex-none flex-col px-4 py-[18px]" data-emphasis="focus">
       {/* B 方案：标签与「听/跟读」同一行，正文只留「英文 + 中文」两行节奏 */}
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11.5px] leading-[1.35] text-[var(--ink)] [font-weight:650]">{t('askTargetTitle')}</p>
         <SentenceControls className="-mr-0.5" sentence={sentence} audio={audio} onPractice={onPractice} />
       </div>
       {/* 整页唯一有纸白容器 + 三层纸影的块，配 24px 墨字：一眼锁定「最基础的提问」 */}
-      <p className="serif mt-2 break-words text-[24px] leading-[1.24] tracking-[-0.35px] text-[var(--ink)]">
+      <p className="serif mt-2.5 break-words text-[24px] leading-[1.24] tracking-[-0.35px] text-[var(--ink)]">
         <ClickableText text={card.triggerText} sentence={card.triggerText} sceneName={sceneName} sceneId={sceneId} />
       </p>
       {showSupportOverlay(locale, card.triggerTranslation) && (
-        <p className="mt-[6px] text-[12.5px] leading-[1.55] text-[var(--muted)] [overflow-wrap:anywhere]">{card.triggerTranslation}</p>
+        <p className="mt-2 text-[12.5px] leading-[1.55] text-[var(--muted)] [overflow-wrap:anywhere]">{card.triggerTranslation}</p>
       )}
     </div>
   )
@@ -287,8 +287,8 @@ const TIER_STYLE: Record<
   }
 > = {
   focus: {
-    section: 'paper-tray mt-3 px-3.5 py-3',
-    row: 'py-[8px]',
+    section: 'paper-tray mt-4 px-3.5 py-4',
+    row: 'py-[10px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[18px] leading-[1.3] tracking-[-0.2px] text-[var(--ink)]',
@@ -296,8 +296,8 @@ const TIER_STYLE: Record<
     quietControls: false,
   },
   reference: {
-    section: 'mt-[14px]',
-    row: 'py-[8px]',
+    section: 'mt-5',
+    row: 'py-[11px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[15px] leading-[1.36] text-[var(--text-body)]',
@@ -305,8 +305,8 @@ const TIER_STYLE: Record<
     quietControls: false,
   },
   support: {
-    section: 'mt-[12px]',
-    row: 'py-[6px]',
+    section: 'mt-4',
+    row: 'py-[9px]',
     divider: 'border-[var(--hairline)]',
     tagTone: '',
     en: 'text-[13px] leading-[1.4] text-[var(--muted)]',
@@ -908,7 +908,7 @@ export default function LearningStage({
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pt-[2px]">
+          <div className="min-h-0 flex-1 overflow-hidden px-[22px] pt-[6px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={currentCard.id}
