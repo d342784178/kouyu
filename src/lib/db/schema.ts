@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { text, pgTable, serial, integer, bigint, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
+import { text, pgTable, serial, integer, bigint, bigserial, doublePrecision, jsonb, boolean, real, timestamp, primaryKey } from 'drizzle-orm/pg-core'
 
 // 短语表
 export const phrases = pgTable('phrases', {
@@ -267,6 +267,15 @@ export const users = pgTable('users', {
   image: text('image'),
   /** 一期遗留的默认用户标记；0011 起置为 false，不再作为身份判据 */
   isDefault: boolean('is_default').notNull().default(false),
+  /**
+   * Better Auth admin 插件字段（0012）。TS 属性名必须是插件约定的 camelCase，
+   * 否则 drizzleAdapter.checkMissingFields 会在用户创建/更新时抛字段不存在；
+   * SQL 列名沿用本项目 snake_case，由 Drizzle 的列名参数映射。
+   */
+  role: text('role').notNull().default('user'),
+  banned: boolean('banned').notNull().default(false),
+  banReason: text('ban_reason'),
+  banExpires: timestamp('ban_expires', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`),
 })
@@ -287,6 +296,7 @@ export const authSessions = pgTable('auth_sessions', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
+  impersonatedBy: text('impersonated_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
 })
@@ -348,6 +358,29 @@ export const authRateLimits = pgTable('auth_rate_limits', {
 })
 
 export type AuthRateLimit = typeof authRateLimits.$inferSelect
+
+/**
+ * 用户付费用量事件表（0012 新增，唯一真源）。
+ *
+ * 一条记录 = 一次付费外部调用（LLM / TTS / ASR / 发音评估），按用户维度归属。
+ * 「能力 × 单位」决定 quantity 的含义：llm=tokens、tts=chars、asr/pronunciation=seconds、
+ * 流式 llm 与流式 asr 首期只记 calls。失败与中止同样落账并用 status 区分，
+ * 以便后台看出「高频失败」而不是把失败伪装成没用。
+ */
+export const userUsageEvents = pgTable('user_usage_events', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  capability: text('capability').notNull(),
+  provider: text('provider'),
+  model: text('model'),
+  route: text('route').notNull(),
+  quantity: doublePrecision('quantity').notNull().default(1),
+  unit: text('unit').notNull(),
+  status: text('status').notNull().default('success'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+export type UserUsageEvent = typeof userUsageEvents.$inferSelect
 
 /**
  * 系统词库表（vocabulary）。

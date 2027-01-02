@@ -15,6 +15,8 @@
  * - custom: 自定义 OpenAI 兼容 API
  */
 
+import { recordUsage } from '@/lib/usage/context'
+
 // ==================== 类型定义 ====================
 
 /**
@@ -245,6 +247,15 @@ export async function callLLM(
     if (!response.ok) {
       const errorText = await response.text().catch(() => '')
       console.error('[LLM] API错误:', response.status, errorText)
+      await recordUsage({
+        capability: 'llm',
+        unit: 'calls',
+        quantity: 1,
+        route: 'llm.callLLM',
+        provider: config.provider,
+        model: config.model,
+        status: 'error',
+      })
       throw new Error(`API调用失败: ${response.status} - ${errorText}`)
     }
 
@@ -260,6 +271,16 @@ export async function callLLM(
     console.log('[LLM] 响应内容:', content, '| finish_reason:', finishReason)
     console.log('[LLM] 调用耗时:', Date.now() - startTime, 'ms')
     console.log('[LLM] Token 使用:', data.usage)
+
+    await recordUsage({
+      capability: 'llm',
+      unit: 'tokens',
+      quantity: Number(data.usage?.total_tokens) || 0,
+      route: 'llm.callLLM',
+      provider: config.provider,
+      model: config.model,
+      status: content.trim() ? 'success' : 'error',
+    })
 
     return {
       content,
@@ -313,8 +334,8 @@ export async function callLLMStream(
 ): Promise<void> {
   console.log('[LLM Stream] 开始流式调用:', new Date().toISOString())
 
+  const config = getProviderConfig(provider, model)
   try {
-    const config = getProviderConfig(provider, model)
     console.log(`[LLM Stream] 使用提供商: ${config.provider}, 模型: ${config.model}`)
 
     if (!config.apiKey) {
@@ -427,7 +448,25 @@ export async function callLLMStream(
     }
 
     console.log('[LLM Stream] 流式调用完成')
+    await recordUsage({
+      capability: 'llm',
+      unit: 'calls',
+      quantity: 1,
+      route: 'llm.callLLMStream',
+      provider: config.provider,
+      model: config.model,
+      status: 'success',
+    })
   } catch (error) {
+    await recordUsage({
+      capability: 'llm',
+      unit: 'calls',
+      quantity: 1,
+      route: 'llm.callLLMStream',
+      provider: config.provider,
+      model: config.model,
+      status: signal?.aborted ? 'aborted' : 'error',
+    })
     console.error('[LLM Stream] 流式调用失败:', error)
     throw error
   }

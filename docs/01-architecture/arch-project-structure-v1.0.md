@@ -1,6 +1,6 @@
 # 语习集 - 项目结构
 
-> 版本: v4.7
+> 版本: v4.8
 > 最后更新: 2027-01-02
 > 优先级: P1  
 > 阅读时间: 15分钟
@@ -29,7 +29,7 @@
 kouyu/
 ├── src/                          # 源代码目录
 │   ├── app/                      # Next.js App Router
-│   │   ├── api/                  # API 路由（36 个 route.ts）
+│   │   ├── api/                  # API 路由（39 个 route.ts，含 0012 的 3 个 /api/admin/*）
 │   │   ├── _shared/              # 页面层共享装配（不可被 components/ 反向 import）
 │   │   │   ├── audio/            # GlobalAudioController（全局音频互斥，持有播放实现）
 │   │   │   ├── chat/             # MessagePanels（两个消息抽屉的唯一挂载）
@@ -113,6 +113,7 @@ kouyu/
 |------|------|----------|
 | `/` | 首页：场景卡片列表（`SceneCard`）+ 底部导航。`page.tsx` 为 Server Component，调 L0 `getHomeData`（`cachedCatalog(['home-data'])`，一条带 `sub_scene_count` 的 SQL 选 hero + 一条查 hero 环节）随首屏下发，替代原客户端 `/api/scenes?pageSize=20` + 20 个 `/api/scenes/[id]/sub-scenes` 探测（21 个 HTTP → 2 次 SQL）；`HomeClient.tsx` 只做展示与本机日期 | Server + Client Component |
 | `/login` | 独立登录页（0011）：`page.tsx` 服务端校验 locale/`next`（`sanitizeNextPath` 防开放重定向）并已登录回跳；`LoginClient.tsx` 装配 `useAuthLogin`（邮箱 OTP 两段式：发码→6 位验证码；Google 按环境变量显示），不显示底部导航（`visual.ts` 沉浸路由） | Server + Client Component |
+| `/admin` | 管理后台（0012，纯中文、面向 PC）：`layout.tsx` 走 `requireLoginOrRedirect` + `user.role === 'admin'`（非管理员 notFound）；`page.tsx` 首屏并行取 `getAdminOverview` / `getAdminUsers`，`AdminClient.tsx` 做搜索/筛选/排序/分页/禁用恢复；无子目录 `loading.tsx`，沉浸路由（`visual.ts`）、`PageShell wide` | Server + Client Component |
 | `/scene` | 场景列表：按分类分区展示，主题以 268×174 真实封面卡横向滑动；封面来自 `public/images/scene-topics/`（WebP，附授权页），分区顺序来自字典（页面不再置顶分类筛选） | Client Component |
 | `/scene/[sceneId]/overview` | 场景详情：学习路线以单白卡连续列表展示子场景简介（点开展示对话已移除），行点击进入示范对话；进度按用户隔离故 `export const dynamic = 'force-dynamic'`，已删除与之互斥的 `generateStaticParams`（避免构建期 `DYNAMIC_SERVER_USAGE` 被误记成数据库故障） | Server + Client Component |
 | `/scene/[sceneId]` | 兼容入口：308 跳转至 `/scene/[sceneId]/overview` | Redirect |
@@ -643,6 +644,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v4.8 | 2027-01-02 | 管理后台与付费用量统计（0012）：新增 `src/app/[locale]/admin/{layout,page,AdminClient}.tsx`、`src/app/api/admin/{overview,users,users/[id]/status}/route.ts`、`src/lib/admin/queries.ts`、`src/lib/usage/{context,sampling}.ts`、`drizzle/0012_usage_admin.{sql,down.sql}`；`src/lib/auth/{server,errors,api-guard}.ts` 启用 admin 插件 + `DisabledUserError`/`ADMIN_FORBIDDEN`/`requireAdmin`，`/api/auth/[...all]` 阻断外部 admin 插件端点；`PageShell` 增 `wide` 宽度变体、`visual.ts` 登记 `/admin` 沉浸路由；`POST /api/translate` 补 `withAuth` | AI |
 | v4.7 | 2027-01-02 | 场景学习页 `/scene` 的 PC 端滚轮横滑支持：新增 L1 `src/hooks/useWheelHorizontalScroll.ts`（事件委托 + `data-hscroll` 标记，边界放行、不拦截 ctrlKey/横向手势），页面只挂 ref 与标记；对应 `ui-shared-components` v1.151 | AI |
 | v4.6 | 2027-01-01 | 登录一期（0011）：新增 `src/lib/auth/{server,client,email,errors,api-guard,next-path,require-login,client-guard}.ts`、`src/hooks/useAuthLogin.ts`、`src/app/[locale]/login/*`、`src/app/api/auth/[...all]/route.ts`、学习路由 4 个 server `layout.tsx` 登录闸门、`messages/{en,zh}/auth.json` 与 `tests/unit/auth/auth-contract.test.ts`；更新 `vocab/server/identity.ts` 为会话解析（`getCurrentUser` 未登录抛 401，不回退默认用户）；`visual.ts` 把 `/login` 列为沉浸路由；`drizzle/0011_auth.sql` | AI |
 | v4.5 | 2027-01-01 | `RouteLoadingPreset` 新增 `scene-list`，`/scene` 路由骨架与页内骨架按 `SectionHead size="sm"` + 248×158 `TopicCard` 封面轨对齐；对应 `ui-shared-components` v1.149 | AI |

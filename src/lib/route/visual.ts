@@ -33,6 +33,8 @@ const IMMERSIVE_ROUTES: RegExp[] = [
   /^\/scene\/[^/]+\/open-practice(\/|$)/,
   // 独立登录页：不显示底部导航，页面自持满屏高度
   /^\/login(\/|$)/,
+  // 管理后台：PC 宽表、隐藏底部导航
+  /^\/admin(\/|$)/,
 ]
 
 /**
@@ -53,6 +55,7 @@ const GLOW_ROUTES: Array<[RegExp, PageGlowVariant]> = [
   [/^\/vocab-book\/?$/, 'g3'],
   [/^\/profile\/?$/, 'g4'],
   [/^\/login\/?$/, 'g1'],
+  [/^\/admin(\/|$)/, 'g1'],
 ]
 
 const PRESET_ROUTES: Array<[RegExp, RouteLoadingPreset, string]> = [
@@ -63,6 +66,7 @@ const PRESET_ROUTES: Array<[RegExp, RouteLoadingPreset, string]> = [
   [/^\/phrase-(library|detail)(\/|$)/, 'topbar', '页面加载中'],
   [/^\/scene\/?$/, 'scene-list', '页面加载中'],
   [/^\/(phrase-library|vocab-book|profile)\/?$/, 'index', '页面加载中'],
+  [/^\/admin(\/|$)/, 'overview', '页面加载中'],
 ]
 
 export function resolveRouteVisual(pathname: string): RouteVisual {

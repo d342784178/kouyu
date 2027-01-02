@@ -221,6 +221,18 @@ export default function Profile() { const __t = useAutoT();
           <SectionHead title={__t("a_7debf9cb0372")} />
           <div className="mt-1.5">
             <PaperList>
+              {/* 管理后台入口仅对 admin 显示（角色来自服务端会话，客户端不参与权限判定） */}
+              {user && (user as typeof user & { role?: string }).role === 'admin' ? (
+                <Link href="/admin" className="block">
+                  <div className="flex w-full items-center gap-3 px-[14px] py-[13px] text-left">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-chip text-muted">
+                      <Icon name="bulb" size={14} />
+                    </span>
+                    <span className="flex-1 text-[12px] text-text-body">管理后台</span>
+                    <Icon name="chevron-right" size={14} className="text-faint" />
+                  </div>
+                </Link>
+              ) : null}
               <LocaleSwitcher />
               {menuItems.map(({ icon, label }) => (
                 <div

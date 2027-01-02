@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import * as sdk from "microsoft-cognitiveservices-speech-sdk"
 import { generateSSML, normalizeDifficultyLevel, type DifficultyLevel } from '@/lib/conversation/difficulty-classifier'
 import { resolveTargetVoice, TARGET_SPEECH } from '@/i18n/target-speech'
+import { recordUsage } from '@/lib/usage/context'
 
 interface SpeechOptions {
   text: string
@@ -228,7 +229,25 @@ export async function generateSpeech({
   try {
     audio = await speakSsml(synthesizer, ssml)
     if (DEBUG) console.log('[tts] synth ms=', Date.now() - t0, 'chars=', text.length)
+    await recordUsage({
+      capability: 'tts',
+      unit: 'chars',
+      quantity: text.length,
+      route: 'tts.generateSpeech',
+      provider: 'azure',
+      model: voice,
+      status: 'success',
+    })
   } catch (error) {
+    await recordUsage({
+      capability: 'tts',
+      unit: 'chars',
+      quantity: text.length,
+      route: 'tts.generateSpeech',
+      provider: 'azure',
+      model: voice,
+      status: 'error',
+    })
     discard(voice, synthesizer)
     throw error
   }

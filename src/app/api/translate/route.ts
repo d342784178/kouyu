@@ -3,6 +3,7 @@ import { callLLMForScene } from '@/lib/llm'
 import { feedbackLanguageInstruction, usesTargetLanguageAsSupport } from '@/i18n/prompts'
 import { invalidLocaleResponse, resolveRequestLocale } from '@/i18n/request-locale'
 import { getServerT } from '@/i18n/messages'
+import { withAuth } from '@/lib/auth/api-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ interface TranslateRequest {
 }
 
 /** 把英文对话气泡翻译成中文，供学习者对照理解。 */
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request) => {
   try {
     const body: TranslateRequest = await request.json()
     const { text } = body
@@ -54,4 +55,4 @@ export async function POST(request: NextRequest) {
     const message = error instanceof Error ? error.message : t('api.translate.serviceUnavailable')
     return NextResponse.json({ error: message }, { status: 500 })
   }
-}
+})

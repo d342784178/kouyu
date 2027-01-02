@@ -19,6 +19,27 @@ export class UnauthorizedError extends Error {
 }
 
 /**
+ * 已登录但被管理员禁用（Better Auth admin 插件 banned=true）。
+ * 与 UnauthorizedError 分开放：单测对 identity.ts 做 vi.mock 时只 mock getCurrentUser，
+ * 独立模块保证 instanceof 判断稳定。
+ */
+export class DisabledUserError extends Error {
+  readonly code = 'USER_DISABLED'
+  constructor(message = 'User disabled') {
+    super(message)
+    this.name = 'DisabledUserError'
+  }
+}
+
+export class AdminForbiddenError extends Error {
+  readonly code = 'ADMIN_FORBIDDEN'
+  constructor(message = 'Admin required') {
+    super(message)
+    this.name = 'AdminForbiddenError'
+  }
+}
+
+/**
  * 统一 401 响应：`code` 稳定（`UNAUTHORIZED`）供调用方分支，`error` 按请求 locale 本地化；
  * 缓存头 `private, no-store`（个人数据响应不得被 CDN 缓存）。
  */
@@ -28,6 +49,26 @@ export async function unauthorizedResponse(request: NextRequest): Promise<NextRe
   const response = NextResponse.json(
     { error: t('api.auth.unauthorized'), code: 'UNAUTHORIZED' },
     { status: 401 },
+  )
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}
+
+/** 禁用用户的统一 403 响应；管理后台为纯中文，不接多语言目录。 */
+export function disabledUserResponse(): NextResponse {
+  const response = NextResponse.json(
+    { error: '账号已被禁用', code: 'USER_DISABLED' },
+    { status: 403 },
+  )
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}
+
+/** 非管理员访问后台接口的统一 403 响应。 */
+export function adminForbiddenResponse(): NextResponse {
+  const response = NextResponse.json(
+    { error: '需要管理员权限', code: 'ADMIN_FORBIDDEN' },
+    { status: 403 },
   )
   response.headers.set('Cache-Control', 'private, no-store')
   return response

@@ -136,7 +136,6 @@ describe('API 层登录拦截覆盖率', () => {
     'scenes/[id]/route.ts',
     'topics/route.ts',
     'topics/[id]/route.ts',
-    'translate/route.ts',
     'vocab/lookup/route.ts',
   ])
 

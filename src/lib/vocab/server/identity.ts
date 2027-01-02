@@ -20,35 +20,45 @@
  */
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth/server'
-import { UnauthorizedError } from '@/lib/auth/errors'
+import { DisabledUserError, UnauthorizedError } from '@/lib/auth/errors'
 
 export interface CurrentUser {
   id: string
   name: string
+  role: string
+  banned: boolean
 }
 
 /**
- * 取当前登录用户，未登录返回 null。
+ * 取当前登录用户，未登录或被禁用返回 null。
  *
- * 用于允许游客浏览的页面（如场景大纲）：进度按「没有用户」渲染，而不是 401。
+ * 用于允许游客浏览的页面（如场景大纲、登录页）：禁用用户按「无有效身份」渲染，
+ * 不能在这里抛异常，否则公开页与登录页会直接 500。
+ * 注意 Better Auth 1.3.34 的 getSession 本身不检查 banned，必须显式读 session.user.banned。
  */
 export async function getOptionalCurrentUser(): Promise<CurrentUser | null> {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) return null
   const id = session.user.id
   if (!id) return null
-  const name = session.user.name?.trim() || session.user.email || id
-  return { id: String(id), name }
+  const u = session.user as typeof session.user & { banned?: boolean | null; role?: string | null }
+  if (u.banned === true) return null
+  const name = u.name?.trim() || u.email || id
+  return { id: String(id), name, role: u.role || 'user', banned: false }
 }
 
 /**
- * 取当前登录用户；未登录或会话失效抛 `UnauthorizedError`。
+ * 取当前登录用户；未登录抛 `UnauthorizedError`，被禁用抛 `DisabledUserError`。
  *
  * 不返回兜底 id：静默兜底会让请求写到一条共享/不存在的用户上，
  * 表现为「登录了但数据串号」或「收藏了但列表空」，错误日志里什么也看不到。
+ * 区分 401/403 的依据：会话是否真实存在且 user.banned=true（见 identity.test.ts）。
  */
 export async function getCurrentUser(): Promise<CurrentUser> {
-  const user = await getOptionalCurrentUser()
-  if (!user) throw new UnauthorizedError()
-  return user
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user?.id) throw new UnauthorizedError()
+  const u = session.user as typeof session.user & { banned?: boolean | null; role?: string | null }
+  if (u.banned === true) throw new DisabledUserError()
+  const name = u.name?.trim() || u.email || u.id
+  return { id: String(u.id), name, role: u.role || 'user', banned: false }
 }

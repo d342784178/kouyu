@@ -1,7 +1,7 @@
 # 语习集 - 技术栈详解
 
-> 版本: v1.7
-> 最后更新: 2027-01-01
+> 版本: v1.8
+> 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 15分钟
 
@@ -396,6 +396,7 @@ AUTH_TRUSTED_ORIGINS=
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.8 | 2027-01-02 | 0012 管理后台与用量统计：启用 `better-auth` 1.3.34 内置 `admin()` 插件（role/banned 字段与 banUser/unbanUser 清会话能力；外部 `/api/auth/admin/*` 阻断）；新增 `user_usage_events` 落库账本，无新增第三方依赖（不引入 Langfuse/OTel/网关） | AI |
 | v1.7 | 2027-01-01 | 新增登录与认证依赖：`better-auth` 1.3.34（精确锁原因、与 drizzle-orm 0.45.1 兼容、内置 Google/emailOTP/微信二期预留）与 `resend` ^6.51.3（免费额度、单一发信入口、`RESEND_BASE_URL` 本地桩）；补 `BETTER_AUTH_SECRET`/`BETTER_AUTH_URL`/`GOOGLE_*`/`RESEND_API_KEY`/`AUTH_EMAIL_FROM`/`AUTH_TRUSTED_ORIGINS` 环境变量与获取地址 | AI |
 | v1.6 | 2026-12-28 | 新增 next-intl 4.17.5 与三轴（目标语固定英语、界面 zh/en、内容英文 canonical + overlay）运行时和验证工具说明 | AI |
 | v1.5 | 2026-12-26 | FontAwesome CSS 从全站改为仅 `/test` 局部引入；补目录缓存口径（`cachedCatalog` 60s + `CATALOG_CACHE_TTL_SECONDS` + 纯目录接口 `s-maxage=60, stale-while-revalidate=30`，用户进度接口仍 `no-store`）与可选环境变量 | AI |

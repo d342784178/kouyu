@@ -1,6 +1,6 @@
 # 语习集 · 文档中心
 
-> 版本: v2.63
+> 版本: v2.64
 > 最后更新: 2027-01-02
 > 优先级: P0
 > 阅读时间: 8分钟
@@ -45,7 +45,7 @@
 
 ### 架构（01-architecture）
 
-- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 当前 14 张表（13 张业务表 + `content_localizations`）的结构与 ER 关系图、迁移 0009 / 0010 收口后的英文 canonical 与 overlay 字段契约、旧列去向、JSONB 格式、查询示例与索引
+- [数据库设计](./01-architecture/arch-database-schema-v1.0.md) — 当前 19 张表（14 张业务/统计表 + `content_localizations` + 4 张认证/限流表）的结构与 ER 关系图、迁移 0009 / 0010 收口后的英文 canonical 与 overlay 字段契约、0011 登录与 0012 用量统计/管理员字段、旧列去向、JSONB 格式、查询示例与索引
 - [多语言架构设计](./01-architecture/arch-multilingual-i18n-v1.0.md) — 面向开发的当前架构：三轴分离、英语 canonical + overlay、next-intl 路由与消息目录、AI/语音边界、zh / en 已落地现状与第三种语言的准备清单、v6 内容生成流水线（英文 canonical 独立复核、zh overlay 受保护 draft→publish；尚未切库）
 - [项目结构](./01-architecture/arch-project-structure-v1.0.md) — 目录划分、命名规范、Server/Client 组件选择指南
 - [技术栈详解](./01-architecture/arch-tech-stack-v1.0.md) — 前后端技术、存储、AI 与语音服务及选型理由
@@ -109,6 +109,7 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.64 | 2027-01-02 | 0012 用户付费用量统计与 PC 中文管理后台文档同步：数据库 v2.25（19 表、`user_usage_events`、admin 插件列映射）、API v2.37（3 个 `/api/admin/*`、`/api/translate` 补鉴权、403 `USER_DISABLED`/`ADMIN_FORBIDDEN`）、项目结构 v4.8、技术栈 v1.8、部署 v1.13（0012 迁移与管理员初始化）、公共组件 v1.152（`PageShell wide` 与 `/admin` 视觉契约）；文档清单不增减 | AI |
 | v2.63 | 2027-01-02 | 场景学习页 PC 滚轮横滑：新增 L1 `useWheelHorizontalScroll`（边界放行、不拦截缩放/横向手势），项目结构升至 v4.7、公共组件升至 v1.151；文档清单不增减 | AI |
 | v2.62 | 2027-01-01 | 登录一期（邮箱 OTP + Google，0011_auth）文档同步：数据库设计 v2.24（表数 18、users 新列与 4 张认证/限流表、`rateLimit.storage='database'`、迁移回滚）、API v2.35/v2.36（`/api/auth/[...all]`、401 `UNAUTHORIZED`、鉴权边界、各个人数据端点错误表、API 层学习/LLM/语音路由全覆盖 `withAuth` 与静态回归守卫）、编码规范 v1.25（身份会话口径 3.5）、项目结构 v4.6（`src/lib/auth/*`、登录页、闸门 layout、`useAuthLogin`、`messages/*/auth.json`）、技术栈 v1.7（better-auth 1.3.34 / resend 6.x）、快速开始 v1.3、部署 v1.12（环境变量与 0011 迁移）；文档清单不增减 | AI |
 | v2.61 | 2026-12-31 | 多语言架构升至 v1.37：新增 ja/ko/es/fr/de 的 UI 文案目录并注册语种，key 与占位符全量校验通过 | AI |

@@ -1,6 +1,6 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.151
+> 版本: v1.152
 > 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
@@ -3194,6 +3194,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.152 | 2027-01-02 | `PageShell` 新增 `wide?: boolean` 宽度变体（PC 宽内容列 `max-w-[1200px] px-8 py-8`，与默认 430px 移动列同属一个组件的显式变体，不新增第二份布局真源），供 `/admin` 管理后台宽表使用；`visual.ts` 把 `/admin` 登记为沉浸路由 + g1 + `overview` 骨架预设 | AI |
 | v1.151 | 2027-01-02 | `/scene` 横滑主题轨新增 PC 滚轮转发：L1 `useWheelHorizontalScroll` 用单个 `{ passive: false }` 委托 listener 将纵向滚轮映射到 `[data-hscroll]` 轨道的 `scrollLeft`；到达左右边界时不 preventDefault，滚轮交还页面纵向滚动；不拦截 ctrlKey 与横向触控板手势；页面只挂 ref 与 `data-hscroll` 标记，对应 `arch-project-structure` v4.7 | AI |
 | v1.150 | 2027-01-01 | 登录一期（0011）：分层速查表登记登录能力 L0 `lib/auth/*` 与 L1 `useAuthLogin`（独立登录页 `/login` 装配，邮箱 OTP + Google）；`vocab/server/identity` 改为会话解析（未登录 401 `UNAUTHORIZED`，不回退默认用户） | AI |
 | v1.149 | 2027-01-01 | `/scene` 从 `index` 预设拆出 `scene-list`：骨架按 `SectionHead size="sm"` + 横向 248×158 `TopicCard`（`bg-cover-holder`、标题/场景数胶囊/箭头骨同坐标）重画，`scene/page.tsx` 页内骨架同步到同一几何；`route-loading.test.ts` 补封面轨坐标断言；对应 `ui-interaction-style` v5.12 | AI |

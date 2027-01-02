@@ -10,6 +10,7 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { createTranslationStore, type TranslationStore } from './translation-store'
 import { getClientLocale } from '@/lib/i18n/client-locale'
+import { isUnauthorizedResponse, redirectToLogin } from '@/lib/auth/client-guard'
 
 export interface UseTranslationOptions {
   /** 翻译接口；默认 POST /api/translate，做成参数是为了单测不依赖网络。 */
@@ -37,7 +38,12 @@ async function defaultRequest(text: string): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, locale: getClientLocale() }),
   })
-  if (!res.ok) throw new Error('translate failed: ' + res.status)
+  // 0012 起 /api/translate 需登录；会话过期/被禁用时走统一的客户端兜底，
+  // 否则用户只会在译文面板里看到一句不可检索的 "translate failed: 401"。
+  if (!res.ok) {
+    if (isUnauthorizedResponse(res)) redirectToLogin()
+    throw new Error('translate failed: ' + res.status)
+  }
   const data = (await res.json()) as { translation?: string }
   if (typeof data.translation !== 'string') throw new Error('translate failed: empty body')
   return data.translation

@@ -1,7 +1,7 @@
 # 语习集 - 数据库设计
 
-> 版本: v2.24
-> 最后更新: 2027-01-01
+> 版本: v2.25
+> 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 25分钟
 
@@ -44,7 +44,7 @@
 
 ## 表结构概览
 
-当前 `src/lib/db/schema.ts` 共定义 **18 张表**：13 张业务表 + 1 张多态本地化 overlay 表 `content_localizations` + 4 张认证/限流表（`auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits`，0011 新增）。下列数据量来自本地 v4 实库（2026-12-29 只读核对，登录相关表 0 行）；生产库尚未执行 0009/0010，也未执行 0011。
+当前 `src/lib/db/schema.ts` 共定义 **19 张表**：14 张业务/统计表（含 0012 新增的 `user_usage_events`）+ 1 张多态本地化 overlay 表 `content_localizations` + 4 张认证/限流表（`auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits`，0011 新增）。下列数据量来自本地 v4 实库（2026-12-29 只读核对，登录相关表 0 行）；生产库尚未执行 0009/0010，也未执行 0011。
 
 | 表名 | 说明 | 当前主要字段（canonical 英文） | 数据量（本地 v4） |
 |------|------|------------------------------|-------------------|
@@ -66,6 +66,7 @@
 | `auth_accounts` | 登录方式绑定（0011 新增，Better Auth account） | 用户、providerId、accountId、token 字段 | 0 条 |
 | `auth_verifications` | 验证凭据（0011 新增，Better Auth verification） | identifier、value（OTP 存 hash）、过期时间 | 0 条 |
 | `auth_rate_limits` | 认证限流计数（0011 新增，Better Auth `rateLimit.storage='database'`） | key、count、last_request（毫秒时间戳） | 0 条 |
+| `user_usage_events` | 用户付费用量事件（0012 新增） | 用户、能力、provider/model、路由、数量与单位、状态、时间 | 0 条 |
 
 > **语言真源边界（0010 后）**：上表 13 张业务表的中文/展示文本列与 `_cn` JSON 键已删除或改写为英语 canonical；非英语展示文案统一存于 `content_localizations.payload`，按 `status='published'` 且 `source_hash` 与当前 canonical 重算值一致才可被运行时读取。英语不读 overlay，直接回退 canonical；缺 overlay 时永远回退英语，绝不回退中文。完整契约见[多语言架构设计](./arch-multilingual-i18n-v1.0.md)。
 
@@ -1198,6 +1199,13 @@ export const users = pgTable('users', {
 - 回滚：`drizzle/0011_auth.down.sql`（删四张 auth 表、删 users 三列、恢复 `local-default.is_default = true`）。执行前须确认无活跃真实用户会话；删表会清空登录会话、OAuth 绑定与限流计数，`users` 行保留。
 - 发布顺序遵循「先库、再数据、后代码」：0011 须在任何登录相关代码发布前执行；该迁移无破坏性删除，可用 `node scripts/apply-migration.mjs drizzle/0011_auth.sql`（`pnpm db:migrate:file`）。
 
+#### 0012 管理后台与用量统计（`drizzle/0012_usage_admin.sql`）
+
+- `users` 补 Better Auth `admin()` 插件的 `role`（`text NOT NULL DEFAULT 'user'`）、`banned`（`boolean NOT NULL DEFAULT false`）、`ban_reason`、`ban_expires`；`auth_sessions` 补 `impersonated_by`。
+- **列名契约**：drizzleAdapter 的 `checkMissingFields` 按 Drizzle TS 属性名校验，故 `schema.ts` 中属性名必须是插件约定的 camelCase（`role` / `banned` / `banReason` / `banExpires` / `impersonatedBy`），SQL 列名保持 snake_case，由 Drizzle 列映射承载，不再给 `admin()` 配 `schema.fieldName`。
+- 新增 `user_usage_events`：一条事件 = 一次付费外部调用（LLM / TTS / ASR / 发音评估），`unit` 解释 `quantity`（`tokens` / `chars` / `seconds` / `calls`），`status` 区分 `success` / `error` / `aborted`；索引 `(user_id, created_at DESC)` 与 `(created_at DESC)`。不建日汇总表，后台按 `date_trunc` / `GROUP BY` 现算（遵循「能派生就不存储」）。
+- 发布顺序：0012 须在启用 `admin()` 插件的代码前执行，否则插件 `init()` 注入的 `role` 会让 drizzleAdapter 抛字段不存在。按 `pnpm db:migrate` 单事务执行；回滚 `drizzle/0012_usage_admin.down.sql` 会删 `user_usage_events`（先确认不再需要历史用量）。
+
 ---
 ## user_vocab 表（单词功能新增）
 
@@ -1596,6 +1604,7 @@ CREATE INDEX idx_scenes_search ON scenes USING gin(to_tsvector('english', name |
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.25 | 2027-01-02 | 管理后台与付费用量统计（0012_usage_admin）：表数 18 → **19**，新增 `user_usage_events` 与 0012 迁移/回滚及列名映射契约；`users` 补 `role/banned/ban_reason/ban_expires`、`auth_sessions` 补 `impersonated_by` | AI |
 | v2.24 | 2027-01-01 | 登录一期（0011_auth）：表数 14 → **18**，新增 `auth_sessions` / `auth_accounts` / `auth_verifications` / `auth_rate_limits` 四张认证/限流表章节；`users` 补 `email` / `email_verified` / `image` 与 `users_email_unique` 部分唯一索引，`is_default` 退位为遗留标记（迁移置 `local-default` 为 false）；说明 Better Auth drizzle 映射、`cookieCache` 禁用原因、`rateLimit.storage='database'` 跨实例限流与 0011 迁移/回滚顺序；身份解析改为会话、未登录不回退默认用户；修正 ER/ID 规则/索引表的遗留一期口径 | AI |
 | v2.23 | 2026-12-29 | 补充可执行 overlay 契约：新增统一 `overlay-contracts.ts`（render 兼容存量部分译文 / publish 严格完整）、读取校验与 `invalid_payload`/`id_mismatch` 指标、词表 runtime 发布门槛；更新按题型白名单与本地 8,702 行重放结果（8,702 render 通过、8,687 publish 通过） | AI |
 | v2.22 | 2026-12-29 | 按 `src/lib/db/schema.ts`、`drizzle/0009_i18n_expand.sql`、`drizzle/0010_i18n_contract.sql` 与本地 v4 实库做全量 as-built 整合：表数 13 → **14**，新增 `content_localizations` 正式章节（字段/CHECK/索引/payload 契约/8702 行分布/哈希与发布语义）；把 0009/0010 最终结构写进全部受影响表的主章节与 ER 图（旧 `_cn` 中文列与 JSON 键、废弃 `scenes.dialogue`/`vocabulary` 大段历史压缩为迁移口径对照）；修正索引与数据量（`practice_attempts_user_sub_scene_idx`、57 qa / 100 phrases / 200 examples / 8202 vocabulary / 8702 overlays）及示例 JSON；追加 0010 四组守卫与事务 runner 边界 | AI |

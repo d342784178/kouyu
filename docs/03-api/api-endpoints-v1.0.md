@@ -1,7 +1,7 @@
 # 语习集 - API接口文档
 
-> 版本: v2.36
-> 最后更新: 2027-01-01
+> 版本: v2.37
+> 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -112,10 +112,11 @@ interface Pagination {
 
 | 类别 | 端点 | 要求 |
 |---|---|---|
-| 公开 | `/api/topics*`、`/api/scenes`、`/api/scenes/[id]`、`/api/dictionaries`、`/api/phrases*`、`/api/vocab/lookup`、`/api/translate`、`/api/audio*` | 无需登录（目录/浏览内容、公开查词、内容音频） |
-| 认证 | `/api/auth/*`（`/api/auth/[...all]`） | Better Auth 自行校验/限流（OTP 发信 60s/5 次落库计数，登录尝试 3 次） |
+| 公开 | `/api/topics*`、`/api/scenes`、`/api/scenes/[id]`、`/api/dictionaries`、`/api/phrases*`、`/api/vocab/lookup`、`/api/audio*` | 无需登录（目录/浏览内容、公开查词、内容音频） |
+| 认证 | `/api/auth/*`（`/api/auth/[...all]`） | Better Auth 自行校验/限流（OTP 发信 60s/5 次落库计数，登录尝试 3 次）；0012 起外部 `/api/auth/admin/*` 一律 403 `ADMIN_FORBIDDEN`，禁用动作只允许服务端调用 `auth.api.banUser/unbanUser` |
+| 需管理员 | `GET /api/admin/overview`、`GET /api/admin/users`、`PATCH /api/admin/users/[id]/status` | 在 `withAuth` 之上 `requireAdmin`，非 admin 返回 `403 { error, code: 'ADMIN_FORBIDDEN' }` + `private, no-store`；管理后台为纯中文 PC 页面，错误文案不接多语言 |
 | 需登录（个人数据） | `GET/POST /api/vocab/book`、`GET /api/vocab/book/keys`、`DELETE /api/vocab/book/[sw]`、`POST /api/vocab/explain`、`POST /api/practice/attempt`、`GET /api/scenes/[id]/sub-scenes`、`GET /api/sub-scenes/[subSceneId]/practice/attempts` | 无会话返回 `401 { error, code: 'UNAUTHORIZED' }`，`Cache-Control: private, no-store`；`error` 按请求 locale 本地化（`server.api.auth.unauthorized`），`code` 稳定 |
-| 需登录（学习 / LLM / 语音） | `GET /api/scenes/[id]/practice-content`、`GET /api/sub-scenes/[subSceneId]`、`GET /api/sub-scenes/[subSceneId]/practice`、`POST /api/sub-scenes/[subSceneId]/{ai-dialogue,review,speaking-practice}`、`POST /api/sub-scenes/evaluate-speaking`、`POST /api/open-test/{initiate,chat,continue,analyze,conversation-analysis,speech,speech/warmup}`、`GET /api/open-test/audio/[id]`、`POST /api/expression-alternatives`、`POST /api/reply-intent`、`POST /api/utterance-analysis`、`POST /api/fill-blank/{evaluate,evaluate-pattern}`、`POST /api/guided-roleplay/evaluate`、`POST /api/shadowing/evaluate`、`POST /api/speech/{recognize,pronunciation-assessment}`、`GET /api/speech/recognize`、`GET/POST /api/test/role-play` | 同上：路由入口统一 `withAuth`，无会话 401 `UNAUTHORIZED` + `private, no-store`；各小节错误表不再重复列 401 行 |
+| 需登录（学习 / LLM / 语音） | `GET /api/scenes/[id]/practice-content`、`GET /api/sub-scenes/[subSceneId]`、`GET /api/sub-scenes/[subSceneId]/practice`、`POST /api/sub-scenes/[subSceneId]/{ai-dialogue,review,speaking-practice}`、`POST /api/sub-scenes/evaluate-speaking`、`POST /api/open-test/{initiate,chat,continue,analyze,conversation-analysis,speech,speech/warmup}`、`GET /api/open-test/audio/[id]`、`POST /api/translate`、`POST /api/expression-alternatives`、`POST /api/reply-intent`、`POST /api/utterance-analysis`、`POST /api/fill-blank/{evaluate,evaluate-pattern}`、`POST /api/guided-roleplay/evaluate`、`POST /api/shadowing/evaluate`、`POST /api/speech/{recognize,pronunciation-assessment}`、`GET /api/speech/recognize`、`GET/POST /api/test/role-play` | 同上：路由入口统一 `withAuth`，无会话 401 `UNAUTHORIZED` + `private, no-store`；各小节错误表不再重复列 401 行 |
 
 > **API 层拦截边界**：除上表「公开」与「认证」外，`src/app/api/**` 下的路由全部由 `src/lib/auth/api-guard.ts` 的 `withAuth` 包装（单测 `auth-contract.test.ts` 静态校验全目录，防新增路由漏加）。页面闸门只是 UX 引导，真正的登录校验在 API 与 server layout 两层分别兜底；游客可浏览目录/大纲/示范对话（服务端直接读库），任何学习/LLM/语音/个人数据接口都必须带有效会话。
 
@@ -1844,6 +1845,18 @@ interface GuidedRoleplayEvaluateRequest {
 
 ---
 
+## 管理后台接口（0012 新增）
+
+三个端点全部位于 `/api/admin/`，统一 `withAuth` + `requireAdmin`（`role === 'admin'`），响应 `Cache-Control: private, no-store`，纯中文错误文案 + 稳定 `code`。
+
+| 端点 | 参数 | 响应 |
+|---|---|---|
+| `GET /api/admin/overview` | `?days=30`（1–365 整数，默认 30） | `{ data: { days, calls, llmTokens, ttsChars, audioSeconds, activeUsers, usageWriteFailures } }`；`days` 非法 400 `INVALID_DAYS` |
+| `GET /api/admin/users` | `?q=&status=all\|active\|banned&sort=calls\|tokens\|recent&page=1&days=30` | `{ data: { users: [{ id, name, email, role, banned, banReason, createdAt, lastUsageAt, calls, llmTokens, ttsChars, audioSeconds }], total, page, pageSize } }`；参数非法 400 `INVALID_QUERY` |
+| `PATCH /api/admin/users/[id]/status` | body `{ banned: boolean, banReason?: string }` | `{ data: { id, banned, banReason } }`；服务端调 `auth.api.banUser` / `unbanUser` 复用插件的清会话 + 阻止再登录。错误码：`INVALID_BODY` / `INVALID_USER_ID` / `USER_NOT_FOUND` / `CANNOT_BAN_SELF` / `LAST_ADMIN`（均 400/404） |
+
+---
+
 ## 错误码
 
 ### HTTP状态码
@@ -1855,6 +1868,7 @@ interface GuidedRoleplayEvaluateRequest {
 | 204 | 无内容 | 移出复习册成功 |
 | 400 | 参数错误 | 缺少必要参数或参数格式错误 |
 | 401 | 未登录 | 个人数据接口无有效会话，返回 `{ error, code: 'UNAUTHORIZED' }` 且 `Cache-Control: private, no-store` |
+| 403 | 禁用 / 非管理员 | 禁用用户 `USER_DISABLED`（`withAuth` 统一拦截）；非管理员访问 `/api/admin/*` 或外部访问 `/api/auth/admin/*` 返回 `ADMIN_FORBIDDEN`，均 `private, no-store` |
 | 404 | 资源不存在 | 请求的场景/短语/测试不存在；单词不在复习册 |
 | 429 | 请求过频 | AI 释义单用户超 20 次/分钟（`user_id` 限流） |
 | 502 | 上游输出不可用 | 模型输出无法解析（单词释义、意图分析等） |
@@ -1908,6 +1922,7 @@ interface GuidedRoleplayEvaluateRequest {
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.37 | 2027-01-02 | 0012 管理后台与付费用量统计：新增 `/api/admin/{overview,users,users/[id]/status}` 与管理后台章节；`POST /api/translate` 补 `withAuth` 从公开表移入需登录；新增 403 `USER_DISABLED` / `ADMIN_FORBIDDEN` 与外部 `/api/auth/admin/*` 阻断说明 | AI |
 | v2.36 | 2027-01-01 | API 层登录拦截补全：除公开目录/浏览内容/查词/翻译/音频与 `/api/auth/*` 外，全部学习/LLM/语音/个人数据路由接入 `withAuth`（25 个新路由，含 `practice-content`、子场景详情/练习、open-test、ai-dialogue、review、speaking-practice、evaluate-*、speech、reply-intent、expression-alternatives、utterance-analysis、test/role-play）；鉴权表拆分公开/认证/个人数据/学习 LLM 语音四类，并说明静态回归校验覆盖整个 `src/app/api/**` | AI |
 | v2.35 | 2027-01-01 | 独立评审修复：7 个个人数据端点分端点错误表补 401 `UNAUTHORIZED`；修正 `429` 文案为按 `user_id` 限流（原「单设备」）；补充 auth 限流改为数据库存储（`auth_rate_limits`，跨实例共享）与 `/email-otp/send-verification-otp` 60s/5 次口径 | AI |
 | v2.34 | 2027-01-01 | 登录认证一期落地：新增 `/api/auth/[...all]` 端点说明（Better Auth 1.3.34：邮箱 OTP + Google、限流、环境变量、微信二期预留）；新增「鉴权」章节，列出 7 个个人数据接口需登录并统一返回 401 `UNAUTHORIZED` + `private, no-store`，目录/内容接口保持公开；补充 401 状态码与错误响应 `code` 说明；修正概览表过期表述（身份不再来自 deviceId cookie）与单词 API 身份段落（会话解析、未登录不回退 `local-default`） | AI |

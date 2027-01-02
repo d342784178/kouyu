@@ -2,6 +2,8 @@ import { withAuth } from '@/lib/auth/api-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 import { TARGET_SPEECH } from '@/i18n/target-speech'
+import { audioSecondsFromPcm, recordUsage } from '@/lib/usage/context'
+import { clampSampleRate } from '@/lib/usage/sampling'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -87,16 +89,6 @@ function createRecognizer(
   }
 }
 
-/**
- * 采样率边界。三个入口（query 的 rate、formData 的 sampleRate、SDK 构造）必须是同一套规则。
- * Number('abc') === NaN，而 Math.min/max 会把 NaN 原样透传，
- * 最终 getWaveFormatPCM(NaN, 16, 1) 在 SDK 里抛错，表现为 400/500 而不是可读的错误。
- */
-function clampSampleRate(raw: unknown): number {
-  const n = Number(raw)
-  return Number.isFinite(n) ? Math.max(8000, Math.min(48000, n)) : 16000
-}
-
 function readParams(request: NextRequest) {
   // Recognition targets English only; the support locale never selects ASR language.
   const lang = TARGET_SPEECH.language
@@ -122,10 +114,24 @@ function errorStream(message: string) {
 }
 
 /** A：duplex 直连（仅 h2/h3 可用） */
-function handleDuplex(request: NextRequest): Response {
+function handleDuplex(request: NextRequest, userId: string): Response {
   const { lang, segmentationMs, sampleRate } = readParams(request)
   const encoder = new TextEncoder()
   let closed = false
+  let usageRecorded = false
+  const recordStreamUsage = (status: 'success' | 'error' | 'aborted') => {
+    if (usageRecorded) return
+    usageRecorded = true
+    void recordUsage({
+      userId,
+      capability: 'asr',
+      unit: 'calls',
+      quantity: 1,
+      route: '/api/speech/recognize?stream=1',
+      provider: 'azure',
+      status,
+    })
+  }
   let bodyReader: ReadableStreamDefaultReader<Uint8Array> | null = null
   let handle: RecognizerHandle | null = null
 
@@ -143,7 +149,7 @@ function handleDuplex(request: NextRequest): Response {
       }
 
       handle = createRecognizer(lang, segmentationMs, sampleRate, send, finish)
-      if (!handle) { send({ type: 'error', error: 'Azure Speech 密钥未配置' }); finish(); return }
+      if (!handle) { recordStreamUsage('error'); send({ type: 'error', error: 'Azure Speech 密钥未配置' }); finish(); return }
 
       ;(async () => {
         try {
@@ -160,9 +166,10 @@ function handleDuplex(request: NextRequest): Response {
           handle!.pushStream.close()
           // 留一段尾巴让 Azure 完成端点检测；已出 final 则立即收尾
           setTimeout(() => {
-            handle!.stop(() => { send({ type: 'done' }); finish() })
+            handle!.stop(() => { recordStreamUsage('success'); send({ type: 'done' }); finish() })
           }, handle!.hasFinal() ? 0 : segmentationMs + 400)
         } catch (err) {
+          recordStreamUsage('error')
           send({ type: 'error', error: err instanceof Error ? err.message : String(err) })
           finish()
         }
@@ -170,6 +177,7 @@ function handleDuplex(request: NextRequest): Response {
     },
     cancel() {
       // 客户端断开：先断读循环，再关 pushStream，最后停识别。
+      recordStreamUsage('aborted')
       closed = true
       try { bodyReader?.cancel() } catch (_) {}
       try { handle?.pushStream.close() } catch (_) {}
@@ -184,6 +192,7 @@ function handleDuplex(request: NextRequest): Response {
 /** B：会话式分片上传（HTTP/1.1 也能真流式） */
 interface AsrSession {
   id: string
+  userId: string
   handle: RecognizerHandle | null
   events: Array<Record<string, unknown>>
   flush: ((obj: Record<string, unknown>) => void) | null
@@ -255,12 +264,12 @@ function ensureSweeper() {
   asrGlobals.__asrSweeper = timer
 }
 
-function startSession(request: NextRequest): Response {
+function startSession(request: NextRequest, userId: string): Response {
   const { lang, segmentationMs, sampleRate } = readParams(request)
   const id = (globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(16).slice(2))
 
   const session: AsrSession = {
-    id, handle: null, events: [], flush: null, closeStream: null, closed: false, dropEvents: false,
+    id, userId, handle: null, events: [], flush: null, closeStream: null, closed: false, dropEvents: false,
     ending: false, restarts: 0, lastSeen: Date.now(),
   }
   const send = (obj: Record<string, unknown>) => {
@@ -339,6 +348,15 @@ async function endSession(request: NextRequest): Promise<Response> {
         else session.events.push({ type: 'done' })
       }
       session.handle?.close()
+      void recordUsage({
+        userId: session.userId,
+        capability: 'asr',
+        unit: 'calls',
+        quantity: 1,
+        route: '/api/speech/recognize?action=end',
+        provider: 'azure',
+        status: 'success',
+      })
       setTimeout(() => sessions.delete(id), 5000)
     })
   }
@@ -390,12 +408,14 @@ function attachEvents(request: NextRequest): Response {
  * POST /api/speech/recognize
  * Body: FormData { audio: Blob(.pcm), sampleRate: string }
  */
-export const POST = withAuth(async (request, _user) => {
+export const POST = withAuth(async (request, user) => {
+  const usageBase = { userId: user.id, capability: 'asr' as const, provider: 'azure', route: '/api/speech/recognize' }
   const action = request.nextUrl.searchParams.get('action')
-  if (action === 'start') return startSession(request)
+  // 流式形态的回调不继承 ALS，必须在 handler 入口同步捕获 userId 并显式透传。
+  if (action === 'start') return startSession(request, user.id)
   if (action === 'chunk') return pushChunk(request)
   if (action === 'end') return endSession(request)
-  if (request.nextUrl.searchParams.get('stream') === '1') return handleDuplex(request)
+  if (request.nextUrl.searchParams.get('stream') === '1') return handleDuplex(request, user.id)
 
   const { lang } = readParams(request)
 
@@ -448,6 +468,12 @@ export const POST = withAuth(async (request, _user) => {
     })
 
     console.log('[语音识别] 结果:', result.reason, result.text)
+    await recordUsage({
+      ...usageBase,
+      unit: 'seconds',
+      quantity: audioSecondsFromPcm(pcmBuffer.length, sampleRate),
+      status: result.reason === sdk.ResultReason.RecognizedSpeech || result.reason === sdk.ResultReason.NoMatch ? 'success' : 'error',
+    })
 
     if (result.reason === sdk.ResultReason.RecognizedSpeech) {
       return NextResponse.json({ success: true, transcript: result.text || '' })
@@ -461,6 +487,7 @@ export const POST = withAuth(async (request, _user) => {
       )
     }
   } catch (error) {
+    await recordUsage({ ...usageBase, unit: 'calls', quantity: 1, status: 'error' })
     console.error('[语音识别] 服务异常:', error)
     const errorMessage = error instanceof Error ? error.message : '语音识别服务不可用'
     return NextResponse.json({ error: errorMessage }, { status: 500 })

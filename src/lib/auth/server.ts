@@ -1,6 +1,7 @@
 import { betterAuth, APIError } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { emailOTP } from 'better-auth/plugins/email-otp'
+import { admin } from 'better-auth/plugins/admin'
 import { db } from '@/lib/db'
 import * as schema from '@/lib/db/schema'
 import { emailLocaleFromRequest, sendOtpEmail } from './email'
@@ -113,6 +114,14 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    // 0012：复用 admin 插件的 role/banned 与 banUser/unbanUser（清会话 + 阻止再登录）。
+    // HTTP 层的 /api/auth/admin/* 在 src/app/api/auth/[...all]/route.ts 全部阻断，
+    // 只允许服务端 auth.api.banUser / unbanUser 调用，避免暴露 set-role/impersonate 等端点。
+    admin({
+      defaultRole: 'user',
+      defaultBanReason: '管理员禁用',
+      bannedUserMessage: '账号已被禁用',
+    }),
     emailOTP({
       otpLength: 6,
       expiresIn: 300,

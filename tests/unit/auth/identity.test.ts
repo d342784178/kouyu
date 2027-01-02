@@ -17,7 +17,7 @@ vi.mock('next/headers', () => ({
 }))
 
 import { getCurrentUser, getOptionalCurrentUser } from '@/lib/vocab/server/identity'
-import { UnauthorizedError } from '@/lib/auth/errors'
+import { DisabledUserError, UnauthorizedError } from '@/lib/auth/errors'
 
 describe('身份解析（identity）：会话是唯一真源，未登录不回退 local-default', () => {
   beforeEach(() => {
@@ -34,16 +34,31 @@ describe('身份解析（identity）：会话是唯一真源，未登录不回�
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-1', name: 'Alice', email: 'alice@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-1', name: 'Alice' })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-1', name: 'Alice', role: 'user', banned: false })
 
     mocks.getSession.mockResolvedValueOnce({
       user: { id: 'u-2', name: '  ', email: 'bob@example.com' },
     })
-    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-2', name: 'bob@example.com' })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-2', name: 'bob@example.com', role: 'user', banned: false })
   })
 
   it('会话对象缺少 user.id 视为未登录', async () => {
     mocks.getSession.mockResolvedValue({ user: { id: '', name: 'ghost', email: 'g@example.com' } })
     await expect(getOptionalCurrentUser()).resolves.toBeNull()
+  })
+
+  it('banned=true：可选身份按游客处理（公开页不 500），强制身份抛 DisabledUserError', async () => {
+    mocks.getSession.mockResolvedValue({
+      user: { id: 'u-ban', name: 'Banned', email: 'b@example.com', banned: true, role: 'user' },
+    })
+    await expect(getOptionalCurrentUser()).resolves.toBeNull()
+    await expect(getCurrentUser()).rejects.toBeInstanceOf(DisabledUserError)
+  })
+
+  it('admin 角色透出，供服务端 layout 与 withAdmin 校验', async () => {
+    mocks.getSession.mockResolvedValue({
+      user: { id: 'u-admin', name: 'Admin', email: 'a@example.com', role: 'admin', banned: false },
+    })
+    await expect(getCurrentUser()).resolves.toEqual({ id: 'u-admin', name: 'Admin', role: 'admin', banned: false })
   })
 })

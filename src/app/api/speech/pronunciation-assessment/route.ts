@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { TARGET_SPEECH } from '@/i18n/target-speech'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
 import type { PronunciationAssessmentResult, WordFeedback } from '@/types'
+import { audioSecondsFromPcm, recordUsage } from '@/lib/usage/context'
+import { clampSampleRate } from '@/lib/usage/sampling'
 
 export const runtime = 'nodejs'
 
@@ -12,12 +14,13 @@ export const runtime = 'nodejs'
  * POST /api/speech/pronunciation-assessment
  * Body: FormData { audio: Blob(.pcm), referenceText: string, sampleRate?: string }
  */
-export const POST = withAuth(async (request, _user) => {
+export const POST = withAuth(async (request, user) => {
+  const usageBase = { userId: user.id, capability: 'pronunciation' as const, provider: 'azure', route: '/api/speech/pronunciation-assessment' }
   try {
     const formData = await request.formData()
     const audioFile = formData.get('audio') as File | null
     const referenceText = formData.get('referenceText') as string | null
-    const sampleRate = parseInt(formData.get('sampleRate') as string || '16000', 10)
+    const sampleRate = clampSampleRate(formData.get('sampleRate'))
 
     if (!audioFile) {
       return NextResponse.json({ error: '音频数据不能为空' }, { status: 400 })
@@ -90,6 +93,12 @@ export const POST = withAuth(async (request, _user) => {
 
     console.log('[发音评估] 结果:', result.reason === sdk.ResultReason.RecognizedSpeech)
   console.log('[发音评估] 结果:', result.json)
+    await recordUsage({
+      ...usageBase,
+      unit: 'seconds',
+      quantity: audioSecondsFromPcm(pcmBuffer.length, sampleRate),
+      status: result.reason === sdk.ResultReason.RecognizedSpeech ? 'success' : 'error',
+    })
     if (result.reason === sdk.ResultReason.RecognizedSpeech) {
       // 解析发音评估结果
       const pronunciationResult = sdk.PronunciationAssessmentResult.fromResult(result)
@@ -166,6 +175,7 @@ export const POST = withAuth(async (request, _user) => {
     }
 
   } catch (error) {
+    await recordUsage({ ...usageBase, unit: 'calls', quantity: 1, status: 'error' })
     console.error('[发音评估] 服务异常:', error)
     const errorMessage = error instanceof Error ? error.message : '发音评估服务不可用'
     return NextResponse.json({ error: errorMessage }, { status: 500 })

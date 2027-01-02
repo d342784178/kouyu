@@ -25,10 +25,12 @@ export interface PageShellProps {
   haze?: HazeVariant
   /** 关闭 max-width 与自动居中（极少数需要整宽铺开的场景） */
   bare?: boolean
+  /** PC 宽内容列（管理后台等桌面宽表场景），与默认 430px 移动列同属一套宽度变体 */
+  wide?: boolean
   className?: string
 }
 
-export default function PageShell({ glow, haze, children, bare, className }: PageShellProps) {
+export default function PageShell({ glow, haze, children, bare, wide, className }: PageShellProps) {
   const resolvedGlow = glow ?? resolveRouteVisual(usePathname() ?? '/').glow
   return (
     /**
@@ -55,7 +57,13 @@ export default function PageShell({ glow, haze, children, bare, className }: Pag
          * 底部让位由 AppShell 的 main 承担（pb = --bottom-reserve）；这里再加一份
          * 会变成 124px 的空白尾巴——页面滚到底会看到一大块什么都没有。
          */
-        <div className={'relative z-[1] mx-auto w-full max-w-[430px]' + (className ? ' ' + className : '')}>
+        <div
+          className={
+            'relative z-[1] mx-auto w-full ' +
+            (wide ? 'max-w-[1200px] px-8 py-8' : 'max-w-[430px]') +
+            (className ? ' ' + className : '')
+          }
+        >
           {children}
         </div>
       )}

@@ -1,6 +1,8 @@
 import { withAuth } from '@/lib/auth/api-guard'
 import { NextResponse } from 'next/server'
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
+import { audioSecondsFromPcm, recordUsage } from '@/lib/usage/context'
+import { clampSampleRate } from '@/lib/usage/sampling'
 
 /**
  * 跟读评测 API
@@ -9,12 +11,13 @@ import * as sdk from 'microsoft-cognitiveservices-speech-sdk'
  * POST /api/shadowing/evaluate
  * Body: FormData { audio: Blob(.pcm), text: string, sampleRate: string, channels: string }
  */
-export const POST = withAuth(async (request, _user) => {
+export const POST = withAuth(async (request, user) => {
+  const usageBase = { userId: user.id, capability: 'pronunciation' as const, provider: 'azure', route: '/api/shadowing/evaluate' }
   try {
     const formData = await request.formData()
     const audioFile = formData.get('audio') as File | null
     const targetText = formData.get('text') as string | null
-    const sampleRate = parseInt(formData.get('sampleRate') as string || '16000', 10)
+    const sampleRate = clampSampleRate(formData.get('sampleRate'))
 
     // 参数校验
     if (!audioFile) {
@@ -80,6 +83,12 @@ export const POST = withAuth(async (request, _user) => {
     })
 
     console.log('[跟读评测] 识别结果:', result.reason)
+    await recordUsage({
+      ...usageBase,
+      unit: 'seconds',
+      quantity: audioSecondsFromPcm(pcmBuffer.length, sampleRate),
+      status: result.reason === sdk.ResultReason.RecognizedSpeech || result.reason === sdk.ResultReason.NoMatch ? 'success' : 'error',
+    })
 
     if (
       result.reason === sdk.ResultReason.RecognizedSpeech ||
@@ -111,6 +120,7 @@ export const POST = withAuth(async (request, _user) => {
       )
     }
   } catch (error) {
+    await recordUsage({ ...usageBase, unit: 'calls', quantity: 1, status: 'error' })
     const errorMessage = error instanceof Error ? error.message : '发音评测失败'
     console.error('[跟读评测] 处理错误:', errorMessage)
     return NextResponse.json({ error: errorMessage }, { status: 500 })
