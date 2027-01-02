@@ -110,7 +110,7 @@ async function runCanonical(args: ReturnType<typeof parse>) {
 
 async function runOverlay(args: ReturnType<typeof parse>) {
   const { values, flags } = args; const type = values.type || ''; const id = values.id || ''; const locale = values.locale || 'zh'; const outDir = path.resolve(values.out || DEFAULT_OVERLAYS)
-  if (!isV5OverlayType(type)) throw new Error('OVERLAY_TYPE_REQUIRED: --type sub_scene|qa_pair')
+  if (!isV5OverlayType(type)) throw new Error('OVERLAY_TYPE_REQUIRED: --type sub_scene|qa_pair|practice_question')
   if (!id) throw new Error('OVERLAY_ID_REQUIRED: --id <canonical database key>')
   if (!/^[a-zA-Z0-9_.-]+$/.test(id)) throw new Error('OVERLAY_ID_INVALID')
   if (getLocaleConfig(locale as any).code !== locale || !getLocaleConfig(locale as any).translatesTarget) throw new Error('OVERLAY_LOCALE_UNSUPPORTED: ' + locale)

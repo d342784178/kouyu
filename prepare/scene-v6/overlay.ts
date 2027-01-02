@@ -11,7 +11,7 @@ import { neon } from '@neondatabase/serverless'
 // --- v5-overlay ---
 /** V5 phase 2: localized overlays, addressed only by canonical DB identity. */
 
-export const V5_OVERLAY_TYPES = ['sub_scene', 'qa_pair'] as const
+export const V5_OVERLAY_TYPES = ['sub_scene', 'qa_pair', 'practice_question'] as const
 export type V5OverlayType = (typeof V5_OVERLAY_TYPES)[number]
 export function isV5OverlayType(value: string): value is V5OverlayType { return (V5_OVERLAY_TYPES as readonly string[]).includes(value) }
 export interface OverlayDeps { client: LlmClient; reviewer: LlmClient; maxAttempts?: number; onEvent?: (event: Record<string, unknown>) => void }

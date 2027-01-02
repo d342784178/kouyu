@@ -1,7 +1,7 @@
 # 语习集 · 多语言架构（V4）
 
-> 版本: v1.37
-> 最后更新: 2026-12-31
+> 版本: v1.38
+> 最后更新: 2027-01-02
 > 优先级: P0
 > 阅读时间: 8分钟
 
@@ -200,7 +200,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 - 嵌套数组按稳定 `id` 对齐，绝不按下标；overlay 不存 ID、布尔值、分数或音频。
 - 机器契约与上表一一对应：顶层只允许列出的 key，嵌套条目只允许 `{id, translation}`、`{id, meaning}` 或 `{id, text}`，`id` 必须是 canonical 中逐字存在的稳定字符串。数组可乱序，但重复 ID、自造 ID、非对象条目、`isCorrect` / `isRequired` 等夹带 key 一律拒绝。`scene.tags` 发布时必须有与 canonical 同数量的非空字符串；`vocabulary.examples` 例外，只保存已对齐子集且允许 `[]`，旧例句缺少 ID 时沿用只读 `legacy_<位置>` 别名。字符串必须非空白，`null`、数字、对象都不能当译文。
 - `learningGoal` 只是展示/复盘提示，不参与判定；判定器用的英文 `learning_goal` 只在 canonical。
-- `practice_question` 不另存题面译文；非英文需要 `speakerTextTranslation` 时，从同 `qa_id` 的 `qa_pair.triggerTranslation` 派生，避免两份译文失同步。
+- `practice_question` 的译文按上表白名单存 overlay；`speakerTextTranslation` 不单独存，非英文需要时从同 `qa_id` 的 `qa_pair.triggerTranslation` 派生，避免两份译文失同步。某题 overlay 缺失或失效时运行时按架构回退英文 canonical（判定与作答永远用 canonical，回退不改变对错）；缺口不做 UI 提示，由 `--check` 覆盖率审计在发布侧兜底（见 §8.1）。
 - `qa_pairs.vocabulary[].meaning` 是**句子语境义**；`vocabulary.meaning` 是**词表释义**，两层不互相覆盖。
 - canonical 改动、例如目标句或选项变化，会让依赖它的 overlay 哈希失配；不能只靠人工记得标 stale。
 
@@ -323,6 +323,8 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 | 英文 canonical | `pnpm content:canonical -- --sub-scene <id> [--out <json>] [--max-attempts 3] [--apply]` | 默认预览；`--apply` 才写空子场景 |
 | 中文 overlay | `pnpm content:overlay -- --type qa_pair --id <canonical id> --locale zh [--out <json>] [--apply] [--publish]` | 默认预览；`--apply` 存 draft；两者同用则存 draft 后再过发布门槛 |
 | 只发布已有 draft | `pnpm content:overlay -- --type qa_pair --id <canonical id> --locale zh --publish` | 不调用模型，只重验并发布已有 `draft/llm` 行 |
+| 批量 overlay | `npx tsx prepare/scene-v6/generate-overlays.ts [--only <id>] [--dry-run]`（环境变量 `V6_OVERLAY_LOCALES`、`V6_OVERLAY_CONCURRENCY`、`V5_OVERLAY_MAX_ATTEMPTS`） | 枚举本地 artifact（sub_scene / qa_pair）与 DB 全部 `practice_questions`，按 overlay 文件存在性去重后并发生成；加 `--publish` 则每条通过后存 draft 并立即发布。生成客户端从 `V5_API_TOKEN` 读（codekey.ai），可用 `V5_OVERLAY_MODEL` 覆盖默认模型 |
+| 覆盖率审计 | `npx tsx prepare/scene-v6/generate-overlays.ts --check` | 只读对账：按 `V6_OVERLAY_LOCALES` 逐语种列出 DB 应有 overlay 的实体（sub_scenes / qa_pairs / practice_questions 全表）与 `content_localizations` 已发布行的差集，`COVERAGE` 汇总 + `COVERAGE_MISSING` 逐条列出；有缺口退出码 1。不看本地产物文件——文件存在不代表已发布 |
 | 专项测试 | `pnpm test:content-v6` | 仅跑 `prepare/scene-v6/tests/`；全量 `pnpm verify` 也包含这些用例 |
 
 - `--type` 只接受 `topic`、`scene`、`sub_scene`、`qa_pair`、`practice_question`；字典、短语、词表与词表解释不在本流水线内。`--locale` 当前只有 `zh` 支持生成；`en` 是目标语，拒绝 overlay。`--max-attempts` 为 1–5（默认 3），表示每个确定性阶段/overlay 生成最多尝试次数。
@@ -375,7 +377,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 1. **canonical 只填空子场景**：`--apply` 在生成前先 `countDependents`；已有任何 QA 或练习题立即 `CANONICAL_SUBSCENE_OCCUPIED`，不付费、不覆盖。生成并复核通过后，`pipeline.ts 入库前的查询前断言确认顶层子场景归属与每条 QA/题目的 `subSceneId` 一致、QA/嵌套资源/题目 ID 与顺序符合脚本物化规则；错归属或擅改 ID/顺序分别拒绝为 `MATERIALIZED_SUBSCENE_MISMATCH` / `MATERIALIZED_*_IDENTITY_INVALID` / `MATERIALIZED_NESTED_ID_INVALID`，不进入 SQL。随后用单条 JSONB `INSERT … SELECT` CTE 写入 `qa_pairs` 与 `practice_questions`：两条插入的子场景直接取顶层参数 `$1::text`（不信任 JSON 子行的 `sub_scene_id`），仅当目标 `sub_scenes` 存在且两张子表都没有该子场景行才插入 QA，仅当插入 QA 数与源数量相等才插入题；最终 JSONB 返回两个实际计数，应用层再与 bundle 长度逐项比较，不等即 `CANONICAL_INSERT_COUNT_MISMATCH`。单语句是 Neon HTTP 下能用的原子边界；若并发抢占撞到唯一键则整条回滚，不留下半套数据。写 canonical 后仍需显式生成/发布 `zh` overlay，未发布时运行时按架构回退英文。
 2. **overlay 永不覆盖旧发布**：同一行 `(entity_type, entity_id, locale)` 是 `draft`/`published` 状态机而不是多版本历史；本轮选择保护旧库而不是自动迁移旧中文。重新生成只能刷新自身 LLM draft；要作废草稿由后续人工/运维按明确流程处理，本流水线不提供发布后回滚或批量覆盖。
 3. **错误要显式**：CLI 用稳定错误前缀输出实际阶段与明细，设置非零退出码；模型/网络/审查失败不会回退到未经校验的内容，预览产物保留供诊断但 `--apply` 未成功就没有新行。canonical 写成功而后续 overlay 失败是两笔独立显式操作，不会自动回滚 canonical；需要按覆盖/状态核查后重试 overlay 发布。
-4. **当前实库没有切换**：只读盘点本地 v4 为 16 个子场景，已有 57 条 QA、64 道练习题与 8,702 条旧 `zh` 发布行；因此没有对任何现有子场景执行 `--apply`，也没有发布新 overlay。历史 QA 的旧 `legacy_zh` 载荷还保留当时兼容形状（例如 topic 旧载荷缺 `description`、QA 缺可选 `learningGoal`），不能把它们倒灌进新 draft 或成批重新发布。
+4. **实库进展（2027-01-02）**：本地 v4 已通过批量脚本为全部 38 道 `practice_questions` 生成并发布 `zh` overlay（`content_localizations` 已发布行共 8,740 条）；canonical 仍来自既有数据，未对旧子场景重新 `--apply`。历史 QA 的旧 `legacy_zh` 载荷还保留当时兼容形状（例如 topic 旧载荷缺 `description`、QA 缺可选 `learningGoal`），不能把它们倒灌进新 draft 或成批重新发布。
 
 
 ### 8.5 V5 子场景生成器（产品化入口）
@@ -441,6 +443,7 @@ content_localizations（每实体 × 每 locale 一行 overlay）
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |---|---|---|---|
+| v1.38 | 2027-01-02 | `practice_question` 纳入批量 overlay 生成：`generate-overlays.ts` 改 async tasks() 并在 artifact 之外枚举 DB 练习题、新增 `--publish` 一次 draft→publish；本地 38 道练习题 zh overlay 已全部生成并发布（已发布 overlay 总数 8,740）。overlay 缺失不做 UI 提示（覆盖全部页面成本高且易漏接），改由 `--check` 只读覆盖率审计兜底（DB 实体 × locale vs 已发布行，缺口退出码 1）；审计实测 zh 全覆盖，ja 为 3/10、4/45、0/38（历史缺口，此前无工具可见） | AI |
 | v1.15 | 2026-12-29 | 记录已落地的 v6 内容生成脚本：canonical 英文三段机械门 + 独立语义复核、zh overlay 复用运行时契约 + 受保护 draft→publish；补入口/环境/失败边界与验证实况，明确尚未真实模型验收或切库。独立评审加固：复核信封严格 fail-closed、publish 单语句以 `canonical_guard` 锁定精确 canonical 快照并核对 draft、canonical 仓储校验子场景归属/ID 顺序且 SQL 由顶层参数写入所属 | AI |
 | v1.14 | 2026-12-29 | 补齐可执行 overlay 契约：统一九类载荷、render/publish 双模式与结构化 issues；读取校验并拆分 `invalid_payload` / `id_mismatch` 指标，词表 runtime 写入发布前校验；记录本地 8,702 行重放（render 全通过、publish 8,687 通过）与旧词表对齐例外 | AI |
 | v1.13 | 2026-12-29 | 可读性重整：合并「规划稿」与「as-built」的重复叙述，改为按当前职责组织的短表格与约束；字段级 DDL/迁移对照只保留在数据库设计，本文保留设计决策、运行时契约与上线边界；不改变技术契约 | AI |

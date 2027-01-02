@@ -55,7 +55,7 @@ describe('V5 canonical artifact contract', () => {
 })
 
 describe('V5 overlay stage is DB-key addressed', () => {
-  it('only supports sub_scene and qa_pair for this script', () => { expect(isV5OverlayType('sub_scene')).toBe(true); expect(isV5OverlayType('qa_pair')).toBe(true); expect(isV5OverlayType('practice_question')).toBe(false) })
+  it('supports sub_scene, qa_pair and practice_question', () => { expect(isV5OverlayType('sub_scene')).toBe(true); expect(isV5OverlayType('qa_pair')).toBe(true); expect(isV5OverlayType('practice_question')).toBe(true) })
   it('rejects canonical target locale en before any database read or model call', async () => {
     const loadCanonical = vi.fn(); const complete = vi.fn()
     await expect(generateOverlayFromDatabase({ loadCanonical }, 'qa_pair', 'id', 'en', { client: { model: 'a', reviewer: false, complete }, reviewer: { model: 'b', reviewer: true, complete } as any })).rejects.toThrow('OVERLAY_LOCALE_UNSUPPORTED')
