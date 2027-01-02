@@ -11,6 +11,7 @@ import { resolveTopicCover } from '@/lib/scene-learning/topic-cover'
 import PageHead from '@/components/ui/PageHead'
 import PageShell from '@/components/ui/PageShell'
 import { usePrefetchOnIntent } from '@/hooks/usePrefetchOnIntent'
+import { useWheelHorizontalScroll } from '@/hooks/useWheelHorizontalScroll'
 import SectionHead from '@/components/ui/SectionHead'
 import EmptyState from '@/components/ui/EmptyState'
 import InkPill from '@/components/ui/InkPill'
@@ -189,9 +190,11 @@ export default function SceneLearningList() { const __t = useAutoT();
   }, [loadMore, hasMore, isLoadingMore, loadMoreError])
 
   const labelOf = (key: string) => t('scene-category', key)
+  const wheelScrollRef = useWheelHorizontalScroll<HTMLDivElement>()
 
   return (
     <PageShell>
+      <div ref={wheelScrollRef}>
       <PageHead title={__t("a_b65c911b6232")} sub={__t("a_c2d21747f63a")} />
 
       <div className="mt-1">
@@ -250,6 +253,7 @@ export default function SceneLearningList() { const __t = useAutoT();
                   meta={__t("a_2877ab8a608d", section.topics.length)}
                 />
                 <div
+                  data-hscroll
                   style={{ scrollPaddingLeft: '16px', scrollPaddingRight: '16px' }}
                   className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5 scrollbar-hide"
                 >
@@ -296,6 +300,7 @@ export default function SceneLearningList() { const __t = useAutoT();
             </div>
           </div>
         )}
+      </div>
       </div>
     </PageShell>
   )

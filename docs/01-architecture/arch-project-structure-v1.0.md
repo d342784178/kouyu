@@ -1,7 +1,7 @@
 # 语习集 - 项目结构
 
-> 版本: v4.6
-> 最后更新: 2027-01-01
+> 版本: v4.7
+> 最后更新: 2027-01-02
 > 优先级: P1  
 > 阅读时间: 15分钟
 
@@ -190,6 +190,7 @@ kouyu/
 | useUndoNotice | 底部撤销提示（5s 自动消失，连续调用先清定时器） | `hooks/useUndoNotice.ts` |
 | useDictionary | 字典快照与翻译（`status`/`error`/`snapshot`/`t`/`retry`）；重试调 `/api/dictionaries` + `groupEntries`，在途去重 | `hooks/useDictionary.ts` |
 | useAuthLogin | 登录页交互编排：邮箱发码/验码、60s 重发倒计时、Google 跳转、错误 key、generation 防晚到写回；文案由页面翻译 | `hooks/useAuthLogin.ts` |
+| useWheelHorizontalScroll | PC 端横滑列表滚轮转发（L1，`{ passive: false }` 委托 listener）：把纵向滚轮转成带 `data-hscroll` 轨道的 `scrollLeft`；到边界/ctrlKey/横向手势时放行，不锁死页面纵向滚动 | `hooks/useWheelHorizontalScroll.ts` |
 | （已删除）useVocabSpeech | 发音并入 `useAudioPlayback` 的 `{ kind: 'tts' }` 来源；L0 仍为 `lib/vocab/speech.ts` | — |
 
 ### src/lib/ - 工具库
@@ -642,6 +643,7 @@ node prepare/scene-v4/scripts/import-scene-content.js --scene travel.airport.1
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v4.7 | 2027-01-02 | 场景学习页 `/scene` 的 PC 端滚轮横滑支持：新增 L1 `src/hooks/useWheelHorizontalScroll.ts`（事件委托 + `data-hscroll` 标记，边界放行、不拦截 ctrlKey/横向手势），页面只挂 ref 与标记；对应 `ui-shared-components` v1.151 | AI |
 | v4.6 | 2027-01-01 | 登录一期（0011）：新增 `src/lib/auth/{server,client,email,errors,api-guard,next-path,require-login,client-guard}.ts`、`src/hooks/useAuthLogin.ts`、`src/app/[locale]/login/*`、`src/app/api/auth/[...all]/route.ts`、学习路由 4 个 server `layout.tsx` 登录闸门、`messages/{en,zh}/auth.json` 与 `tests/unit/auth/auth-contract.test.ts`；更新 `vocab/server/identity.ts` 为会话解析（`getCurrentUser` 未登录抛 401，不回退默认用户）；`visual.ts` 把 `/login` 列为沉浸路由；`drizzle/0011_auth.sql` | AI |
 | v4.5 | 2027-01-01 | `RouteLoadingPreset` 新增 `scene-list`，`/scene` 路由骨架与页内骨架按 `SectionHead size="sm"` + 248×158 `TopicCard` 封面轨对齐；对应 `ui-shared-components` v1.149 | AI |
 | v4.4 | 2027-01-01 | 骨架版式对齐目标页：`src/lib/route/visual.ts` 的 `RouteLoadingPreset` 拆为 `index` / `topbar` / `topic` / `overview` / `immersive`（`immersive` 收窄到示范对话），`RouteLoading` 按真实页头 / `PaperList` / `SectionHead` / `.dock.reader-dock` 重画；页内骨架修 `SubSceneLearnShell`、`scene/page.tsx`、`ReviewStage`；`tests/unit/components/route-loading.test.ts` 补几何守卫；对应 `ui-shared-components` v1.148 | AI |

@@ -1,7 +1,7 @@
 # 语习集 - 公共组件与共享能力清单
 
-> 版本: v1.150
-> 最后更新: 2027-01-01
+> 版本: v1.151
+> 最后更新: 2027-01-02
 > 优先级: P1
 > 阅读时间: 30分钟
 
@@ -41,7 +41,7 @@
 | 层 | 定义 | 判定标准 | 现有代表 |
 |----|------|----------|----------|
 | L0 纯能力 | 无 React、无页面语义，可在单测里直接跑 | 不 import react，不读 window（或仅做能力探测） | `speech-player`、`speech-queue`、`streaming-narration`、`sse-client`、`conversation-store`、`utterance-context`；新增：`lib/chat/types`、`lib/chat/transports`、`lib/chat/message`；单词：`lib/vocab/tokenize`、`types`、`speech`、`senses`、`book-filter`、`book-guard`；枚举字典：`lib/dictionary/types`、`translate`、`snapshot`、`presentation`、`filter`（L0 数据层 `lib/db/dictionary`）；登录：`lib/auth/{server,client,email,errors,api-guard,next-path,require-login,client-guard}` |
-| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice`；枚举字典：`useDictionary`；登录：`useAuthLogin`（发码/验码/Google/倒计时/错误 key，文案由页面翻译） |
+| L1 能力 Hook | 把 L0 接进 React 生命周期，机制与页面无关 | 只接收参数、返回状态与动作，不含业务判定 | `useSpeechRecognition`、`useVoiceCall`、`useVoicePractice`、`useConversationStore`；新增：`useChatStreamTurn`、`useTurnAnalysis`、`useMessageReplay`、`useTranslation`、`useAutoScroll`、`useVoiceTurn`；单词：`useWordLookup`、`useVocabBook`、`useVocabHost`、`useUndoNotice`；枚举字典：`useDictionary`；登录：`useAuthLogin`（发码/验码/Google/倒计时/错误 key，文案由页面翻译）；横滑：`useWheelHorizontalScroll`（PC 滚轮转横向，边界放行） |
 | L2 语义组件 | 「一条消息 / 一个输入栏 / 一屏通话」这种有语义的 UI 单元 | 只接收「已经算好的数据」与回调，不发起请求、不持有业务状态 | `AiMessage`、`UserMessage`、`MessageAction`、`ChatBubble` 家族、`AudioInputBar`、`CallOverlay`；枚举字典上下文：`components/dict/dictionary-context`（`useDict()`） |
 | L3 组合容器 | 布局骨架 + 插槽，把 L2 拼成一屏 | 只做布局与插槽编排，不决定轮次/覆盖等业务规则 | `ChatSurface`、`InputDock`、`ConversationStage`（两页均已接入） |
 | L4 装配件 | app 层跨路由共用的挂载：实例 key、挂载顺序、插槽透传 | 无状态、无请求、无业务判定 | `app/_shared/chat/MessagePanels.tsx`（两个消息抽屉的唯一挂载点）、`app/_shared/vocab/VocabHost.tsx`（词卡的唯一挂载点 + context Provider）、`app/_shared/dict/DictionaryProvider.tsx`（枚举字典唯一挂载点 + 失败告警横幅） |
@@ -3194,6 +3194,7 @@ L4 页面编排 ──▶ L3 容器 ──▶ L2 语义组件 ──▶ L1 Hook 
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v1.151 | 2027-01-02 | `/scene` 横滑主题轨新增 PC 滚轮转发：L1 `useWheelHorizontalScroll` 用单个 `{ passive: false }` 委托 listener 将纵向滚轮映射到 `[data-hscroll]` 轨道的 `scrollLeft`；到达左右边界时不 preventDefault，滚轮交还页面纵向滚动；不拦截 ctrlKey 与横向触控板手势；页面只挂 ref 与 `data-hscroll` 标记，对应 `arch-project-structure` v4.7 | AI |
 | v1.150 | 2027-01-01 | 登录一期（0011）：分层速查表登记登录能力 L0 `lib/auth/*` 与 L1 `useAuthLogin`（独立登录页 `/login` 装配，邮箱 OTP + Google）；`vocab/server/identity` 改为会话解析（未登录 401 `UNAUTHORIZED`，不回退默认用户） | AI |
 | v1.149 | 2027-01-01 | `/scene` 从 `index` 预设拆出 `scene-list`：骨架按 `SectionHead size="sm"` + 横向 248×158 `TopicCard`（`bg-cover-holder`、标题/场景数胶囊/箭头骨同坐标）重画，`scene/page.tsx` 页内骨架同步到同一几何；`route-loading.test.ts` 补封面轨坐标断言；对应 `ui-interaction-style` v5.12 | AI |
 | v1.148 | 2027-01-01 | 骨架几何与目标页版式对齐：`RouteLoading` 预设 `generic` 拆为 `index` / `topbar`，`immersive` 收窄到示范对话；`TopicBody` / `OverviewBody` / `CardListBody` / `BubbleBones` / `ImmersiveDockBones` 按真实页的页头、连续 `PaperList`、`SectionHead`、24px hero、7px 气泡收角与 `.dock.reader-dock` 重画；页内骨架修 `SubSceneLearnShell` 未定义 `rounded-card` 与缺失页头、`scene/page.tsx` 标题/封面骨、`ReviewStage` 发丝线行；`route-loading.test.ts` 补几何守卫；对应 `ui-interaction-style` v5.11 | AI |
